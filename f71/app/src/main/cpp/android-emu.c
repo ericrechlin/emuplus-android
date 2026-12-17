@@ -214,9 +214,10 @@ static LRESULT OnPaint(HWND hWindow)
             adaptive = AndroidPaintFaceAnnunciators(hPaintDC);
             GdiFlush();
 		}
-		LeaveCriticalSection(&csGDILock);
 		if (!adaptive) UpdateAnnunciators(0xFFFFFFFF);
 		RefreshButtons(&rcMainPaint);
+		GdiFlush();							// the whole repaint is one picture
+		LeaveCriticalSection(&csGDILock);
 	}
 	EndPaint(hWindow, &Paint);
 	return 0;

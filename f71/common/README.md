@@ -13,6 +13,7 @@ The Android layer shared by the Emu28+, Emu42+, Emu48+ and Emu71+ Android apps:
 - `LcdLetterbox.java`: the strips **Fill Screen** leaves beside an LCD it keeps in proportion get the LCD's own background;
 - `TouchKeys.java`: each finger on the faceplate holds its own key until it lifts (hold ALPHA or a shift with one finger, type with another); the app's `MainScreenView` passes it the touches;
 - `ZoomGesture.java`: the pinch and the double-tap-slide, told apart from typing (every distance is a multiple of the touch slop); `PanAndScaleView` uses it, and so does the movable LCD's pinch;
+- `FramePublisher.java`: copies the emulator's bitmap between two repaints so the view only draws finished pictures.
 - `EdgeGesture.java`: keeps Android's Back gesture off the left screen edge over the middle of the screen, so the side menu opens with an edge swipe in gesture navigation;
 - the face shortcuts, printer simulator and other views that are the same in every app;
 - the tests of all of the above (`test/`);

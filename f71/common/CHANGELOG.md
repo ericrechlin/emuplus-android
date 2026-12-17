@@ -6,6 +6,7 @@ The apps pin commits of this repository, not versions.
 
 ### Added
 
+- **Only finished pictures reach the screen** (`FramePublisher`, `FramePublisher.copy` in `win32-layer.c`). The emulator thread paints the calculator bitmap in steps, and the view used to draw it while it was half painted: the corners of a rounded face flashed in the color the face marks as transparent, and the LCD flashed blank, most often while typing fast. The view now draws a copy that is taken between two repaints, under the emulator's drawing lock, and never waits for that lock. `GestureTraceTest#frames` types fast and reads the pixels that were drawn.
 - **View > Rotate Calculator** (`CalculatorOrientation`): a faceplate with both a portrait and a landscape layout shows the other one. Only the calculator turns; the phone, its status and navigation bars and the drawer stay as they are. The choice is kept with the document, in its state file. Rotating back to the layout the phone's orientation would give forgets the choice.
 - **Large screens** (smallest width 600 dp or more) start such a faceplate in the calculator's standard view, landscape on the HP-71B and portrait on every other calculator, not in the layout of the screen's orientation.
 - The drawer string `nav_rotate_calculator` and the icon `ic_screen_rotation_black_24dp`.

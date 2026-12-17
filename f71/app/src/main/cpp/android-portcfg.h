@@ -25,6 +25,7 @@ typedef struct _PORTCFG
     DWORD	dwSize;							// size of hybrid chip in nibbles
     DWORD	dwChips;						// internal no. of chips
     LPBYTE	pbyData;						// pointer to original data
+    LPBYTE  pendingImage;                   // owned by this draft until Save transfers it
     TCHAR	szFileName[MAX_PATH];			// filename for ROM
     LPSTR	lpszAddrOut;					// tcp/ip address of HPIL target server
     WORD	wPortOut;						// tcp/ip port of HPIL target server

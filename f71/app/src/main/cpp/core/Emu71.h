@@ -168,6 +168,7 @@ extern UINT nBackgroundH;
 extern UINT nLcdX;
 extern UINT nLcdY;
 extern UINT nLcdZoom;
+extern UINT nLcdyZoom;
 extern HDC  hLcdDC;
 extern HDC  hMainDC;
 extern HDC  hAnnunDC;
@@ -177,6 +178,7 @@ extern VOID GetSizeLcdBitmap(INT *pnX, INT *pnY);
 extern VOID CreateLcdBitmap(VOID);
 extern VOID DestroyLcdBitmap(VOID);
 extern BOOL CreateMainBitmap(LPCTSTR szFilename);
+extern VOID SetMainBitmap(HDC, HBITMAP);
 extern VOID DestroyMainBitmap(VOID);
 extern BOOL CreateAnnunBitmap(LPCTSTR szFilename);
 extern VOID SetAnnunBitmap(HDC hDC, HBITMAP hBitmap);
@@ -254,10 +256,16 @@ extern VOID      CalcWarmstart(VOID);
 extern VOID      ResetPortModule(PPORTDATA psData);
 extern VOID      ResetPortData(PPORTDATA *ppsData);
 extern VOID      ResetDocument(VOID);
+extern BOOL      EnsureTerminalHpil(VOID);
 extern BOOL      NewDocument(VOID);
+#ifdef __ANDROID__
+extern BOOL      OpenDocument(LPCTSTR szFilename, HANDLE file);
+extern BOOL      SaveDocumentToHandle(HANDLE file);
+#else
 extern BOOL      OpenDocument(LPCTSTR szFilename);
 extern BOOL      SaveDocument(VOID);
 extern BOOL      SaveDocumentAs(LPCTSTR szFilename);
+#endif
 extern BOOL      SaveBackup(VOID);
 extern BOOL      RestoreBackup(VOID);
 extern BOOL      ResetBackup(VOID);
@@ -266,6 +274,7 @@ extern BOOL      GetSaveAsFilename(VOID);
 extern BOOL      LoadIconFromFile(LPCTSTR szFilename);
 extern VOID      LoadIconDefault(VOID);
 extern HBITMAP   LoadBitmapFile(LPCTSTR szFilename,BOOL bPalette);
+extern BOOL      BitmapColorDiffers(DWORD first,DWORD second,DWORD tolerance);
 extern HRGN      CreateRgnFromBitmap(HBITMAP hBmp,COLORREF color,DWORD dwTol);
 
 // Timer.c

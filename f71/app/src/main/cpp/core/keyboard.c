@@ -10,6 +10,12 @@
 #include "Emu71.h"
 #include "io.h"								// I/O definitions
 
+#ifdef __ANDROID__
+__thread BOOL bSyntheticKeyTap=FALSE;
+__thread BOOL bSyntheticKeyFailed=FALSE;
+__thread DWORD dwSyntheticKeyStarted;
+#endif
+
 DWORD dwKeyMinDelay = 50;					// minimum time for key hold in ms
 
 static WORD Keyboard_GetIR(VOID)
@@ -130,5 +136,24 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
 	AdjKeySpeed();							// adjust key repeat speed
 	ScanKeyboard(FALSE,FALSE);				// update Chipset.in register by 1ms keyboard poll
 	Sleep(dwKeyMinDelay);					// hold key state for a definite time
+#ifdef __ANDROID__
+    if (bSyntheticKeyTap && !(in & 0x8000)) {
+        // HP-71 IDS KEYSCN stores the scanned matrix at KEYSAV. Let ROM
+        // finish debounce before the next IME edge; physical input is unchanged.
+        for (;;) {
+            BOOL seen=TRUE;
+            for (unsigned col=0; col<14; ++col) if (in & (1u<<col)) {
+                BYTE saved; Npeek(&saved,0x2f46f-col,1);
+                if (!!(saved & (1u<<out)) != !!bPress) seen=FALSE;
+            }
+            if (seen) break;
+            if (nState!=SM_RUN || timeGetTime()-dwSyntheticKeyStarted>=750) {
+                bSyntheticKeyFailed=TRUE;
+                break;
+            }
+            Sleep(1);
+        }
+    }
+#endif
 	return;
 }

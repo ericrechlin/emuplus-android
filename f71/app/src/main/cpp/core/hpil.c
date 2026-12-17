@@ -12,17 +12,26 @@
 #include "io.h"
 #include "portmem.h"
 #include "hpil.h"
+#include "HPILVID.H"
+#include "HPILDISK.H"
+#include "android-hpil.h"
 
 // #define DEBUG_ILIO						// switch for HPIL I/O debug purpose
 
 #define MEMVERSION	0x0001					// HP-IL memory version
 
 #define DSPSET		0x2F7B1					// Display device set up on HPIL
+#define DSPDEV		0x2F78D					// the display device of the HP-71B, four nibbles
+#define DSPDEVGONE	0x9FFF					// DSPDEV while the HP-71B displays on its own display
 
 #define DispOK		0x08					// Display device is set up
 #define Wallby		0x04					// Display device is a Wallaby
 #define Printr		0x02					// Display device is a printer
 #define LoopOK		0x01					// Loop has not died while in disp
+
+static DWORD dwDisplayDevice = 0;			// DSPDEV while the display was set up on the loop
+static BOOL bDisplayDevice = FALSE;			// dwDisplayDevice is known
+static BOOL bDisplayGivenUp = FALSE;			// the ROM gave the loop display up and does not display on it again yet
 
 BOOL  bEnableRFC = TRUE;					// send a RFC frame behind a CMD frame
 BOOL  bHpilRealDevices  = TRUE;				// real IL hardware maybe connected over Pilbox
@@ -106,6 +115,10 @@ static VOID CreateHpilThread(PHPILMEM pMem)
 {
 	DWORD dwThreadId;
 
+	bDisplayDevice = bDisplayGivenUp = FALSE;	// the calculator starts with its own display device
+	HpilVideoInit();						// the video device of the loop inside Emu71+ (HPILVID.C)
+	HpilDiskInit();							// internal HP-IL disc drives (HPILDISK.C)
+	HpilDoslinkInit();						// DOSLINK on the loop (android-doslink.cpp)
 	InitializeCriticalSection(&pMem->csLock);
 	InitializeCriticalSection(&pMem->csStatus);
 	InitializeCriticalSection(&pMem->csBuffer);
@@ -175,6 +188,8 @@ static VOID DestroyHpilThread(PHPILMEM pMem)
 	SetEvent(pMem->hInSetEvent);			// exit pending buffers
 	SetEvent(pMem->hOutGetEvent);
 	TcpCloseSvr(&pMem->sTcp);				// close TCP/IP server
+	HpilDiskShutdown();						// commit drive journals and close images (HPILDISK.C)
+	HpilDoslinkShutdown();					// close the streams of DOSLINK
 	if (pMem->hIoEvent)
 	{
 		CloseHandle(pMem->hIoEvent);		// close I/O event
@@ -421,17 +436,22 @@ static VOID UncnfgHpilMem(HANDLE h)
 //
 static VOID ResetHpilMem(HANDLE h)
 {
-	_ASSERT(h != NULL);
-	((PHPILMEM) h)->psCfg[0].bCfg   = FALSE;
-	((PHPILMEM) h)->psCfg[0].dwBase = 0x00000;
+	PHPILMEM pMem = (PHPILMEM) h;
+
+	_ASSERT(pMem != NULL);
+	pMem->psCfg[0].bCfg   = FALSE;
+	pMem->psCfg[0].dwBase = 0x00000;
 
 	// mailbox unconfigured
-	EnterCriticalSection(&((PHPILMEM) h)->csLock);
+	EnterCriticalSection(&pMem->csLock);
 	{
 		// clear Mailbox Configured bit in HP-71 High Handshake Nibble
-		((PHPILMEM) h)->psData->byIOMem[7] &= ~0x4;
+		pMem->psData->byIOMem[7] &= ~0x4;
 	}
-	LeaveCriticalSection(&((PHPILMEM) h)->csLock);
+	EnterCriticalSection(&pMem->csStatus);
+	pMem->psData->byIoStatus[1] |= 0x2; // invalidate the address table
+	LeaveCriticalSection(&pMem->csStatus);
+	LeaveCriticalSection(&pMem->csLock);
 	return;
 }
 
@@ -604,6 +624,95 @@ static VOID ReadIOHpilMem(HANDLE h,BYTE *a,DWORD d,LPDWORD ps,BOOL bUpdate)
 	}
 	LeaveCriticalSection(&((PHPILMEM) h)->csLock);
 	return;
+}
+
+static DWORD GetDisplayDevice(VOID);
+static VOID SetDisplayDevice(DWORD dwDevice);
+static BOOL DisplayGivenUp(VOID);
+
+// Reuse the ROM's normal setup on the next display operation and rebuild
+// its auto-address table. A loop display that the ROM gave up is selected
+// again while the loop is closed. The calculator thread is paused by the
+// caller.
+VOID HpilPortTopologyChanged(PPORTACC port)
+{
+	PHPILMEM pMem;
+
+	if (port->pfnReadIO != ReadIOHpilMem) return;
+	pMem = (PHPILMEM) port->h;
+	EnterCriticalSection(&pMem->csLock);
+	EnterCriticalSection(&pMem->csStatus);
+	pMem->psData->byIoStatus[1] |= 0x2;
+	LeaveCriticalSection(&pMem->csStatus);
+	*IRAM(DSPSET) = (*IRAM(DSPSET) & ~DispOK) | LoopOK;
+	if (pMem->sTcp.bLoopClosed && DisplayGivenUp()) SetDisplayDevice(dwDisplayDevice);
+	LeaveCriticalSection(&pMem->csLock);
+}
+
+//
+// display device of the HP-71B in DSPDEV, four nibbles
+//
+// DSPDEV holds the loop address of the display while the HP-71B displays on
+// the loop display, and 9FFF while it displays on its own display. ATTN
+// interrupting an HP-IL transfer that waits for its device makes the ROM give
+// the loop display up: DSPSET keeps its LoopOK flag only and DSPDEV is 9FFF
+// again, and only DISPLAY IS DISPLAY sets the loop display up again.
+//
+
+static DWORD GetDisplayDevice(VOID)
+{
+	LPBYTE pbyDevice = IRAM(DSPDEV);
+
+	return pbyDevice[0] | (pbyDevice[1] << 4) | (pbyDevice[2] << 8) | (pbyDevice[3] << 12);
+}
+
+static VOID SetDisplayDevice(DWORD dwDevice)
+{
+	LPBYTE pbyDevice = IRAM(DSPDEV);
+
+	pbyDevice[0] = (BYTE) (dwDevice & 0xF);
+	pbyDevice[1] = (BYTE) ((dwDevice >> 4) & 0xF);
+	pbyDevice[2] = (BYTE) ((dwDevice >> 8) & 0xF);
+	pbyDevice[3] = (BYTE) ((dwDevice >> 12) & 0xF);
+}
+
+// TRUE when the ROM gave the loop display up. The calculator may be running.
+static BOOL DisplayGivenUp(VOID)
+{
+	return *IRAM(DSPSET) == LoopOK && bDisplayDevice && GetDisplayDevice() == DSPDEVGONE;
+}
+
+// Follows the display of the calculator. The thread of the window calls it:
+// it remembers the display device while the display is set up on the loop,
+// and sees that the ROM gave the display up.
+VOID HpilDisplayState(VOID)
+{
+	if (*IRAM(DSPSET) & DispOK)
+	{
+		bDisplayGivenUp = FALSE;
+		if (GetDisplayDevice() != DSPDEVGONE)
+		{
+			dwDisplayDevice = GetDisplayDevice();
+			bDisplayDevice = TRUE;
+		}
+	}
+	else if (DisplayGivenUp()) bDisplayGivenUp = TRUE;
+}
+
+// TRUE from the moment the ROM gave the loop display up until the calculator
+// displays on the loop again. The calculator may be running.
+BOOL HpilDisplayOnCalculator(VOID)
+{
+	return bDisplayGivenUp || DisplayGivenUp();
+}
+
+// TRUE when the ROM gave the loop display of this HP-IL interface up and its
+// loop is closed, so that the display can be selected again. The calculator
+// may be running.
+BOOL HpilPortDisplayDropped(PPORTACC port)
+{
+	return port->pfnReadIO == ReadIOHpilMem && ((PHPILMEM) port->h)->sTcp.bLoopClosed &&
+		DisplayGivenUp();
 }
 
 //

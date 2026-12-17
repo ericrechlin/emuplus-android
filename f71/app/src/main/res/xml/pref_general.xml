@@ -22,15 +22,19 @@
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/settings_category_ui_title">
-        <ListPreference
-            android:key="settings_auto_layout"
-            android:title="@string/settings_auto_layout_title"
-            android:dialogTitle="@string/settings_auto_layout_title"
-            android:summary="@string/settings_auto_layout_summary"
-            android:entries="@array/settings_auto_layout_item"
-            android:entryValues="@array/settings_auto_layout_value"
-            android:defaultValue="2"
-            />
+        <SwitchPreference
+            android:key="settings_fill_screen"
+            android:title="@string/settings_fill_screen"
+            android:defaultValue="false" />
+        <SwitchPreference
+            android:key="settings_stretch_lcd"
+            android:title="@string/settings_stretch_lcd"
+            android:dependency="settings_fill_screen"
+            android:defaultValue="false" />
+        <SwitchPreference
+            android:key="settings_expand_keys"
+            android:title="@string/settings_expand_keys"
+            android:defaultValue="true" />
         <ListPreference
             android:key="settings_rotation"
             android:title="@string/settings_rotation_title"
@@ -135,6 +139,35 @@
             android:defaultValue="500"
             android:min="0"
             android:max="500"
+            app:showSeekBarValue="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/settings_category_hpil_title">
+        <SwitchPreference
+            android:key="settings_hpil_real_devices"
+            android:title="@string/settings_hpil_real_devices_title"
+            android:summary="@string/settings_hpil_real_devices_summary"
+            android:defaultValue="true" />
+        <SwitchPreference
+            android:key="settings_hpil_enable_rfc"
+            android:title="@string/settings_hpil_enable_rfc_title"
+            android:summary="@string/settings_hpil_enable_rfc_summary"
+            android:defaultValue="true" />
+        <SeekBarPreference
+            android:key="settings_hpil_loop_timeout"
+            android:title="@string/settings_hpil_loop_timeout_title"
+            android:summary="@string/settings_hpil_loop_timeout_summary"
+            android:defaultValue="500"
+            android:min="100"
+            android:max="5000"
+            app:showSeekBarValue="true" />
+        <SeekBarPreference
+            android:key="settings_hpil_connect_timeout"
+            android:title="@string/settings_hpil_connect_timeout_title"
+            android:summary="@string/settings_hpil_connect_timeout_summary"
+            android:defaultValue="10000"
+            android:min="1000"
+            android:max="1000000"
             app:showSeekBarValue="true" />
     </PreferenceCategory>
 

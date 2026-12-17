@@ -13,6 +13,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <jni.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <android/asset_manager.h>
 #include <android/asset_manager_jni.h>
@@ -23,12 +24,14 @@
 #include "emu.h"
 #include "core/io.h"
 #include "core/kml.h"
+#include "core/hpil.h"
 #include "core/ops.h"
 #include "win32-layer.h"
 #include "android-portcfg.h"
+#include "lif71.h"
 
 extern AAssetManager * assetManager;
-static jobject mainActivity = NULL;
+jobject mainActivity = NULL;
 jobject bitmapMainScreen = NULL;
 AndroidBitmapInfo androidBitmapInfo;
 //RECT mainViewRectangleToUpdate = { 0, 0, 0, 0 };
@@ -54,10 +57,13 @@ extern void win32Init();
 extern void draw();
 extern BOOL buttonDown(int x, int y);
 extern void buttonUp(int x, int y);
+extern int touchDown(int x, int y);
+extern void releaseButton(int button);
 extern void keyDown(int virtKey);
 extern void keyUp(int virtKey);
 
 
+extern BOOL AndroidReloadBusy(void);
 JavaVM *java_machine;
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
     java_machine = vm;
@@ -311,6 +317,7 @@ int openSerialPort(const TCHAR * serialPort) {
 		jclass mainActivityClass = (*jniEnv)->GetObjectClass(jniEnv, mainActivity);
 		if(mainActivityClass) {
 			jmethodID midStr = (*jniEnv)->GetMethodID(jniEnv, mainActivityClass, "openSerialPort", "(Ljava/lang/String;)I");
+			if (midStr == NULL) { (*jniEnv)->ExceptionClear(jniEnv); (*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass); return -1; } // Java side has no serial-port support
 			jstring utfFileURL = (*jniEnv)->NewStringUTF(jniEnv, serialPort);
 			result = (*jniEnv)->CallIntMethod(jniEnv, mainActivity, midStr, utfFileURL);
 			(*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass);
@@ -326,6 +333,7 @@ int closeSerialPort(int serialPortId) {
 		jclass mainActivityClass = (*jniEnv)->GetObjectClass(jniEnv, mainActivity);
 		if(mainActivityClass) {
 			jmethodID midStr = (*jniEnv)->GetMethodID(jniEnv, mainActivityClass, "closeSerialPort", "(I)I");
+			if (midStr == NULL) { (*jniEnv)->ExceptionClear(jniEnv); (*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass); return -1; } // Java side has no serial-port support
 			result = (*jniEnv)->CallIntMethod(jniEnv, mainActivity, midStr, serialPortId);
 			(*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass);
 		}
@@ -340,6 +348,7 @@ int setSerialPortParameters(int serialPortId, int baudRate) {
 		jclass mainActivityClass = (*jniEnv)->GetObjectClass(jniEnv, mainActivity);
 		if(mainActivityClass) {
 			jmethodID midStr = (*jniEnv)->GetMethodID(jniEnv, mainActivityClass, "setSerialPortParameters", "(II)I");
+			if (midStr == NULL) { (*jniEnv)->ExceptionClear(jniEnv); (*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass); return -1; } // Java side has no serial-port support
 			result = (*jniEnv)->CallIntMethod(jniEnv, mainActivity, midStr, serialPortId, baudRate);
 			(*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass);
 		}
@@ -354,6 +363,7 @@ int readSerialPort(int serialPortId, LPBYTE buffer, int nNumberOfBytesToRead) {
 		jclass mainActivityClass = (*jniEnv)->GetObjectClass(jniEnv, mainActivity);
 		if(mainActivityClass) {
 			jmethodID midStr = (*jniEnv)->GetMethodID(jniEnv, mainActivityClass, "readSerialPort", "(II)[B");
+			if (midStr == NULL) { (*jniEnv)->ExceptionClear(jniEnv); (*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass); return 0; } // Java side has no serial-port support
 			jbyteArray readBytes = (jbyteArray)(*jniEnv)->CallObjectMethod(jniEnv, mainActivity, midStr, serialPortId, nNumberOfBytesToRead);
 			nNumberOfReadBytes = (*jniEnv)->GetArrayLength(jniEnv, readBytes);
 			jbyte* elements = (*jniEnv)->GetByteArrayElements(jniEnv, readBytes, NULL);
@@ -375,6 +385,7 @@ int writeSerialPort(int serialPortId, LPBYTE buffer, int bufferSize) {
 		jclass mainActivityClass = (*jniEnv)->GetObjectClass(jniEnv, mainActivity);
 		if(mainActivityClass) {
 			jmethodID midStr = (*jniEnv)->GetMethodID(jniEnv, mainActivityClass, "writeSerialPort", "(I[B)I");
+			if (midStr == NULL) { (*jniEnv)->ExceptionClear(jniEnv); (*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass); return 0; } // Java side has no serial-port support
 
 			jbyteArray javaBuffer = NULL;
 			if(buffer) {
@@ -395,7 +406,8 @@ int serialPortPurgeComm(int serialPortId, int dwFlags) {
 		jclass mainActivityClass = (*jniEnv)->GetObjectClass(jniEnv, mainActivity);
 		if(mainActivityClass) {
 			jmethodID midStr = (*jniEnv)->GetMethodID(jniEnv, mainActivityClass, "serialPortPurgeComm", "(II)I");
-			result = (*jniEnv)->CallIntMethod(jniEnv, mainActivity, midStr, serialPortId);
+			if (midStr == NULL) { (*jniEnv)->ExceptionClear(jniEnv); (*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass); return 0; } // Java side has no serial-port support
+			result = (*jniEnv)->CallIntMethod(jniEnv, mainActivity, midStr, serialPortId, dwFlags);
 			(*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass);
 		}
 	}
@@ -409,6 +421,7 @@ int serialPortSetBreak(int serialPortId) {
 		jclass mainActivityClass = (*jniEnv)->GetObjectClass(jniEnv, mainActivity);
 		if(mainActivityClass) {
 			jmethodID midStr = (*jniEnv)->GetMethodID(jniEnv, mainActivityClass, "serialPortSetBreak", "(I)I");
+			if (midStr == NULL) { (*jniEnv)->ExceptionClear(jniEnv); (*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass); return 0; } // Java side has no serial-port support
 			result = (*jniEnv)->CallIntMethod(jniEnv, mainActivity, midStr, serialPortId);
 			(*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass);
 		}
@@ -423,6 +436,7 @@ int serialPortClearBreak(int serialPortId) {
 		jclass mainActivityClass = (*jniEnv)->GetObjectClass(jniEnv, mainActivity);
 		if(mainActivityClass) {
 			jmethodID midStr = (*jniEnv)->GetMethodID(jniEnv, mainActivityClass, "serialPortClearBreak", "(I)I");
+			if (midStr == NULL) { (*jniEnv)->ExceptionClear(jniEnv); (*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass); return 0; } // Java side has no serial-port support
 			result = (*jniEnv)->CallIntMethod(jniEnv, mainActivity, midStr, serialPortId);
 			(*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass);
 		}
@@ -556,15 +570,46 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_draw(JNIEnv *env, 
     draw();
 }
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_buttonDown(JNIEnv *env, jobject thisz, jint x, jint y) {
+    if (AndroidReloadBusy()) return JNI_FALSE;
     return buttonDown(x, y) ? JNI_TRUE : JNI_FALSE;
 }
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_buttonUp(JNIEnv *env, jobject thisz, jint x, jint y) {
+    if (AndroidReloadBusy()) return;
     buttonUp(x, y);
 }
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_touchDown(JNIEnv *env, jobject thisz, jint x, jint y) {
+    if (AndroidReloadBusy()) return -1;
+    return touchDown(x, y);
+}
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_releaseButton(JNIEnv *env, jobject thisz, jint button) {
+    if (AndroidReloadBusy()) return;
+    releaseButton(button);
+}
+extern __thread BOOL bSyntheticKeyTap, bSyntheticKeyFailed;
+extern __thread DWORD dwSyntheticKeyStarted;
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_keyTap(JNIEnv *env, jobject thisz, jint virtKey, jboolean shift) {
+    if (AndroidReloadBusy()) return JNI_FALSE;
+    // Keep each queued IME press/release pair in one UI turn. All input uses
+    // the original 50 ms minimum, plus a bounded IME-only ROM scan wait.
+    if (nState != SM_RUN || !bDocumentAvail) return JNI_FALSE;
+    bSyntheticKeyTap=TRUE; bSyntheticKeyFailed=FALSE;
+    dwSyntheticKeyStarted=timeGetTime();
+    if (shift) keyDown(16);
+    if (!bSyntheticKeyFailed) keyDown(virtKey);
+    // ENTER can start a long-running BASIC/HP-IL command. Its release is
+    // physical immediately; ROM need not rescan it before executing that command.
+    if (virtKey==13) bSyntheticKeyTap=FALSE;
+    keyUp(virtKey);
+    if (shift) keyUp(16);
+    bSyntheticKeyTap=FALSE;
+    return bSyntheticKeyFailed ? JNI_FALSE : JNI_TRUE;
+}
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_keyDown(JNIEnv *env, jobject thisz, jint virtKey) {
+    if (AndroidReloadBusy()) return;
     keyDown(virtKey);
 }
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_keyUp(JNIEnv *env, jobject thisz, jint virtKey) {
+    if (AndroidReloadBusy()) return;
     keyUp(virtKey);
 }
 
@@ -640,13 +685,10 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getMacroState(JNIE
 }
 
 
+extern void lif71_clear_snapshot(void);
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *env, jobject thisz, jstring kmlFilename, jstring kmlFolder) {
-    if (bDocumentAvail) {
-        SwitchToState(SM_INVALID);
-        if(bAutoSave) {
-            SaveDocument();
-        }
-    }
+    lif71_clear_snapshot();
+    if (bDocumentAvail) SwitchToState(SM_INVALID);
 
     const char *filenameUTF8 = (*env)->GetStringUTFChars(env, kmlFilename, NULL);
     chooseCurrentKmlMode = ChooseKmlMode_FILE_NEW;
@@ -687,16 +729,16 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *
     }
     return result;
 }
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileOpen(JNIEnv *env, jobject thisz, jstring stateFilename, jstring kmlFolder) {
-    if (bDocumentAvail) {
-        SwitchToState(SM_INVALID);
-        if(bAutoSave) {
-            SaveDocument();
-        }
-    }
-    const char *stateFilenameUTF8 = (*env)->GetStringUTFChars(env, stateFilename, NULL);
-    _tcscpy(szBufferFilename, stateFilenameUTF8);
-	(*env)->ReleaseStringUTFChars(env, stateFilename, stateFilenameUTF8);
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateFromFd(JNIEnv *env, jobject thisz, jstring stateFilename, jstring kmlFolder, jint fd) {
+    const char *filename = (*env)->GetStringUTFChars(env, stateFilename, NULL);
+    if (!filename) return FALSE;
+    BOOL valid = strlen(filename) < sizeof(szBufferFilename);
+    if (valid) _tcscpy(szBufferFilename, filename);
+    (*env)->ReleaseStringUTFChars(env, stateFilename, filename);
+    if (!valid) return FALSE;
+
+    lif71_clear_snapshot();
+    if (bDocumentAvail) SwitchToState(SM_INVALID);
 
 	chooseCurrentKmlMode = ChooseKmlMode_FILE_OPEN;
 	if(kmlFolder) {
@@ -716,7 +758,9 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileOpen(JNIEnv 
 
 	kmlFileNotFound = FALSE;
     lastKMLFilename[0] = '\0';
-    BOOL result = OpenDocument(szBufferFilename);
+    struct _HANDLE file = { .handleType = HANDLE_TYPE_FILE, .fileDescriptor = fd };
+    securityExceptionOccured = FALSE;
+    BOOL result = OpenDocument(szBufferFilename, &file);
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
     mainViewResizeCallback(nBackgroundW, nBackgroundH);
     if(result) {
@@ -733,41 +777,40 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileOpen(JNIEnv 
     }
     return result;
 }
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileSave(JNIEnv *env, jobject thisz) {
-    // szBufferFilename must be set before calling that!!!
-    BOOL result = FALSE;
-    if (bDocumentAvail)
-    {
-        SwitchToState(SM_INVALID);
-        result = SaveDocument();
-        //SaveMapViewToFile(pbyPort2);
-        SwitchToState(SM_RUN);
-    }
-    return result;
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_isStateFdReadWrite(JNIEnv *env, jobject thisz, jint fd) {
+    int flags = fcntl(fd, F_GETFL);
+    return flags >= 0 && (flags & (O_ACCMODE | O_APPEND)) == O_RDWR ? JNI_TRUE : JNI_FALSE;
 }
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileSaveAs(JNIEnv *env, jobject thisz, jstring newStateFilename) {
-    const char *newStateFilenameUTF8 = (*env)->GetStringUTFChars(env, newStateFilename , NULL) ;
 
-    BOOL result = FALSE;
-    if (bDocumentAvail)
-    {
-        SwitchToState(SM_INVALID);
-        _tcscpy(szBufferFilename, newStateFilenameUTF8);
-        result = SaveDocumentAs(szBufferFilename);
-        //SaveMapViewToFile(pbyPort2);
-        SwitchToState(SM_RUN);
-    }
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateToFd(JNIEnv *env, jobject thisz, jint fd) {
+    if (!bDocumentAvail) return JNI_FALSE;
 
-    (*env)->ReleaseStringUTFChars(env, newStateFilename, newStateFilenameUTF8);
-    return result;
+    struct _HANDLE file = { .handleType = HANDLE_TYPE_FILE, .fileDescriptor = fd };
+    // Port Configuration can already have paused the CPU and dismounted its ports.
+    UINT previous = SwitchToState(SM_INVALID);
+    BOOL result = SaveDocumentToHandle(&file);
+    SwitchToState(previous);
+    return result ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_canSaveStateAs(JNIEnv *env, jobject thisz, jstring name) {
+    return bDocumentAvail && (*env)->GetStringUTFLength(env, name) < sizeof(szCurrentFilename);
+}
+
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setSavedStateFilename(JNIEnv *env, jobject thisz, jstring name) {
+    // The caller validates the length and commits the complete file before adopting its name.
+    const char *filename = (*env)->GetStringUTFChars(env, name, NULL);
+    if (!filename) return;
+    _tcscpy(szCurrentFilename, filename);
+    (*env)->ReleaseStringUTFChars(env, name, filename);
+    SetWindowPathTitle(szCurrentFilename);
 }
 
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileClose(JNIEnv *env, jobject thisz) {
+    lif71_clear_snapshot();
     if (bDocumentAvail)
     {
         SwitchToState(SM_INVALID);
-        if(bAutoSave)
-            SaveDocument();
         ResetDocument();
         SetWindowTitle(NULL);
         szKmlTitle[0] = '\0';
@@ -776,18 +819,6 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileClose(JNIEnv
         return TRUE;
     }
     return FALSE;
-}
-
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectLoad(JNIEnv *env, jobject thisz, jstring filename) {
-    return TRUE;
-}
-
-JNIEXPORT jobjectArray JNICALL Java_org_emulator_calculator_NativeLib_getObjectsToSave(JNIEnv *env, jobject thisz) {
-    return NULL;
-}
-
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectSave(JNIEnv *env, jobject thisz, jstring filename, jbooleanArray objectsToSaveItemChecked) {
-    return TRUE;
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onViewCopy(JNIEnv *env, jobject thisz, jobject bitmapScreen) {
@@ -891,11 +922,36 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onStackPaste(JNIEn
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onViewReset(JNIEnv *env, jobject thisz) {
+    lif71_clear_snapshot();
     if (nState != SM_RUN)
         return;
     SwitchToState(SM_SLEEP);
     CpuReset();							// register setting after Cpu Reset
     SwitchToState(SM_RUN);
+}
+
+// The script in use is read again: the Large Screen makes its face anew for a
+// choice of its menu, with the calculator as it is
+// Slow part, on the thread of the caller (a worker, never the UI thread: the face of a large
+// screen takes seconds to make). The calculator stays paused until AndroidReloadKmlEnd().
+BOOL AndroidReloadKmlBegin(UINT *oldState) {
+    *oldState = SwitchToState(SM_INVALID);
+    chooseCurrentKmlMode = ChooseKmlMode_CHANGE_KML;
+    BOOL ok = InitKML(szCurrentKml, FALSE);
+    chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
+    return ok;
+}
+
+// Short part, on the UI thread: the view takes the new picture, the calculator goes on
+void AndroidReloadKmlEnd(BOOL ok, UINT oldState) {
+    if (ok) {
+        mainViewResizeCallback(nBackgroundW, nBackgroundH);
+        draw();
+        if (pbyRom) SwitchToState(oldState == SM_RUN ? SM_RUN : oldState);
+    } else {
+        ResetDocument();
+        SetWindowTitle(NULL);
+    }
 }
 
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onViewScript(JNIEnv *env, jobject thisz, jstring kmlFilename, jstring kmlFolder) {
@@ -942,6 +998,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onViewScript(JNIEn
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
 
     if(bSucc) {
+        EnsureTerminalHpil();				// a Large Screen face brings the HP-IL interface it needs
         mainViewResizeCallback(nBackgroundW, nBackgroundH);
         draw();
         if (Chipset.wRomCrc != wRomCrc)		// ROM changed
@@ -969,6 +1026,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupSave(JNIEn
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupRestore(JNIEnv *env, jobject thisz) {
+    lif71_clear_snapshot();
     SwitchToState(SM_INVALID);
     RestoreBackup();
     if (pbyRom) SwitchToState(SM_RUN);
@@ -1033,6 +1091,16 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setConfiguration(J
     } else if(_tcscmp(_T("settings_macro"), configKey) == 0) {
         bMacroRealSpeed = (BOOL)intValue1;
         nMacroTimeout = 500 - intValue2;
+    } else if(_tcscmp(_T("settings_serial_slowdown"), configKey) == 0) {
+        serialPortSlowDown = (BOOL)intValue1;		// slow down the serial interface to real speed
+    } else if(_tcscmp(_T("settings_hpil_real_devices"), configKey) == 0) {
+        bHpilRealDevices = (BOOL)intValue1;			// real IL hardware connected over a Pil-Box
+    } else if(_tcscmp(_T("settings_hpil_enable_rfc"), configKey) == 0) {
+        bEnableRFC = (BOOL)intValue1;				// send a RFC frame behind a CMD frame
+    } else if(_tcscmp(_T("settings_hpil_loop_timeout"), configKey) == 0) {
+        dwHpilLoopTimeout = (DWORD)intValue1;		// in ms, applied when the HP-IL module is (re)mounted
+    } else if(_tcscmp(_T("settings_hpil_connect_timeout"), configKey) == 0) {
+        dwHpilConnectTimeout = (DWORD)intValue1;	// in us, 0xFFFFFFFF = blocking connect
     }
 
     if(configKey)
@@ -1073,7 +1141,11 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getScreenWidthNati
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getScreenHeightNative(JNIEnv *env, jobject thisz) {
 	INT nxSize,nySize;
 	GetSizeLcdBitmap(&nxSize,&nySize);	// get LCD size
-	return nySize / nLcdZoom;
+	// with Zoomxy the dot height (nLcdyZoom) differs from its width: the
+	// native pixel grid is x / nLcdZoom wide and y / nLcdyZoom tall. Before
+	// the LCD bitmap exists nLcdyZoom is still unset ((UINT) -1), so fall
+	// back to the square Zoom behaviour there.
+	return nySize / (nLcdyZoom != (UINT) -1 ? nLcdyZoom : nLcdZoom);
 }
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getLCDBackgroundColor(JNIEnv *env, jobject thisz) {
 	if (hMainDC) {
@@ -1140,6 +1212,15 @@ JNIEXPORT void JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_editPo
     SwitchToState(nOldState);
 }
 
+// Is the HP-71B off, so that its modules can change? 0: on (display on);
+// 1: display off, but the CPU still runs its power-down code; 2: off and
+// asleep (SHUTDN). Save switches it off and waits for 2, as emu-web's Apply.
+JNIEXPORT jint JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_calculatorOffState(JNIEnv *env, jclass clazz) {
+    if ((Chipset.dd[MASTER].IORam[DD1CTL & 0xFF] & DON) != 0)
+        return 0;
+    return Chipset.Shutdn ? 2 : 1;
+}
+
 JNIEXPORT jint JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_getPortCfgModuleIndex(JNIEnv *env, jobject thisz, jint port) {
     PPORTCFG psCfg = psPortCfg[port];
     if(!psCfg)
@@ -1201,9 +1282,9 @@ JNIEXPORT jint JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_getPor
             case PORT_DATA_PORT_IN:
                 return psCfg->wPortIn;
             case PORT_DATA_TCP_PORT_OUT:
-                return psCfg->psTcp->wPortOut;
+                return psCfg->psTcp ? psCfg->psTcp->wPortOut : -1;
             case PORT_DATA_TCP_PORT_IN:
-                return psCfg->psTcp->wPortIn;
+                return psCfg->psTcp ? psCfg->psTcp->wPortIn : -1;
             case PORT_DATA_NEXT_INDEX:
                 if(psCfg->pNext)
                     return portIndex + 1;
@@ -1235,13 +1316,12 @@ JNIEXPORT jstring JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_get
     if(psCfg) {
         switch (portDataType) {
             case PORT_DATA_FILENAME:
-                if(psCfg->szFileName == NULL) return NULL;
                 return (*env)->NewStringUTF(env, psCfg->szFileName);
             case PORT_DATA_ADDR_OUT:
-                if(psCfg->szFileName == NULL) return NULL;
+                if(psCfg->lpszAddrOut == NULL) return NULL;
                 return (*env)->NewStringUTF(env, psCfg->lpszAddrOut);
             case PORT_DATA_TCP_ADDR_OUT:
-                if(psCfg->szFileName == NULL) return NULL;
+                if(psCfg->psTcp == NULL || psCfg->psTcp->lpszAddrOut == NULL) return NULL;
                 return (*env)->NewStringUTF(env, psCfg->psTcp->lpszAddrOut);
             default:
                 ;
@@ -1301,9 +1381,11 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_se
 //                psCfg->psTcp->lpszAddrOut = value;
 //                return JNI_TRUE;
             case PORT_DATA_TCP_PORT_OUT:
+                if(psCfg->psTcp == NULL) return JNI_FALSE;
                 psCfg->psTcp->wPortOut = (WORD)value;
                 return JNI_TRUE;
             case PORT_DATA_TCP_PORT_IN:
+                if(psCfg->psTcp == NULL) return JNI_FALSE;
                 psCfg->psTcp->wPortIn = (WORD)value;
                 return JNI_TRUE;
 //            case PORT_DATA_NEXT_INDEX:
@@ -1396,7 +1478,7 @@ JNIEXPORT void JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_addNew
     PPORTCFG *ppsCfg;
     ppsCfg = &psPortCfg[nActPort];	// root of module
     {
-        INT nItem,nIndex;
+        INT nIndex;				// nItem is the selected-position parameter, do not shadow it
 
         // something selected
         if (nItem != -1)
@@ -1496,56 +1578,27 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_ap
 
     psCfg = *CfgModule(nPort);				// module in queue to configure
 
-    // module type combobox
-    //VERIFY((i = (INT) SendDlgItemMessage(hDlg,IDC_CFG_TYPE,CB_GETCURSEL,0,0)) != CB_ERR);
-    psCfg->nType = (UINT)portDataType; //sModType[i].dwData;
+    if (portDataType < TYPE_RAM || portDataType > TYPE_HPIL) return JNI_FALSE;
+    LPBYTE image = NULL;
+    psCfg->nType = (UINT)portDataType;
+    psCfg->dwBase = portDataType == TYPE_HRD ? portDataHardAddr : 0;
 
-    // hard wired address
-    psCfg->dwBase = 0x00000;
+    const char *path = (*env)->GetStringUTFChars(env, portDataFilename, NULL);
+    if (!path) return JNI_FALSE;
+    size_t length = strlen(path);
+    if (length < sizeof(psCfg->szFileName)) memcpy(psCfg->szFileName, path, length + 1);
+    (*env)->ReleaseStringUTFChars(env, portDataFilename, path);
+    if (length >= sizeof(psCfg->szFileName)) return JNI_FALSE;
 
-    // filename
-    //GetDlgItemText(hDlg,IDC_CFG_FILE,psCfg->szFileName,ARRAYSIZEOF(psPortCfg[0]->szFileName));
-    const char *portDataFilenameUTF8 = (*env)->GetStringUTFChars(env, portDataFilename, NULL) ;
-    _tcsncpy(psCfg->szFileName, portDataFilenameUTF8, ARRAYSIZEOF(psPortCfg[0]->szFileName));
-    (*env)->ReleaseStringUTFChars(env, portDataFilename, portDataFilenameUTF8);
-
-    switch (psCfg->nType)
-    {
-        case TYPE_RAM:
-            if (*psCfg->szFileName == 0)		// empty filename field
-            {
-                // size combobox
-                //VERIFY((i = (INT) SendDlgItemMessage(hDlg,IDC_CFG_SIZE,CB_GETCURSEL,0,0)) != CB_ERR);
-                dwChipSize = portDataSize; //sMod[i].dwData;
-                bSucc = (dwChipSize != 0);
-            }
-            else								// given filename
-            {
-                LPBYTE pbyData;
-
-                // get RAM size from filename content
-                if ((bSucc = MapFile(psCfg->szFileName,&pbyData,&dwChipSize)))
-                {
-                    // independent RAM signature in file header?
-                    bSucc = dwChipSize >= 8 && (Npack(pbyData,8) == IRAMSIG);
-                    free(pbyData);
-                }
-            }
-            break;
-        case TYPE_HRD:
-            // hard wired address
-            //VERIFY((i = (INT) SendDlgItemMessage(hDlg,IDC_CFG_HARDADDR,CB_GETCURSEL,0,0)) != CB_ERR);
-            psCfg->dwBase = portDataHardAddr; //sHrdAddr[i].dwData;
-            // no break;
-        case TYPE_ROM:
-        case TYPE_HPIL:
-            // filename
-            bSucc = MapFile(psCfg->szFileName,NULL,&dwChipSize);
-            break;
-        default:
-            _ASSERT(FALSE);
-            dwChipSize = 0;
-            bSucc = FALSE;
+    // Read once. The picker may no longer be available when Save runs, and
+    // a second read could return a different image than the one validated.
+    if (psCfg->nType == TYPE_RAM && !length) {
+        dwChipSize = portDataSize;
+        bSucc = portDataSize > 0;
+    } else {
+        bSucc = MapFile(psCfg->szFileName, &image, &dwChipSize);
+        if (bSucc && psCfg->nType == TYPE_RAM)
+            bSucc = dwChipSize >= 8 && Npack(image, 8) == IRAMSIG;
     }
 
     // no. of chips combobox
@@ -1603,84 +1656,66 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_ap
         }
     }
 
-    if (bSucc)
-    {
-        _ASSERT(nPort < ARRAYSIZEOF(bChanged));
-        bChanged[nPort]   = TRUE;
-        psCfg->dwSize = dwChipSize;
-        psCfg->bApply = TRUE;
+    if (bSucc && !image) {
+        image = calloc(dwChipSize, 1);
+        bSucc = image != NULL;
     }
-
-    return bSucc ? JNI_TRUE : JNI_FALSE;
-}
-JNIEXPORT jboolean JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_dataLoad(JNIEnv *env, jobject thisz, jint port, jint portIndex, jstring filename) {
-    const char *filenameUTF8 = (*env)->GetStringUTFChars(env, filename , NULL) ;
-
-    LPBYTE pbyData;
-    DWORD  dwSize;
-
-    PPORTCFG psCfg = getPortCfg(port, portIndex);
-
-    _ASSERT(psCfg != NULL);			// item has data
-
-    // RAM with data
-    _ASSERT(psCfg->nType == TYPE_RAM && psCfg->pbyData != NULL);
-
-    if (MapFile(filenameUTF8,&pbyData,&dwSize) == TRUE)
-    {
-        // different size or not independent RAM signature
-        if (psCfg->dwSize != dwSize || Npack(pbyData,8) != IRAMSIG)
-        {
-            free(pbyData);
-            AbortMessage(_T("This file cannot be loaded."));
-            (*env)->ReleaseStringUTFChars(env, filename, filenameUTF8);
-            return JNI_FALSE;
-        }
-
-        Chipset.HST |= MP;			// module pulled
-
-        // overwrite the data in the port memory
-        CopyMemory(psCfg->pbyData,pbyData,psCfg->dwSize);
-        free(pbyData);
-    }
-
-    (*env)->ReleaseStringUTFChars(env, filename, filenameUTF8);
-    return JNI_TRUE;
-}
-JNIEXPORT jboolean JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_dataSave(JNIEnv *env, jobject thisz, jint port, jint portIndex, jstring filename) {
-    const char *filenameUTF8 = (*env)->GetStringUTFChars(env, filename , NULL) ;
-
-    HANDLE hFile;
-    DWORD  dwPos,dwWritten;
-    BYTE   byData;
-
-    PPORTCFG psCfg = getPortCfg(port, portIndex);
-    _ASSERT(psCfg != NULL);			// item has data
-
-    // RAM with data
-    _ASSERT(psCfg->nType == TYPE_RAM && psCfg->pbyData != NULL);
-
-    SetCurrentDirectory(szEmuDirectory);
-    hFile = CreateFile(filenameUTF8,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,0,NULL);
-    SetCurrentDirectory(szCurrentDirectory);
-
-    // error, couldn't create a new file
-    if (hFile == INVALID_HANDLE_VALUE)
-    {
-        AbortMessage(_T("This file cannot be created."));
-        (*env)->ReleaseStringUTFChars(env, filename, filenameUTF8);
+    if (!bSucc) {
+        free(image);
         return JNI_FALSE;
     }
 
-    for (dwPos = 0; dwPos < psCfg->dwSize; dwPos += 2)
-    {
-        byData = (psCfg->pbyData[dwPos+1] << 4) | psCfg->pbyData[dwPos];
-        WriteFile(hFile,&byData,sizeof(byData),&dwWritten,NULL);
-    }
-    CloseHandle(hFile);
-
-    (*env)->ReleaseStringUTFChars(env, filename, filenameUTF8);
+    free(psCfg->pendingImage);
+    psCfg->pendingImage = image;
+    bChanged[nPort] = TRUE;
+    psCfg->dwSize = dwChipSize;
+    psCfg->bApply = TRUE;
     return JNI_TRUE;
+}
+JNIEXPORT jboolean JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_dataLoad(JNIEnv *env, jobject thisz, jint port, jint portIndex, jstring filename) {
+    PPORTCFG psCfg = getPortCfg(port, portIndex);
+    if (!psCfg || psCfg->nType != TYPE_RAM || !psCfg->pbyData || psCfg->dwSize < 8) return JNI_FALSE;
+    const char *path = (*env)->GetStringUTFChars(env, filename, NULL);
+    if (!path) return JNI_FALSE;
+    LPBYTE data;
+    DWORD size;
+    BOOL loaded = MapFile(path, &data, &size);
+    (*env)->ReleaseStringUTFChars(env, filename, path);
+    if (!loaded) return JNI_FALSE;
+
+    // Only replace live RAM after checking the complete independent RAM image.
+    BOOL valid = size == psCfg->dwSize && Npack(data, 8) == IRAMSIG;
+    if (valid) {
+        Chipset.HST |= MP;  // module pulled
+        CopyMemory(psCfg->pbyData, data, size);
+    }
+    free(data);
+    return valid ? JNI_TRUE : JNI_FALSE;
+}
+JNIEXPORT jboolean JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_dataSave(JNIEnv *env, jobject thisz, jint port, jint portIndex, jstring filename) {
+    PPORTCFG psCfg = getPortCfg(port, portIndex);
+    if (!psCfg || psCfg->nType != TYPE_RAM || !psCfg->pbyData || !psCfg->dwSize) return JNI_FALSE;
+    const char *path = (*env)->GetStringUTFChars(env, filename, NULL);
+    if (!path) return JNI_FALSE;
+    SetCurrentDirectory(szEmuDirectory);
+    HANDLE file = CreateFile(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    SetCurrentDirectory(szCurrentDirectory);
+    (*env)->ReleaseStringUTFChars(env, filename, path);
+    if (file == INVALID_HANDLE_VALUE) return JNI_FALSE;
+
+    BYTE buffer[4096];
+    BOOL ok = TRUE;
+    for (DWORD pos = 0; pos < psCfg->dwSize && ok; ) {
+        DWORD count = psCfg->dwSize - pos;
+        if (count > 2 * sizeof(buffer)) count = 2 * sizeof(buffer);
+        DWORD bytes = lif71_pack_nibbles(buffer, psCfg->pbyData + pos, count);
+        DWORD written = 0;
+        ok = WriteFile(file, buffer, bytes, &written, NULL) && written == bytes;
+        pos += count;
+    }
+    if (ok) ok = SetEndOfFile(file);
+    if (!CloseHandle(file)) ok = FALSE;
+    return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_modifyOriginalTCPData(JNIEnv *env, jobject thisz, jint port, jint portIndex) {
@@ -1696,4 +1731,31 @@ JNIEXPORT void JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_modify
         psCfg->psTcp->wPortOut = psCfg->wPortOut;
         psCfg->psTcp->wPortIn  = psCfg->wPortIn;
     }
+}
+#include "FACE.H"
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getFaceOrientation(
+        JNIEnv *env, jclass cls) {
+    if (!pbyRom || !FaceAlternateSize(NULL, NULL)) return 0;
+    return nBackgroundW > nBackgroundH ? 2 : 1;
+}
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_orientFace(
+        JNIEnv *env, jclass cls, jboolean landscape) {
+    int w, h;
+    if (!pbyRom || !FaceAlternateSize(&w, &h) || (w > h) != !!landscape) return;
+    UINT previous = SwitchToState(SM_INVALID);
+    FaceFrame *frame = NULL;
+    EnterCriticalSection(&csGDILock);
+    BOOL changed = FaceSwitchOrientation(&frame);
+    LeaveCriticalSection(&csGDILock);
+    if (changed) {
+        mainViewResizeCallback(nBackgroundW, nBackgroundH);
+        draw();
+    }
+    SwitchToState(previous);
+}
+
+extern void SetFaceResolution(int width, int height);
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setFaceResolution(
+        JNIEnv *env, jclass cls, jint width, jint height) {
+    SetFaceResolution(width, height);
 }

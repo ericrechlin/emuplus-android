@@ -3,7 +3,8 @@
 
 # Sets the minimum version of CMake required to build the native library.
 
-cmake_minimum_required(VERSION 3.4.1)
+cmake_minimum_required(VERSION 3.13)
+project(emu71plus C CXX)
 
 #add_compile_options(-DDEBUG_SOUND)
 #add_compile_options(-DDEBUG_DEBUGGER)
@@ -39,7 +40,15 @@ if(CMAKE_BUILD_TYPE STREQUAL Release)
 	add_compile_options(-Ofast)
 endif()
 
-include_directories(src/main/cpp/win32)
+set(PLUS ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/emu71plus)
+# The shared Android layer (common/) comes first; this app's own headers
+# (common-config.h, win32-plus.h) are in src/main/cpp.
+include_directories(../common/cpp/win32 src/main/cpp/core src/main/cpp/include-case ${PLUS} ../common/cpp)
+get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+add_compile_options(-ffile-prefix-map=${REPO_ROOT}=. -fno-strict-aliasing)
+add_compile_definitions(NP_FACE_EMBED)
+set_source_files_properties(${PLUS}/face/face.c PROPERTIES COMPILE_DEFINITIONS "fopen=android_face_open")
+set_source_files_properties(${PLUS}/face/face.c ${PLUS}/face/face_raster.c PROPERTIES COMPILE_OPTIONS "-fno-fast-math;-ffp-contract=off")
 
 # Creates and names a library, sets it as either STATIC
 # or SHARED, and provides the relative paths to its source code.
@@ -55,7 +64,14 @@ add_library( # Sets the name of the library.
         # Provides a relative path to your source file(s).
 
 #        src/main/cpp/core/cursor.c
-#        src/main/cpp/core/debugger.c
+        ${PLUS}/face/face.c
+        ${PLUS}/face/face_raster.c
+        src/main/cpp/core/annunc-plus.c
+        src/main/cpp/core/facewin-plus.c
+        src/main/cpp/core/face-plus.c
+        src/main/cpp/core/scale-plus.c
+        src/main/cpp/core/scalepix-plus.c
+        src/main/cpp/android-face.c
         src/main/cpp/core/disasm.c
         src/main/cpp/core/dismem.c
         src/main/cpp/core/display.c
@@ -85,14 +101,42 @@ add_library( # Sets the name of the library.
         src/main/cpp/core/stack.c
         src/main/cpp/core/symbfile.c
         src/main/cpp/core/tcpip.c #NEW
+        src/main/cpp/core/hpildisk.c # internal HP-IL drives
+        src/main/cpp/core/lif.c
+        src/main/cpp/core/imgfile.c
+        src/main/cpp/core/terminal.c
+        src/main/cpp/core/hp71file.c
+        src/main/cpp/core/loadprog.c
         src/main/cpp/core/timer.c
 
-        src/main/cpp/win32-layer.c
+        ../common/cpp/win32-layer.c
+        src/main/cpp/win32-extras.c # Win32 pieces for HP-IL drives and the program loader
+        ../common/cpp/win32-socket.c # winsock shim over POSIX (host-testable)
+        ../common/cpp/win32-string.c # bounded lstrcpyn/GetFullPathName (host-testable)
+        ../common/cpp/bmp-rle.c
+        src/main/cpp/android-lif.c
+        src/main/cpp/lif71.c # LIF codec + HP-71 file header model (host-testable)
+        ../common/cpp/android-debugger.c
         src/main/cpp/android-layer.c
         src/main/cpp/android-portcfg.c # portcfg.c rewrite
         src/main/cpp/android-emu.c # Emu71.c rewrite
         src/main/cpp/emu-jni.c
+        src/main/cpp/android-hpilvid.c # HPILVID.C adapter: the video device of the Large Screen
+        src/main/cpp/android-terminal.c # the Large Screen view (SCALEWIN.C terminal code)
+        src/main/cpp/android-imgfile.c # IMGFILEW.C for the file system of Android
+        src/main/cpp/android-loadprog.c # File, Load Program: the UI of LOADPROG.C on Android
+        src/main/cpp/android-doslink.cpp # the DOSLINK device on the loop
+        ${PLUS}/ilper/IldevBase.cpp
+        ${PLUS}/ilper/Ildrive.cpp
+        ${PLUS}/ilper/bridge.cpp
+        ${PLUS}/ilvideo/Vid80Dev.cpp
+        ${PLUS}/ilvideo/Vid80Display.c
 )
+set_source_files_properties(
+        src/main/cpp/android-doslink.cpp
+        ${PLUS}/ilper/IldevBase.cpp ${PLUS}/ilper/Ildrive.cpp ${PLUS}/ilper/bridge.cpp
+        ${PLUS}/ilvideo/Vid80Dev.cpp
+        PROPERTIES COMPILE_OPTIONS "-std=c++17;-fexceptions;-frtti")
 
 # Specifies libraries CMake should link to your target library. You
 # can link multiple libraries, such as libraries you define in this
@@ -104,3 +148,6 @@ target_link_libraries( # Specifies the target library.
         jnigraphics
         OpenSLES
         log)
+target_include_directories(native-lib PRIVATE src/main/cpp)
+# Android 15+ devices may use 16 KB pages (checked by common/tools/check-16k-pages).
+target_link_options(native-lib PRIVATE "-Wl,-z,max-page-size=16384")

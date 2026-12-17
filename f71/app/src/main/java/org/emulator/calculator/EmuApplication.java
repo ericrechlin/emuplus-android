@@ -15,11 +15,17 @@
 package org.emulator.calculator;
 
 import android.app.Application;
+import android.content.Context;
 import androidx.preference.PreferenceManager;
 
 public class EmuApplication extends Application {
 
 	private static Settings customPreferenceDataStore;
+	private static Context context;
+
+	static Context getContext() {
+		return context;
+	}
 
 	public static Settings getSettings() {
 		return customPreferenceDataStore;
@@ -27,7 +33,10 @@ public class EmuApplication extends Application {
 
 	@Override
 	public void onCreate() {
+		context = this;
 		customPreferenceDataStore = new Settings(PreferenceManager.getDefaultSharedPreferences(this));
+		// Read embedded settings through the recovery copy of an interrupted save.
+		Settings.setStateFileOpener(StateFile::openRead);
 		super.onCreate();
 	}
 }

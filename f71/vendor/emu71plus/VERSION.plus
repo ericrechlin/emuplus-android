@@ -1,0 +1,11 @@
+/* Windows version. BUILD counts executable builds. FACE is zero on Windows. */
+#define PLUS_MAJOR 1
+#define PLUS_MINOR 20
+#define PLUS_BUILD 20
+#define PLUS_FACE 0
+
+#define PLUS_STR_INNER(n) #n
+#define PLUS_STR(n) PLUS_STR_INNER(n)
+#define PLUS_NUMBERS PLUS_MAJOR,PLUS_MINOR,PLUS_BUILD,PLUS_FACE
+#define PLUS_RELEASE PLUS_STR(PLUS_MAJOR) "." PLUS_STR(PLUS_MINOR)
+#define PLUS_VERSION PLUS_RELEASE "." PLUS_STR(PLUS_BUILD) "." PLUS_STR(PLUS_FACE)

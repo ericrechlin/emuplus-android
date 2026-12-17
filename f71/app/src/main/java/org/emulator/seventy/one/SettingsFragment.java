@@ -17,6 +17,7 @@ package org.emulator.seventy.one;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.BlendMode;
@@ -82,9 +83,18 @@ public class SettingsFragment extends AppCompatDialogFragment {
 		setStyle(AppCompatDialogFragment.STYLE_NO_FRAME, R.style.AppTheme);
 	}
 
+	@Override
+	public void onDismiss(@NonNull DialogInterface dialog) {
+		// Also deliver the changed keys when the dialog is dismissed by
+		// tapping outside or via a state loss, not only via Back/toolbar.
+		dialogResult();
+		super.onDismiss(dialog);
+	}
+
 	@NonNull
 	@Override
 	public Dialog onCreateDialog(Bundle savedInstanceState) {
+        resultDelivered = false;
 		Dialog dialog = new AppCompatDialog(getContext(), getTheme()) {
 			@Override
 			public void onBackPressed() {
@@ -149,10 +159,13 @@ public class SettingsFragment extends AppCompatDialogFragment {
 	/**
 	 * Common method to handle the result of the dialog.
 	 */
-	private void dialogResult() {
-		if (onSettingsKeyChangedListener != null)
-			onSettingsKeyChangedListener.onSettingsKeyChanged(settingsKeyChanged);
-	}
+    private boolean resultDelivered;
+    private void dialogResult() {
+        if (resultDelivered) return;
+        resultDelivered = true;
+        if (onSettingsKeyChangedListener != null)
+            onSettingsKeyChangedListener.onSettingsKeyChanged(settingsKeyChanged);
+    }
 
 	@Override
 	public void onDestroy() {
@@ -181,7 +194,13 @@ public class SettingsFragment extends AppCompatDialogFragment {
 			getPreferenceManager().setPreferenceDataStore(EmuApplication.getSettings());
 
 			// Load the preferences from an XML resource
-			setPreferencesFromResource(R.xml.pref_general, rootKey);
+			Settings displaySettings = EmuApplication.getSettings();
+            boolean legacyFill = "3".equals(displaySettings.getString("settings_auto_layout", ""));
+            if (legacyFill) {
+                displaySettings.putBoolean("settings_fill_screen", displaySettings.getBoolean("settings_fill_screen", true));
+                displaySettings.putBoolean("settings_stretch_lcd", displaySettings.getBoolean("settings_stretch_lcd", true));
+            }
+            setPreferencesFromResource(R.xml.pref_general, rootKey);
 
 
 			// Sound settings

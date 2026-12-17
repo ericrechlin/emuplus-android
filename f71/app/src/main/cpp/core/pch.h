@@ -97,3 +97,5 @@ typedef LONG   LONG_PTR,  *PLONG_PTR;
                         language='*'\"")
 #endif
 #endif
+
+#define AppMessageBox MessageBox

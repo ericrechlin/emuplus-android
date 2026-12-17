@@ -250,17 +250,6 @@ static INT_PTR OnEditTcpIpSettings(HWND hDlg,PPORTCFG psCfg);
 								(*ppsData)->dwNameSize = 0;
 								(*ppsData)->pszName    = NULL;
 
-								// given filename to preload data?
-								if (*psCfg->szFileName != 0)
-								{
-									// preload data
-									MapFile(psCfg->szFileName,&(*ppsData)->pbyData,&(*ppsData)->sInfo.dwSize);
-								}
-								else
-								{
-									// normal memory allocation
-									(*ppsData)->pbyData = (LPBYTE) calloc((*ppsData)->sInfo.dwSize,sizeof(*(*ppsData)->pbyData));
-								}
 								break;
 							case TYPE_HRD:
 								for (j = 0; j < (*ppsData)->sInfo.dwChips; ++j)
@@ -276,7 +265,6 @@ static INT_PTR OnEditTcpIpSettings(HWND hDlg,PPORTCFG psCfg);
 							case TYPE_ROM:
 								(*ppsData)->dwNameSize = lstrlen(psCfg->szFileName);
 								(*ppsData)->pszName = DuplicateString(psCfg->szFileName);
-								MapFile((*ppsData)->pszName,&(*ppsData)->pbyData,&(*ppsData)->sInfo.dwSize);
 								break;
 							case TYPE_HPIL:
 								// create a copy of the chip data
@@ -312,12 +300,14 @@ static INT_PTR OnEditTcpIpSettings(HWND hDlg,PPORTCFG psCfg);
 
 								(*ppsData)->dwNameSize = lstrlen(psCfg->szFileName);
 								(*ppsData)->pszName = DuplicateString(psCfg->szFileName);
-								MapFile((*ppsData)->pszName,&(*ppsData)->pbyData,&(*ppsData)->sInfo.dwSize);
 								break;
 							default:
 								_ASSERT(FALSE);
 							}
 
+							// For HP-IL this is the ROM after the separate mailbox.
+							(*ppsData)->pbyData = psCfg->pendingImage;
+							psCfg->pendingImage = NULL;
 							(*ppsData)->pNext = psDataNext;
 							ppsData = &(*ppsData)->pNext;
 						}
@@ -627,65 +617,34 @@ static INT_PTR OnEditTcpIpSettings(HWND hDlg,PPORTCFG psCfg);
 //	return 0;
 //}
 
-/*static*/ VOID DelPort(UINT nPort)
+static VOID FreePortCfg(PPORTCFG cfg)
 {
-	PPORTCFG psCfg,psNext;
-
-	// free allocated module memory queue
-	for (psCfg = psPortCfg[nPort]; psCfg != NULL; psCfg = psNext)
-	{
-		if (psCfg->lpszAddrOut != NULL)
-		{
-			free(psCfg->lpszAddrOut);
-		}
-		psNext = psCfg->pNext;				// next module
-		free(psCfg);
-	}
-	psPortCfg[nPort] = NULL;
-	return;
+	free(cfg->pendingImage);
+	free(cfg->lpszAddrOut);
+	// pbyData and psTcp are borrowed from a mounted module.
+	free(cfg);
 }
 
-/*static*/ VOID DelPortCfg(UINT nPort)
+VOID DelPort(UINT nPort)
 {
-	PPORTCFG *ppsCfg,psNext;
-
-	_ASSERT(psPortCfg[nPort] != NULL);
-	ppsCfg = &psPortCfg[nPort];				// root of module
-	if (*ppsCfg != NULL)
+	while (psPortCfg[nPort])
 	{
-		if ((*ppsCfg)->bApply == FALSE)		// 1st module not applied
-		{
-			psNext = (*ppsCfg)->pNext;		// pointer to next module
-
-			// delete module
-			if ((*ppsCfg)->lpszAddrOut != NULL)
-			{
-				free((*ppsCfg)->lpszAddrOut);
-			}
-			free(*ppsCfg);
-			*ppsCfg = psNext;				// next module is now root
-			return;
-		}
-		while ((*ppsCfg)->pNext != NULL)	// not latest module in queue
-		{
-			psNext = (*ppsCfg)->pNext;		// pointer to next module
-			if (psNext->bApply == FALSE)	// next module not applied
-			{
-				// update link to skip delete module
-				(*ppsCfg)->pNext = (*ppsCfg)->pNext->pNext;
-
-				// delete module
-				if (psNext->lpszAddrOut != NULL)
-				{
-					free(psNext->lpszAddrOut);
-				}
-				free(psNext);
-				return;
-			}
-			ppsCfg = &(*ppsCfg)->pNext;
-		}
+		PPORTCFG cfg = psPortCfg[nPort];
+		psPortCfg[nPort] = cfg->pNext;
+		FreePortCfg(cfg);
 	}
-	return;
+}
+
+VOID DelPortCfg(UINT nPort)
+{
+	PPORTCFG *link = &psPortCfg[nPort];
+	while (*link && (*link)->bApply) link = &(*link)->pNext;
+	if (*link)
+	{
+		PPORTCFG cfg = *link;
+		*link = cfg->pNext;
+		FreePortCfg(cfg);
+	}
 }
 
 //static BOOL ApplyPort(HWND hDlg,UINT nPort)

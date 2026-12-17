@@ -1,0 +1,13 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'org.emu71.plus.photofaces'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'org.emu71.plus.photofaces'
+        minSdk 23
+        targetSdk 35
+        versionCode rootProject.ext.plusCode
+        versionName rootProject.ext.plusName
+    }
+}

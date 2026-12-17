@@ -9,6 +9,9 @@
 #include "pch.h"
 #include "Emu71.h"
 #include "hpil.h"
+#include "HPILVID.H"
+#include "HPILDISK.H"
+#include "android-hpil.h"
 
 // #define DEBUG_TCPIP
 
@@ -32,6 +35,141 @@ static __inline VOID SetNonBlockedIO(SOCKET s, unsigned long flag)
 	return;
 }
 
+/* Writable readiness also reports a failed asynchronous connect on POSIX.
+ * Check the pending socket error before treating the connection as usable. */
+static BOOL TcpConnected(SOCKET socket)
+{
+	int error = 0;
+	#if defined _WIN32
+		int length = sizeof(error);
+	#else
+		socklen_t length = sizeof(error);
+	#endif
+	return getsockopt(socket,SOL_SOCKET,SO_ERROR,(char *) &error,&length) == 0 && error == 0;
+}
+
+#define TCP_RETRY_MS 250U
+
+static BOOL TcpConnectFailed(PTCPIP p)
+{
+	p->dwConnectFailedAt = GetTickCount();
+	p->bConnectBackoff = TRUE;
+	return FALSE;
+}
+
+static BOOL TcpConnect(PTCPIP p, const struct sockaddr *address, int length, BOOL nonblocking)
+{
+	if (nonblocking) SetNonBlockedIO(p->sClient,1U);
+	if (connect(p->sClient,address,length) == SOCKET_ERROR)
+	{
+		TIMEVAL timeout;
+		FD_SET ready, failed;
+
+		if (!nonblocking || WSAGetLastError() != WSAEWOULDBLOCK) return FALSE;
+		timeout.tv_sec = p->dwConnectTimeout / 1000000U;
+		timeout.tv_usec = p->dwConnectTimeout % 1000000U;
+		FD_ZERO(&ready);
+		FD_ZERO(&failed);
+		FD_SET(p->sClient,&ready);
+		FD_SET(p->sClient,&failed);
+		if (select(0,NULL,&ready,&failed,&timeout) <= 0 || !FD_ISSET(p->sClient,&ready))
+			return FALSE;
+		if (!TcpConnected(p->sClient)) return FALSE;
+	}
+	if (nonblocking) SetNonBlockedIO(p->sClient,0U);
+	return TRUE;
+}
+
+BOOL TcpConnectClient(PTCPIP p)
+{
+	BOOL bNonBlockedIO = p->dwConnectTimeout < 0xFFFFFFFF;
+
+	if (p->sClient != INVALID_SOCKET) return TRUE;
+	if (!p->wPortOut) return FALSE;
+
+	// An absent external device must not slow down every local HP-IL frame.
+	if (p->bConnectBackoff && GetTickCount() - p->dwConnectFailedAt < TCP_RETRY_MS)
+		return FALSE;
+
+	#if defined IPv6_DUAL
+		// IPv4 / IPv6 implementation
+		CHAR cPortOut[16];
+		ADDRINFO sHints, *psAddrInfo, *psAI;
+
+		// the port no. as ASCII string
+		sprintf_s(cPortOut,sizeof(cPortOut),"%u",p->wPortOut);
+
+		memset(&sHints, 0, sizeof(sHints));
+		sHints.ai_family = PF_UNSPEC;
+		sHints.ai_socktype = SOCK_STREAM;
+
+		if (getaddrinfo(p->lpszAddrOut,cPortOut,&sHints,&psAddrInfo) != 0)
+		{
+			return TcpConnectFailed(p);	// server not found
+		}
+
+		// Try each address until a client connection succeeds.
+		for (psAI = psAddrInfo; psAI != NULL; psAI = psAI->ai_next)
+		{
+			p->sClient = socket(psAI->ai_family,psAI->ai_socktype,psAI->ai_protocol);
+			if (p->sClient == SOCKET_ERROR)
+			{
+				continue;
+			}
+			// disable the Nagle buffering
+			{
+				int flag = 1;
+				VERIFY(setsockopt(p->sClient,IPPROTO_TCP,TCP_NODELAY,(char *) &flag,sizeof(flag)) == 0);
+			}
+			if (!TcpConnect(p,psAI->ai_addr,(int) psAI->ai_addrlen,bNonBlockedIO))
+			{
+				closesocket(p->sClient);
+				p->sClient = SOCKET_ERROR;
+				continue;
+			}
+			break;
+		}
+		freeaddrinfo(psAddrInfo);
+	#else
+		// IPv4 implementation
+		SOCKADDR_IN sServer;
+		struct hostent *host;
+
+		sServer.sin_family = AF_INET;
+		sServer.sin_port = htons(p->wPortOut);
+
+		host = gethostbyname(p->lpszAddrOut);
+		if (host == NULL)
+		{
+			return TcpConnectFailed(p);	// server not found
+		}
+		CopyMemory(&sServer.sin_addr, host->h_addr_list[0], host->h_length);
+
+		// create TCPIP socket
+		p->sClient = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+		if (p->sClient == INVALID_SOCKET)
+		{
+			// socket() failed
+			p->sClient = SOCKET_ERROR;
+			return TcpConnectFailed(p);
+		}
+		// disable the Nagle buffering
+		{
+			int flag = 1;
+			VERIFY(setsockopt(p->sClient,IPPROTO_TCP,TCP_NODELAY,(char *) &flag,sizeof(flag)) == 0);
+		}
+		if (!TcpConnect(p,(LPSOCKADDR) &sServer,sizeof(sServer),bNonBlockedIO))
+		{
+			closesocket(p->sClient);
+			p->sClient = SOCKET_ERROR;
+		}
+	#endif
+
+	if (p->sClient == SOCKET_ERROR) return TcpConnectFailed(p);
+	p->bConnectBackoff = FALSE;
+	return TRUE;
+}
+
 static BOOL TcpSendFrame(PTCPIP p, WORD wFrame)
 {
 	UINT uTry = 0;
@@ -40,157 +178,28 @@ static BOOL TcpSendFrame(PTCPIP p, WORD wFrame)
 
 	wFrame = htons(wFrame);					// change frame to network (big-endian) byte order
 
+	#if defined __ANDROID__ || defined __linux__
+		/* The controller's return-frame timeout starts only after sending.
+		 * Bound a blocking write too when the next device stops reading. */
+		{
+			struct timeval timeout;
+			DWORD milliseconds = p->dwLoopTimeout ? p->dwLoopTimeout : 500;
+			timeout.tv_sec = milliseconds / 1000;
+			timeout.tv_usec = (milliseconds % 1000) * 1000;
+			if (setsockopt(p->sClient,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof(timeout)) != 0)
+			{
+				closesocket(p->sClient);
+				p->sClient = SOCKET_ERROR;
+				return TRUE;
+			}
+		}
+	#endif
+
 	do
 	{
 		bErr = FALSE;
 
-		if (p->sClient == SOCKET_ERROR)		// not connected so far
-		{
-			BOOL bNonBlockedIO = (p->dwConnectTimeout < 0xFFFFFFFF);
-
-			#if defined IPv6_DUAL
-				// IPv4 / IPv6 implementation
-				CHAR cPortOut[16];
-				ADDRINFO sHints, *psAddrInfo, *psAI;
-
-				// the port no. as ASCII string
-				sprintf_s(cPortOut,sizeof(cPortOut),"%u",p->wPortOut);
-
-				memset(&sHints, 0, sizeof(sHints));
-				sHints.ai_family = PF_UNSPEC;
-				sHints.ai_socktype = SOCK_STREAM;
-
-				if (getaddrinfo(p->lpszAddrOut,cPortOut,&sHints,&psAddrInfo) != 0)
-				{
-					return TRUE;			// server not found
-				}
-
-				//
-				// For each address getaddrinfo returned, we create a new socket,
-				// bind that address to it, and create a queue to listen on.
-				//
-				for (psAI = psAddrInfo; psAI != NULL; psAI = psAI->ai_next)
-				{
-					p->sClient = socket(psAI->ai_family,psAI->ai_socktype,psAI->ai_protocol);
-					if (p->sClient == SOCKET_ERROR)
-					{
-						continue;
-					}
-					// disable the Nagle buffering
-					{
-						int flag = 1;
-						VERIFY(setsockopt(p->sClient,IPPROTO_TCP,TCP_NODELAY,(char *) &flag,sizeof(flag)) == 0);
-					}
-					// enable non-blocked IO connect
-					if (bNonBlockedIO)
-					{
-						SetNonBlockedIO(p->sClient,1U);
-					}
-					if (connect(p->sClient,psAI->ai_addr,(int) psAI->ai_addrlen) == SOCKET_ERROR)
-					{
-						BOOL bConnect = FALSE;
-
-						if (bNonBlockedIO && WSAEWOULDBLOCK == WSAGetLastError())
-						{
-							TIMEVAL timeout;
-							FD_SET  clientSockSet;
-
-							FD_ZERO(&clientSockSet);
-							FD_SET(p->sClient, &clientSockSet);
-
-							timeout.tv_sec = p->dwConnectTimeout / 1000000U;
-							timeout.tv_usec = p->dwConnectTimeout % 1000000U;
-
-							bConnect = (select((int) p->sClient + 1, NULL, &clientSockSet, NULL, &timeout) > 0);
-						}
-
-						if (!bConnect)
-						{
-							// connect() failed
-							closesocket(p->sClient);
-							p->sClient = SOCKET_ERROR;
-							continue;
-						}
-					}
-					if (bNonBlockedIO && p->sClient != SOCKET_ERROR)
-					{
-						// disable non-blocked IO
-						SetNonBlockedIO(p->sClient,0U);
-					}
-					break;
-				}
-				freeaddrinfo(psAddrInfo);
-			#else
-				// IPv4 implementation
-				SOCKADDR_IN sServer;
-				struct hostent *host;
-
-				sServer.sin_family = AF_INET;
-				sServer.sin_port = htons(p->wPortOut);
-
-				host = gethostbyname(p->lpszAddrOut);
-				if (host == NULL)
-				{
-					return TRUE;			// server not found
-				}
-				CopyMemory(&sServer.sin_addr, host->h_addr_list[0], host->h_length);
-
-				// create TCPIP socket
-				p->sClient = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-				if (p->sClient == INVALID_SOCKET)
-				{
-					// socket() failed
-					p->sClient = SOCKET_ERROR;
-					return TRUE;
-				}
-				// disable the Nagle buffering
-				{
-					int flag = 1;
-					VERIFY(setsockopt(p->sClient,IPPROTO_TCP,TCP_NODELAY,(char *) &flag,sizeof(flag)) == 0);
-				}
-				// enable non-blocked IO connect
-				if (bNonBlockedIO)
-				{
-					SetNonBlockedIO(p->sClient,1U);
-				}
-				// connect
-				if (connect(p->sClient,(LPSOCKADDR) &sServer, sizeof(sServer)) == SOCKET_ERROR)
-				{
-					BOOL bConnect = FALSE;
-
-					if (bNonBlockedIO && WSAEWOULDBLOCK == WSAGetLastError())
-					{
-						TIMEVAL timeout;
-						FD_SET  clientSockSet;
-
-						FD_ZERO(&clientSockSet);
-						FD_SET(p->sClient, &clientSockSet);
-
-						timeout.tv_sec = p->dwConnectTimeout / 1000000U;
-						timeout.tv_usec = p->dwConnectTimeout % 1000000U;
-
-						bConnect = (select((int) p->sClient + 1, NULL, &clientSockSet, NULL, &timeout) > 0);
-					}
-
-					if (!bConnect)
-					{
-						// connect() failed
-						closesocket(p->sClient);
-						p->sClient = SOCKET_ERROR;
-					}
-				}
-				if (bNonBlockedIO && p->sClient != SOCKET_ERROR)
-				{
-					// disable non-blocked IO
-					SetNonBlockedIO(p->sClient,0U);
-				}
-			#endif
-
-			if (p->sClient == SOCKET_ERROR)
-			{
-				return TRUE;
-			}
-		}
+		if (!TcpConnectClient(p)) return TRUE;
 
 		nActTransmitLength = sizeof(wFrame); // actual no. of bytes to send
 		nIndex = 0;							// reset index of send buffer
@@ -198,8 +207,14 @@ static BOOL TcpSendFrame(PTCPIP p, WORD wFrame)
 		while (nActTransmitLength > 0)
 		{
 			// transmit
-			nRet = send(p->sClient, &((const char *) &wFrame)[nIndex], nActTransmitLength, 0);
-			if (nRet == SOCKET_ERROR)
+			/* Winsock has no SIGPIPE. Android/Linux must suppress it per send;
+			 * do not change the process-wide signal disposition. */
+			#if defined MSG_NOSIGNAL
+				nRet = send(p->sClient, &((const char *) &wFrame)[nIndex], nActTransmitLength, MSG_NOSIGNAL);
+			#else
+				nRet = send(p->sClient, &((const char *) &wFrame)[nIndex], nActTransmitLength, 0);
+			#endif
+			if (nRet <= 0)
 			{
 				bErr = TRUE;				// send() failed
 				++uTry;						// incr. for retry
@@ -213,6 +228,7 @@ static BOOL TcpSendFrame(PTCPIP p, WORD wFrame)
 		}
 	}
 	while (bErr && uTry <= 1);
+	if (bErr) TcpConnectFailed(p);
 	return bErr;
 }
 
@@ -334,8 +350,18 @@ static UINT __stdcall ThreadTcpIpServer(PTCPIP p)
 	return 0;
 }
 
+static BOOL LocalTcpPeer(LPCSTR address)
+{
+	return address != NULL &&
+	       (_stricmp(address,"localhost") == 0 || _stricmp(address,"localhost.") == 0 ||
+	        strcmp(address,"127.0.0.1") == 0 || strcmp(address,"::1") == 0);
+}
+
 static BOOL StartServer(PTCPIP p)
 {
+	// A local virtual HP-IL loop only needs a listener on the loopback interfaces.
+	BOOL loopback = LocalTcpPeer(p->lpszAddrOut);
+
 	#if defined IPv6_DUAL
 		// IPv4 / IPv6 implementation
 		CHAR cPortIn[16];
@@ -351,7 +377,8 @@ static BOOL StartServer(PTCPIP p)
 		memset(&sHints, 0, sizeof(sHints));
 		sHints.ai_family = PF_UNSPEC;
 		sHints.ai_socktype = SOCK_STREAM;
-		sHints.ai_flags = AI_NUMERICHOST | AI_PASSIVE;
+		// With a null host, getaddrinfo returns loopback addresses unless AI_PASSIVE is set.
+		sHints.ai_flags = loopback ? 0 : AI_PASSIVE;
 
 		if (getaddrinfo(NULL,cPortIn,&sHints,&psAddrInfo) != 0)
 		{
@@ -441,7 +468,7 @@ static BOOL StartServer(PTCPIP p)
 		}
 
 		sServer.sin_family = AF_INET;
-		sServer.sin_addr.s_addr = INADDR_ANY;
+		sServer.sin_addr.s_addr = htonl(loopback ? INADDR_LOOPBACK : INADDR_ANY);
 		sServer.sin_port = htons(p->wPortIn);
 
 		if (bind(p->sockfds[p->nNumSocks], (LPSOCKADDR) &sServer, sizeof(sServer)) == SOCKET_ERROR)
@@ -503,6 +530,7 @@ VOID TcpInit(PTCPIP p)
 	p->cfd = INVALID_SOCKET;
 
 	p->sClient = SOCKET_ERROR;				// client socket
+	p->bConnectBackoff = FALSE;
 	return;
 }
 
@@ -566,14 +594,60 @@ VOID TcpCloseSvr(PTCPIP p)
 //
 // send IL frame as controller over the loop
 //
+typedef struct
+{
+	WORD (*frame)(WORD);
+	int (*position)(void);
+} InternalHpilDevice;
+
+static int Hdrive1Position(void)
+{
+	return HpilDiskEnabled(0) ? HPIL_VIDEO_LAST : HPIL_VIDEO_OFF;
+}
+
+static int Hdrive2Position(void)
+{
+	return HpilDiskEnabled(1) ? HPIL_VIDEO_LAST : HPIL_VIDEO_OFF;
+}
+
+
+/* Storage follows the TCP/IP loop. This keeps the internal
+ * device order with DISPLAY on either side of TCP/IP.
+ * A position is sampled once per frame. Devices before or after TCP/IP
+ * run in table order on their side of the transport. */
+static const InternalHpilDevice internalDevices[] = {
+	{ HpilVideoFrame, HpilVideoGetOrder },
+	{ HpilDiskFrame1, Hdrive1Position },
+	{ HpilDiskFrame2, Hdrive2Position },
+	{ HpilDoslinkFrame, HpilDoslinkPosition },
+};
+
 WORD HpilController(PTCPIP p, WORD wFrame)
 {
+	int position[ARRAYSIZEOF(internalDevices)];
+	BOOL local = FALSE;
+	BOOL sent = FALSE;
+
+	for (UINT i = 0; i < ARRAYSIZEOF(internalDevices); ++i)
+	{
+		position[i] = internalDevices[i].position();
+		local |= position[i] != HPIL_VIDEO_OFF;
+		if (position[i] == HPIL_VIDEO_FIRST) wFrame = internalDevices[i].frame(wFrame);
+	}
+
 	p->bLoopClosed = FALSE;					// interface loop isn't closed
-	ResetEvent(p->hSvrEvent);				// make sure that event not already set
+	// A local frame has no TCP response to synchronize. Keep the normal
+	// connection retry path, but only reset the event for a connected peer.
+	if (TcpConnectClient(p))
+	{
+		ResetEvent(p->hSvrEvent);
+		p->bOriginClient = TRUE;
+		sent = (TcpSendFrame(p,wFrame) == FALSE);
+		// including a failed send
+		if (!sent) p->bOriginClient = FALSE;
+	}
 
-	p->bOriginClient = TRUE;				// frame initiated by client
-
-	if (TcpSendFrame(p,wFrame) == FALSE)	// data send
+	if (sent)
 	{
 		DWORD dwTimeout = p->dwLoopTimeout;	// standard timeout for tcp/ip devices
 
@@ -624,6 +698,14 @@ WORD HpilController(PTCPIP p, WORD wFrame)
 		}
 		p->bOriginClient = FALSE;			// frame initiated by server
 	}
+	else								// nothing is connected over TCP/IP
+	{
+		p->bLoopClosed = local;				// the local devices can close the loop themselves
+		p->bOriginClient = FALSE;			// frame initiated by server
+	}
+	if (p->bLoopClosed)
+		for (UINT i = 0; i < ARRAYSIZEOF(internalDevices); ++i)
+			if (position[i] == HPIL_VIDEO_LAST) wFrame = internalDevices[i].frame(wFrame);
 	return wFrame;
 }
 

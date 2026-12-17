@@ -17,11 +17,16 @@ package org.emulator.calculator;
 import android.app.Activity;
 import android.content.res.AssetManager;
 import android.graphics.Bitmap;
+import android.os.ParcelFileDescriptor;
+import android.util.Log;
+
+import java.io.IOException;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class NativeLib {
+    public static native void setExpandedKeyTargets(boolean enabled);
 
     static {
         System.loadLibrary("native-lib");
@@ -30,12 +35,20 @@ public class NativeLib {
     static final int CALLBACK_TYPE_INVALIDATE = 0;
     static final int CALLBACK_TYPE_WINDOW_RESIZE = 1;
 
+    public static native void setPhotoAssets(AssetManager assets);
+    public static native void setFaceResolution(int width, int height);
+    public static native void orientFace(boolean landscape);
+    // A faceplate with both layouts: 1 the portrait one is shown, 2 the landscape one; else 0.
+    public static native int getFaceOrientation();
     public static native void start(AssetManager mgr, Activity activity);
     public static native void stop();
     public static native void changeBitmap(Bitmap bitmapMainScreen);
     public static native void draw();
     public static native boolean buttonDown(int x, int y);
     public static native void buttonUp(int x, int y);
+    public static native int touchDown(int x, int y);
+    public static native void releaseButton(int button);
+    public static native boolean keyTap(int virtKey, boolean shift);
     public static native void keyDown(int virtKey);
     public static native void keyUp(int virtKey);
 
@@ -57,11 +70,39 @@ public class NativeLib {
     public static native int getMacroState();
 
     public static native int onFileNew(String kmlFilename, String kmlFolder);
-    public static native int onFileOpen(String filename, String kmlFolder);
-    public static native int onFileSave();
-    public static native int onFileSaveAs(String newFilename);
+    public static synchronized int onFileOpen(String filename, String kmlFolder) {
+        try (ParcelFileDescriptor pfd = StateFile.openRead(EmuApplication.getContext(), filename)) {
+            return openStateFromFd(filename, kmlFolder, pfd.getFd());
+        } catch (SecurityException e) {
+            return -2;
+        } catch (IOException | RuntimeException e) {
+            Log.w("NativeLib", "Could not open calculator state", e);
+            return 0;
+        }
+    }
+
+    public static synchronized int onFileSave() {
+        return onFileSaveAs(getCurrentFilename());
+    }
+
+    public static synchronized int onFileSaveAs(String filename) {
+        if (filename == null || filename.isEmpty() || !canSaveStateAs(filename)) return 0;
+        byte[] tail = EmuApplication.getSettings().stateFileTail();
+        if (tail == null || !StateFile.save(EmuApplication.getContext(), filename, tail)) return 0;
+        if (!filename.equals(getCurrentFilename())) setSavedStateFilename(filename);
+        return 1;
+    }
+
+    public static boolean hasStateFileRecovery(String filename) {
+        return filename != null && StateFile.hasRecovery(EmuApplication.getContext(), filename);
+    }
+
+    private static native int openStateFromFd(String filename, String kmlFolder, int fd);
+    static native boolean writeStateToFd(int fd);
+    static native boolean isStateFdReadWrite(int fd);
+    private static native boolean canSaveStateAs(String filename);
+    private static native void setSavedStateFilename(String filename);
     public static native int onFileClose();
-    public static native int onObjectLoad(String filename);
 
     public static native String[] getObjectsToSave();
     public static native int onObjectSave(String filename, boolean[] objectsToSaveItemChecked);

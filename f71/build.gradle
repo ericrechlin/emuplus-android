@@ -7,7 +7,7 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:9.4.1'
+        classpath 'com.android.tools.build:gradle:8.10.1'
         
 
         // NOTE: Do not place your application dependencies here; they belong
@@ -21,3 +21,23 @@ allprojects {
         mavenCentral()
     }
 }
+
+// Version MAJOR.MINOR.BUILD.FACE, with -previewN for a preview: MAJOR and MINOR
+// come from the desktop core (vendor/emu71plus/VERSION.plus), BUILD, FACE and
+// PREVIEW from VERSION.android. The versionCode ends in three digits for the
+// preview, 999 for the public release, so a release follows its previews and
+// every code is above those of the earlier betas.
+def plus = [:]
+file('vendor/emu71plus/VERSION.plus').eachLine {
+    def match = it =~ /^#define PLUS_(MAJOR|MINOR) (\d+)$/
+    if (match) plus[match[0][1]] = match[0][2].toInteger()
+}
+file('VERSION.android').eachLine {
+    def match = it =~ /^(BUILD|FACE|PREVIEW)=(\d+)$/
+    if (match) plus[match[0][1]] = match[0][2].toInteger()
+}
+if (plus.size() != 5 || plus.MINOR > 99 || plus.BUILD > 99 || plus.FACE > 99 || plus.PREVIEW > 998)
+    throw new GradleException("VERSION.plus or VERSION.android is malformed or out of range")
+ext.plusCode = (((plus.MAJOR * 100 + plus.MINOR) * 100 + plus.BUILD) * 100 + plus.FACE) * 1000 + (plus.PREVIEW ?: 999)
+ext.plusName = "${plus.MAJOR}.${plus.MINOR}.${plus.BUILD}.${plus.FACE}" + (plus.PREVIEW ? "-preview${plus.PREVIEW}" : "")
+if (ext.plusCode > 2100000000) throw new GradleException("versionCode ${ext.plusCode} is above Android's limit")

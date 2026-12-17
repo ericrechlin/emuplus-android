@@ -17,8 +17,10 @@
 #include "emu.h"
 #include "core/io.h"
 #include "core/kml.h"
+#include "core/scalewin.h"
 #include "core/debugger.h"
 #include "win32-layer.h"
+#include "android-hpil.h"
 
 LPTSTR szTitle   = NULL;
 
@@ -128,100 +130,27 @@ static BOOL LabColorCmp(DWORD dwColor1,DWORD dwColor2,DWORD dwTol)
 	return dwDiff > dwTol;					// FALSE = colors match
 }
 
-static DWORD EncodeColorBits(DWORD dwColorVal,DWORD dwMask)
-{
-#define MAXBIT 32
-	UINT uLshift = MAXBIT;
-	UINT uRshift = 8;
-	DWORD dwBitMask = dwMask;
-
-	dwColorVal &= 0xFF;						// the color component using the lowest 8 bit
-
-	// position of highest bit
-	while ((dwBitMask & (1<<(MAXBIT-1))) == 0 && uLshift > 0)
-	{
-		dwBitMask <<= 1;					// next bit
-		--uLshift;							// next position
-	}
-
-	if (uLshift > 24)						// avoid overflow on 32bit mask
-	{
-		uLshift -= uRshift;					// normalize left shift
-		uRshift = 0;
-	}
-
-	return ((dwColorVal << uLshift) >> uRshift) & dwMask;
-#undef MAXBIT
-}
-
-extern JavaVM *java_machine;
-extern jobject bitmapMainScreen;
-extern AndroidBitmapInfo androidBitmapInfo;
-
-static void MakeBitmapTransparent(HBITMAP hBmp,COLORREF color,DWORD dwTol) {
-
-	BOOL (*fnColorCmp)(DWORD dwColor1,DWORD dwColor2,DWORD dwTol);
-	if (dwTol >= 1000) {					// use CIE L*a*b compare
-		fnColorCmp = LabColorCmp;
-		dwTol -= 1000;						// remove L*a*b compare selector
-	} else {								// use Abs summation compare
-		fnColorCmp = AbsColorCmp;
-	}
-
-	JNIEnv * jniEnv = NULL;
-	jint ret;
-
-	BOOL needDetach = FALSE;
-	ret = (*java_machine)->GetEnv(java_machine, (void **) &jniEnv, JNI_VERSION_1_6);
-	if (ret == JNI_EDETACHED) {
-		// GetEnv: not attached
-		ret = (*java_machine)->AttachCurrentThread(java_machine, &jniEnv, NULL);
-		if (ret == JNI_OK) {
-			needDetach = TRUE;
-		}
-	}
-
-	int destinationWidth = androidBitmapInfo.width;
-	int destinationHeight = androidBitmapInfo.height;
-	int destinationBitCount = 32;
-	int destinationStride = androidBitmapInfo.stride;
-	void * pixelsDestination = NULL;
-	if ((ret = AndroidBitmap_lockPixels(jniEnv, bitmapMainScreen, &pixelsDestination)) < 0) {
-		LOGD("AndroidBitmap_lockPixels() failed ! error=%d", ret);
-		return;
-	}
-
-	LPBYTE pbyBits = pixelsDestination;
-
-	// convert COLORREF to RGBQUAD color
-	DWORD dwRed   = 0x00FF0000;
-	DWORD dwGreen = 0x0000FF00;
-	DWORD dwBlue  = 0x000000FF;
-
-	color = EncodeColorBits((color >> 0), dwBlue)
-	        | EncodeColorBits((color >>  8), dwGreen)
-	        | EncodeColorBits((color >>  16), dwRed);
-
-	DWORD dwBpp = (DWORD) (destinationBitCount >> 3);
-	LPBYTE pbyColor = pbyBits + (destinationHeight - 1) * destinationStride;
-
-	for (LONG y = 0; y < destinationHeight; ++y) {
-		LPBYTE pbyLineStart = pbyColor;
-		for (LONG x = 0; x < destinationWidth; ++x) {
-			if(!fnColorCmp(*(LPDWORD)pbyColor,color,dwTol))
-				*(LPDWORD)pbyColor = 0x00000000;
-			pbyColor += dwBpp;
-		}
-		pbyColor = pbyLineStart - destinationStride;
-	}
-
-	if(jniEnv && (ret = AndroidBitmap_unlockPixels(jniEnv, bitmapMainScreen)) < 0)
-		LOGD("AndroidBitmap_unlockPixels() failed ! error=%d", ret);
+BOOL AndroidTransparentPixel(DWORD rgba) {
+    if (dwTColor == (DWORD)-1) return FALSE;
+    if (dwTColorTol >= 1000) return !LabColorCmp(rgba, dwTColor, dwTColorTol - 1000);
+    return !AbsColorCmp(rgba, dwTColor, dwTColorTol);
 }
 
 //
 // WM_PAINT
 //
+extern BOOL AndroidPaintFaceAnnunciators(HDC target);
+
+// The Large Screen (android-terminal.c) limits a paint to its glass when only the
+// glass changed: the glass's picture covers that rectangle, so the background
+// under it, and the per-pixel transparent-color pass of the blit, are needed
+// there alone. A full-window paint costs about 130 ms on a software-rendered
+// emulator, and the screen of the HP-IL video device changes several times a
+// second while the calculator writes to it.
+static const RECT *paintLimit;
+void AndroidPaintLimit(const RECT *limit) { paintLimit = limit; }
+extern BOOL AndroidTerminalGlassIn(const RECT *r);
+
 static LRESULT OnPaint(HWND hWindow)
 {
 	PAINTSTRUCT Paint;
@@ -234,45 +163,149 @@ static LRESULT OnPaint(HWND hWindow)
 	hPaintDC = BeginPaint(hWindow, &Paint);
 	if (hMainDC != NULL)
 	{
+        BOOL adaptive;
 		INT nxSize,nySize;
 
-		RECT rcMainPaint = Paint.rcPaint;
-		rcMainPaint.left   += nBackgroundX;	// coordinates in source bitmap
-		rcMainPaint.top    += nBackgroundY;
-		rcMainPaint.right  += nBackgroundX;
-		rcMainPaint.bottom += nBackgroundY;
+		RECT rcMainPaint;
+		BOOL terminal;
+
+		if (paintLimit)						// the Large Screen's glass alone
+		{
+			Paint.rcPaint.left   = max(Paint.rcPaint.left,paintLimit->left);
+			Paint.rcPaint.top    = max(Paint.rcPaint.top,paintLimit->top);
+			Paint.rcPaint.right  = min(Paint.rcPaint.right,paintLimit->right);
+			Paint.rcPaint.bottom = min(Paint.rcPaint.bottom,paintLimit->bottom);
+		}
 
 		GetSizeLcdBitmap(&nxSize,&nySize);	// get LCD size
 
 		EnterCriticalSection(&csGDILock);	// solving NT GDI problems
+		for (;;)
 		{
-			// redraw background bitmap
+			rcMainPaint = Paint.rcPaint;
+			rcMainPaint.left   += nBackgroundX;	// coordinates in source bitmap
+			rcMainPaint.top    += nBackgroundY;
+			rcMainPaint.right  += nBackgroundX;
+			rcMainPaint.bottom += nBackgroundY;
+
+			// redraw background bitmap; a paint limited to the glass needs none: the
+			// glass's opaque picture covers the limit
 			PAINT_LOGD("PAINT OnPaint() BitBlt()");
-			BitBlt(hPaintDC, Paint.rcPaint.left, Paint.rcPaint.top,
-				   Paint.rcPaint.right-Paint.rcPaint.left, Paint.rcPaint.bottom-Paint.rcPaint.top,
-				   hMainDC, rcMainPaint.left, rcMainPaint.top, SRCCOPY);
+			if (!paintLimit)
+				BitBlt(hPaintDC, Paint.rcPaint.left, Paint.rcPaint.top,
+					   Paint.rcPaint.right-Paint.rcPaint.left, Paint.rcPaint.bottom-Paint.rcPaint.top,
+					   hMainDC, rcMainPaint.left, rcMainPaint.top, SRCCOPY);
 
-			if (dwTColor != (DWORD) -1) // prepare background bitmap with transparency
-				MakeBitmapTransparent((HBITMAP)GetCurrentObject(hPaintDC, OBJ_BITMAP), dwTColor, dwTColorTol);
+			// redraw display area: the screen of the video device on the Large Screen, else the dots
+			terminal = AndroidTerminalPaint(hPaintDC, nBackgroundX, nBackgroundY);
+			// a limited paint whose glass did not stay inside the limit (made or moved
+			// meanwhile, or a change outside it is pending) is done again in full
+			if (!paintLimit || (terminal && AndroidTerminalGlassIn(&Paint.rcPaint))) break;
+			paintLimit = NULL;
+			Paint.rcPaint.left = Paint.rcPaint.top = 0;
+			Paint.rcPaint.right = (LONG) nBackgroundW;
+			Paint.rcPaint.bottom = (LONG) nBackgroundH;
+		}
+		{
+			if (!terminal)
+				BitBlt(hPaintDC, nLcdX - nBackgroundX, nLcdY - nBackgroundY, nxSize, nySize,
+					   hLcdDC, 0, 0, SRCCOPY);
 
-			// redraw display area
-			BitBlt(hPaintDC, nLcdX - nBackgroundX, nLcdY - nBackgroundY, nxSize, nySize,
-				   hLcdDC, 0, 0, SRCCOPY);
-
+            adaptive = AndroidPaintFaceAnnunciators(hPaintDC);
             GdiFlush();
 		}
 		LeaveCriticalSection(&csGDILock);
-		UpdateAnnunciators(0xFFFFFFFF);
+		if (!adaptive) UpdateAnnunciators(0xFFFFFFFF);
 		RefreshButtons(&rcMainPaint);
 	}
 	EndPaint(hWindow, &Paint);
 	return 0;
 }
 
+/* Adjacent-gap geometry from Nonpareil native/app.c, f07846998 (GPL-2.0+).
+   The outer thirds of a gap belong to the facing keys. The middle third
+   stays inert, and intersecting gutters choose the closest edge. */
+static BOOL expandKeyTargets = TRUE;
+
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setExpandedKeyTargets(
+        JNIEnv *env, jclass type, jboolean enabled) {
+    expandKeyTargets = enabled;
+}
+
+typedef struct {
+    const ScaleRect *before, *after;
+    int end, start;
+} KeyGap;
+
+static void FindGap(KeyGap *gap, const ScaleRect *key, int at, int start, int end) {
+    if (at >= end && (!gap->before || end > gap->end)) {
+        gap->before = key;
+        gap->end = end;
+    }
+    if (at < start && (!gap->after || start < gap->start)) {
+        gap->after = key;
+        gap->start = start;
+    }
+}
+
+static const ScaleRect *GutterKey(KeyGap gap, int at, int *distance) {
+    if (!gap.before || !gap.after) return NULL;
+    int width = gap.start - gap.end;
+    int fromBefore = 2 * (at - gap.end) + 1;
+    int fromAfter = 2 * (gap.start - at) - 1;
+    if (3 * fromBefore <= 2 * width) {
+        *distance = fromBefore;
+        return gap.before;
+    }
+    if (3 * fromAfter <= 2 * width) {
+        *distance = fromAfter;
+        return gap.after;
+    }
+    return NULL;
+}
+
+static void ExpandTouch(WORD *x, WORD *y) {
+    if (!expandKeyTargets || MouseIsButton(*x, *y)) return;
+    ScaleButton keys[256];
+    unsigned count = GetKmlButtons(keys, ARRAYSIZEOF(keys));
+    int px = *x + nBackgroundX, py = *y + nBackgroundY;
+    ScaleLcd lcd;
+    GetScaledLcd(&lcd);
+    if (px >= lcd.src.x && px < lcd.src.x + lcd.src.w && py >= lcd.src.y && py < lcd.src.y + lcd.src.h)
+        return;
+    KeyGap row = {0}, column = {0};
+    for (unsigned i = 0; i < count; ++i) {
+        const ScaleRect *key = &keys[i].pos;
+        if (key->w <= 0 || key->h <= 0) continue;
+        if (py >= key->y && py < key->y + key->h)
+            FindGap(&row, key, px, key->x, key->x + key->w);
+        if (px >= key->x && px < key->x + key->w)
+            FindGap(&column, key, py, key->y, key->y + key->h);
+    }
+    int dx = 0, dy = 0;
+    const ScaleRect *horizontal = GutterKey(row, px, &dx);
+    const ScaleRect *vertical = GutterKey(column, py, &dy);
+    const ScaleRect *key = horizontal ? horizontal : vertical;
+    if (horizontal && vertical) {
+        if (dx == dy) return;
+        if (dy < dx) key = vertical;
+    }
+    if (!key) return;
+    *x = key->x + key->w / 2 - nBackgroundX;
+    *y = key->y + key->h / 2 - nBackgroundY;
+}
+
 static LRESULT OnLButtonDown(UINT nFlags, WORD x, WORD y)
 {
 	if (nMacroState == MACRO_PLAY) return 0; // playing macro
+	if (AndroidTerminalHintHeld()) return 0;
 	if (nState == SM_RUN) {
+		// a key hint of the Large Screen sends the function key of its column
+		if (AndroidTerminalHintDown(TerminalHintAt(x + nBackgroundX, y + nBackgroundY))) {
+			performHapticFeedback();
+			return 1;
+		}
+		ExpandTouch(&x, &y);
 		MouseButtonDownAt(nFlags, x,y);
 		if(MouseIsButton(x,y)) {
             performHapticFeedback();
@@ -284,6 +317,7 @@ static LRESULT OnLButtonDown(UINT nFlags, WORD x, WORD y)
 
 static LRESULT OnLButtonUp(UINT nFlags, WORD x, WORD y)
 {
+	if (AndroidTerminalHintUp()) return 0;
 	if (nMacroState == MACRO_PLAY) return 0; // playing macro
 	if (nState == SM_RUN) MouseButtonUpAt(nFlags, x,y);
 	return 0;
@@ -316,6 +350,26 @@ BOOL buttonDown(int x, int y) {
 
 void buttonUp(int x, int y) {
     OnLButtonUp(MK_LBUTTON, x, y);
+}
+
+// One finger on the faceplate (TouchKeys): press what is at (x, y) as buttonDown does, and say
+// what was pressed: the KML button, -2 for something else, -1 for nothing. While other fingers
+// hold their keys, a finger going up releases only what it pressed (releaseButton).
+int touchDown(int x, int y) {
+	WORD wx = (WORD) x, wy = (WORD) y;
+	int button;
+	BOOL bHint = AndroidTerminalHintHeld();
+	if (!OnLButtonDown(MK_LBUTTON, wx, wy)) return -1;
+	if (!bHint && AndroidTerminalHintHeld()) return -2;	// a Large Screen key hint
+	ExpandTouch(&wx, &wy);					// the point OnLButtonDown pressed
+	button = KmlButtonAt(wx, wy);
+	return button >= 0 ? button : -2;
+}
+
+void releaseButton(int button) {
+	if (button == -2) { AndroidTerminalHintUp(); return; }
+	if (nMacroState == MACRO_PLAY) return;	// playing macro
+	if (nState == SM_RUN && button >= 0) KmlReleaseButton((UINT) button);
 }
 
 void keyDown(int virtKey) {

@@ -33,6 +33,6 @@ extern VOID    NotifyDebugger(INT nType);
 extern VOID    DisableDebugger(VOID);
 extern LRESULT OnToolDebug(VOID);
 extern VOID    LoadBreakpointList(HANDLE hFile);
-extern VOID    SaveBreakpointList(HANDLE hFile);
+extern BOOL    SaveBreakpointList(HANDLE hFile);
 extern VOID    CreateBackupBreakpointList(VOID);
 extern VOID    RestoreBackupBreakpointList(VOID);

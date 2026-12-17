@@ -41,14 +41,14 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
-import android.view.inputmethod.InputConnection;
-import android.view.inputmethod.InputMethodManager;
+// (duplicate InputConnection/InputMethodManager imports removed)
 
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+
 
 public class MainScreenView extends PanAndScaleView {
 
@@ -68,9 +68,55 @@ public class MainScreenView extends PanAndScaleView {
     private int statusBarColor = 0;
     private boolean viewSized = false;
     private int rotationMode = 0;
-    private boolean autoRotation = false;
-	private boolean autoZoom = false;
 	private boolean usePixelBorders = false;
+    private boolean stretchLcdPixels;
+    private final android.graphics.RectF lcdBounds = new android.graphics.RectF();
+    private final LcdLetterbox lcdLetterbox = new LcdLetterbox();
+
+    private void updateLcdBounds() {
+        int x = NativeLib.getScreenPositionX();
+        int y = NativeLib.getScreenPositionY();
+        int width = NativeLib.getScreenWidth();
+        int height = NativeLib.getScreenHeight();
+        srcBitmapCopy.set(x, y, x + width, y + height);
+        lcdBounds.set(srcBitmapCopy);
+        if (fillBounds && !stretchLcdPixels && viewScaleFactorX > 0 && viewScaleFactorY > 0) {
+            float scale = Math.min(viewScaleFactorX, viewScaleFactorY);
+            lcdBounds.inset(width * (1 - scale / viewScaleFactorX) / 2,
+                    height * (1 - scale / viewScaleFactorY) / 2);
+        }
+    }
+
+    // Input and document/lifecycle JNI calls share the Android UI thread.
+    // A separate input queue can release a later key or execute an old paste
+    // after the activity has replaced (or destroyed) the native document.
+    private final Set<Integer> heldWindowsKeys = new HashSet<>();
+    private boolean nativeInputEnabled = true;
+    private final android.os.Handler inputHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final UiInputQueue imeInput = new UiInputQueue(action -> inputHandler.post(action));
+
+    public void releaseHeldInput() {
+        imeInput.cancel();
+        if (nativeInputEnabled && NativeLib.isDocumentAvailable()) {
+            for (int key : heldWindowsKeys) NativeLib.keyUp(key);
+            NativeLib.buttonUp(0, 0); // core releases all held calculator buttons
+            LargeScreen.releaseKeys();
+        }
+        heldWindowsKeys.clear();
+        touchKeys.clear();
+        preventToScroll = false;
+    }
+
+    public void closeInput() {
+        releaseHeldInput();
+        nativeInputEnabled = false;
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasWindowFocus) {
+        if (!hasWindowFocus) releaseHeldInput();
+        super.onWindowFocusChanged(hasWindowFocus);
+    }
 
     public float defaultViewScaleFactorX = 1.0f;
     public float defaultViewScaleFactorY = 1.0f;
@@ -81,6 +127,7 @@ public class MainScreenView extends PanAndScaleView {
 
     public MainScreenView(Context context) {
         super(context);
+        setTouchKeys(touchKeys);   // pans and zooms that start on a key need a clear movement
 
         setShowScaleThumbnail(true);
         setAllowDoubleTapZoom(false);
@@ -210,9 +257,16 @@ public class MainScreenView extends PanAndScaleView {
 	private boolean previousRightMouseButtonStateDown = false;
 
 	// Prevent accidental scroll when taping a calc button
-    protected Set<Integer> currentButtonTouched = new HashSet<>();
+    // Each finger on the faceplate holds its own key until it lifts (hold ALPHA with one finger,
+    // tap keys with another), told apart by pointer id.
+    protected final TouchKeys touchKeys = new TouchKeys(new TouchKeys.Calculator() {
+        @Override public int touchDown(int x, int y) { return NativeLib.touchDown(x, y); }
+        @Override public void releaseButton(int button) { NativeLib.releaseButton(button); }
+        @Override public void buttonUp(int x, int y) { NativeLib.buttonUp(x, y); }
+    });
     @SuppressLint("ClickableViewAccessibility")
     public boolean onTouchEvent(MotionEvent event) {
+        if (!nativeInputEnabled) return false;
 	    if(event.getSource() == InputDevice.SOURCE_MOUSE) {
 	    	// Support the right mouse button click effect with Android version >= 5.0
 		    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -229,38 +283,32 @@ public class MainScreenView extends PanAndScaleView {
 	    }
 
 	    int actionIndex = event.getActionIndex();
+        int pointerId = event.getPointerId(actionIndex);
         int action = event.getActionMasked();
+        // The faceplate coordinates of this finger, with the pan and zoom in effect now.
+        int x = (int) ((event.getX(actionIndex) - viewPanOffsetX) / viewScaleFactorX);
+        int y = (int) ((event.getY(actionIndex) - viewPanOffsetY) / viewScaleFactorY);
         switch (action) {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN:
                 requestFocus();
-                currentButtonTouched.remove(actionIndex);
-                if(actionIndex == 0 && event.getPointerCount() == 1)
-                    currentButtonTouched.clear();
-                if (NativeLib.buttonDown((int) ((event.getX(actionIndex) - viewPanOffsetX) / viewScaleFactorX),
-                        (int) ((event.getY(actionIndex) - viewPanOffsetY) / viewScaleFactorY))) {
-                    currentButtonTouched.add(actionIndex);
+                if (action == MotionEvent.ACTION_DOWN)
+                    touchKeys.clear();   // the first finger: none can still be down
+                if (touchKeys.down(pointerId, x, y))
                     preventToScroll = true;
-                }
-                if (debug) Log.d(TAG, "onTouchEvent() ACTION_DOWN false, actionIndex: " + actionIndex
-                        + ", currentButtonTouched: " + currentButtonTouched.size()
+                if (debug) Log.d(TAG, "onTouchEvent() down, pointer " + pointerId + ", holding: " + touchKeys.isHolding()
                         + ", preventToScroll: " + preventToScroll + ", getPointerCount: " + event.getPointerCount());
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP:
-	            float pointerX = event.getX(actionIndex);
-	            float pointerY = event.getY(actionIndex);
-	            post(() -> {
-		            NativeLib.buttonUp((int) ((pointerX - viewPanOffsetX) / viewScaleFactorX), (int) ((pointerY - viewPanOffsetY) / viewScaleFactorY));
-	            });
-                currentButtonTouched.remove(actionIndex);
-                preventToScroll = currentButtonTouched.size() > 0;
-                if (debug) Log.d(TAG, "onTouchEvent() ACTION_UP, actionIndex: " + actionIndex + ", currentButtonTouched: " + currentButtonTouched.size() + ", preventToScroll: " + preventToScroll);
+                // Releases this finger's key only, while other fingers hold theirs.
+                touchKeys.up(pointerId, x, y);
+                preventToScroll = touchKeys.isHolding();
+                if (debug) Log.d(TAG, "onTouchEvent() up, pointer " + pointerId + ", holding: " + touchKeys.isHolding() + ", preventToScroll: " + preventToScroll);
                 break;
             case MotionEvent.ACTION_CANCEL:
-                currentButtonTouched.remove(actionIndex);
-                preventToScroll = currentButtonTouched.size() > 0;
-                if (debug) Log.d(TAG, "onTouchEvent() ACTION_CANCEL, actionIndex: " + actionIndex + ", currentButtonTouched: " + currentButtonTouched.size() + ", preventToScroll: " + preventToScroll);
+                // The gesture was taken away (drawer swipe...): release every key held.
+                releaseHeldInput();   // also releases every calculator button held
                 break;
             default:
                 break;
@@ -270,19 +318,35 @@ public class MainScreenView extends PanAndScaleView {
 
 	@Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (!nativeInputEnabled) return false;
         if((event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) == 0
         && (((event.getSource() & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD) || event.getSource() == InputDevice.SOURCE_UNKNOWN || event.getSource() == 0)) {
         	if(!event.isNumLockOn() && numpadKey.indexOf(keyCode) != -1)
         		return false;
+            if(event.getRepeatCount() > 0)
+                return true;		// the emulator handles key repeat itself
+            if (LargeScreen.dosKeyboard()) {
+                // the Emu71/DOS keyboard of the Large Screen: the keys of a PC
+                boolean ctrl = event.isCtrlPressed() && !event.isAltPressed();
+                int meta = event.getMetaState();
+                if (ctrl) meta &= ~(KeyEvent.META_CTRL_MASK | KeyEvent.META_ALT_MASK);
+                int key = DosKeyMapper.map(keyCode, event.getUnicodeChar(meta));
+                if (key != 0 && LargeScreen.keyDown(keyCode, key, event.isShiftPressed(), ctrl))
+                    return true;
+                if (KeyEvent.isModifierKey(keyCode))
+                    return true;
+            }
             char pressedKey = (char) event.getUnicodeChar();
             Integer windowsKeycode = charmap.get(pressedKey);
             if(windowsKeycode == null)
                 windowsKeycode = vkmap.get(keyCode);
             if(debug) Log.d(TAG, String.format("onKeyDown keyCode: 0x%x (%d), unicodeChar: '%c' 0x%x (%d) -> windowsKeycode: 0x%x (%d)",
                     keyCode, keyCode, pressedKey, (int)pressedKey, (int)pressedKey, windowsKeycode, windowsKeycode));
-            if (windowsKeycode != 0)
+            if (windowsKeycode != null && windowsKeycode != 0) {
+                heldWindowsKeys.add(windowsKeycode);
                 NativeLib.keyDown(windowsKeycode);
-            else if(debug) Log.e(TAG, String.format("Unknown keyCode: %d", keyCode));
+                return true; // consumed; do not also invoke the View/IME default action
+            } else if(debug) Log.e(TAG, String.format("Unknown keyCode: %d", keyCode));
             if(keyCode == KeyEvent.KEYCODE_ESCAPE /*KEYCODE_BACK*/ || keyCode == KeyEvent.KEYCODE_TAB)
                 return true;
         }
@@ -291,19 +355,24 @@ public class MainScreenView extends PanAndScaleView {
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (!nativeInputEnabled) return false;
         if((event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) == 0
         && (((event.getSource() & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD) || event.getSource() == InputDevice.SOURCE_UNKNOWN || event.getSource() == 0)) {
 	        if(!event.isNumLockOn() && numpadKey.indexOf(keyCode) != -1)
 		        return false;
+            if (LargeScreen.keyUp(keyCode))
+                return true;
             char pressedKey = (char) event.getUnicodeChar();
             Integer windowsKeycode = charmap.get(pressedKey);
             if(windowsKeycode == null)
                 windowsKeycode = vkmap.get(keyCode);
             if(debug) Log.d(TAG, String.format("onKeyUp keyCode: 0x%x (%d), unicodeChar: '%c' 0x%x (%d) -> windowsKeycode: 0x%x (%d)",
                     keyCode, keyCode, pressedKey, (int)pressedKey, (int)pressedKey, windowsKeycode, windowsKeycode));
-            if (windowsKeycode != 0)
+            if (windowsKeycode != null && windowsKeycode != 0) {
+                heldWindowsKeys.remove(windowsKeycode);
                 NativeLib.keyUp(windowsKeycode);
-            else if(debug) Log.e(TAG, String.format("Unknown keyCode: %d", keyCode));
+                return true;
+            } else if(debug) Log.e(TAG, String.format("Unknown keyCode: %d", keyCode));
             if(keyCode == KeyEvent.KEYCODE_ESCAPE /*KEYCODE_BACK*/ || keyCode == KeyEvent.KEYCODE_TAB)
                 return true;
         }
@@ -352,43 +421,53 @@ public class MainScreenView extends PanAndScaleView {
     }
 
     public int getWindowsKeycodeForChar(char c) {
-        Integer windowsKeycode = charmap.get(c);
-        if (windowsKeycode != null) return windowsKeycode;
-        windowsKeycode = charmap.get(Character.toUpperCase(c));
-        if (windowsKeycode != null) return windowsKeycode;
+        return VirtualKeyMapper.windowsKeycodeForChar(c);
+    }
 
-        char upper = Character.toUpperCase(c);
-        if (upper >= 'A' && upper <= 'Z') {
-            return 0x41 + (upper - 'A');
-        }
-        if (c >= '0' && c <= '9') {
-            return 0x30 + (c - '0');
-        }
-        if (c == ' ') return 0x20;
-        if (c == '\n' || c == '\r') return 0x0D;
-        if (c == '.') return 0xBE;
-        if (c == ',') return 0xBC;
-        if (c == ';') return 0xBA;
-        if (c == '\'') return 0xDE;
-        if (c == '\\') return 0xDC;
-        return 0;
+    private void queueKeyTap(int vk, boolean shift) {
+        imeInput.add(() -> {
+            if (!NativeLib.keyTap(vk, shift)) {
+                imeInput.cancel();
+                android.widget.Toast.makeText(getContext(),
+                        org.emulator.seventy.one.R.string.message_input_not_accepted,
+                        android.widget.Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    // a key of the Emu71/DOS keyboard typed on a soft keyboard: pressed, then released a moment later
+    private void tapDosKey(int slot, int key, boolean shift) {
+        if (LargeScreen.keyDown(slot, key, shift, false))
+            postDelayed(() -> LargeScreen.keyUp(slot), 60);
     }
 
     public void processCharInput(char c) {
-        int windowsKeycode = getWindowsKeycodeForChar(c);
-        if (windowsKeycode != 0) {
-            NativeLib.keyDown(windowsKeycode);
-            NativeLib.keyUp(windowsKeycode);
+        if (!nativeInputEnabled) return;
+        if (LargeScreen.dosKeyboard()) {
+            int key = DosKeyMapper.mapChar(c);
+            if (key != 0) tapDosKey(384 + key, key, false);
+            return;
+        }
+        VirtualKeyMapper.MappedKey key = VirtualKeyMapper.resolve(c);
+        if (key != null) {
+            // Schedule only one key tap per UI turn: long IME commits must
+            // yield to lifecycle/document operations, which cancel this queue.
+            queueKeyTap(key.vk, key.shift);
         } else if (debug) {
             Log.e(TAG, String.format("Unknown char input: '%c' (0x%x)", c, (int) c));
         }
     }
 
     public void processKeyCodeInput(int keyCode) {
-        int windowsKeycode = vkmap.get(keyCode);
-        if (windowsKeycode != 0) {
-            NativeLib.keyDown(windowsKeycode);
-            NativeLib.keyUp(windowsKeycode);
+        if (!nativeInputEnabled) return;
+        if (LargeScreen.dosKeyboard()) {
+            int key = DosKeyMapper.map(keyCode, 0);
+            if (key != 0) tapDosKey(384 + (key & 127), key, false);
+            return;
+        }
+        Integer windowsKeycode = vkmap.get(keyCode);
+        if (windowsKeycode != null && windowsKeycode != 0) {
+            queueKeyTap(windowsKeycode, false);
         } else if (debug) {
             Log.e(TAG, String.format("Unknown keyCode input: %d", keyCode));
         }
@@ -445,73 +524,18 @@ public class MainScreenView extends PanAndScaleView {
     @SuppressLint("SourceLockedOrientationActivity")
     protected void updateLayout() {
         if(bitmapMainScreen != null && virtualSizeHeight > 1) {
-            if (virtualSizeWidth > 0.0f && viewSizeWidth > 0.0f) {
-                float imageRatio = virtualSizeHeight / virtualSizeWidth;
-                float viewRatio = viewSizeHeight / viewSizeWidth;
-                if(autoRotation) {
-                    if(imageRatio > 1.0f)
-                        ((Activity)getContext()).setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-                    else
-                        ((Activity)getContext()).setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-                } else {
-
-                    if(rotationMode == 0) // Allow rotation
-                        ((Activity)getContext()).setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
-                    else if(rotationMode == 1) // Portrait
-                        ((Activity)getContext()).setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-                    else if(rotationMode == 2) // Landscape (left or right following the sensor)
-                        ((Activity)getContext()).setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-
-                    if (autoZoom) {
-                        if (imageRatio < 1.0f != viewRatio < 1.0f) {
-                            // With have different screens orientations, so we automatically zoom
-                            float translateX, translateY, scale;
-                            if(viewRatio > imageRatio) {
-                                float alpha = viewRatio / imageRatio;
-                                scale = Math.min(2, alpha) * viewSizeWidth / virtualSizeWidth;
-                                float screenHorizontalPositionRatio = ((float)NativeLib.getScreenPositionX() + (float)NativeLib.getScreenWidth() * 0.5f ) / (virtualSizeWidth + 0.1f);
-                                if(screenHorizontalPositionRatio < 0.5f)
-                                    // Screen seems to be at the left
-                                    translateX = 0;
-                                else
-                                    // Screen seems to be at the right
-                                    translateX = viewSizeWidth - scale * virtualSizeWidth;
-                                translateY = (viewSizeHeight - scale * virtualSizeHeight) / 2.0f;
-                            } else {
-                                float beta = imageRatio / viewRatio;
-                                scale = Math.min(2, beta) * viewSizeHeight / virtualSizeHeight;
-                                translateX = (viewSizeWidth - scale * virtualSizeWidth) / 2.0f;
-                                float screenVerticalPositionRatio = ((float)NativeLib.getScreenPositionY() + (float)NativeLib.getScreenHeight() * 0.5f ) / (virtualSizeHeight + 0.1f);
-                                if(screenVerticalPositionRatio < 0.5f)
-                                    // Screen seems to be at the top
-                                    translateY = 0.0f;
-                                else
-                                    // Screen seems to be at the bottom
-                                    translateY = viewSizeHeight - scale * virtualSizeHeight;
-                            }
-
-                            viewScaleFactorX = scale;
-                            viewScaleFactorY = scale;
-                            scaleFactorMin = scale;
-                            scaleFactorMax = maxZoom * scaleFactorMin;
-                            viewPanOffsetX = translateX;
-                            viewPanOffsetY = translateY;
-
-                            constrainPan();
-
-                            defaultViewScaleFactorX = viewScaleFactorX;
-                            defaultViewScaleFactorY = viewScaleFactorY;
-                            defaultViewPanOffsetX = viewPanOffsetX;
-                            defaultViewPanOffsetY = viewPanOffsetY;
-
-                            if(this.onUpdateLayoutListener != null)
-                                this.onUpdateLayoutListener.run();
-                            return;
-                        }
-                    }
-                }
+            Activity activity = (Activity) getContext();
+            switch (rotationMode) {
+                case 1:
+                    activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                    break;
+                case 2:
+                    activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                    break;
+                default:
+                    activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             }
-            // Else, the screens orientations are the same, so we set the calculator in fullscreen
+
             resetViewport();
 
             defaultViewScaleFactorX = viewScaleFactorX;
@@ -555,38 +579,42 @@ public class MainScreenView extends PanAndScaleView {
 //			}
 //		}
 
-		if(usePixelBorders) {
-			// Copy the LCD part only without antialiasing
-			int x = NativeLib.getScreenPositionX();
-			int y = NativeLib.getScreenPositionY();
-			srcBitmapCopy.set(x, y, x + NativeLib.getScreenWidth(), y + NativeLib.getScreenHeight());
-			canvas.drawBitmap(bitmapMainScreen, srcBitmapCopy, srcBitmapCopy, paintLCD);
-		}
+        if (usePixelBorders || (fillBounds && !stretchLcdPixels)) {
+            updateLcdBounds();
+            if (srcBitmapCopy.isEmpty() || srcBitmapCopy.left < 0 || srcBitmapCopy.top < 0
+                    || srcBitmapCopy.right > bitmapMainScreen.getWidth()
+                    || srcBitmapCopy.bottom > bitmapMainScreen.getHeight()) return;
+            // Fill Screen keeps the LCD in proportion: its window gets the LCD's own background
+            lcdLetterbox.draw(canvas, bitmapMainScreen, srcBitmapCopy, lcdBounds, viewScaleFactorX, viewScaleFactorY);
+            canvas.drawBitmap(bitmapMainScreen, srcBitmapCopy, lcdBounds, usePixelBorders ? paintLCD : paintFullCalc);
+        }
 	}
+
+    // How often the view draws and for how long (read by IncludedModulesTest's watchdog)
+    static volatile long drawCount, drawNanos;
 
     @Override
     public void onDraw(Canvas canvas) {
 	    if (debug)
 	    	Log.d(TAG, "onDraw()");
+        long drawStart = System.nanoTime();
+        drawCount++;
 
+        if (LargeScreen.isActive()) LargeScreen.paintIfDirty();
         super.onDraw(canvas);
 
         if(usePixelBorders) {
 	        int lcdWidthNative = NativeLib.getScreenWidthNative();
 	        if(lcdWidthNative > 0) {
-		        int lcdHeightNative = NativeLib.getScreenHeightNative();
-		        int lcdPositionX = NativeLib.getScreenPositionX();
-		        int lcdPositionY = NativeLib.getScreenPositionY();
-		        int lcdWidth = NativeLib.getScreenWidth();
-		        int lcdHeight = NativeLib.getScreenHeight();
-
-		        float screenPositionX = lcdPositionX * viewScaleFactorX + viewPanOffsetX;
-		        float screenPositionY = lcdPositionY * viewScaleFactorY + viewPanOffsetY;
-		        float screenWidth = lcdWidth * viewScaleFactorX;
-		        float screenHeight = lcdHeight * viewScaleFactorY;
-		        drawPixelBorder(canvas, lcdWidthNative, lcdHeightNative, screenPositionX, screenPositionY, screenWidth, screenHeight, paintLCD);
+                int lcdHeightNative = NativeLib.getScreenHeightNative();
+                updateLcdBounds();
+                drawPixelBorder(canvas, lcdWidthNative, lcdHeightNative,
+                        lcdBounds.left * viewScaleFactorX + viewPanOffsetX,
+                        lcdBounds.top * viewScaleFactorY + viewPanOffsetY,
+                        lcdBounds.width() * viewScaleFactorX, lcdBounds.height() * viewScaleFactorY, paintLCD);
 	        }
         }
+        drawNanos += System.nanoTime() - drawStart;
     }
 
 
@@ -595,7 +623,9 @@ public class MainScreenView extends PanAndScaleView {
 		// Draw the LCD grid lines without antialiasing to emulate the genuine pixels borders
 		int lcdBackgroundColor = 0xFF000000 | NativeLib.getLCDBackgroundColor();
 		paintLCD.setColor(lcdBackgroundColor);
-		float stepX = screenWidth / lcdWidthNative;
+		if (lcdWidthNative <= 0 || lcdHeightNative <= 0
+                || screenWidth <= 0 || screenHeight <= 0) return;
+        float stepX = screenWidth / lcdWidthNative;
 
 		// Optimized drawcalls
 		int pointBufferLength = (lcdWidthNative + lcdHeightNative) << 2;
@@ -648,7 +678,8 @@ public class MainScreenView extends PanAndScaleView {
 						Bitmap oldBitmapMainScreen = bitmapMainScreen;
 						bitmapMainScreen = Bitmap.createBitmap(Math.max(1, param1), Math.max(1, param2), Bitmap.Config.ARGB_8888);
 						int globalColor = NativeLib.getGlobalColor();
-						kmlBackgroundColor = Color.argb(255, (globalColor & 0x00FF0000) >> 16, (globalColor & 0x0000FF00) >> 8, globalColor & 0x000000FF);
+						// Win32 COLORREF layout is 0x00BBGGRR, not 0x00RRGGBB
+						kmlBackgroundColor = Color.argb(255, globalColor & 0x000000FF, (globalColor & 0x0000FF00) >> 8, (globalColor & 0x00FF0000) >> 16);
 
 						bitmapMainScreen.eraseColor(getBackgroundColor());
 						NativeLib.changeBitmap(bitmapMainScreen);
@@ -677,11 +708,10 @@ public class MainScreenView extends PanAndScaleView {
         }
     }
 
-    public void setAutoLayout(int layoutMode, boolean isDynamic) {
-        this.autoRotation = layoutMode == 1;
-        this.autoZoom = layoutMode == 2;
-        this.fillBounds = layoutMode == 3;
-        if(isDynamic) {
+    public void setFaceLayout(boolean fillScreen, boolean stretchPixels, boolean isDynamic) {
+        fillBounds = fillScreen;
+        stretchLcdPixels = stretchPixels;
+        if (isDynamic) {
             updateLayout();
             invalidate();
         }

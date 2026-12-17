@@ -1,0 +1,14 @@
+# Store files byte-exact: upstream sources keep their CRLF line endings.
+# (vendor/emu71plus/.gitattributes covers the desktop core.)
+*.png binary
+*.ico binary
+*.ttf binary
+*.BIN binary
+*.bin binary
+*.ROM binary
+*.lif binary
+*.jar binary
+# The shared layer (common/) must stay byte-identical to its pin (tools/sync-common).
+common/** -text
+# Working notes are not part of the source archive.
+doc/plans/ export-ignore

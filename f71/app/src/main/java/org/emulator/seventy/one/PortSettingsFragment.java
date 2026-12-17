@@ -26,9 +26,15 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatDialogFragment;
 import androidx.appcompat.widget.Toolbar;
 
+import org.emulator.calculator.BundledModuleRoms;
+import org.emulator.calculator.BundledModules;
+import org.emulator.calculator.NativeLib;
 import org.emulator.calculator.Utils;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -59,6 +65,12 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
 
 
     private int nActPort = 0;					// the actual port
+    // True only while a module is being added or edited (OnAddPort until
+    // ShowPortConfig). This one fragment instance is reused for every
+    // opening, and Android restores the previous opening's spinner
+    // selections into the new views; such restore callbacks must not edit
+    // the configuration.
+    private boolean moduleInEdit = false;
     private int nUnits = 0;						// no. of applied port units in the actual port slot
     private String configFilename = "";
 
@@ -83,10 +95,11 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
     private static final int PORT_DATA_EXIST = 15;
     private static final int PORT_DATA_IRAMSIG = 16;
     private int nOldState;
-    private boolean isDismiss;
+    private boolean editorOpen;
 
     public static native int editPortConfigStart();
     public static native void editPortConfigEnd(int nOldState);
+    public static native int calculatorOffState();
     public static native int getPortCfgModuleIndex(int port);
     public static native void loadCurrPortConfig();
     public static native void saveCurrPortConfig();
@@ -146,7 +159,10 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
         // Inflate the layout for this fragment
         View view = inflater.inflate(R.layout.fragment_port_settings, container, false);
 
-        isDismiss = false;
+        editorOpen = true;
+        saving = false;
+        setCancelable(true);
+        moduleInEdit = false;          // a new opening never starts mid-edit
         nOldState = editPortConfigStart();
 
 
@@ -154,14 +170,18 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
         toolbar.setTitle(title);
         toolbar.setNavigationIcon(R.drawable.ic_keyboard_backspace_white_24dp);
         toolbar.setNavigationOnClickListener(v -> {
-            dismiss();
+            if (!saving) dismiss();
         });
         toolbar.inflateMenu(R.menu.fragment_port_settings);
         toolbar.setOnMenuItemClickListener(item -> {
+            if (saving) return true;
+            if(item.getItemId() == R.id.menu_port_settings_modules) {
+                OnIncludedModules();
+                return true;
+            }
             if(item.getItemId() == R.id.menu_port_settings_save) {
                 if (debug) Log.d(TAG, "toolbar OnMenuItemClickListener() menu_port_settings_save");
-                saveCurrPortConfig();
-                dismiss();
+                OnSave();
             }
             return true;
         });
@@ -177,7 +197,7 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
         spinnerSelPort.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                if(position == (int)spinnerSelPort.getTag())
+                if (saving || position == (int)spinnerSelPort.getTag())
                     return;
 
                 if (debug) Log.d(TAG, "spinnerSelPort OnItemSelectedListener()");
@@ -247,7 +267,9 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
                 if(position == (int)spinnerType.getTag())
                     return;
 
-                if (debug) Log.d(TAG, "spinnerType OnItemSelectedListener()");
+                if (debug) Log.d(TAG, "spinnerType OnItemSelectedListener(" + position + ") moduleInEdit=" + moduleInEdit);
+
+                if (!moduleInEdit) return;     // restored selection, not a user edit
 
                 if(nActPort == -1) return;
 
@@ -279,7 +301,9 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
                 if(position == (int)spinnerSize.getTag())
                     return;
 
-                if (debug) Log.d(TAG, "spinnerSize OnItemSelectedListener()");
+                if (debug) Log.d(TAG, "spinnerSize OnItemSelectedListener(" + position + ") moduleInEdit=" + moduleInEdit);
+
+                if (!moduleInEdit) return;     // restored selection, not a user edit
 
                 if(nActPort == -1) return;
 
@@ -328,22 +352,86 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
             // must be a HPIL module
             int type = getPortCfgInteger(nActPort, portModuleIndex, PORT_DATA_TYPE);
             if(type == 4 /*TYPE_HPIL*/)
-                OnEditTcpIpSettings(portModuleIndex, () -> {});
+                // Propagate the edited endpoint to the mounted module data,
+                // otherwise the change only lives in the editing copy and is
+                // lost on OK for an already applied HP-IL module.
+                OnEditTcpIpSettings(portModuleIndex, () -> modifyOriginalTCPData(nActPort, portModuleIndex));
         });
 
         return view;
     }
 
+    private boolean saving = false;
+    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /**
+     * Save, as the Emu71 manual changes modules (and emu-web's Apply does): a running
+     * HP-71B is switched off ([f]OFF) first, the modules change while it sleeps, then
+     * it is switched on again (ON) and configures them. A module pulled while the
+     * HP-71B runs can leave it unable to configure the next one (Zenwand, then the
+     * JPC ROM: ERR:Insufficient Memory).
+     */
+    void OnSave() {
+        if (saving || !editorOpen) return;
+        int state = calculatorOffState();
+        if (nOldState != 0 /*SM_RUN*/ || state == PortPowerCycle.ASLEEP) {
+            saveCurrPortConfig();
+            dismiss();
+            return;
+        }
+        saving = true;
+        setCancelable(false);
+        moduleInEdit = false;
+        for (View control : new View[]{spinnerSelPort, listViewPortData, buttonAdd, buttonAbort,
+                buttonDelete, buttonApply, spinnerType, spinnerSize, spinnerChips, editTextFile,
+                buttonBrowse, spinnerHardAddr, buttonTCPIP}) control.setEnabled(false);
+
+        // Remount once, with the original configuration, to let the firmware finish OFF.
+        editPortConfigEnd(nOldState);
+        power.start(state == PortPowerCycle.ON);
+    }
+
+    private final PortPowerCycle power = new PortPowerCycle() {
+        @Override int offState() { return calculatorOffState(); }
+        @Override void later(int ms, Runnable action) { mainHandler.postDelayed(action, ms); }
+        @Override void key(int code, boolean down) {
+            if (down) NativeLib.keyDown(code);
+            else NativeLib.keyUp(code);
+        }
+
+        @Override boolean changeWhileAsleep() {
+            int previous = editPortConfigStart();
+            try {
+                // A timer or key may have woken the CPU between polling and stopping it.
+                if (calculatorOffState() != ASLEEP) return false;
+                saveCurrPortConfig();
+                return true;
+            } finally {
+                editPortConfigEnd(previous);
+            }
+        }
+
+        @Override void finish(boolean changed) {
+            Activity activity = getActivity();
+            dismissAllowingStateLoss();
+            if (!changed && activity != null)
+                Utils.showAlert(activity, activity.getString(R.string.port_save_not_off));
+        }
+    };
+
+    // The activity stops the native thread before super.onDestroy() dismisses dialogs.
+    void closeEditor() {
+        if (!editorOpen) return;
+        editorOpen = false;
+        mainHandler.removeCallbacksAndMessages(null);
+        power.releaseKeys();
+        cleanup();
+        if (!saving) editPortConfigEnd(nOldState); // a power cycle already remounted the ports
+    }
+
     @Override
     public void onDismiss(@NonNull DialogInterface dialog) {
-        if (debug) Log.d(TAG, "onDismiss()");
-        if(!isDismiss) {
-            if (debug) Log.d(TAG, "onDismiss() cleanup()");
-
-            this.isDismiss = true;
-            cleanup();
-            editPortConfigEnd(nOldState);
-        }
+        closeEditor();
         super.onDismiss(dialog);
     }
 
@@ -416,6 +504,8 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
     private void ShowPortConfig(int port) {
         if (debug) Log.d(TAG, "ShowPortConfig(" + port + ")");
 
+        moduleInEdit = false;
+
         // clear configuration input fields
         configFilename = "";
         editTextFile.setText("");
@@ -473,12 +563,10 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
                 if (fileName != null && fileName.length() > 0) { // given filename
                     buffer += ", \"";
                     //buffer += fileName.substring(Math.max(0, fileNameLength - 36), fileNameLength);
-                    String displayName = fileName;
-                    try {
-                        displayName = Utils.getFileName(getContext(), fileName);
-                    } catch(Exception e) {
-                        // Do nothing
-                    }
+                    String displayName = displayNameOf(fileName, fileName);
+                    String moduleName = BundledModules.nameOfFile(BundledModuleRoms.bundledName(fileName));
+                    if (moduleName != null)
+                        displayName = moduleName;
                     int fileNameLength = displayName.length();
                     buffer += displayName.substring(Math.max(0, fileNameLength - 36), fileNameLength);
                     buffer += "\"";
@@ -503,7 +591,9 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
 
     private void OnAddPort(int nActPort) {
 
-        if (debug) Log.d(TAG, "ShowPortConfig(" + nActPort + ")");
+        if (debug) Log.d(TAG, "OnAddPort(" + nActPort + ")");
+
+        moduleInEdit = true;
 
         // module in queue to configure
         int portModuleIndex = getPortCfgModuleIndex(nActPort);
@@ -561,13 +651,7 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
         if(!bFilename) // RAM with given size
             setPortCfgString(nActPort, portModuleIndex, PORT_DATA_FILENAME, ""); // no filename
         configFilename = getPortCfgString(nActPort, portModuleIndex, PORT_DATA_FILENAME);
-        String displayName = "";
-        try {
-            displayName = Utils.getFileName(getContext(), configFilename);
-        } catch(Exception e) {
-            // Do nothing
-        }
-        editTextFile.setText(displayName);
+        editTextFile.setText(displayNameOf(configFilename, ""));
         editTextFile.setEnabled(bFilename);
         buttonBrowse.setEnabled(bFilename);
 
@@ -579,9 +663,7 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
             String addrOut = getPortCfgString(nActPort, portModuleIndex, PORT_DATA_ADDR_OUT);
             if (addrOut == null) { // first call
                 // init tpc/ip settings with default values
-                setPortCfgString(nActPort, portModuleIndex, PORT_DATA_ADDR_OUT, "localhost");
-                setPortCfgInteger(nActPort, portModuleIndex, PORT_DATA_PORT_OUT, 60001);
-                setPortCfgInteger(nActPort, portModuleIndex, PORT_DATA_PORT_IN, 60000);
+                setDefaultEndpoint(portModuleIndex);
             }
 
             // activate configuration button
@@ -599,6 +681,12 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
             else
                 spinnerHardAddr.setEnabled(false);
         }
+    }
+
+    private void setDefaultEndpoint(int index) {
+        setPortCfgString(nActPort, index, PORT_DATA_ADDR_OUT, "localhost");
+        setPortCfgInteger(nActPort, index, PORT_DATA_PORT_OUT, 60001);
+        setPortCfgInteger(nActPort, index, PORT_DATA_PORT_IN, 60000);
     }
 
     private boolean ApplyPort(int nPort) {
@@ -637,7 +725,110 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
         return 0;
     }
 
+    private String displayNameOf(String filename, String fallback) {
+        String bundled = BundledModuleRoms.bundledName(filename);
+        if (bundled != null)
+            return bundled;
+        try {
+            String name = Utils.getFileName(getContext(), filename);
+            return name != null ? name : fallback;
+        } catch(Exception e) {
+            return fallback;
+        }
+    }
+
+    // The bundled module ROMs (doc/bundled-roms.md) are offered first; the
+    // last entry opens the Android document picker as before.
     private void OnBrowse() {
+        List<String> modules;
+        try {
+            modules = BundledModuleRoms.moduleNames(requireContext().getAssets().list(BundledModuleRoms.ASSET_FOLDER));
+        } catch (IOException e) {
+            modules = new ArrayList<>();
+        }
+        if (modules.isEmpty()) {
+            OnBrowseDocument();
+            return;
+        }
+        final List<String> choices = modules;
+        String[] items = new String[choices.size() + 1];
+        for (int i = 0; i < choices.size(); i++) {
+            String moduleName = BundledModules.nameOfFile(choices.get(i));
+            items[i] = moduleName != null
+                    ? getString(R.string.port_rom_bundled_module_item, moduleName, choices.get(i))
+                    : getString(R.string.port_rom_bundled_item, choices.get(i));
+        }
+        items[choices.size()] = getString(R.string.port_rom_browse_device);
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.port_rom_choose_title)
+                .setItems(items, (dialog, which) -> {
+                    if (which == choices.size()) {
+                        OnBrowseDocument();
+                    } else {
+                        configFilename = BundledModuleRoms.pathFor(choices.get(which));
+                        editTextFile.setText(choices.get(which));
+                    }
+                })
+                .show();
+    }
+
+    // Included modules: the bundled module images by name (BundledModules).
+    // A choice adds every part of the module to the port, applied as Add,
+    // type, file, chips and Apply would; Save keeps it, as for any module.
+    private void OnIncludedModules() {
+        List<String> assets;
+        try {
+            String[] names = requireContext().getAssets().list(BundledModuleRoms.ASSET_FOLDER);
+            assets = names != null ? Arrays.asList(names) : new ArrayList<>();
+        } catch (IOException e) {
+            assets = new ArrayList<>();
+        }
+        final List<BundledModules.Module> modules = BundledModules.available(assets);
+        if (modules.isEmpty())
+            return;
+        String[] items = new String[modules.size()];
+        for (int i = 0; i < modules.size(); i++) {
+            items[i] = getString(R.string.port_included_module_item, modules.get(i).name, modules.get(i).source);
+            int only = BundledModules.onlyPort(modules.get(i));
+            if (only >= 0)
+                items[i] += getString(R.string.port_included_module_only_port, only);
+        }
+        new AlertDialog.Builder(requireContext())
+                .setTitle(getString(R.string.port_included_modules_title, nActPort))
+                .setItems(items, (dialog, which) -> addIncludedModule(modules.get(which)))
+                .show();
+    }
+
+    private void addIncludedModule(BundledModules.Module module) {
+        int only = BundledModules.onlyPort(module);
+        if (only >= 0 && only != nActPort) {           // the Diagnostic ROM replaces the system ROM in Port 1
+            new AlertDialog.Builder(requireContext())
+                    .setMessage(getString(R.string.port_included_module_wrong_port, module.name, only))
+                    .setPositiveButton(R.string.message_ok, null)
+                    .show();
+            return;
+        }
+        deleteNotAppliedModule(nActPort);              // a module being added by hand is dropped
+        boolean installed = module.install(new BundledModules.Port() {
+            @Override public boolean append(BundledModules.Part part) {
+                addNewPort(nActPort, -1);
+                if (part.type == BundledModules.TYPE_HPIL)
+                    setDefaultEndpoint(getPortCfgModuleIndex(nActPort));
+                if (applyPort(nActPort, part.type, BundledModuleRoms.pathFor(part.file), 0, part.base, part.chips))
+                    return true;
+                configModuleAbort(nActPort);
+                return false;
+            }
+
+            @Override public void removeLast() {
+                configModuleDelete(nActPort, getPortCfgModuleIndex(nActPort));
+            }
+        });
+        if (!installed) Utils.showAlert(requireContext(), getString(R.string.message_file_not_read));
+        ShowPortConfig(nActPort);
+    }
+
+    private void OnBrowseDocument() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
@@ -662,7 +853,9 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
         intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.filename) + "-ram.bin");
-        startActivityForResult(intent, INTENT_OPEN_ROM);
+        // INTENT_DATA_SAVE, not INTENT_OPEN_ROM: the ROM handler would just
+        // overwrite the module file name and never call dataSave().
+        startActivityForResult(intent, INTENT_DATA_SAVE);
     }
 
     private void OnEditTcpIpSettings(int portModuleIndex, Runnable endCallback) {
@@ -676,27 +869,33 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
         EditText editTextPortIn = view.findViewById(R.id.editTextPortIn);
         int portIn = getPortCfgInteger(nActPort, portModuleIndex, PORT_DATA_PORT_IN);
         editTextPortIn.setText("" + portIn);
-        new AlertDialog.Builder(Objects.requireNonNull(getContext()))
+        AlertDialog dialog = new AlertDialog.Builder(Objects.requireNonNull(getContext()))
                 .setTitle(R.string.fragment_port_settings_edit_tcp_title)
                 .setView(view)
-                .setPositiveButton(R.string.message_ok, (dialog, whichButton) -> {
-                    String editTextAddrOutText = editTextAddrOut.getText().toString();
-                    setPortCfgString(nActPort, portModuleIndex, PORT_DATA_ADDR_OUT, editTextAddrOutText);
-                    String editTextPortOutText = editTextPortOut.getText().toString();
-                    try {
-                        int editTextPortOutValue = Integer.parseInt(editTextPortOutText);
-                        setPortCfgInteger(nActPort, portModuleIndex, PORT_DATA_PORT_OUT, editTextPortOutValue);
-                    } catch (NumberFormatException ignored) {}
-                    String editTextPortInText = editTextPortIn.getText().toString();
-                    try {
-                        int editTextPortInValue = Integer.parseInt(editTextPortInText);
-                        setPortCfgInteger(nActPort, portModuleIndex, PORT_DATA_PORT_IN, editTextPortInValue);
-                    } catch (NumberFormatException ignored) {}
-                    if(endCallback != null)
-                        endCallback.run();
-                })
-                .setNegativeButton(R.string.message_cancel, (dialog, whichButton) -> {})
-                .show();
+                .setPositiveButton(R.string.message_ok, null)
+                .setNegativeButton(R.string.message_cancel, (ignored, whichButton) -> {})
+                .create();
+        // Install after show: an invalid form must remain open, and no native
+        // configuration (including the host) changes until BOTH ports validate.
+        dialog.setOnShowListener(ignored -> dialog.getButton(DialogInterface.BUTTON_POSITIVE)
+                .setOnClickListener(button -> {
+                    int portOutValue = HpilPortNumber.parse(editTextPortOut.getText().toString());
+                    int portInValue = HpilPortNumber.parse(editTextPortIn.getText().toString());
+                    String error = "Enter a decimal port from 1 to 65535";
+                    editTextPortOut.setError(portOutValue < 0 ? error : null);
+                    editTextPortIn.setError(portInValue < 0 ? error : null);
+                    if (portOutValue < 0 || portInValue < 0) {
+                        (portOutValue < 0 ? editTextPortOut : editTextPortIn).requestFocus();
+                        return;
+                    }
+                    setPortCfgString(nActPort, portModuleIndex, PORT_DATA_ADDR_OUT,
+                            editTextAddrOut.getText().toString());
+                    setPortCfgInteger(nActPort, portModuleIndex, PORT_DATA_PORT_OUT, portOutValue);
+                    setPortCfgInteger(nActPort, portModuleIndex, PORT_DATA_PORT_IN, portInValue);
+                    if (endCallback != null) endCallback.run();
+                    dialog.dismiss();
+                }));
+        dialog.show();
     }
 
     @Override
@@ -715,11 +914,13 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
                 Utils.makeUriPersistableReadOnly(getContext(), data, uri);
             } else if(requestCode == INTENT_DATA_LOAD && portModuleIndexForDataSaveLoad >= 0) {
                 Uri uri = data.getData();
-                dataLoad(nActPort, portModuleIndexForDataSaveLoad, uri.toString());
+                if (uri == null || !dataLoad(nActPort, portModuleIndexForDataSaveLoad, uri.toString()))
+                    Utils.showAlert(requireContext(), getString(R.string.message_file_not_read));
                 portModuleIndexForDataSaveLoad = -1;
             } else if(requestCode == INTENT_DATA_SAVE && portModuleIndexForDataSaveLoad >= 0) {
                 Uri uri = data.getData();
-                dataSave(nActPort, portModuleIndexForDataSaveLoad, uri.toString());
+                if (uri == null || !dataSave(nActPort, portModuleIndexForDataSaveLoad, uri.toString()))
+                    Utils.showAlert(requireContext(), getString(R.string.port_data_save_failed));
                 portModuleIndexForDataSaveLoad = -1;
             }
         }

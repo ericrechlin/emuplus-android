@@ -1,0 +1,14 @@
+# The Android version is MAJOR.MINOR.BUILD.FACE, followed by -previewN while
+# PREVIEW is not 0. MAJOR.MINOR come from vendor/emu71plus/VERSION.plus: the
+# Emu71 release the core builds on. tools/check-version.py mirrors build.gradle.
+#
+# BUILD counts the public Android releases on that base, from 0, and starts
+#   again at 0 with a new Emu71 release.
+# FACE is 0, except for a public release that only updates faceplates: raise it
+#   for that, and set it back to 0 when BUILD goes up.
+# PREVIEW numbers the Emu71+ previews. Windows and Android share the count, so a
+#   new preview takes the next number neither has used. It is 0 for a public
+#   release. For example, 1.20.0.0-preview21 precedes the public 1.20.0.0.
+BUILD=0
+FACE=0
+PREVIEW=21

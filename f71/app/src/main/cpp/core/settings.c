@@ -259,31 +259,44 @@ VOID WriteLastDocument(LPCTSTR szFilename)
 	return;
 }
 
+// The settings of the Windows program that the Android app keeps in memory
+// (android-loadprog.c): the HP-IL drives of the Large Screen, which the Java
+// side seeds and saves
+extern VOID AndroidSettingGet(LPCTSTR section, LPCTSTR key, LPCTSTR def, LPTSTR out, DWORD size);
+extern VOID AndroidSettingPut(LPCTSTR section, LPCTSTR key, LPCTSTR value);
+
 VOID ReadSettingsString(LPCTSTR lpszSection, LPCTSTR lpszEntry, LPCTSTR lpDefault, LPTSTR lpData, DWORD dwSize)
 {
-	ReadString(lpszSection,lpszEntry,lpDefault,lpData,dwSize);
+	AndroidSettingGet(lpszSection,lpszEntry,lpDefault,lpData,dwSize);
 	return;
 }
 
 VOID WriteSettingsString(LPCTSTR lpszSection, LPCTSTR lpszEntry, LPTSTR lpData)
 {
-	WriteString(lpszSection,lpszEntry,lpData);
+	AndroidSettingPut(lpszSection,lpszEntry,lpData);
 	return;
 }
 
 INT ReadSettingsInt(LPCTSTR lpszSection, LPCTSTR lpszEntry, INT nDefault)
 {
-	return ReadInt(lpszSection,lpszEntry,nDefault);
+	TCHAR sz[32], def[32];
+
+	sprintf(def,"%d",nDefault);
+	AndroidSettingGet(lpszSection,lpszEntry,def,sz,ARRAYSIZEOF(sz));
+	return atoi(sz);
 }
 
 VOID WriteSettingsInt(LPCTSTR lpszSection, LPCTSTR lpszEntry, INT nValue)
 {
-	WriteInt(lpszSection,lpszEntry,nValue);
+	TCHAR sz[32];
+
+	sprintf(sz,"%d",nValue);
+	AndroidSettingPut(lpszSection,lpszEntry,sz);
 	return;
 }
 
 VOID DelSettingsKey(LPCTSTR lpszSection, LPCTSTR lpszEntry)
 {
-	DelKey(lpszSection,lpszEntry);
+	AndroidSettingPut(lpszSection,lpszEntry,NULL);
 	return;
 }

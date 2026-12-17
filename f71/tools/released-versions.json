@@ -1,0 +1,14 @@
+{
+  "comment": "versionCode of every published release. tools/check-version.py requires the next one to be higher.",
+  "releases": {
+    "plus-1.20.2.0-android1": 1200200,
+    "plus-1.20.3.0-android2": 1200301,
+    "plus-1.20.3.0-android3": 1200301,
+    "plus-1.20.3.0-android4": 1200302,
+    "plus-1.20.18.0-android5": 1201802,
+    "plus-1.20.19.0-android6": 12001900,
+    "plus-1.20.19.1-android7": 12001901,
+    "plus-1.20.20.0-android8": 12002000,
+    "plus-1.20.20.1-android9": 12002001
+  }
+}

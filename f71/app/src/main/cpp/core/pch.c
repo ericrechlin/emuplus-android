@@ -1,5 +1,1 @@
-//
-//	PCH.C
-//
-
-#include "pch.h"
+#include "../../../../../vendor/emu71plus/PCH.C"

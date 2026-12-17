@@ -19,7 +19,7 @@
 
     <!-- MainActivity -->
 
-    <string name="app_name">Emu71</string>
+    <string name="app_name">Emu71+</string>
     <string name="filename">emu71</string>
     <string name="action_settings">Settings</string>
     <string name="navigation_drawer_open">Open navigation drawer</string>
@@ -32,13 +32,70 @@
     <string name="nav_save_as">Save As...</string>
     <string name="nav_close">Close</string>
     <string name="nav_port_configuration">Port Configuration...</string>
-    <string name="nav_load_object">Load Object...</string>
-    <string name="nav_save_object">Save Object...</string>
+    <string name="nav_save_object">Export LIF…</string>
     <string name="nav_copy_screen">Copy Screen</string>
+    <string name="nav_copy_screen_text">Copy Screen Text</string>
+    <string name="message_screen_text_copied">The text of the screen is on the clipboard</string>
     <string name="nav_copy_fullscreen">Copy Fullscreen</string>
 	<string name="nav_copy_stack_visible">Copy Visible Stack</string>
     <string name="nav_copy_stack">Copy Stack</string>
     <string name="nav_recents">Recent</string>
+    <!-- Large Screen, Load Program, HP-IL drives and DOSLINK -->
+    <string name="nav_load_program">Load Program…</string>
+    <string name="nav_hpil_drives">HP-IL Drives…</string>
+    <string name="nav_doslink">Doslink…</string>
+    <string name="nav_large_screen">Large Screen</string>
+    <string name="large_screen_rebuilding">Rebuilding the screen…</string>
+    <string name="nav_large_screen_internal">Show Internal Screen</string>
+    <string name="nav_large_screen_size">Screen size…</string>
+    <string name="nav_large_screen_keyboard">Keyboard…</string>
+    <string name="nav_large_screen_hints">Show key hints</string>
+    <string name="nav_large_screen_dos">Emu71/DOS keyboard</string>
+    <string name="nav_large_screen_font">Font…</string>
+    <string name="nav_large_screen_order">HP-IL display order…</string>
+    <string name="large_keyboard_full">Full</string>
+    <string name="large_keyboard_partial">Partially collapsed</string>
+    <string name="large_keyboard_collapsed">Collapsed</string>
+    <string name="large_font_spleen">Spleen</string>
+    <string name="large_font_terminus">Terminus</string>
+    <string name="large_font_inconsolata">Inconsolata</string>
+    <string name="large_font_jetbrains">JetBrains Mono</string>
+    <string name="large_font_cascadia">Emu71 Terminal Code (from Cascadia Code)</string>
+    <string name="large_font_custom">Choose TTF/OTF file…</string>
+    <string name="large_font_set">Font loaded.</string>
+    <string name="large_font_error">That file is not a usable font.</string>
+    <string name="large_order_internal_first">Internal display first</string>
+    <string name="large_order_tcpip_first">TCP/IP displays first</string>
+    <string name="large_order_internal_off">Internal display off</string>
+    <string name="large_hints_unavailable">Key hints need the Emu71/DOS keyboard and a face with a hints strip.</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="message_file_not_read">The file could not be read.</string>
+    <string name="load_program_title">Load Program</string>
+    <string name="load_program_filter">HP-71B Files (*.dat;*.lif;*.bin;*.b71;*.lex;*.txt)</string>
+    <string name="hpil_drives_title">HP-IL Drives</string>
+    <string name="hpil_no_image">no image</string>
+    <string name="hpil_read_only">read only</string>
+    <string name="hpil_mount">Mount image…</string>
+    <string name="hpil_mount_read_only">Mount image read only…</string>
+    <string name="hpil_create">New blank image…</string>
+    <string name="hpil_export">Export image…</string>
+    <string name="hpil_eject">Eject</string>
+    <string name="hpil_exported">Image exported.</string>
+    <string name="doslink_title">Doslink</string>
+    <string name="doslink_off">off</string>
+    <string name="doslink_input">Input</string>
+    <string name="doslink_output">Output</string>
+    <string name="doslink_none">none</string>
+    <string name="doslink_bytes">bytes</string>
+    <string name="doslink_receive_only">Receive only (no input file)</string>
+    <string name="doslink_clear_pointer">Clear pointer (read and write from the start)</string>
+    <string name="doslink_clear">Turn off</string>
+    <string name="doslink_ready">Doslink is on the loop.</string>
+    <string name="doslink_cleared">Doslink is off.</string>
+    <string name="doslink_pointer_cleared">The next read starts at the beginning of the input file, and the next write starts the output file over.</string>
+    <string name="doslink_no_output">Nothing was received yet.</string>
+    <string name="doslink_saved">Output saved.</string>
     <string name="nav_edit">Edit</string>
     <string name="nav_paste_stack">Paste Stack</string>
     <string name="nav_reset_calculator">Reset Calculator</string>
@@ -56,6 +113,7 @@
     <string name="nav_macro_record">Record Macro...</string>
     <string name="nav_macro_play">Play Macro...</string>
     <string name="nav_macro_stop">Macro Stop</string>
+    <string name="nav_debugger">Debugger / Disassembler</string>
 
 
     <string name="nav_help">Help</string>
@@ -134,6 +192,8 @@
 	<string name="message_open_port2_file_not_found">Port 2 File not Found</string>
 	<string name="message_open_port2_file_not_found_description">The port 2 file "%s" cannot be found. You should select it again, please.</string>
     <string name="message_state_saved">State saved in %s</string>
+	<string name="message_state_save_error">Error: the state could not be saved in %s</string>
+	<string name="message_state_save_recovery">The previous state is available from a recovery copy. Open the same document in Emu71 to use it, or retry saving.</string>
 	<string name="message_state_and_flash_saved">State %s and flash %s saved</string>
     <string name="message_do_you_want_to_save">Do you want to save changes?\n(BACK to cancel)</string>
     <string name="message_save_new_file">Do you want to save this new state file?\n(To avoid losing the state of the machine)</string>
@@ -142,7 +202,7 @@
     <string name="message_ok">OK</string>
     <string name="message_cancel">Cancel</string>
     <string name="message_object_load">Warning: Trying to load an object while the emulator is busy will certainly result in a memory lost. Before loading an object you should be sure that the calculator is in idle state. Do you want to see this warning next time you try to load an object?</string>
-    <string name="message_object_save_program">Select Program</string>
+    <string name="message_object_save_program">Select files to export</string>
     <string name="message_screenshot">Screenshot</string>
     <string name="message_share_screenshot">Share the screenshot</string>
     <string name="message_press_reset">Are you sure you want to press the Reset Button?</string>
@@ -253,4 +313,35 @@
 	<string name="settings_serial_ports_ir_title">Infrared (2400 baud only)</string>
 	<string name="settings_serial_slowdown">Slowdown transmission (prevent errors with 9600 baud)</string>
 
+	<string name="settings_category_hpil_title">HP-IL</string>
+	<string name="settings_hpil_real_devices_title">Real HP-IL devices (Pil-Box)</string>
+	<string name="settings_hpil_real_devices_summary">Use slower timings suited to a real loop connected over a Pil-Box. Applied when the HP-IL module is mounted again.</string>
+	<string name="settings_hpil_enable_rfc_title">Send RFC frame behind CMD</string>
+	<string name="settings_hpil_enable_rfc_summary">Ready For Command frame behind each command frame on the virtual loop. Applied when the HP-IL module is mounted again.</string>
+	<string name="settings_hpil_loop_timeout_title">Loop timeout (ms)</string>
+	<string name="settings_hpil_loop_timeout_summary">Timeout for finishing the virtual HP-IL loop. Applied when the HP-IL module is mounted again.</string>
+	<string name="settings_hpil_connect_timeout_title">Connect timeout (µs)</string>
+	<string name="settings_hpil_connect_timeout_summary">Non-blocking connect timeout for the HP-IL TCP/IP peer in microseconds. Applied when the HP-IL module is mounted again.</string>
+    <string name="message_input_not_accepted">Calculator did not accept the input. Try again when it is ready.</string>
+    <string name="message_lif_no_files">No supported files available. Return to the calculator prompt and try again.</string>
+    <string name="message_lif_exported">LIF files exported.</string>
+    <string name="message_lif_export_error">Export failed. Check the destination and file selection.</string>
+    <string name="port_rom_choose_title">ROM file</string>
+    <string name="port_rom_bundled_item">Bundled: %1$s</string>
+    <string name="port_rom_bundled_module_item">%1$s (%2$s)</string>
+    <string name="menu_port_settings_modules">Modules</string>
+    <string name="port_included_modules_title">Add a module to port %1$d</string>
+    <string name="port_included_module_item">%1$s\nfrom %2$s</string>
+    <string name="port_included_module_only_port">\nPort %1$d only: it replaces the system ROM and shows SELECT TEST; empty Port %1$d and press ON for the HP-71B again</string>
+    <string name="port_data_save_failed">The RAM image could not be saved.</string>
+    <string name="port_save_not_off">The HP-71B did not switch off (is a program running? Stop it with ATTN). The ports are unchanged.</string>
+    <string name="port_included_module_wrong_port">%1$s works in Port %2$d only, where it replaces the system ROM. Choose Port %2$d first.</string>
+    <string name="port_rom_browse_device">Browse device files…</string>
+    <string name="settings_fill_screen">Fill Screen</string>
+    <string name="settings_stretch_lcd">Stretch LCD Pixels</string>
+    <string name="settings_expand_keys">Expand Key Hit Areas</string>
+    <string name="nav_add_home_shortcut">Add to Home Screen</string>
+    <string name="shortcut_unavailable">This launcher does not support pinned shortcuts.</string>
+    <string name="shortcut_failed">Could not add the shortcut.</string>
+    <string name="shortcut_skin_missing">The faceplate for this shortcut is unavailable.</string>
 </resources>

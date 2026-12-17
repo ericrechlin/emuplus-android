@@ -1,0 +1,299 @@
+{
+  "schema": 1,
+  "install_dir": "app/src/main/assets/calculators",
+  "provenance": {
+    "statement": "The ROM images are copyright by HP.",
+    "status": "This statement is recorded as given; this project has not independently verified it. No HP license or permission text was found inside rom71.zip or skn71b.zip (neither archive has a comment or a license member).",
+    "notice": "ROMS-NOTICE.txt (repository root; also packaged in the APK as assets/ROMS-NOTICE.txt)",
+    "modules": "The HP-71B module images beyond rom71.zip are from Sylvain Côté's HP-71 Compendium (71B.ROMs.with.LIFs.zip) and from J-F Garnier's site (jpcromf.zip, symbolix.zip, pirate71.zip, public downloads offered as module images for Emu71). They are not committed (\"committed\": false): tools/fetch-bundled-assets.py installs them before a build."
+  },
+  "archives": [
+    {
+      "name": "rom71.zip",
+      "url": "https://www.hpcalc.org/other/pc/rom71.zip",
+      "bytes": 134829,
+      "sha256": "7d2033eee723ba23241c10c30581cc26b47896114066f766c4974e01d77a5d78",
+      "retrieved": "2026-11-14",
+      "license_text_in_archive": false,
+      "members": [
+        {
+          "member": "ROM71.BIN",
+          "install_as": "HP71B.ROM",
+          "kind": "rom",
+          "bytes": 65536,
+          "sha256": "0863507b7cd8a326515ede1ce29bcd66b46857b261ec852d94559ed5ccb2576f",
+          "description": "HP-71B system ROM, installed under the name referenced by the KML scripts.",
+          "source": "hpcalc.org (rom71.zip)"
+        },
+        {
+          "member": "FORTHROM.BIN",
+          "install_as": "FORTHROM.BIN",
+          "kind": "module-rom",
+          "bytes": 16384,
+          "sha256": "e3aa514c33dceccb8d0808cf3098f98b5ae22be3305775a37813fad6ff18d64b",
+          "description": "HP 82441A FORTH/Assembler ROM: HP 82441A FORTH/Assembler ROM, soft-configured part (Emu71 manual 9.1.2.8: ROM, 1 chip)",
+          "module_name": "HP 82441A FORTH/Assembler ROM",
+          "source": "hpcalc.org (rom71.zip)"
+        },
+        {
+          "member": "HRDFORTH.BIN",
+          "install_as": "HRDFORTH.BIN",
+          "kind": "module-rom",
+          "bytes": 32768,
+          "sha256": "54dc30db630cd91fbc7d4367847d146119ae8ad940829708472b3663457d43cb",
+          "description": "HP 82441A FORTH/Assembler ROM: HP 82441A FORTH/Assembler ROM, hard-wired part (Emu71 manual 9.1.2.8: HRD at E0000, 2 chips)",
+          "module_name": "HP 82441A FORTH/Assembler ROM",
+          "source": "hpcalc.org (rom71.zip)"
+        },
+        {
+          "member": "Hpilrom.bin",
+          "install_as": "Hpilrom.bin",
+          "kind": "module-rom",
+          "bytes": 16384,
+          "sha256": "2b7f7c32e2a5a0740af49665d3b5fa004450f62a5ed14f787b813a4575090d36",
+          "description": "HP 82401A HP-IL Interface: HP 82401A HP-IL module ROM (Emu71 manual 9.1.2.11: HPIL, 1 chip); browsers cannot open the loop's sockets",
+          "module_name": "HP 82401A HP-IL Interface",
+          "source": "hpcalc.org (rom71.zip)"
+        },
+        {
+          "member": "MATHROM.BIN",
+          "install_as": "MATHROM.BIN",
+          "kind": "module-rom",
+          "bytes": 32768,
+          "sha256": "bf3138e832f110b73241b297cf61fbf177a8ba39220ce995d5857c81b70bf78e",
+          "description": "HP 82480A Math Pac: HP 82480A Math Pac plug-in module (Emu71 manual 9.1.2.7: ROM, 2 chips)",
+          "module_name": "HP 82480A Math Pac",
+          "source": "hpcalc.org (rom71.zip)"
+        }
+      ]
+    },
+    {
+      "name": "71B.ROMs.with.LIFs.zip",
+      "url": "",
+      "bytes": 496218,
+      "sha256": "b72884c396e29db2efb6788d50218b57c28021b1a959d8249771fa4b72fbe50f",
+      "retrieved": "2026-12-08",
+      "origin": "Sylvain Côté's HP-71 Compendium",
+      "supplied_by": "it has no public download, so pass it with --archive-dir",
+      "members": [
+        {
+          "member": "HP-5061-7246_DIAGNOSTIC_ROM.BIN",
+          "install_as": "HP-5061-7246_DIAGNOSTIC_ROM.BIN",
+          "kind": "module-rom",
+          "bytes": 65536,
+          "sha256": "06a55989d548b5a62bcda337550953aa2739762611ba8f1bc91e278e328a980f",
+          "module_name": "HP 5061-7246 Diagnostic ROM",
+          "source": "Sylvain Côté's HP-71 Compendium",
+          "description": "HP 5061-7246 Diagnostic ROM: HP 5061-7246 Diagnostic ROM: a hard-wired replacement of the system ROM (HRD at 00000, 4 chips, Port 1 only); it runs HP's test menu (SELECT TEST)",
+          "committed": false
+        },
+        {
+          "member": "CMT_CMTTOOLS_ROM.BIN",
+          "install_as": "CMT_CMTTOOLS_ROM.BIN",
+          "kind": "module-rom",
+          "bytes": 32768,
+          "sha256": "7d188bd3ff5d3732ef472d55937220801b4ad423f0893d7c314446d2876b75bc",
+          "module_name": "CMT Tools",
+          "source": "Sylvain Côté's HP-71 Compendium",
+          "description": "CMT Tools: CMT Tools ROM (CLONE, EPROM writer and tests)",
+          "committed": false
+        },
+        {
+          "member": "HP-5953-5622_DEMONSTRATION_ROM.BIN",
+          "install_as": "HP-5953-5622_DEMONSTRATION_ROM.BIN",
+          "kind": "module-rom",
+          "bytes": 16384,
+          "sha256": "47784496dacdaddca4b97fba44c30f92d1ea9e1b85bfb82a5c9c5955694a7d00",
+          "module_name": "HP 5953-5622 Demonstration ROM",
+          "source": "Sylvain Côté's HP-71 Compendium",
+          "description": "HP 5953-5622 Demonstration ROM: HP 5953-5622 HP-71B Demonstration ROM",
+          "committed": false
+        },
+        {
+          "member": "HP-82479A_DATA-ACQUISITION_ROM.BIN",
+          "install_as": "HP-82479A_DATA-ACQUISITION_ROM.BIN",
+          "kind": "module-rom",
+          "bytes": 65536,
+          "sha256": "85edf621aee17fe30d9a224454e56f479cd90393b434e2051b15ac503fe0a14e",
+          "module_name": "HP 82479A Data Acquisition Pac",
+          "source": "Sylvain Côté's HP-71 Compendium",
+          "description": "HP 82479A Data Acquisition Pac: HP 82479A Data Acquisition Pac (HP 3421A)",
+          "committed": false
+        },
+        {
+          "member": "HP-82481A_AC-CIRCUIT_ROM.BIN",
+          "install_as": "HP-82481A_AC-CIRCUIT_ROM.BIN",
+          "kind": "module-rom",
+          "bytes": 16384,
+          "sha256": "8aec509798b3be353192e059bc328507602c3b65ddb1546a7fe1a23d92b968f2",
+          "module_name": "HP 82481A Circuit Analysis Pac",
+          "source": "Sylvain Côté's HP-71 Compendium",
+          "description": "HP 82481A Circuit Analysis Pac: HP 82481A Circuit Analysis Pac",
+          "committed": false
+        },
+        {
+          "member": "HP-82482A_FINANCE_ROM.BIN",
+          "install_as": "HP-82482A_FINANCE_ROM.BIN",
+          "kind": "module-rom",
+          "bytes": 16384,
+          "sha256": "de1a136619835865f65b480edb3600cb68cb8c75fa74067407c9dfc57eed33ce",
+          "module_name": "HP 82482A Finance Pac",
+          "source": "Sylvain Côté's HP-71 Compendium",
+          "description": "HP 82482A Finance Pac: HP 82482A Finance Pac",
+          "committed": false
+        },
+        {
+          "member": "HP-82483A_SURVEYING_ROM.BIN",
+          "install_as": "HP-82483A_SURVEYING_ROM.BIN",
+          "kind": "module-rom",
+          "bytes": 16384,
+          "sha256": "a08dc35f818350e4d7247352b26c9ec2f10eb70476c8db18a037f323b25a435e",
+          "module_name": "HP 82483A Surveying Pac",
+          "source": "Sylvain Côté's HP-71 Compendium",
+          "description": "HP 82483A Surveying Pac: HP 82483A Surveying Pac",
+          "committed": false
+        },
+        {
+          "member": "HP-82484A_CURVE-FITTING_ROM.BIN",
+          "install_as": "HP-82484A_CURVE-FITTING_ROM.BIN",
+          "kind": "module-rom",
+          "bytes": 32768,
+          "sha256": "a63fca33cd832e5157778e59f1a78a396fb57b137dab742efb37d4ee29edfef6",
+          "module_name": "HP 82484A Curve Fitting Pac",
+          "source": "Sylvain Côté's HP-71 Compendium",
+          "description": "HP 82484A Curve Fitting Pac: HP 82484A Curve Fitting Pac",
+          "committed": false
+        },
+        {
+          "member": "HP-82485A_TEXT-EDITOR_ROM.BIN",
+          "install_as": "HP-82485A_TEXT-EDITOR_ROM.BIN",
+          "kind": "module-rom",
+          "bytes": 16384,
+          "sha256": "954edb8cbe257820062d49b86cab2dca900c4c4d7a272871975f8ba6716bd1dd",
+          "module_name": "HP 82485A Text Editor",
+          "source": "Sylvain Côté's HP-71 Compendium",
+          "description": "HP 82485A Text Editor: HP 82485A Text Editor",
+          "committed": false
+        },
+        {
+          "member": "HP-82488A_DATA-COMMUNICATIONS_ROM.BIN",
+          "install_as": "HP-82488A_DATA-COMMUNICATIONS_ROM.BIN",
+          "kind": "module-rom",
+          "bytes": 16384,
+          "sha256": "c121374e853ba0397071cc0d2c80f394678d8acf60d2d4bfe7d41e0437e87723",
+          "module_name": "HP 82488A Data Communications Pac",
+          "source": "Sylvain Côté's HP-71 Compendium",
+          "description": "HP 82488A Data Communications Pac: HP 82488A Data Communications Pac",
+          "committed": false
+        },
+        {
+          "member": "HP-82489A_AMPI-STATISTICS_ROM.BIN",
+          "install_as": "HP-82489A_AMPI-STATISTICS_ROM.BIN",
+          "kind": "module-rom",
+          "bytes": 32768,
+          "sha256": "a5b1c2738b33791527442a9a6b1a3293fc3f589a086eeb41f453268ef9537562",
+          "module_name": "HP 82489A AMPI Statistics Library",
+          "source": "Sylvain Côté's HP-71 Compendium",
+          "description": "HP 82489A AMPI Statistics Library: HP 82489A AMPI Statistics Library",
+          "committed": false
+        },
+        {
+          "member": "HP-82490A_HP-41-TRANSLATOR_ROM.BIN",
+          "install_as": "HP-82490A_HP-41-TRANSLATOR_ROM.BIN",
+          "kind": "module-rom",
+          "bytes": 16384,
+          "sha256": "f54af5e678a5542dc81e6f6b9b61d2394c61d7218b9894e8460d5bd9ff90fa59",
+          "module_name": "HP 82490A HP-41 Translator Pac",
+          "source": "Sylvain Côté's HP-71 Compendium",
+          "description": "HP 82490A HP-41 Translator Pac: HP 82490A HP-41 Translator Pac, soft-configured part (Emu71 manual 9.1.2.9: ROM, 1 chip)",
+          "committed": false
+        },
+        {
+          "member": "HP-82490A_HP-41-TRANSLATOR_HRD.BIN",
+          "install_as": "HP-82490A_HP-41-TRANSLATOR_HRD.BIN",
+          "kind": "module-rom",
+          "bytes": 32768,
+          "sha256": "f36fa8fbbdfbd0a1c99dab9d1b23451e6abd6abfd1028e157d10dc6a0457989e",
+          "module_name": "HP 82490A HP-41 Translator Pac",
+          "source": "Sylvain Côté's HP-71 Compendium",
+          "description": "HP 82490A HP-41 Translator Pac: HP 82490A HP-41 Translator Pac, hard-wired part (Emu71 manual 9.1.2.9: HRD at E0000, 2 chips)",
+          "committed": false
+        },
+        {
+          "member": "ZENGRANGE_ZENWAND-71_ROM.BIN",
+          "install_as": "ZENGRANGE_ZENWAND-71_ROM.BIN",
+          "kind": "module-rom",
+          "bytes": 16384,
+          "sha256": "f99d231d25b5d06b7aeae3b9376132e36c803d983db3c9912687e33457d34324",
+          "module_name": "Zengrange Zenwand",
+          "source": "Sylvain Côté's HP-71 Compendium",
+          "description": "Zengrange Zenwand: Zengrange Zenwand bar-code wand ROM (Zenwand-71)",
+          "committed": false
+        }
+      ]
+    },
+    {
+      "name": "jpcromf.zip",
+      "url": "https://www.jeffcalc.hp41.eu/emu71/files/jpcromf.zip",
+      "bytes": 23759,
+      "sha256": "ef77f5e5b74405675ae06c63ce9916ccb0b52491a79eec1142c3682c2fe6fa1b",
+      "retrieved": "2026-12-08",
+      "origin": "J-F Garnier's site, https://www.jeffcalc.hp41.eu/emu71/index.html",
+      "members": [
+        {
+          "member": "JPCF05.BIN",
+          "install_as": "JPCF05.BIN",
+          "kind": "module-rom",
+          "bytes": 32768,
+          "sha256": "5f71aaac3d07104bbf0c61f7da272d6c1094669d89b42c2c62d2783cca8eb210",
+          "module_name": "JPC ROM Version F",
+          "source": "J-F Garnier's site (jeffcalc.hp41.eu)",
+          "description": "JPC ROM Version F: JPC ROM version F, revision F05 (Feb. 2017), by the PPC-Paris club: LEX file JPCF05 (ROM, 2 chips)",
+          "committed": false
+        }
+      ]
+    },
+    {
+      "name": "symbolix.zip",
+      "url": "https://www.jeffcalc.hp41.eu/emu71/files/symbolix.zip",
+      "bytes": 13018,
+      "sha256": "91ae148dc882f71470bd2ca578e932e938c62cf58f833fc85956f16c535853e6",
+      "retrieved": "2026-12-08",
+      "origin": "J-F Garnier's site, https://www.jeffcalc.hp41.eu/emu71/index.html",
+      "members": [
+        {
+          "member": "SYMBOLIX.BIN",
+          "install_as": "SYMBOLIX.BIN",
+          "kind": "module-rom",
+          "bytes": 32768,
+          "sha256": "d501a2e566ad359d2a813cab03117227f92b1a77b0879a245c711fa53a0b89a7",
+          "module_name": "Joe Horn's Symbolix ROM",
+          "source": "J-F Garnier's site (jeffcalc.hp41.eu)",
+          "description": "Joe Horn's Symbolix ROM: Symbolix, symbolic calculations by Joseph K. Horn: BASIC file SYMBOLIX (ROM, 2 chips)",
+          "committed": false
+        }
+      ]
+    },
+    {
+      "name": "pirate71.zip",
+      "url": "https://www.jeffcalc.hp41.eu/emu71/files/pirate71.zip",
+      "bytes": 10304,
+      "sha256": "b8eb02e556b29483cbbc62e8a0d42d587eca8f05e8f84d5127579ad8faba7a2b",
+      "retrieved": "2026-12-08",
+      "origin": "J-F Garnier's site, https://www.jeffcalc.hp41.eu/emu71/index.html",
+      "members": [
+        {
+          "member": "PIRATE.BIN",
+          "install_as": "PIRATE.BIN",
+          "kind": "module-rom",
+          "bytes": 32768,
+          "sha256": "1c4fb8598ef702e9e0b5122d88f0ce8f0ec1ba1dd9da3041b18d02c9cb857a21",
+          "module_name": "Scott Adams's Pirate Adventure ROM",
+          "source": "J-F Garnier's site (jeffcalc.hp41.eu)",
+          "description": "Scott Adams's Pirate Adventure ROM: Pirate Adventure by Scott and Alexis Adams, ported to the HP-71B by J-F Garnier: files PIRATE, PIRTXT and PIRDATA (ROM, 2 chips); still copyrighted by Scott Adams, freely downloadable",
+          "committed": false
+        }
+      ]
+    }
+  ]
+}

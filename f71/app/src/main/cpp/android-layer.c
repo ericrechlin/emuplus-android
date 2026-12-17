@@ -14,37 +14,10 @@
 
 #include "core/pch.h"
 #include "emu.h"
+#include "core/debugger.h" // compiler-checks the stub signatures
 
 // portcfg.c
 BOOL GetOpenImageFile(HWND hWnd, LPTSTR szBuffer, DWORD dwBufferSize) {
     return FALSE;
 }
 
-// debugger.c
-VOID UpdateDbgCycleCounter(VOID) {
-    return;
-}
-BOOL CheckBreakpoint(DWORD dwAddr, DWORD wRange, UINT nType) {
-    return 0;
-}
-VOID NotifyDebugger(INT nType) {
-    return;
-}
-VOID DisableDebugger(VOID) {
-    return;
-}
-LRESULT OnToolDebug(VOID) {
-    return 0;
-}
-VOID LoadBreakpointList(HANDLE hFile) {
-    return;
-}
-VOID SaveBreakpointList(HANDLE hFile) {
-    return;
-}
-VOID CreateBackupBreakpointList(VOID) {
-    return;
-}
-VOID RestoreBackupBreakpointList(VOID) {
-    return;
-}

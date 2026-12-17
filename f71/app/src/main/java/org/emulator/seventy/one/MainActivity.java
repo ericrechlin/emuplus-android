@@ -21,6 +21,11 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.AssetManager;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import androidx.core.content.ContextCompat;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -40,6 +45,7 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.SubMenu;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -65,11 +71,14 @@ import androidx.fragment.app.Fragment;
 
 import com.google.android.material.navigation.NavigationView;
 
+import org.emulator.calculator.CalculatorOrientation;
+import org.emulator.calculator.FaceShortcuts;
 import org.emulator.calculator.EmuApplication;
 import org.emulator.calculator.InfoFragment;
 import org.emulator.calculator.InfoWebFragment;
 import org.emulator.calculator.LCDOverlappingView;
 import org.emulator.calculator.MainScreenView;
+import org.emulator.calculator.LargeScreen;
 import org.emulator.calculator.NativeLib;
 import org.emulator.calculator.PrinterSimulator;
 import org.emulator.calculator.PrinterSimulatorFragment;
@@ -94,7 +103,6 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -107,6 +115,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private static final String TAG = "MainActivity";
 	private final boolean debug = false;
 	private Settings settings;
+    private CalculatorOrientation calculatorOrientation;
     private NavigationView navigationView;
     private DrawerLayout drawer;
     private MainScreenView mainScreenView;
@@ -116,7 +125,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     public static final int INTENT_GETOPENFILENAME = 1;
     public static final int INTENT_GETSAVEFILENAME = 2;
-    public static final int INTENT_OBJECT_LOAD = 3;
     public static final int INTENT_OBJECT_SAVE = 4;
     public static final int INTENT_PORT2LOAD = 6;
     public static final int INTENT_PICK_KML_FOLDER_FOR_NEW_FILE = 7;
@@ -139,6 +147,16 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	private boolean kmlFolderChange = true;
 
 	private boolean saveWhenLaunchingActivity = true;
+	private HpilTools hpilTools;
+	private final Handler largeScreenTimer = new Handler();
+	private final Runnable largeScreenTick = new Runnable() {
+		@Override
+		public void run() {
+			// every 500 ms: the blink of the cursor and the display the ROM gave up
+			if (LargeScreen.isActive()) LargeScreen.tick();
+			largeScreenTimer.postDelayed(this, 500);
+		}
+	};
 
     private int selectedRAMSize = -1;
     private boolean[] objectsToSaveItemChecked = null;
@@ -164,25 +182,39 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+            getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+            getWindow().setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
         setContentView(R.layout.activity_main);
-		drawer = findViewById(R.id.drawer_layout);
-	    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-		    ViewCompat.setOnApplyWindowInsetsListener(drawer, (v, windowInsets) -> {
-			    Insets insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
-			    ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
-			    mlp.topMargin = insets.top;
-			    mlp.leftMargin = insets.left;
-			    mlp.bottomMargin = insets.bottom;
-			    mlp.rightMargin = insets.right;
-			    v.setLayoutParams(mlp);
-			    return WindowInsetsCompat.CONSUMED;
-		    });
-	    }
+        drawer = findViewById(R.id.drawer_layout);
+        org.emulator.calculator.EdgeGesture.keepLeftEdgeForTheSideMenu(drawer);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ViewCompat.setOnApplyWindowInsetsListener(drawer, (view, windowInsets) -> {
+                Insets insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars()
+                        | WindowInsetsCompat.Type.displayCutout());
+                ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) view.getLayoutParams();
+                if (margins.leftMargin != insets.left || margins.topMargin != insets.top
+                        || margins.rightMargin != insets.right || margins.bottomMargin != insets.bottom) {
+                    margins.setMargins(insets.left, insets.top, insets.right, insets.bottom);
+                    view.setLayoutParams(margins);
+                }
+                return WindowInsetsCompat.CONSUMED;
+            });
+        }
 
         navigationView = findViewById(R.id.nav_view);
 		navigationView.setNavigationItemSelectedListener(this);
 
 		settings = EmuApplication.getSettings();
+        // View > Rotate Calculator, and the layout a faceplate with both orientations shows
+        calculatorOrientation = new CalculatorOrientation(settings, new CalculatorOrientation.Face() {
+            @Override public int shown() { return NativeLib.getFaceOrientation(); }
+            @Override public void orient(boolean landscape) { NativeLib.orientFace(landscape); }
+        }, true);
 	    settings.setIsDefaultSettings(true);
 
 	    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -196,7 +228,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         mainScreenView = new MainScreenView(this);
 	    mainScreenView.setId(R.id.main_screen_view);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP)
-            mainScreenView.setStatusBarColor(getWindow().getStatusBarColor());
+            mainScreenView.setStatusBarColor(androidx.core.content.ContextCompat.getColor(this,
+                    (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                            == Configuration.UI_MODE_NIGHT_YES ? android.R.color.black : android.R.color.white));
         mainScreenContainer.addView(mainScreenView, 0, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
@@ -212,8 +246,25 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         });
         showCalculatorView(false);
 
+        LargeScreen.restore(this);
+        hpilTools = new HpilTools(this);
+        drawer.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
+            @Override
+            public void onDrawerStateChanged(int newState) {
+                if (newState != DrawerLayout.STATE_IDLE) updateNavigationDrawerItems();
+            }
+        });
         AssetManager assetManager = getResources().getAssets();
         NativeLib.start(assetManager, this);
+        android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+        NativeLib.setFaceResolution(metrics.widthPixels, metrics.heightPixels);
+        refreshPhotoAssets();
+        IntentFilter packages = new IntentFilter();
+        packages.addAction(Intent.ACTION_PACKAGE_ADDED);
+        packages.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        packages.addAction(Intent.ACTION_PACKAGE_REPLACED);
+        packages.addDataScheme("package");
+        ContextCompat.registerReceiver(this, photoChanges, packages, ContextCompat.RECEIVER_EXPORTED);
 
         // By default Port1 is set
         setPort1Settings(true, true);
@@ -265,7 +316,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             }
         }
 
-        if(documentToOpenUrl != null && !documentToOpenUrl.isEmpty())
+        if (openFaceShortcut(intent, false)) {
+            documentToOpenUrl = null;
+        } else if(documentToOpenUrl != null && !documentToOpenUrl.isEmpty())
             try {
             	// FileOpen auto-open.
                 onFileOpen(documentToOpenUrl, intent, null);
@@ -275,8 +328,148 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             } catch (Exception e) {
                 if(debug && e.getMessage() != null) Log.e(TAG, e.getMessage());
             }
-        else if(drawer != null)
+        else if(!openDefaultCalculator() && drawer != null)
             drawer.openDrawer(GravityCompat.START);
+    }
+
+    // The face a launch with no calculator state to open starts with (the first launch, or after
+    // File > Close): Adaptive 7:9, which has a landscape and a portrait layout. The layout is
+    // that of the phone's orientation, or on a tablet the standard (landscape) view; see
+    // CalculatorOrientation.
+    static final String DEFAULT_KML = "real71b-adaptive.kml";
+
+    // Starts the bundled HP-71B (assets/calculators, see doc/bundled-roms.md) with the default
+    // face instead of an empty screen. False when that face is not there (an APK built without
+    // the bundled assets, or a chosen KML folder without it).
+    private boolean openDefaultCalculator() {
+        extractKMLScripts();
+        for (KMLScriptItem item : kmlScripts)
+            if (DEFAULT_KML.equals(item.filename)) {
+                newFileFromKML(item.filename, item.folder, false);
+                return NativeLib.isDocumentAvailable();
+            }
+        return false;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (openFaceShortcut(intent, true)) return;
+        // launchMode="singleTop": a second "Open with" while the activity is
+        // running must open the new document instead of being ignored.
+        if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction())) {
+            Uri documentToOpenUri = intent.getData();
+            if (documentToOpenUri != null
+                    && documentToOpenUri.getScheme() != null
+                    && !"file".equals(documentToOpenUri.getScheme())) {
+                ensureDocumentSaved(() -> {
+                    setIntent(intent);
+                    try {
+                        onFileOpen(documentToOpenUri.toString(), intent, null);
+                    } catch (SecurityException e) {
+                        showAlert(getString(R.string.message_open_security_open_last_document), true);
+                    } catch (Exception e) {
+                        if (debug && e.getMessage() != null) Log.e(TAG, e.getMessage());
+                    }
+                });
+            }
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        largeScreenTimer.removeCallbacks(largeScreenTick);
+        largeScreenTimer.postDelayed(largeScreenTick, 500);
+        FaceShortcuts.refreshLabels(this);
+    }
+
+    private void pinFaceShortcut() {
+        if (!NativeLib.isDocumentAvailable()) return;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            showAlert(getString(R.string.shortcut_unavailable), false);
+            return;
+        }
+        android.content.pm.ShortcutManager manager = getSystemService(android.content.pm.ShortcutManager.class);
+        if (manager == null || !manager.isRequestPinShortcutSupported()) {
+            showAlert(getString(R.string.shortcut_unavailable), false);
+            return;
+        }
+        String script = NativeLib.getCurrentKml();
+        if (script == null || script.isEmpty()) return;
+        String folder = kmlFolderUseDefault ? "" : kmlFolderURL;
+        Intent intent = new Intent(FaceShortcuts.OPEN_FACE).setClass(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(FaceShortcuts.EXTRA_KML, script).putExtra(FaceShortcuts.EXTRA_FOLDER, folder);
+        extractKMLScripts();
+        String title = script;
+        for (KMLScriptItem item : kmlScripts) {
+            if (script.equals(item.filename) && item.title != null && !item.title.isEmpty()) {
+                title = item.title;
+                break;
+            }
+        }
+        Bitmap face = mainScreenView.getBitmap();
+        android.graphics.drawable.Icon icon = android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher);
+        if (face != null && face.getWidth() > 0 && face.getHeight() > 0) {
+            Bitmap thumbnail = Bitmap.createBitmap(108, 108, Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(thumbnail);
+            float scale = 66f / Math.max(face.getWidth(), face.getHeight());
+            float width = face.getWidth() * scale, height = face.getHeight() * scale;
+            canvas.drawBitmap(face, null, new android.graphics.RectF((108 - width) / 2,
+                    (108 - height) / 2, (108 + width) / 2, (108 + height) / 2),
+                    new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+            icon = android.graphics.drawable.Icon.createWithAdaptiveBitmap(thumbnail);
+        }
+        String id = java.util.UUID.nameUUIDFromBytes((folder + "\n" + script)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        try {
+            if (FaceShortcuts.pin(this, manager, id, script, title, icon, intent)) return;
+        } catch (RuntimeException ex) {
+            Log.w(TAG, "Could not pin face shortcut", ex);
+        }
+        showAlert(getString(R.string.shortcut_failed), false);
+    }
+
+    private boolean openFaceShortcut(Intent intent, boolean running) {
+        if (intent == null || !FaceShortcuts.OPEN_FACE.equals(intent.getAction())) return false;
+        String script = intent.getStringExtra(FaceShortcuts.EXTRA_KML);
+        String folder = intent.getStringExtra(FaceShortcuts.EXTRA_FOLDER);
+        if (script == null || script.isEmpty() || folder == null) return false;
+        // MainActivity is exported: open only faces this app pinned itself.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !FaceShortcuts.isPinned(this, script, folder)) {
+            Log.w(TAG, "Ignoring a face shortcut that is not pinned by this app");
+            return false;
+        }
+        if (running && NativeLib.isDocumentAvailable() && script.equals(NativeLib.getCurrentKml())
+                && (kmlFolderUseDefault ? folder.isEmpty() : folder.equals(kmlFolderURL))) return true;
+        Runnable open = () -> {
+            if (!folder.isEmpty() && !canReadFaceFolder(folder)) {
+                showAlert(getString(R.string.shortcut_skin_missing), false);
+                return;
+            }
+            String oldFolder = kmlFolderUseDefault ? null : kmlFolderURL;
+            changeKMLFolder(folder.isEmpty() ? null : folder);
+            extractKMLScripts();
+            for (KMLScriptItem item : kmlScripts) {
+                if (script.equals(item.filename)) {
+                    newFileFromKML(item.filename, item.folder, false);
+                    return;
+                }
+            }
+            changeKMLFolder(oldFolder);
+            showAlert(getString(R.string.shortcut_skin_missing), false);
+        };
+        if (running) ensureDocumentSaved(open);
+        else open.run();
+        return true;
+    }
+
+    private boolean canReadFaceFolder(String folder) {
+        for (android.content.UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
+            if (permission.isReadPermission() && folder.equals(permission.getUri().toString())) return true;
+        }
+        return false;
     }
 
     private void updateMRU() {
@@ -309,7 +502,21 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     @Override
+    public void onConfigurationChanged(android.content.res.Configuration configuration) {
+        org.emulator.calculator.DebuggerFragment.dismissIfShowing(getSupportFragmentManager());
+        super.onConfigurationChanged(configuration);
+        if (NativeLib.isDocumentAvailable()) {
+            mainScreenView.releaseHeldInput();
+            calculatorOrientation.apply(configuration);
+        }
+    }
+
+    @Override
     protected void onPause() {
+        largeScreenTimer.removeCallbacks(largeScreenTick);
+        if (hpilTools != null) LargeScreen.flushDrives();
+        org.emulator.calculator.DebuggerFragment.dismissIfShowing(getSupportFragmentManager());
+        if (mainScreenView != null) mainScreenView.releaseHeldInput();
     	// Following the Activity lifecycle (https://developer.android.com/reference/android/app/Activity),
 	    // the data must be saved in the onPause() event instead of onStop() simply because the onStop
 	    // method is killable and may lead to the data half saved!
@@ -320,6 +527,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 		    if (NativeLib.isDocumentAvailable() && settings.getBoolean("settings_autosave", true)) {
 			    String currentFilename = NativeLib.getCurrentFilename();
+			    // Never launch a save-as picker from onPause: starting activities
+			    // during pause is unreliable and used to produce a save dialog
+			    // loop when a previous save had failed to set a filename.
 			    if (currentFilename != null && !currentFilename.isEmpty())
 				    onFileSave();
 		    }
@@ -334,7 +544,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onDestroy() {
-        //onDestroy is never called!
+        unregisterReceiver(photoChanges);
+        NativeLib.setPhotoAssets(null);
+        if (mainScreenView != null) mainScreenView.closeInput();
+        androidx.fragment.app.Fragment editor = getSupportFragmentManager().findFragmentByTag("PortConfigurationFragment");
+        if (editor instanceof PortSettingsFragment) ((PortSettingsFragment) editor).closeEditor();
         NativeLib.stop();
         super.onDestroy();
     }
@@ -375,7 +589,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     public boolean onNavigationItemSelected(@NonNull MenuItem item) {
         // Handle navigation view item clicks here.
         int id = item.getItemId();
-        if (id == R.id.nav_new) {
+        if (id == R.id.nav_debugger) {
+            if (NativeLib.isDocumentAvailable()) {
+                mainScreenView.releaseHeldInput();
+                org.emulator.calculator.DebuggerFragment.show(getSupportFragmentManager());
+            }
+        } else if (id == R.id.nav_new) {
             OnFileNew();
         } else if (id == R.id.nav_open) {
             OnFileOpen();
@@ -389,14 +608,36 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             OnSettings();
         } else if (id == R.id.nav_port_configuration) {
             OnPortConfiguration();
-        } else if (id == R.id.nav_load_object) {
-            OnObjectLoad();
+        } else if (id == R.id.nav_load_program) {
+            mainScreenView.releaseHeldInput();
+            hpilTools.loadProgram();
+        } else if (id == R.id.nav_hpil_drives) {
+            hpilTools.drivesDialog();
+        } else if (id == R.id.nav_doslink) {
+            hpilTools.doslinkDialog();
+        } else if (id == R.id.nav_large_screen_internal) {
+            largeScreenCommand(LargeScreen.COMMAND_INTERNAL, 0);
+        } else if (id == R.id.nav_large_screen_size) {
+            largeScreenSizeDialog();
+        } else if (id == R.id.nav_large_screen_keyboard) {
+            largeScreenKeyboardDialog();
+        } else if (id == R.id.nav_large_screen_hints) {
+            if (LargeScreen.hintsAvailable()) largeScreenCommand(LargeScreen.COMMAND_HINTS, 0);
+            else showAlert(getString(R.string.large_hints_unavailable), true);
+        } else if (id == R.id.nav_large_screen_dos) {
+            largeScreenCommand(LargeScreen.COMMAND_DOS, 0);
+        } else if (id == R.id.nav_large_screen_font) {
+            largeScreenFontDialog();
+        } else if (id == R.id.nav_large_screen_order) {
+            largeScreenOrderDialog();
         } else if (id == R.id.nav_save_object) {
             OnObjectSave();
         } else if (id == R.id.nav_copy_fullscreen) {
             OnViewCopyFullscreen();
         } else if (id == R.id.nav_copy_screen) {
             OnViewCopy();
+        } else if (id == R.id.nav_copy_screen_text) {
+            OnViewCopyText();
         } else if (id == R.id.nav_copy_stack) {
             OnStackCopy();
         } else if (id == R.id.nav_paste_stack) {
@@ -409,6 +650,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             OnBackupRestore();
         } else if (id == R.id.nav_backup_delete) {
             OnBackupDelete();
+        } else if (id == R.id.nav_add_home_shortcut) {
+            pinFaceShortcut();
+        } else if (id == R.id.nav_rotate_calculator) {
+            calculatorOrientation.rotate(getResources().getConfiguration());
         } else if (id == R.id.nav_change_kml_script) {
             OnViewScript();
         } else if (id == R.id.nav_show_kml_script_compilation_result) {
@@ -456,6 +701,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	    }
     }
 
+    private void markSwitch(MenuItem item, boolean on) {
+        if (on) item.setIcon(R.drawable.ic_menu_check);
+        else item.setIcon((android.graphics.drawable.Drawable) null);
+    }
+
     private void updateNavigationDrawerItems() {
         Menu menu = navigationView.getMenu();
         boolean isBackup = NativeLib.isBackup();
@@ -470,9 +720,25 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         menu.findItem(R.id.nav_save).setEnabled(uRun);
         menu.findItem(R.id.nav_save_as).setEnabled(uRun);
         menu.findItem(R.id.nav_close).setEnabled(uRun);
-        menu.findItem(R.id.nav_load_object).setEnabled(uRun && bObjectEnable);
         menu.findItem(R.id.nav_save_object).setEnabled(uRun && bObjectEnable);
+        menu.findItem(R.id.nav_load_program).setEnabled(uRun);
+        menu.findItem(R.id.nav_hpil_drives).setEnabled(uRun);
+        menu.findItem(R.id.nav_doslink).setEnabled(uRun);
+        boolean largeScreen = uRun && LargeScreen.isActive();
+        menu.findItem(R.id.nav_large_screen).setVisible(largeScreen);
+        if (largeScreen) {
+            // The navigation view lets only one checkable item stay checked, so the three switches show
+            // their state with a check mark of their own
+            markSwitch(menu.findItem(R.id.nav_large_screen_internal), LargeScreen.isInternal());
+            MenuItem hints = menu.findItem(R.id.nav_large_screen_hints);
+            markSwitch(hints, LargeScreen.isHints());
+            hints.setEnabled(LargeScreen.hintsAvailable());
+            markSwitch(menu.findItem(R.id.nav_large_screen_dos), LargeScreen.isDos());
+        }
         menu.findItem(R.id.nav_copy_screen).setEnabled(uRun);
+        MenuItem copyText = menu.findItem(R.id.nav_copy_screen_text);
+        copyText.setVisible(LargeScreen.isActive());
+        copyText.setEnabled(uRun && LargeScreen.isActive());
         menu.findItem(R.id.nav_copy_stack).setEnabled(uRun && bStackCEnable);
         menu.findItem(R.id.nav_paste_stack).setEnabled(uRun && bStackPEnable);
         menu.findItem(R.id.nav_reset_calculator).setEnabled(uRun);
@@ -480,11 +746,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         menu.findItem(R.id.nav_backup_restore).setEnabled(uRun && isBackup);
         menu.findItem(R.id.nav_backup_delete).setEnabled(uRun && isBackup);
         menu.findItem(R.id.nav_change_kml_script).setEnabled(uRun);
+        menu.findItem(R.id.nav_rotate_calculator).setVisible(uRun && calculatorOrientation.canRotate());
         menu.findItem(R.id.nav_show_kml_script_compilation_result).setEnabled(uRun);
         menu.findItem(R.id.nav_virtual_keyboard).setEnabled(uRun);
         menu.findItem(R.id.nav_macro_record).setEnabled(uRun && nMacroState == 0 /* MACRO_OFF */);
         menu.findItem(R.id.nav_macro_play).setEnabled(uRun && nMacroState == 0 /* MACRO_OFF */);
         menu.findItem(R.id.nav_macro_stop).setEnabled(uRun && nMacroState != 0 /* MACRO_OFF */);
+        menu.findItem(R.id.nav_debugger).setEnabled(uRun);
     }
 
 	private void loadKMLFolder() {
@@ -514,161 +782,90 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		}
 	}
 
-    static class KMLScriptItem {
-        public String filename;
-	    public String folder;
-        public String title;
-        public String model;
+    private static final String PHOTO_PACKAGE = "org.emu71.plus.photofaces";
+    private AssetManager photoAssets;
+    private AlertDialog skinPicker;
+    private boolean changingSkin;
+    private final BroadcastReceiver photoChanges = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent event) {
+            if (event.getData() == null ||
+                    !PHOTO_PACKAGE.equals(event.getData().getSchemeSpecificPart())) return;
+            refreshPhotoAssets();
+            if (skinPicker != null && skinPicker.isShowing() && kmlFolderUseDefault) {
+                skinPicker.dismiss();
+                showKMLPicker(changingSkin);
+            }
+        }
+    };
+
+    private void refreshPhotoAssets() {
+        photoAssets = null;
+        try {
+            if (getPackageManager().checkSignatures(getPackageName(), PHOTO_PACKAGE)
+                    == PackageManager.SIGNATURE_MATCH) {
+                photoAssets = createPackageContext(PHOTO_PACKAGE, 0).getAssets();
+            }
+        } catch (PackageManager.NameNotFoundException ignored) {
+            // The package may have been removed during discovery.
+        }
+        NativeLib.setPhotoAssets(photoAssets);
+        kmlFolderChange = true;
     }
+
+    private void addScript(InputStream input, String filename, String folder, String group) throws IOException {
+        if (input == null) return;
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+            KMLScriptItem item = KMLScriptItem.read(reader, filename, folder, group);
+            if (item != null) kmlScripts.add(item);
+            else Log.w(TAG, "Incomplete KML metadata in " + filename);
+        }
+    }
+
+    private void addBundledSkins(AssetManager assets, String group) {
+        String[] entries;
+        try {
+            entries = assets.list("calculators");
+        } catch (IOException e) {
+            Log.w(TAG, "Cannot list " + group + " skins", e);
+            return;
+        }
+        if (entries == null) return;
+        for (String entry : entries) {
+            if (!entry.toLowerCase(Locale.ROOT).endsWith(".kml")) continue;
+            try {
+                addScript(assets.open("calculators/" + entry), entry, null, group);
+            } catch (IOException e) {
+                Log.w(TAG, "Cannot read " + entry, e);
+            }
+        }
+    }
+
+    private void addFolderSkins() {
+        DocumentFile folder = DocumentFile.fromTreeUri(this, Uri.parse(kmlFolderURL));
+        if (folder == null) return;
+        for (DocumentFile file : folder.listFiles()) {
+            if (!kmlMimeType.equals(file.getType())) continue;
+            String name = file.getName();
+            try {
+                addScript(getContentResolver().openInputStream(file.getUri()), name, kmlFolderURL, null);
+            } catch (IOException | SecurityException e) {
+                Log.w(TAG, "Cannot read " + name, e);
+            }
+        }
+    }
+
     ArrayList<KMLScriptItem> kmlScripts;
     private void extractKMLScripts() {
-        if(kmlScripts == null || kmlFolderChange) {
-            kmlFolderChange = false;
-
-            kmlScripts = new ArrayList<>();
-
-            if(kmlFolderUseDefault) {
-            	// We use the default KML scripts and ROMs from the embedded asset folder inside the Android app.
-                AssetManager assetManager = getAssets();
-                String[] calculatorsAssetFilenames = new String[0];
-                try {
-                    calculatorsAssetFilenames = assetManager.list("calculators");
-                } catch (IOException e) {
-                    e.printStackTrace();
-                }
-                kmlScripts.clear();
-                if(calculatorsAssetFilenames != null) {
-                    Pattern patternGlobalTitle = Pattern.compile("\\s*Title\\s+\"(.*)\"");
-                    Pattern patternGlobalModel = Pattern.compile("\\s*Model\\s+\"(.*)\"");
-                    Matcher m;
-                    for (String calculatorFilename : calculatorsAssetFilenames) {
-                        if (calculatorFilename.toLowerCase().lastIndexOf(".kml") != -1) {
-	                        try (BufferedReader reader = new BufferedReader(new InputStreamReader(assetManager.open("calculators/" + calculatorFilename), StandardCharsets.UTF_8))) {
-		                        // do reading, usually loop until end of file reading
-		                        String mLine;
-		                        boolean inGlobal = false;
-		                        String title = null;
-		                        String model = null;
-		                        while ((mLine = reader.readLine()) != null) {
-			                        //process line
-			                        if (mLine.indexOf("Global") == 0) {
-				                        inGlobal = true;
-				                        title = null;
-				                        model = null;
-				                        continue;
-			                        }
-			                        if (inGlobal) {
-				                        if (mLine.indexOf("End") == 0) {
-					                        KMLScriptItem newKMLScriptItem = new KMLScriptItem();
-					                        newKMLScriptItem.filename = calculatorFilename;
-					                        newKMLScriptItem.folder = null;
-					                        newKMLScriptItem.title = title;
-					                        newKMLScriptItem.model = model;
-					                        kmlScripts.add(newKMLScriptItem);
-					                        break;
-				                        }
-
-				                        m = patternGlobalTitle.matcher(mLine);
-				                        if (m.find()) {
-					                        title = m.group(1);
-				                        }
-				                        m = patternGlobalModel.matcher(mLine);
-				                        if (m.find()) {
-					                        model = m.group(1);
-				                        }
-			                        }
-		                        }
-	                        } catch (IOException e) {
-		                        //log the exception
-		                        e.printStackTrace();
-	                        }
-                        }
-                    }
-                }
-            } else {
-	            // We use the custom KML scripts and ROMs from a chosen folder.
-                Uri kmlFolderUri = Uri.parse(kmlFolderURL);
-                List<String> calculatorsAssetFilenames = new LinkedList<>();
-
-                DocumentFile kmlFolderDocumentFile = DocumentFile.fromTreeUri(this, kmlFolderUri);
-                if(kmlFolderDocumentFile != null) {
-	                for (DocumentFile file : kmlFolderDocumentFile.listFiles()) {
-	                    String url = file.getUri().toString();
-	                    String name = file.getName();
-	                    String mime = file.getType();
-		                if(debug) Log.d(TAG, "url: " + url + ", name: " + name + ", mime: " + mime);
-	                    if(kmlMimeType.equals(mime)) {
-	                        calculatorsAssetFilenames.add(url);
-	                    }
-	                }
-                }
-                kmlScripts.clear();
-                Pattern patternGlobalTitle = Pattern.compile("\\s*Title\\s+\"(.*)\"");
-                Pattern patternGlobalModel = Pattern.compile("\\s*Model\\s+\"(.*)\"");
-                Matcher m;
-                for (String calculatorFilename : calculatorsAssetFilenames) {
-                    BufferedReader reader = null;
-                    try {
-                        Uri calculatorsAssetFilenameUri = Uri.parse(calculatorFilename);
-                        DocumentFile documentFile = DocumentFile.fromSingleUri(this, calculatorsAssetFilenameUri);
-                        if(documentFile != null) {
-                            Uri fileUri = documentFile.getUri();
-                            InputStream inputStream = getContentResolver().openInputStream(fileUri);
-                            if(inputStream != null) {
-                                reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
-                                // do reading, usually loop until end of file reading
-                                String mLine;
-                                boolean inGlobal = false;
-                                String title = null;
-                                String model = null;
-                                while ((mLine = reader.readLine()) != null) {
-                                    //process line
-                                    if (mLine.indexOf("Global") == 0) {
-                                        inGlobal = true;
-                                        title = null;
-                                        model = null;
-                                        continue;
-                                    }
-                                    if (inGlobal) {
-                                        if (mLine.indexOf("End") == 0) {
-                                            KMLScriptItem newKMLScriptItem = new KMLScriptItem();
-	                                        newKMLScriptItem.filename = documentFile.getName();
-	                                        newKMLScriptItem.folder = kmlFolderURL;
-                                            newKMLScriptItem.title = title;
-                                            newKMLScriptItem.model = model;
-                                            kmlScripts.add(newKMLScriptItem);
-                                            break;
-                                        }
-
-                                        m = patternGlobalTitle.matcher(mLine);
-                                        if (m.find()) {
-                                            title = m.group(1);
-                                        }
-                                        m = patternGlobalModel.matcher(mLine);
-                                        if (m.find()) {
-                                            model = m.group(1);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } catch (IOException e) {
-                        //log the exception
-                        e.printStackTrace();
-                    } finally {
-                        if (reader != null) {
-                            try {
-                                reader.close();
-                            } catch (IOException e) {
-                                //log the exception
-                            }
-                        }
-                    }
-                }
-            }
-
-            Collections.sort(kmlScripts, (lhs, rhs) -> lhs.title.compareTo(rhs.title));
+        if (kmlScripts != null && !kmlFolderChange) return;
+        kmlFolderChange = false;
+        kmlScripts = new ArrayList<>();
+        if (kmlFolderUseDefault) {
+            addBundledSkins(getAssets(), "Adaptive");
+            if (photoAssets != null) addBundledSkins(photoAssets, "Photo");
+        } else {
+            addFolderSkins();
         }
+        Collections.sort(kmlScripts, (lhs, rhs) -> lhs.title.compareTo(rhs.title));
     }
 
     private Runnable fileSaveAsCallback = null;
@@ -686,8 +883,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             DialogInterface.OnClickListener onClickListener = (dialog, which) -> {
                 if (which == DialogInterface.BUTTON_POSITIVE) {
                     if (hasFilename) {
-	                    onFileSave();
-                        if (continueCallback != null)
+                        if (onFileSave() && continueCallback != null)
                             continueCallback.run();
                     } else {
                         fileSaveAsCallback = continueCallback;
@@ -720,7 +916,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     private void newFileFromKML(String kmlScriptFilename, String kmlScriptFolder) {
+        newFileFromKML(kmlScriptFilename, kmlScriptFolder, true);
+    }
+
+    private void newFileFromKML(String kmlScriptFilename, String kmlScriptFolder, boolean promptToSave) {
 	    // Eventually, close the previous state file
+	    if (mainScreenView != null) mainScreenView.releaseHeldInput();
 	    NativeLib.onFileClose();
 	    showCalculatorView(false);
 	    displayFilename("");
@@ -733,6 +934,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	    updateFromPreferences(null, false);
 
 	    // Create a new genuine state file
+	    if (mainScreenView != null) mainScreenView.releaseHeldInput();
 	    int result = NativeLib.onFileNew(kmlScriptFilename, kmlScriptFolder);
         if(result > 0) {
             showCalculatorView(true);
@@ -743,7 +945,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	            // We keep the global settings_kml_folder distinct from embedded settings_kml_folder_embedded.
 	            settings.putString("settings_kml_folder_embedded", kmlScriptFolder);
             }
-            suggestToSaveNewFile();
+            if (promptToSave) suggestToSaveNewFile();
         } else
             showKMLLogForce();
         updateNavigationDrawerItems();
@@ -782,6 +984,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
     private void OnFileClose() {
         ensureDocumentSaved(() -> {
+            if (mainScreenView != null) mainScreenView.releaseHeldInput();
             NativeLib.onFileClose();
 	        settings.setIsDefaultSettings(true);
 	        settings.clearEmbeddedStateSettings();
@@ -828,55 +1031,42 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		fragmentPortSettings.show(getSupportFragmentManager(), "PortConfigurationFragment");
 	}
 
-    private void openDocument() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.filename) + "-object.hp");
-	    saveWhenLaunchingActivity = false;
-        startActivityForResult(intent, INTENT_OBJECT_LOAD);
-    }
-
-    private void OnObjectLoad() {
-        if(settings.getBoolean("settings_objectloadwarning", false)) {
-            DialogInterface.OnClickListener onClickListener = (dialog, which) -> {
-                if (which == DialogInterface.BUTTON_POSITIVE) {
-                    openDocument();
-                }
-            };
-            new AlertDialog.Builder(this)
-                    .setMessage(getString(R.string.message_object_load))
-                    .setPositiveButton(android.R.string.yes, onClickListener)
-                    .setNegativeButton(android.R.string.no, onClickListener)
-                    .show();
-        } else
-            openDocument();
-    }
     private void SaveObject() {
+        mainScreenView.releaseHeldInput();
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.filename) + "-object.hp");
-	    saveWhenLaunchingActivity = false;
+        intent.setType("application/octet-stream");
+        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.filename) + ".lif");
+        String folder=NativeLib.getEmuDirectory();
+        if(folder!=null && !folder.isEmpty())
+            intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(folder));
+        saveWhenLaunchingActivity = false;
         startActivityForResult(intent, INTENT_OBJECT_SAVE);
     }
     private void OnObjectSave() {
-        int model = NativeLib.getCurrentModel();
-        if(model == 'L'     // HP32S    # Leonardo
-		|| model == 'N'     // HP32SII  # Nardo
-        || model == 'D') {  // HP42S    # Davinci
-            final String[] objectsToSave = NativeLib.getObjectsToSave();
-            objectsToSaveItemChecked = new boolean[objectsToSave.length];
-            new AlertDialog.Builder(MainActivity.this)
-                    .setTitle(getResources().getString(R.string.message_object_save_program))
-                    .setMultiChoiceItems(objectsToSave, null, (dialog, which, isChecked) -> objectsToSaveItemChecked[which] = isChecked).setPositiveButton("OK", (dialog, id) -> {
-                        //NativeLib.onObjectSave(url);
-                        SaveObject();
-                    }).setNegativeButton("Cancel", (dialog, id) -> objectsToSaveItemChecked = null).show();
-        } else
-            SaveObject(); // Others calculators
+        mainScreenView.releaseHeldInput();
+        final String[] names = NativeLib.getObjectsToSave();
+        if (names == null || names.length == 0) {
+            showAlert(getString(R.string.message_lif_no_files));
+            return;
+        }
+        objectsToSaveItemChecked = new boolean[names.length];
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.message_object_save_program)
+                .setMultiChoiceItems(names, null, (d, which, checked) -> {
+                    objectsToSaveItemChecked[which] = checked;
+                    boolean any = false;
+                    for (boolean selected : objectsToSaveItemChecked) any |= selected;
+                    ((AlertDialog)d).getButton(DialogInterface.BUTTON_POSITIVE).setEnabled(any);
+                })
+                .setPositiveButton(android.R.string.ok, (d, which) -> SaveObject())
+                .setNegativeButton(android.R.string.cancel, (d, which) -> objectsToSaveItemChecked = null)
+                .setOnCancelListener(d -> objectsToSaveItemChecked = null)
+                .create();
+        dialog.show();
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setEnabled(false);
     }
-    
+
     private void OnViewCopyFullscreen() {
         Bitmap bitmapScreen = mainScreenView.getBitmap();
         if(bitmapScreen == null)
@@ -905,12 +1095,20 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         }
     }
     private void OnViewCopy() {
-        int width = NativeLib.getScreenWidth();
-        int height = NativeLib.getScreenHeight();
-        Bitmap bitmapScreen = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        bitmapScreen.eraseColor(Color.BLACK);
-
-        NativeLib.onViewCopy(bitmapScreen);
+        Bitmap bitmapScreen;
+        int glassWidth = LargeScreen.glassWidth(), glassHeight = LargeScreen.glassHeight();
+        if (glassWidth > 0 && glassHeight > 0) {
+            // the Large Screen: the glass as the view shows it (the LCD bitmap is not drawn under it)
+            bitmapScreen = Bitmap.createBitmap(glassWidth, glassHeight, Bitmap.Config.ARGB_8888);
+            if (!LargeScreen.copyGlass(bitmapScreen))
+                return;
+        } else {
+            int width = NativeLib.getScreenWidth();
+            int height = NativeLib.getScreenHeight();
+            bitmapScreen = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            bitmapScreen.eraseColor(Color.BLACK);
+            NativeLib.onViewCopy(bitmapScreen);
+        }
 
         String imageFilename = getString(R.string.filename) + "-" + new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
         try {
@@ -935,6 +1133,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             showAlert(e.getMessage());
         }
     }
+    // Copy Screen Text: the text of the Large Screen, as the Windows program and the web page copy it
+    private void OnViewCopyText() {
+        String text = LargeScreen.screenText();
+        if (text == null)
+            return;
+        clipboardCopyText(text);
+        Toast.makeText(this, R.string.message_screen_text_copied, Toast.LENGTH_SHORT).show();
+    }
     private void OnStackCopy() {
         NativeLib.onStackCopy();
     }
@@ -944,6 +1150,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private void OnViewReset() {
         DialogInterface.OnClickListener onClickListener = (dialog, which) -> {
             if (which == DialogInterface.BUTTON_POSITIVE) {
+                if (mainScreenView != null) mainScreenView.releaseHeldInput();
                 NativeLib.onViewReset();
             }
         };
@@ -958,6 +1165,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         updateNavigationDrawerItems();
     }
     private void OnBackupRestore() {
+        if (mainScreenView != null) mainScreenView.releaseHeldInput();
         NativeLib.onBackupRestore();
         updateNavigationDrawerItems();
     }
@@ -993,16 +1201,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             char m = (char) NativeLib.getCurrentModel();
             for (int i = 0; i < kmlScripts.size(); i++) {
                 KMLScriptItem kmlScriptItem = kmlScripts.get(i);
-                if (kmlScriptItem.model.charAt(0) == m)
+                if (kmlScriptItem.model == m)
                     kmlScriptsForCurrentModel.add(kmlScriptItem);
             }
         } else
             kmlScriptsForCurrentModel = kmlScripts;
 
-        boolean showDefaultKMLScriptFolderItem = !kmlFolderUseDefault && (
-            getPackageName().contains("org.emulator.forty.eight")
-	        || getPackageName().contains("org.emulator.forty.two")
-	        || getPackageName().contains("org.emulator.twenty.eight"));
+        boolean showDefaultKMLScriptFolderItem = !kmlFolderUseDefault;
         int lastIndex = kmlScriptsForCurrentModel.size();
         String[] kmlScriptTitles = new String[lastIndex + (showDefaultKMLScriptFolderItem ? 2 : 1)];
         for (int i = 0; i < kmlScriptsForCurrentModel.size(); i++)
@@ -1010,7 +1215,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         kmlScriptTitles[lastIndex] = getResources().getString(R.string.load_custom_kml);
         if(showDefaultKMLScriptFolderItem)
             kmlScriptTitles[lastIndex + 1] = getResources().getString(R.string.load_default_kml);
-        new AlertDialog.Builder(MainActivity.this)
+        changingSkin = changeKML;
+        skinPicker = new AlertDialog.Builder(MainActivity.this)
                 .setTitle(getResources().getString(kmlFolderUseDefault ? R.string.pick_default_calculator : R.string.pick_custom_calculator))
                 .setItems(kmlScriptTitles, (dialog, which) -> {
                     if(which == lastIndex) {
@@ -1040,8 +1246,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                         	// Optionally load the flash ROM for HP49
 	                        updateFromPreferences("settings_flash_port2", true);
 	                        // We only change the KML script here.
+                            if (mainScreenView != null) mainScreenView.releaseHeldInput();
                             int result = NativeLib.onViewScript(scriptItem.filename, scriptItem.folder);
                             if(result > 0) {
+                                orientCurrentFace();
 	                            settings.putString("settings_kml_folder_embedded", scriptItem.folder);
                                 displayKMLTitle();
                                 showKMLLog();
@@ -1168,10 +1376,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		if(!kmlFilename.isEmpty()) {
 			String kmlFolder = kmlFolderURL == null || kmlFolderURL.isEmpty() ? null : kmlFolderURL;
 			// Reset the flashROM
+			if (mainScreenView != null) mainScreenView.releaseHeldInput();
 			NativeLib.onLoadFlashROM("");
 			// Load the KML file again. TODO If it goes wrong, we are lost.
+			if (mainScreenView != null) mainScreenView.releaseHeldInput();
 			int result = NativeLib.onViewScript(kmlFilename, kmlFolder);
 			if (result > 0) {
+				orientCurrentFace();
 				displayKMLTitle();
 				displayFilename(NativeLib.getCurrentFilename());
 				//showKMLLog();
@@ -1209,12 +1420,148 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private void OnTopics() {
 	    new InfoWebFragment().show(getSupportFragmentManager(), "InfoWebFragment");
     }
+    // ---- Large Screen
+
+    /** The Large Screen takes a choice of its menu; the face is made anew when the choice changes it. */
+    private void largeScreenCommand(int kind, int value) {
+        mainScreenView.releaseHeldInput();
+        LargeScreen.releaseKeys();
+        // The face of a new size takes seconds to make: a worker makes it while a dialog with a
+        // spinner shows (after a moment, so that a quick choice shows none), and the UI thread
+        // installs it, so the app never stops answering the system
+        final AlertDialog[] busy = new AlertDialog[1];
+        final boolean[] done = new boolean[1];
+        final Runnable showBusy = () -> {
+            if (done[0] || isFinishing()) return;
+            busy[0] = new AlertDialog.Builder(this)
+                    .setTitle(R.string.large_screen_rebuilding)
+                    .setView(new android.widget.ProgressBar(this))
+                    .setCancelable(false)
+                    .create();
+            busy[0].show();
+        };
+        mainScreenView.postDelayed(showBusy, 300);
+        new Thread(() -> {
+            int result = LargeScreen.command(kind, value);
+            runOnUiThread(() -> {
+                if (result == 3) LargeScreen.finishReload();
+                done[0] = true;
+                mainScreenView.removeCallbacks(showBusy);
+                if (busy[0] != null && busy[0].isShowing()) busy[0].dismiss();
+                LargeScreen.save(this);
+                updateNavigationDrawerItems();
+            });
+        }, "large-screen-command").start();
+    }
+
+    private void radioDialog(int title, String[] labels, boolean[] enabled, int checked, DialogInterface.OnClickListener listener) {
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_single_choice, labels) {
+            @Override
+            public boolean isEnabled(int position) {
+                return enabled == null || enabled[position];
+            }
+
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                View v = super.getView(position, convertView, parent);
+                v.setEnabled(isEnabled(position));
+                v.setAlpha(isEnabled(position) ? 1f : 0.4f);
+                return v;
+            }
+        };
+        new AlertDialog.Builder(this).setTitle(title)
+                .setSingleChoiceItems(adapter, checked, (d, which) -> {
+                    d.dismiss();
+                    listener.onClick(d, which);
+                })
+                .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void largeScreenSizeDialog() {
+        String[] labels = new String[LargeScreen.SIZE_COLS.length];
+        for (int i = 0; i < labels.length; i++) labels[i] = LargeScreen.SIZE_COLS[i] + " x " + LargeScreen.SIZE_ROWS[i];
+        radioDialog(R.string.nav_large_screen_size, labels, null, LargeScreen.getSizeIndex(),
+                (d, which) -> largeScreenCommand(LargeScreen.COMMAND_SIZE, which));
+    }
+
+    private void largeScreenKeyboardDialog() {
+        String[] labels = {getString(R.string.large_keyboard_full), getString(R.string.large_keyboard_partial),
+                getString(R.string.large_keyboard_collapsed)};
+        boolean[] enabled = new boolean[3];
+        for (int i = 0; i < 3; i++) enabled[i] = LargeScreen.keyboardAvailable(i);
+        radioDialog(R.string.nav_large_screen_keyboard, labels, enabled, LargeScreen.getKeyboard(),
+                (d, which) -> largeScreenCommand(LargeScreen.COMMAND_KEYBOARD, which));
+    }
+
+    private void largeScreenOrderDialog() {
+        String[] labels = {getString(R.string.large_order_internal_first), getString(R.string.large_order_tcpip_first),
+                getString(R.string.large_order_internal_off)};
+        radioDialog(R.string.nav_large_screen_order, labels, null, LargeScreen.getOrderItem(),
+                (d, which) -> largeScreenCommand(LargeScreen.COMMAND_ORDER, which));
+    }
+
+    private void largeScreenFontDialog() {
+        String[] labels = {getString(R.string.large_font_spleen), getString(R.string.large_font_terminus),
+                getString(R.string.large_font_inconsolata), getString(R.string.large_font_jetbrains),
+                getString(R.string.large_font_cascadia), getString(R.string.large_font_custom)};
+        int checked = -1;
+        for (int i = 0; i < LargeScreen.FONT_VALUES.length; i++)
+            if (LargeScreen.FONT_VALUES[i] == LargeScreen.getFont()) checked = i;
+        radioDialog(R.string.nav_large_screen_font, labels, null, checked, (d, which) -> {
+            int font = LargeScreen.FONT_VALUES[which];
+            if (font == LargeScreen.FONT_CUSTOM) {
+                hpilTools.chooseFont();
+                return;
+            }
+            boolean ok = LargeScreen.setFont(font, null);
+            if (!ok) showAlert(getString(R.string.large_font_error), true);
+            LargeScreen.save(this);
+        });
+    }
+
+    /** The picker of the Large Screen and of the Edit group: the state is not saved when the app pauses for it. */
+    void launchPicker(Intent intent, int request) {
+        saveWhenLaunchingActivity = false;
+        startActivityForResult(intent, request);
+    }
+
+    void refreshAfterNativeChange() {
+        updateNavigationDrawerItems();
+    }
+
+    // the questions, the report and the progress of the program loader (native: win32-extras.c)
+    @SuppressWarnings("UnusedDeclaration")
+    public boolean askQuestion(String title, String text) {
+        return hpilTools.askQuestion(title, text);
+    }
+
+    @SuppressWarnings("UnusedDeclaration")
+    public void showMessage(String title, String text) {
+        hpilTools.showMessage(title, text);
+    }
+
+    @SuppressWarnings("UnusedDeclaration")
+    public void showLoadProgress(String text) {
+        hpilTools.showProgress(text);
+    }
+
+    @SuppressWarnings("UnusedDeclaration")
+    public void hideLoadProgress() {
+        runOnUiThread(hpilTools::hideProgress);
+    }
+
     private void OnAbout() {
 	    new InfoFragment().show(getSupportFragmentManager(), "InfoFragment");
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        if (hpilTools != null && hpilTools.handles(requestCode)) {
+            saveWhenLaunchingActivity = true;
+            if (resultCode == Activity.RESULT_OK && data != null) hpilTools.onResult(requestCode, data);
+            super.onActivityResult(requestCode, resultCode, data);
+            return;
+        }
         if(resultCode == Activity.RESULT_OK && data != null) {
             Uri uri = data.getData();
             String url = null;
@@ -1231,32 +1578,33 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     case INTENT_GETSAVEFILENAME: {
                     	if(debug) Log.d(TAG, "onActivityResult INTENT_GETSAVEFILENAME " + url);
                         if (NativeLib.onFileSaveAs(url) != 0) {
-                        	settings.saveInStateFile(this, url);
-
+                            displayFilename(url);
+                            saveLastDocument(url);
+                            Utils.makeUriPersistable(this, data, uri);
 	                        // Save and reload the flash ROM!
 	                        updateFromPreferences("settings_flash_port2", true);
-                            displayFilename(url);
 	                        String settingsFlashPort2Url = settings.getString("settings_flash_port2", null);
                             if(settingsFlashPort2Url != null && !settingsFlashPort2Url.isEmpty())
 	                            showAlert(String.format(Locale.US, getString(R.string.message_state_and_flash_saved), getFilenameFromURL(url), getFilenameFromURL(settingsFlashPort2Url)));
                             else
 		                        showAlert(String.format(Locale.US, getString(R.string.message_state_saved), getFilenameFromURL(url)));
 
-	                        saveLastDocument(url);
-	                        Utils.makeUriPersistable(this, data, uri);
-                            if (fileSaveAsCallback != null)
-                                fileSaveAsCallback.run();
+                            Runnable callback=fileSaveAsCallback;
+                            fileSaveAsCallback=null;
+                            if (callback != null) callback.run();
+                        } else {
+                            // A failed native save used to be silent: the user believed
+                            // the state was saved while no filename was recorded,
+                            // corrupting later autosaves.
+                            fileSaveAsCallback=null;
+                            showStateSaveError(url);
                         }
-                        break;
-                    }
-                    case INTENT_OBJECT_LOAD: {
-                    	if(debug) Log.d(TAG, "onActivityResult INTENT_OBJECT_LOAD " + url);
-                        NativeLib.onObjectLoad(url);
                         break;
                     }
                     case INTENT_OBJECT_SAVE: {
                     	if(debug) Log.d(TAG, "onActivityResult INTENT_OBJECT_SAVE " + url);
-                        NativeLib.onObjectSave(url, objectsToSaveItemChecked);
+                        showAlert(getString(NativeLib.onObjectSave(url, objectsToSaveItemChecked) != 0
+                                ? R.string.message_lif_exported : R.string.message_lif_export_error));
                         objectsToSaveItemChecked = null;
                         break;
                     }
@@ -1380,6 +1728,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 	private void loadFlashROM(Uri uri, Intent intent) {
     	String url = uri != null ? uri.toString() : "";
+		if (mainScreenView != null) mainScreenView.releaseHeldInput();
 		if(NativeLib.onLoadFlashROM(url)) {
 			if (intent != null)
 				Utils.makeUriPersistable(this, intent, uri);
@@ -1506,14 +1855,23 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 	private void saveLastDocument(String url) {
 	    settings.putString("lastDocument", url);
+	    // Persist immediately: application settings are otherwise only
+	    // flushed in onPause, which never runs before a force-stop, and a
+	    // cold start then lost the document to reopen.
+	    settings.saveApplicationSettings();
 
         if(url != null && !url.isEmpty())
             mruLinkedHashMap.put(url, null);
         navigationView.post(this::updateMRU);
     }
 
+    private void orientCurrentFace() {
+        calculatorOrientation.apply(getResources().getConfiguration());
+    }
+
     private void showCalculatorView(boolean show) {
         if(show) {
+            orientCurrentFace();
             mainScreenView.setEnablePanAndScale(true);
             mainScreenView.setVisibility(View.VISIBLE);
             int background = mainScreenView.getBackgroundColor();
@@ -1536,6 +1894,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private void onFileOpen(String url, Intent intent, String openWithKMLScriptFolder) {
 
     	// Eventually, close the previous state file
+	    if (mainScreenView != null) mainScreenView.releaseHeldInput();
 	    NativeLib.onFileClose();
 	    showCalculatorView(false);
 	    displayFilename("");
@@ -1621,6 +1980,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		updateFromPreferences(null, false);
 
 		// Load the genuine state file
+		if (mainScreenView != null) mainScreenView.releaseHeldInput();
 		int result = NativeLib.onFileOpen(url, kmlScriptFolder);
 		if(result > 0) {
 			// Copy the port1 settings from the state file to the settings (for the UI).
@@ -1697,11 +2057,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		updateNavigationDrawerItems();
 	}
 
-	private void onFileSave() {
+	private boolean onFileSave() {
 		if (NativeLib.onFileSave() == 1) {
 			String currentFilenameUrl = NativeLib.getCurrentFilename();
-			settings.saveInStateFile(this, currentFilenameUrl);
-
 			// Save and reload the flash ROM!
 			updateFromPreferences("settings_flash_port2", true);
 
@@ -1710,8 +2068,20 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 				showAlert(String.format(Locale.US, getString(R.string.message_state_and_flash_saved), getFilenameFromURL(currentFilenameUrl), getFilenameFromURL(settingsFlashPort2Url)));
 			else
 				showAlert(String.format(Locale.US, getString(R.string.message_state_saved), getFilenameFromURL(currentFilenameUrl)));
-		}
+            return true;
+        } else {
+            showStateSaveError(NativeLib.getCurrentFilename());
+            return false;
+        }
 	}
+
+    private void showStateSaveError(String url) {
+        String message = getString(R.string.message_state_save_error, getFilenameFromURL(url));
+        if (NativeLib.hasStateFileRecovery(url)) {
+            message += "\n\n" + getString(R.string.message_state_save_recovery);
+        }
+        showAlert(message);
+    }
 
     private void displayFilename(String stateFileURL) {
         String displayName = getFilenameFromURL(stateFileURL == null ? "" : stateFileURL);
@@ -1810,7 +2180,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             e.printStackTrace();
             return -1;
         }
-        int fd = filePfd != null ? filePfd.getFd() : 0;
+        if (filePfd == null) return -1;
+        int fd = filePfd.getFd();
         if(parcelFileDescriptorPerFd == null) {
             parcelFileDescriptorPerFd = new SparseArray<>();
         }
@@ -1853,9 +2224,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if(parcelFileDescriptorPerFd != null) {
             ParcelFileDescriptor filePfd = parcelFileDescriptorPerFd.get(fd);
             if(filePfd != null) {
+                parcelFileDescriptorPerFd.remove(fd);
                 try {
                     filePfd.close();
-                    parcelFileDescriptorPerFd.remove(fd);
                     return 0;
                 } catch (IOException e) {
                     e.printStackTrace();
@@ -1936,8 +2307,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             case 8: // EDIT_RESET
                 OnViewReset();
                 break;
-            case 9: // EDIT_LOAD_OBJECT
-                OnObjectLoad();
+            case 9: // EDIT_LOAD_OBJECT: no Import LIF on Android; Edit, Load Program loads LIF files
                 break;
             case 10: // EDIT_SAVE_OBJECT
                 OnObjectSave();
@@ -2009,7 +2379,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 		    for (int i = 0; i < kmlScripts.size(); i++) {
 			    KMLScriptItem kmlScriptItem = kmlScripts.get(i);
-			    if (kmlScriptItem.model.charAt(0) == chipsetType) {
+			    if (kmlScriptItem.model == chipsetType) {
 				    showAlert(String.format(Locale.US, getString(R.string.message_open_kml_not_found_alert_trying_other1), kmlScriptItem.filename), true);
 				    NativeLib.setCurrentKml(kmlScriptItem.filename);
 				    NativeLib.setEmuDirectory(kmlFolderURL);
@@ -2026,7 +2396,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
         for (int i = 0; i < kmlScripts.size(); i++) {
             KMLScriptItem kmlScriptItem = kmlScripts.get(i);
-            if (kmlScriptItem.model.charAt(0) == chipsetType) {
+            if (kmlScriptItem.model == chipsetType) {
 	            showAlert(String.format(Locale.US, getString(R.string.message_open_kml_not_found_alert_trying_other2), kmlScriptItem.filename), true);
 	            NativeLib.setCurrentKml(kmlScriptItem.filename);
 	            NativeLib.setEmuDirectory("assets/calculators/");
@@ -2120,13 +2490,15 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         int isDynamicValue = isDynamic ? 1 : 0;
         if(key == null) {
             String[] settingKeys = {
-                    "settings_realspeed", "settings_grayscale", "settings_rotation", "settings_auto_layout", "settings_allow_pinch_zoom", "settings_lcd_overlapping_mode", "settings_lcd_pixel_borders",
+                    "settings_realspeed", "settings_grayscale", "settings_rotation", "settings_fill_screen", "settings_expand_keys", "settings_allow_pinch_zoom", "settings_lcd_overlapping_mode", "settings_lcd_pixel_borders",
                     "settings_hide_bar", "settings_hide_button_menu", "settings_sound_volume", "settings_haptic_feedback",
                     "settings_background_kml_color", "settings_background_fallback_color",
 					"settings_printer_model", "settings_macro",
                     "settings_kml", "settings_port1", "settings_port2",
                     "settings_flash_port2",
-                    "settings_serial_ports_wire", "settings_serial_ports_ir" };
+                    "settings_serial_ports_wire", "settings_serial_ports_ir", "settings_serial_slowdown",
+                    "settings_hpil_real_devices", "settings_hpil_enable_rfc",
+                    "settings_hpil_loop_timeout", "settings_hpil_connect_timeout" };
 			for (String settingKey : settingKeys)
                 updateFromPreferences(settingKey, false);
         } else {
@@ -2135,6 +2507,20 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	            case "settings_grayscale":
 	            case "settings_serial_slowdown":
 		            NativeLib.setConfiguration(key, isDynamicValue, settings.getBoolean(key, false) ? 1 : 0, 0, null);
+                    break;
+
+                case "settings_hpil_real_devices":
+                case "settings_hpil_enable_rfc":
+                    NativeLib.setConfiguration(key, isDynamicValue,
+                            settings.getBoolean(key, true) ? 1 : 0, 0, null);
+                    break;
+                case "settings_hpil_loop_timeout":
+                    NativeLib.setConfiguration(key, isDynamicValue,
+                            Math.max(100, Math.min(5000, settings.getInt(key, 500))), 0, null);
+                    break;
+                case "settings_hpil_connect_timeout":
+                    NativeLib.setConfiguration(key, isDynamicValue,
+                            Math.max(1000, Math.min(1000000, settings.getInt(key, 10000))), 0, null);
                     break;
 
                 case "settings_rotation":
@@ -2147,13 +2533,16 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     mainScreenView.setRotationMode(rotationMode, isDynamic);
                     break;
                 case "settings_auto_layout":
-					int autoLayoutMode = getPackageName().contains("org.emulator.forty.eight") ? 1 : 2;
-                    try {
-						autoLayoutMode = Integer.parseInt(settings.getString("settings_auto_layout", String.valueOf(autoLayoutMode)));
-                    } catch (NumberFormatException ex) {
-                        // Catch bad number format
-                    }
-                    mainScreenView.setAutoLayout(autoLayoutMode, isDynamic);
+                case "settings_fill_screen":
+                case "settings_stretch_lcd":
+                    // A legacy explicit stretch maps to both options. Fit, Auto Zoom,
+                    // and Auto Rotation migrate to proportional fit.
+                    boolean legacyFill = "3".equals(settings.getString("settings_auto_layout", ""));
+                    boolean fill = settings.getBoolean("settings_fill_screen", legacyFill);
+                    mainScreenView.setFaceLayout(fill, settings.getBoolean("settings_stretch_lcd", legacyFill), isDynamic);
+                    break;
+                case "settings_expand_keys":
+                    NativeLib.setExpandedKeyTargets(settings.getBoolean(key, true));
                     break;
                 case "settings_allow_pinch_zoom":
 					mainScreenView.setAllowPinchZoom(settings.getBoolean("settings_allow_pinch_zoom", true));
@@ -2273,31 +2662,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		windowInsetsController.setAppearanceLightStatusBars(!isNightMode);
 		windowInsetsController.setAppearanceLightNavigationBars(!isNightMode);
 
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-			if(hideBarStatus && hideBarNav) {
-				windowInsetsController.hide(WindowInsetsCompat.Type.systemBars());
-			} else if(hideBarStatus) {
-				windowInsetsController.show(WindowInsetsCompat.Type.navigationBars());
-				windowInsetsController.hide(WindowInsetsCompat.Type.statusBars());
-			} else if(hideBarNav) {
-				windowInsetsController.show(WindowInsetsCompat.Type.statusBars());
-				windowInsetsController.hide(WindowInsetsCompat.Type.navigationBars());
-			} else {
-				windowInsetsController.show(WindowInsetsCompat.Type.systemBars());
-			}
-		} else {
-			int flags = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
-			if(hideBarStatus && hideBarNav) {
-				flags |= View.SYSTEM_UI_FLAG_FULLSCREEN;
-				flags |= View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
-			} else if(hideBarStatus) {
-				flags |= View.SYSTEM_UI_FLAG_FULLSCREEN;
-			} else if(hideBarNav) {
-				flags |= View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
-			} else {
-				flags = 0;
-			}
-			getWindow().getDecorView().setSystemUiVisibility(flags);
-		}
+        windowInsetsController.setSystemBarsBehavior(
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        if (hideBarStatus) windowInsetsController.hide(WindowInsetsCompat.Type.statusBars());
+        else windowInsetsController.show(WindowInsetsCompat.Type.statusBars());
+        if (hideBarNav) windowInsetsController.hide(WindowInsetsCompat.Type.navigationBars());
+        else windowInsetsController.show(WindowInsetsCompat.Type.navigationBars());
 	}
 }

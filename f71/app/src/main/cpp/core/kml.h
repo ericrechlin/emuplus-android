@@ -32,36 +32,43 @@ typedef enum eTokenId
 	TOK_GLOBAL, //16
 	TOK_AUTHOR, //17
 	TOK_BITMAP, //18
-	TOK_OFFSET, //19
-	TOK_BUTTON, //20
-	TOK_IFFLAG, //21
-	TOK_ONDOWN, //22
-	TOK_NOHOLD, //23
-	TOK_LOCALE, //24
-	TOK_OPAQUE, //25
-	TOK_TITLE, //26
-	TOK_OUTIN, //27
-	TOK_PATCH, //28
-	TOK_PRINT, //29
-	TOK_DEBUG, //30
-	TOK_COLOR, //31
-	TOK_MODEL, //32
-	TOK_CLASS, //33
-	TOK_PRESS, //34
-	TOK_IFMEM, //35
-	TOK_SCALE, //36
-	TOK_TYPE, //37
-	TOK_SIZE, //38
-	TOK_DOWN, //39
-	TOK_ZOOM, //40
-	TOK_ELSE, //41
-	TOK_ONUP, //42
-	TOK_ICON, //43
-	TOK_EOL, //44
-	TOK_MAP, //45
-	TOK_ROM, //46
-	TOK_LCD, //47
-	TOK_END //48
+	TOK_ZOOMXY, //19
+	TOK_OFFSET, //20
+	TOK_BUTTON, //21
+	TOK_IFFLAG, //22
+	TOK_ONDOWN, //23
+	TOK_NOHOLD, //24
+	TOK_LOCALE, //25
+	TOK_OPAQUE, //26
+	TOK_TITLE, //27
+	TOK_OUTIN, //28
+	TOK_PATCH, //29
+	TOK_PRINT, //30
+	TOK_DEBUG, //31
+	TOK_COLOR, //32
+	TOK_MODEL, //33
+	TOK_CLASS, //34
+	TOK_PRESS, //35
+	TOK_IFMEM, //36
+	TOK_SCALE, //37
+	TOK_TYPE, //38
+	TOK_SIZE, //39
+	TOK_DOWN, //40
+	TOK_ZOOM, //41
+	TOK_ELSE, //42
+	TOK_ONUP, //43
+	TOK_ICON, //44
+	TOK_EOL, //45
+	TOK_MAP, //46
+	TOK_ROM, //47
+	TOK_LCD, //48
+	TOK_END, //49
+	TOK_FACE, //50
+	TOK_COMPACT, //51
+	TOK_FACEPIXELS, //52
+	TOK_ALTERNATEFACE, //53
+	TOK_TERMINAL, TOK_TERMINALCOLORS, TOK_TERMINALZOOM,
+	TOK_TERMINALTALLFACE, TOK_TERMINALCROP, TOK_TERMINALSIDEFACE, TOK_TERMINALHINTOFFSET, TOK_TERMINALBOTTOMRIM, TOK_TERMINALTOPCROP
 } TokenId;
 
 #define TYPE_NONE    00
@@ -112,20 +119,30 @@ typedef struct KmlAnnunciator
 	UINT nOx, nOy;
 	UINT nDx, nDy;
 	UINT nCx, nCy;
-	BOOL bOpaque;
+	INT nOpaque;								// the Opaque command: 0, 1 or 2; -1 without one
 } KmlAnnunciator;
 
+// the mode of an annunciator (SCALE.H) when its block has no Opaque command
+#define OPAQUE_DEFAULT 0							// transparent
+
 extern KmlBlock* pKml;
+extern KmlAnnunciator pAnnunciator[8*4];
 extern BOOL DisplayChooseKml(CHAR cType);
 extern VOID FreeBlocks(KmlBlock* pBlock);
-extern VOID DrawAnnunciator(UINT nId, BOOL bOn, DWORD dwColor);
+extern VOID DrawAnnunciator(UINT nId, BOOL bSet, BOOL bLit, DWORD dwColor);
 extern VOID ReloadButtons(WORD *Keyboard_Row, UINT nSize);
 extern VOID RefreshButtons(RECT *rc);
 extern BOOL MouseIsButton(DWORD x, DWORD y);
 extern VOID MouseButtonDownAt(UINT nFlags, DWORD x, DWORD y);
 extern VOID MouseButtonUpAt(UINT nFlags, DWORD x, DWORD y);
 extern VOID MouseMovesTo(UINT nFlags, DWORD x, DWORD y);
+extern INT  KmlButtonAt(DWORD x, DWORD y);
+extern VOID KmlReleaseButton(UINT nId);
+LPCTSTR KmlAsset(LPCTSTR filename, LPTSTR path);
+void KmlTerminalKey(UINT id, BOOL press);
 extern VOID RunKey(BYTE nId, BOOL bPressed);
 extern VOID PlayKey(UINT nOut, UINT nIn, BOOL bPressed);
 extern BOOL InitKML(LPCTSTR szFilename, BOOL bNoLog);
 extern VOID KillKML(VOID);
+
+VOID KmlTrace(const char *szStage);

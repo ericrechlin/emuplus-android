@@ -10,8 +10,11 @@
 #include "resource.h"
 #include "Emu71.h"
 #include "kml.h"
-
-#define ROP_PSDPxax 0x00B8074A				// ternary ROP
+#include "SCALE.H"
+#include "scalewin.h"
+#include "ANNUNC.H"
+#include "FACEWIN.H"
+#include "HPILVID.H"
 
 static VOID      InitLex(LPCTSTR szScript);
 static VOID      CleanLex(VOID);
@@ -42,7 +45,7 @@ KmlBlock* pKml = NULL;
 static KmlBlock* pVKey[256];
 static BYTE      byVKeyMap[256];
 static KmlButton pButton[256];
-static KmlAnnunciator pAnnunciator[8*4];
+KmlAnnunciator pAnnunciator[8*4];
 static UINT      nButtons = 0;
 static UINT      nScancodes = 0;
 static UINT      nAnnunciators = 0;
@@ -51,7 +54,10 @@ static WORD      wKeybLocId = 0;
 static BOOL      bLocaleInc = FALSE;		// no locale block content included
 static UINT      nLexLine;
 static UINT      nLexInteger;
+#define KML_MAX_NESTING 32
+
 static UINT      nBlocksIncludeLevel;
+static UINT      nLocaleLevel;
 static UINT      nLinesIncludeLevel;
 static DWORD     nKMLFlags = 0;
 static LPTSTR    szLexString;
@@ -65,23 +71,36 @@ static LPCTSTR   szLexDelim[] =
 
 static CONST KmlToken pLexToken[] =
 {
+	{TOK_TERMINALHINTOFFSET,000001,18,_T("TerminalHintOffset")},
+	{TOK_TERMINALBOTTOMRIM,000001,17,_T("TerminalBottomRim")},
+	{TOK_TERMINALSIDEFACE,000211,16,_T("TerminalSideFace")},
+	{TOK_TERMINALTALLFACE,000002,16,_T("TerminalTallFace")},
+	{TOK_TERMINALTOPCROP,000001,15,_T("TerminalTopCrop")},
+	{TOK_TERMINALCOLORS,0111111,14,_T("TerminalColors")},
+	{TOK_ALTERNATEFACE,000002,13,_T("AlternateFace")},
+	{TOK_TERMINALZOOM,000001,12,_T("TerminalZoom")},
+	{TOK_TERMINALCROP,000111,12,_T("TerminalCrop")},
 	{TOK_ANNUNCIATOR,000001,11,_T("Annunciator")},
 	{TOK_BACKGROUND, 000000,10,_T("Background")},
+	{TOK_FACEPIXELS, 000011,10,_T("FacePixels")},
 	{TOK_IFPRESSED,  000001, 9,_T("IfPressed")},
 	{TOK_RESETFLAG,  000001, 9,_T("ResetFlag")},
 	{TOK_SCANCODE,   000001, 8,_T("Scancode")},
 	{TOK_HARDWARE,   000002, 8,_T("Hardware")},
 	{TOK_MENUITEM,   000001, 8,_T("MenuItem")},
+	{TOK_TERMINAL,   000011, 8,_T("Terminal")},
 	{TOK_SYSITEM,    000001, 7,_T("SysItem")},
 	{TOK_SETFLAG,    000001, 7,_T("SetFlag")},
 	{TOK_RELEASE,    000001, 7,_T("Release")},
 	{TOK_VIRTUAL,    000000, 7,_T("Virtual")},
 	{TOK_INCLUDE,    000002, 7,_T("Include")},
+	{TOK_COMPACT,    000000, 7,_T("Compact")},
 	{TOK_NOTFLAG,    000001, 7,_T("NotFlag")},
 	{TOK_GLOBAL,     000000, 6,_T("Global")},
 	{TOK_AUTHOR,     000002, 6,_T("Author")},
 	{TOK_BITMAP,     000002, 6,_T("Bitmap")},
 	{TOK_OFFSET,     000011, 6,_T("Offset")},
+	{TOK_ZOOMXY,     000011, 6,_T("Zoomxy")},
 	{TOK_BUTTON,     000001, 6,_T("Button")},
 	{TOK_IFFLAG,     000001, 6,_T("IfFlag")},
 	{TOK_ONDOWN,     000000, 6,_T("OnDown")},
@@ -106,6 +125,7 @@ static CONST KmlToken pLexToken[] =
 	{TOK_ELSE,       000000, 4,_T("Else")},
 	{TOK_ONUP,       000000, 4,_T("OnUp")},
 	{TOK_ICON,       000002, 4,_T("Icon")},
+	{TOK_FACE,       000002, 4,_T("Face")},
 	{TOK_MAP,        000011, 3,_T("Map")},
 	{TOK_ROM,        000002, 3,_T("Rom")},
 	{TOK_LCD,        000000, 3,_T("Lcd")},
@@ -164,30 +184,23 @@ static VOID ClearLog()
 
 static VOID AddToLog(LPCTSTR szString)
 {
+	LPTSTR szLogTmp;
+
 	UINT nLength = lstrlen(szString) + 2;	// CR+LF
-	if (szLog == NULL)
+	if (szLog == NULL)						// no log
 	{
-		nLogLength = nLength + 1;			// \0
-		szLog = (LPTSTR) malloc(nLogLength*sizeof(szLog[0]));
-		if (szLog==NULL)
-		{
-			nLogLength = 0;
-			return;
-		}
-		lstrcpy(szLog,szString);
+		nLogLength = 1;						// room for \0
 	}
-	else
+
+	szLogTmp = (LPTSTR) realloc(szLog,(nLogLength+nLength)*sizeof(szLog[0]));
+	if (szLogTmp == NULL)
 	{
-		LPTSTR szLogTmp = (LPTSTR) realloc(szLog,(nLogLength+nLength)*sizeof(szLog[0]));
-		if (szLogTmp == NULL)
-		{
-			ClearLog();
-			return;
-		}
-		szLog = szLogTmp;
-		lstrcpy(&szLog[nLogLength-1],szString);
-		nLogLength += nLength;
+		ClearLog();
+		return;
 	}
+	szLog = szLogTmp;
+	lstrcpy(&szLog[nLogLength-1],szString);
+	nLogLength += nLength;
 	szLog[nLogLength-3] = _T('\r');
 	szLog[nLogLength-2] = _T('\n');
 	szLog[nLogLength-1] = 0;
@@ -203,6 +216,18 @@ static VOID __cdecl PrintfToLog(LPCTSTR lpFormat, ...)
 	wvsprintf(cOutput,lpFormat,arglist);
 	AddToLog(cOutput);
 	va_end(arglist);
+	return;
+}
+
+//################
+//
+//   The log of the script, for the face of a .face skin (FACEWIN.C)
+//
+//################
+
+VOID KmlLog(LPCTSTR szString)
+{
+	AddToLog(szString);
 	return;
 }
 
@@ -509,7 +534,7 @@ static LPTSTR MapKMLFile(HANDLE hFile)
 	LPTSTR lpBuf = NULL;
 
 	dwFileSizeLow = GetFileSize(hFile, &dwFileSizeHigh);
-	if (dwFileSizeHigh != 0)
+	if (dwFileSizeHigh != 0 || dwFileSizeLow >= SIZE_MAX / sizeof(lpBuf[0]))
 	{
 		AddToLog(_T("File is too large."));
 		goto fail;
@@ -531,17 +556,27 @@ static LPTSTR MapKMLFile(HANDLE hFile)
 			PrintfToLog(_T("Cannot allocate %i bytes."), dwFileSizeLow+1);
 			goto fail;
 		}
-		ReadFile(hFile, szTmp, dwFileSizeLow, &lBytesRead, NULL);
-		MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, szTmp, lBytesRead, lpBuf, dwFileSizeLow+1);
+		if (!ReadFile(hFile,szTmp,dwFileSizeLow,&lBytesRead,NULL) || lBytesRead != dwFileSizeLow)
+		{
+			free(szTmp);
+			goto read_failed;
+		}
+		dwFileSizeLow = MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,szTmp,lBytesRead,lpBuf,dwFileSizeLow+1);
 		free(szTmp);
 	}
 	#else
 	{
-		ReadFile(hFile, lpBuf, dwFileSizeLow, &lBytesRead, NULL);
+		if (!ReadFile(hFile,lpBuf,dwFileSizeLow,&lBytesRead,NULL) || lBytesRead != dwFileSizeLow)
+			goto read_failed;
 	}
 	#endif
 	lpBuf[dwFileSizeLow] = 0;
+	goto fail;
 
+read_failed:
+	AddToLog(_T("Error while reading the KML file."));
+	free(lpBuf);
+	lpBuf = NULL;
 fail:
 	CloseHandle(hFile);
 	return lpBuf;
@@ -666,7 +701,7 @@ static TokenId ParseToken(UINT nMode)
 static DWORD ParseInteger(VOID)
 {
 	DWORD nNum = 0;
-	while (_istdigit(*szText))
+	while (_istdigit((_TUCHAR) *szText))
 	{
 		nNum = nNum * 10 + ((*szText) - _T('0'));
 		szText++;
@@ -676,20 +711,29 @@ static DWORD ParseInteger(VOID)
 
 static LPTSTR ParseString(VOID)
 {
-	LPTSTR lpszString;
-	UINT   nLength;
-	UINT   nBlock;
+	LPTSTR lpszString = NULL;				// no mem allocated
+	UINT   nBlock = 0;
+	UINT   nLength = 0;
+
+	LPTSTR lpszAllocString;
 
 	szText++;								// skip leading '"'
-	nLength = 0;
-	nBlock = 256;
-	lpszString = (LPTSTR) malloc(nBlock * sizeof(lpszString[0]));
+
 	while (*szText != _T('"'))
 	{
-		if (nLength == nBlock - 1)			// ran out of buffer space
+		if (nLength >= nBlock)				// ran out of buffer space
 		{
 			nBlock += 256;
-			lpszString = (LPTSTR) realloc(lpszString,nBlock * sizeof(lpszString[0]));
+			lpszAllocString = (LPTSTR) realloc(lpszString,nBlock * sizeof(lpszString[0]));
+			if (lpszAllocString)
+			{
+				lpszString = lpszAllocString;
+			}
+			else
+			{
+				free(lpszString);			// cleanup allocation failture
+				return NULL;
+			}
 		}
 
 		if (*szText == _T('\\'))			// escape char
@@ -715,10 +759,17 @@ static LPTSTR ParseString(VOID)
 		lpszString[nLength++] = *szText++;	// save char
 	}
 	szText++;								// skip ending '"'
-	lpszString[nLength] = 0;				// set EOS
 
-	// release unnecessary allocated bytes
-	return (LPTSTR) realloc(lpszString,(nLength+1) * sizeof(lpszString[0]));
+	// release unnecessary allocated bytes or allocate byte for EOS
+	if ((lpszAllocString = (LPTSTR) realloc(lpszString,(nLength+1) * sizeof(lpszString[0]))))
+	{
+		lpszAllocString[nLength] = 0;		// set EOS
+	}
+	else
+	{
+		free(lpszString);					// cleanup allocation failture
+	}
+	return lpszAllocString;
 }
 
 static TokenId Lex(UINT nMode)
@@ -727,7 +778,7 @@ static TokenId Lex(UINT nMode)
 	_ASSERT(nMode >= 0 && nMode < ARRAYSIZEOF(szLexDelim));
 
 	SkipWhite(nMode);
-	if (_istdigit(*szText))
+	if (_istdigit((_TUCHAR) *szText))
 	{
 		nLexInteger = ParseInteger();
 		return TOK_INTEGER;
@@ -766,15 +817,15 @@ static KmlLine* ParseLine(TokenId eCommand)
 	}
 	if (pLexToken[i].nLen == 0) return NULL;
 
-	pLine = (KmlLine*) calloc(1,sizeof(KmlLine));
+	if ((pLine = (KmlLine*) calloc(1,sizeof(KmlLine))) == NULL)
+		return NULL;
+
 	pLine->eCommand = eCommand;
 
 	for (j = 0, nParams = pLexToken[i].nParams; TRUE; nParams >>= 3)
 	{
-		// check for parameter overflow
-		_ASSERT(j < ARRAYSIZEOF(pLine->nParam));
-
 		eToken = Lex(LEX_PARAM);			// decode argument token
+
 		if ((nParams & 7) == TYPE_NONE)
 		{
 			if (eToken != TOK_EOL)
@@ -782,8 +833,21 @@ static KmlLine* ParseLine(TokenId eCommand)
 				PrintfToLog(_T("%i: Too many parameters for %s (%i expected)."), nLexLine, pLexToken[i].szName, j);
 				break;						// free memory of arguments
 			}
+			if (eCommand == TOK_TERMINALCOLORS)
+			{
+				for (i = 0; i < j; ++i)
+				{
+					if (pLine->nParam[i] <= 255) continue;
+					PrintfToLog(_T("%i: TerminalColors components must be 0 through 255."), nLexLine);
+					free(pLine);
+					return NULL;
+				}
+				pLine->nParam[0] = (pLine->nParam[0] << 16) | (pLine->nParam[1] << 8) | pLine->nParam[2];
+				pLine->nParam[1] = (pLine->nParam[3] << 16) | (pLine->nParam[4] << 8) | pLine->nParam[5];
+			}
 			return pLine;					// normal exit -> parsed line
 		}
+		_ASSERT(j < ARRAYSIZEOF(pLine->nParam));
 		if ((nParams & 7) == TYPE_INTEGER)
 		{
 			if (eToken != TOK_INTEGER)
@@ -836,7 +900,13 @@ static KmlLine* IncludeLines(BOOL bInclude, LPCTSTR szFilename)
 	UINT     uOldLine;
 	LPCTSTR  szOldText;
 	KmlLine* pLine;
+	
 
+	if (nLinesIncludeLevel >= KML_MAX_NESTING)
+	{
+		PrintfToLog(_T("Too many nested includes at %s."),szFilename);
+		return NULL;
+	}
 	SetCurrentDirectory(szEmuDirectory);
 	hFile = CreateFile(szFilename,
 					   GENERIC_READ,
@@ -945,7 +1015,10 @@ static KmlLine* ParseLines(BOOL bInclude)
 				if (pFirst == NULL)			// regular exit with empty block
 				{
 					// create an empty line
-					pLine = pFirst = (KmlLine*) calloc(1,sizeof(KmlLine));
+					if ((pFirst = (KmlLine*) calloc(1,sizeof(KmlLine))) == NULL)
+						goto abort;
+
+					pLine = pFirst;
 					pLine->eCommand = TOK_NONE;
 				}
 				if (pLine) pLine->pNext = NULL;
@@ -984,7 +1057,9 @@ static KmlBlock* ParseBlock(BOOL bInclude, TokenId eType)
 
 	nLinesIncludeLevel = 0;
 
-	VERIFY(pBlock = (KmlBlock *) calloc(1,sizeof(KmlBlock)));
+	if ((pBlock = (KmlBlock *) calloc(1,sizeof(KmlBlock))) == NULL)
+		return NULL;
+
 	pBlock->eType = eType;
 
 	for (i = 0; pLexToken[i].nLen; ++i)		// search for token
@@ -1045,7 +1120,13 @@ static KmlBlock* IncludeBlocks(BOOL bInclude, LPCTSTR szFilename)
 	UINT      uOldLine;
 	LPCTSTR   szOldText;
 	KmlBlock* pFirst;
+	
 
+	if (nBlocksIncludeLevel + nLocaleLevel >= KML_MAX_NESTING)
+	{
+		PrintfToLog(_T("Too many nested includes at %s."),szFilename);
+		return NULL;
+	}
 	SetCurrentDirectory(szEmuDirectory);
 	hFile = CreateFile(szFilename,
 					   GENERIC_READ,
@@ -1152,7 +1233,7 @@ static KmlBlock* ParseBlocks(BOOL bInclude, BOOL bEndTokenEn)
 				goto abort;
 			}
 
-			wKeybId = wKeybLocId;			// get current keyboard layout input locale
+			wKeybId = wKeybLocId;	// get current keyboard layout input locale
 			if (SUBLANGID(wLocId) == SUBLANG_NEUTRAL)
 			{
 				wKeybId = (PRIMARYLANGID(wLocId) != LANG_NEUTRAL)
@@ -1168,7 +1249,14 @@ static KmlBlock* ParseBlocks(BOOL bInclude, BOOL bEndTokenEn)
 				(bIncludeId) ? _T("Including") : _T("Skipping"),
 				wLocId);
 
-			pData = ParseBlocks(bIncludeId,TRUE); // parse block, allow "End"
+			if (nBlocksIncludeLevel + nLocaleLevel >= KML_MAX_NESTING)
+			{
+				AddToLog(_T("Too many nested Locale blocks."));
+				goto abort;
+			}
+			++nLocaleLevel;
+			pData = ParseBlocks(bIncludeId,TRUE);
+			--nLocaleLevel;
 			if (pData == NULL)				// parsing error
 			{
 				// don't blame the block twice
@@ -1234,6 +1322,7 @@ abort:
 
 static VOID InitGlobal(KmlBlock* pBlock)
 {
+	
 	KmlLine* pLine = pBlock->pFirstLine;
 	while (pLine)
 	{
@@ -1260,7 +1349,7 @@ static VOID InitGlobal(KmlBlock* pBlock)
 			PrintfToLog(_T("Calculator Class : %u"), nCurrentClass);
 			break;
 		case TOK_ICON:
-			if (!LoadIconFromFile((LPTSTR) pLine->nParam[0]))
+			if (!LoadIconFromFile((LPCTSTR) pLine->nParam[0]))
 			{
 				PrintfToLog(_T("Cannot load Icon %s."), (LPTSTR)pLine->nParam[0]);
 				break;
@@ -1278,7 +1367,8 @@ static VOID InitGlobal(KmlBlock* pBlock)
 				AddToLog(_T("Please put only one Rom command in the Global block."));
 				break;
 			}
-			if (!MapRom((LPTSTR)pLine->nParam[0]))
+			KmlTrace("Load: reading ROM");
+			if (!MapRom((LPCTSTR) pLine->nParam[0]))
 			{
 				PrintfToLog(_T("Cannot open Rom %s."), (LPTSTR)pLine->nParam[0]);
 				break;
@@ -1292,10 +1382,56 @@ static VOID InitGlobal(KmlBlock* pBlock)
 				AddToLog(_T("Please put the Rom command before any Patch."));
 				break;
 			}
-			if (PatchRom((LPTSTR)pLine->nParam[0]) == TRUE)
+			if (PatchRom((LPCTSTR) pLine->nParam[0]) == TRUE)
 				PrintfToLog(_T("Patch %s loaded."), (LPTSTR)pLine->nParam[0]);
 			else
 				PrintfToLog(_T("Patch %s is Wrong or Missing."), (LPTSTR)pLine->nParam[0]);
+			break;
+		case TOK_FACE:						// a vector face (FACEWIN.C) in place of the bitmap
+			KmlTrace("Load: reading face and fonts");
+			if (FaceLoad((LPCTSTR) pLine->nParam[0]))
+			{
+				PrintfToLog(_T("Face %s loaded."), (LPTSTR)pLine->nParam[0]);
+			}
+			break;
+		case TOK_ALTERNATEFACE:
+			FaceLoadAlternate((LPCTSTR) pLine->nParam[0]);
+			break;
+		case TOK_FACEPIXELS:
+			FacePixels((UINT) pLine->nParam[0],(UINT) pLine->nParam[1]);
+			break;
+		case TOK_COMPACT:					// the face without its bezel (FACEWIN.C)
+			FaceCompact();
+			break;
+		case TOK_TERMINAL:					// the screen of the HP-IL video device in the glass of the face
+			FaceTerminal((UINT) pLine->nParam[0],(UINT) pLine->nParam[1]);
+			PrintfToLog(_T("Terminal: the HP-IL video device in the glass of the face, %u x %u characters."),
+					(UINT) pLine->nParam[0],(UINT) pLine->nParam[1]);
+			break;
+		case TOK_TERMINALCOLORS:
+			FaceTerminalColors((UINT) pLine->nParam[0],(UINT) pLine->nParam[1]);
+			break;
+		case TOK_TERMINALZOOM:
+			FaceTerminalZoom((UINT) pLine->nParam[0]);
+			break;
+		case TOK_TERMINALHINTOFFSET:
+			FaceTerminalHintOffset((UINT) pLine->nParam[0]);
+			break;
+		case TOK_TERMINALTOPCROP:
+			FaceTerminalTopCrop((UINT) pLine->nParam[0]);
+			break;
+		case TOK_TERMINALBOTTOMRIM:
+			FaceTerminalBottomRim((UINT) pLine->nParam[0]);
+			break;
+		case TOK_TERMINALCROP:
+			FaceTerminalCrop((UINT) pLine->nParam[0],(UINT) pLine->nParam[1],(UINT) pLine->nParam[2]);
+			break;
+		case TOK_TERMINALSIDEFACE:
+			FaceTerminalSideFace((UINT) pLine->nParam[0],(UINT) pLine->nParam[1],
+			                     (LPCTSTR) pLine->nParam[2]);
+			break;
+		case TOK_TERMINALTALLFACE:
+			FaceTerminalTallFace((LPCTSTR) pLine->nParam[0]);
 			break;
 		case TOK_BITMAP:
 			if (hMainDC != NULL)
@@ -1304,7 +1440,7 @@ static VOID InitGlobal(KmlBlock* pBlock)
 				AddToLog(_T("Please put only one Bitmap command in the Global block."));
 				break;
 			}
-			if (!CreateMainBitmap((LPTSTR)pLine->nParam[0]))
+			if (!CreateMainBitmap((LPCTSTR) pLine->nParam[0]))
 			{
 				PrintfToLog(_T("Cannot load Bitmap %s."), (LPTSTR)pLine->nParam[0]);
 				break;
@@ -1354,6 +1490,7 @@ static KmlLine* InitBackground(KmlBlock* pBlock)
 
 static KmlLine* InitLcd(KmlBlock* pBlock)
 {
+	
 	KmlLine* pLine = pBlock->pFirstLine;
 	while (pLine)
 	{
@@ -1367,6 +1504,13 @@ static KmlLine* InitLcd(KmlBlock* pBlock)
 			nLcdZoom = (UINT) pLine->nParam[0];
 			if (nLcdZoom == 0)
 				nLcdZoom = 1;
+			nLcdyZoom = (UINT) -1;			// Zoom sets both axes
+			break;
+		case TOK_ZOOMXY:
+			if ((nLcdZoom = (UINT) pLine->nParam[0]) == 0)
+				nLcdZoom = 1;				// default zoom
+			if ((nLcdyZoom = (UINT) pLine->nParam[1]) == 0)
+				nLcdyZoom = 1;				// default zoom
 			break;
 		case TOK_COLOR:
 			SetLcdColor((UINT) pLine->nParam[0],(UINT) pLine->nParam[1],
@@ -1379,7 +1523,7 @@ static KmlLine* InitLcd(KmlBlock* pBlock)
 				AddToLog(_T("Please put only one Bitmap command in the Lcd block."));
 				break;
 			}
-			if (!CreateAnnunBitmap((LPCTSTR)pLine->nParam[0]))
+			if (!CreateAnnunBitmap((LPCTSTR) pLine->nParam[0]))
 			{
 				PrintfToLog(_T("Cannot load Annunciator Bitmap %s."), (LPCTSTR)pLine->nParam[0]);
 				break;
@@ -1400,6 +1544,7 @@ static KmlLine* InitAnnunciator(KmlBlock* pBlock)
 {
 	KmlLine* pLine = pBlock->pFirstLine;
 	UINT nId = pBlock->nId-1;
+	UINT nValue;
 	if (nId >= ARRAYSIZEOF(pAnnunciator))
 	{
 		PrintfToLog(_T("Wrong Annunciator Id %i"), nId);
@@ -1423,7 +1568,15 @@ static KmlLine* InitAnnunciator(KmlBlock* pBlock)
 			pAnnunciator[nId].nCy = (UINT) pLine->nParam[1];
 			break;
 		case TOK_OPAQUE:
-			pAnnunciator[nId].bOpaque = (BOOL) pLine->nParam[0];
+			// 0 transparent, 1 opaque, 2 blend; a greater value comes from a
+			// script that knew 0 and 1 only, and is opaque as it was
+			nValue = (UINT) ScaleOpaqueValue((DWORD) pLine->nParam[0]);
+			if (nValue != (UINT) pLine->nParam[0])	// a greater value: opaque as before, and a word in the log
+			{
+				PrintfToLog(_T("Opaque %u of Annunciator %i Is Not 0, 1 or 2; It Is Drawn As Opaque"),
+							(UINT) pLine->nParam[0], nId + 1);
+			}
+			pAnnunciator[nId].nOpaque = (INT) nValue;
 			break;
 		case TOK_END:
 			return pLine;
@@ -1670,12 +1823,17 @@ VOID FreeBlocks(KmlBlock* pBlock)
 
 VOID KillKML(VOID)
 {
+	UINT i;
+
 	if ((nState==SM_RUN)||(nState==SM_SLEEP))
 	{
 		AbortMessage(_T("FATAL: KillKML while emulator is running !!!"));
 		SwitchToState(SM_RETURN);
 		DestroyWindow(hWnd);
 	}
+	ScaleKmlStop();							// resizable window: forget the skin of this script
+	FaceFree();								// and the face of this script
+	ResetAnnunciators();						// and that none of its annunciators is shown
 	UnmapRom();
 	DestroyLcdBitmap();
 	DestroyAnnunBitmap();
@@ -1714,6 +1872,10 @@ VOID KillKML(VOID)
 	nKMLFlags = 0;
 	ZeroMemory(pButton, sizeof(pButton));
 	ZeroMemory(pAnnunciator, sizeof(pAnnunciator));
+	for (i = 0; i < ARRAYSIZEOF(pAnnunciator); ++i)
+	{
+		pAnnunciator[i].nOpaque = SCALE_OPAQUE_OMITTED;	// until an Opaque command of the next script
+	}
 	ZeroMemory(pVKey, sizeof(pVKey));
 	ZeroMemory(byVKeyMap, sizeof(byVKeyMap));
 	ClearLog();
@@ -1722,6 +1884,7 @@ VOID KillKML(VOID)
 	nBackgroundW = 256;
 	nBackgroundH = 0;
 	nLcdZoom = 1;
+	nLcdyZoom = (UINT) -1;
 	dwTColor = (DWORD) -1;
 	dwTColorTol = 0;
 	nScaleMul = 0;
@@ -1812,7 +1975,7 @@ static VOID AdjustPixel(LPBYTE pbyPixel, BYTE byOffset)
 {
 	INT i = 3;								// BGR colors
 
-	while (--i >= 0)					
+	while (--i >= 0)
 	{
 		WORD wColor = (WORD) *pbyPixel + byOffset;
 		// jumpless saturation to 0xFF
@@ -1913,12 +2076,31 @@ static VOID DrawButton(UINT nId)
 	UINT x0 = pButton[nId].nOx;
 	UINT y0 = pButton[nId].nOy;
 
+	if (ScaleIsActive())					// resizable window
+	{
+		ScaleDrawButton(nId,pButton[nId].bDown);
+		return;
+	}
+
 	EnterCriticalSection(&csGDILock);		// solving NT GDI problems
 	{
 		switch (pButton[nId].nType)
 		{
-		case 0: // bitmap key
-			if (pButton[nId].bDown)
+		case 0: // bitmap key or a face key's artwork
+		{
+			RECT cover;
+			if (FaceFixedKeyBounds(nId,&cover))
+			{
+				INT sx = cover.left, sy = cover.top;
+				if (pButton[nId].bDown)
+				{
+					sx += (INT) pButton[nId].nDx - (INT) x0;
+					sy += (INT) pButton[nId].nDy - (INT) y0;
+				}
+				BitBlt(hWindowDC,cover.left,cover.top,cover.right - cover.left,cover.bottom - cover.top,
+					   hMainDC,sx,sy,SRCCOPY);
+			}
+			else if (pButton[nId].bDown)
 			{
 				BitBlt(hWindowDC, x0, y0, pButton[nId].nCx, pButton[nId].nCy, hMainDC, pButton[nId].nDx, pButton[nId].nDy, SRCCOPY);
 			}
@@ -1928,6 +2110,7 @@ static VOID DrawButton(UINT nId)
 				BitBlt(hWindowDC, x0, y0, pButton[nId].nCx, pButton[nId].nCy, hMainDC, x0, y0, SRCCOPY);
 			}
 			break;
+		}
 		case 1: // shift key to right down
 			if (pButton[nId].bDown)
 			{
@@ -2079,6 +2262,19 @@ static VOID ReleaseButtonById(UINT nId)
 	return;
 }
 
+// Relative names resolve against the KML folder when a file is opened (CreateFile of the shim)
+LPCTSTR KmlAsset(LPCTSTR filename, LPTSTR path)
+{
+	(void) path;
+	return filename;
+}
+
+void KmlTerminalKey(UINT id, BOOL press)
+{
+	if (press) PressButtonById(id);
+	else ReleaseButtonById(id);
+}
+
 static VOID ReleaseAllButtons(VOID)			// release all buttons
 {
 	UINT i;
@@ -2123,11 +2319,13 @@ VOID RefreshButtons(RECT *rc)
 	UINT i;
 	for (i=0; i<nButtons; i++)
 	{
-		if (   pButton[i].bDown
-			&& rc->right  >  (LONG) (pButton[i].nOx)
-			&& rc->bottom >  (LONG) (pButton[i].nOy)
-			&& rc->left   <= (LONG) (pButton[i].nOx + pButton[i].nCx)
-			&& rc->top    <= (LONG) (pButton[i].nOy + pButton[i].nCy))
+		RECT bounds;
+		if (!pButton[i].bDown) continue;
+		if (pButton[i].nType != 0 || !FaceFixedKeyBounds(i,&bounds))
+			SetRect(&bounds,pButton[i].nOx,pButton[i].nOy,
+					pButton[i].nOx + pButton[i].nCx,pButton[i].nOy + pButton[i].nCy);
+		if (rc->right > bounds.left && rc->bottom > bounds.top &&
+			rc->left <= bounds.right && rc->top <= bounds.bottom)
 		{
 			// on button type 3 and 5 clear complete key area before drawing
 			if (pButton[i].nType == 3 || pButton[i].nType == 5)
@@ -2154,88 +2352,20 @@ VOID RefreshButtons(RECT *rc)
 //#
 //################
 
-VOID DrawAnnunciator(UINT nId, BOOL bOn, DWORD dwColor)
+// The display code reports annunciator nId: bSet says that the calculator has
+// set it, bLit that the display shows something, and dwColor is the ink of a
+// transparent one.  How it is drawn is its Opaque command (ANNUNC.C).
+VOID DrawAnnunciator(UINT nId, BOOL bSet, BOOL bLit, DWORD dwColor)
 {
 	--nId;									// zero based ID
 	if (nId >= ARRAYSIZEOF(pAnnunciator)) return;
 
-	// annunciator not defined
-	if (pAnnunciator[nId].nCx == 0) return;
-
-	EnterCriticalSection(&csGDILock);		// solving NT GDI problems
+	if (ScaleIsActive())					// resizable window
 	{
-		if (bOn)
-		{
-			HDC hDC = hAnnunDC != NULL ? hAnnunDC : hMainDC;
-
-			// draw annunciator with transparent background
-			if (pAnnunciator[nId].bOpaque == FALSE)
-			{
-				HDC      hBmpDC;
-				HBITMAP  hBmp;
-				COLORREF cColor;
-				HBRUSH   hBrush;
-
-				// convert color from RGBQUAD to COLORREF
-				dwColor = ((dwColor & 0xFF0000) >> 16) | ((dwColor & 0xFF) << 16) | (dwColor & 0xFF00);
-
-				// create monochrome bitmap of annunciator
-				hBmpDC  = CreateCompatibleDC(hMainDC);
-				hBmp    = CreateBitmap(pAnnunciator[nId].nCx,pAnnunciator[nId].nCy,1,1,NULL);
-				hBmp    = (HBITMAP) SelectObject(hBmpDC, hBmp);
-
-				// annunciator symbol must be black
-				cColor = SetBkColor(hDC,GetPixel(hDC,pAnnunciator[nId].nDx,pAnnunciator[nId].nDy));
-				BitBlt(hBmpDC,
-					0, 0,
-					pAnnunciator[nId].nCx, pAnnunciator[nId].nCy,
-					hDC,
-					pAnnunciator[nId].nDx, pAnnunciator[nId].nDy,
-					SRCCOPY);
-				SetBkColor(hDC, cColor);
-
-				// create brush
-				hBrush = CreateSolidBrush(dwColor);
-				hBrush = (HBRUSH) SelectObject(hWindowDC, hBrush);
-
-				BitBlt(hWindowDC,
-					pAnnunciator[nId].nOx, pAnnunciator[nId].nOy,
-					pAnnunciator[nId].nCx, pAnnunciator[nId].nCy,
-					hBmpDC,
-					0, 0,
-					ROP_PSDPxax);
-
-				// delete brush
-				hBrush = (HBRUSH) SelectObject(hWindowDC, hBrush);
-				DeleteObject(hBrush);
-
-				// destroy monochrome bitmap of annunciator
-				hBmp = (HBITMAP) SelectObject(hBmpDC, hBmp);
-				DeleteObject(hBmp);
-				DeleteDC(hBmpDC);
-			}
-			else // draw opaque annunciator
-			{
-				BitBlt(hWindowDC,
-					pAnnunciator[nId].nOx, pAnnunciator[nId].nOy,
-					pAnnunciator[nId].nCx, pAnnunciator[nId].nCy,
-					hDC,
-					pAnnunciator[nId].nDx, pAnnunciator[nId].nDy,
-					SRCCOPY);
-			}
-		}
-		else
-		{
-			BitBlt(hWindowDC,
-				pAnnunciator[nId].nOx, pAnnunciator[nId].nOy,
-				pAnnunciator[nId].nCx, pAnnunciator[nId].nCy,
-				hMainDC,
-				pAnnunciator[nId].nOx, pAnnunciator[nId].nOy,
-				SRCCOPY);
-		}
-		GdiFlush();
+		ScaleDrawAnnunciator(nId,bSet,bLit,dwColor);
+		return;
 	}
-	LeaveCriticalSection(&csGDILock);
+	DrawAnnunciatorFixed(nId,bSet,bLit,dwColor);
 	return;
 }
 
@@ -2249,6 +2379,10 @@ VOID DrawAnnunciator(UINT nId, BOOL bOn, DWORD dwColor)
 
 static BOOL ClipButton(UINT x, UINT y, UINT nId)
 {
+	if (ScaleIsActive())					// resizable window: the button is where the scale puts it
+	{
+		return ScaleHitKmlButton(nId,x,y);
+	}
 	x += nBackgroundX;						// source display offset
 	y += nBackgroundY;
 
@@ -2256,6 +2390,55 @@ static BOOL ClipButton(UINT x, UINT y, UINT nId)
 		&& (pButton[nId].nOy<=y)
 		&&(x<(pButton[nId].nOx+pButton[nId].nCx))
 		&&(y<(pButton[nId].nOy+pButton[nId].nCy));
+}
+
+//################
+//#
+//#    The resizable window (SCALEWIN.C): the script as it was authored
+//#
+//################
+
+// The buttons: where they are, their Down artwork and whether they are pressed
+UINT GetKmlButtons(ScaleButton *pDst,UINT nMax)
+{
+	UINT i, nCount = nButtons < nMax ? nButtons : nMax;
+
+	for (i = 0; i < nCount; ++i)
+	{
+		pDst[i].pos.x = (INT) pButton[i].nOx;
+		pDst[i].pos.y = (INT) pButton[i].nOy;
+		pDst[i].pos.w = (INT) pButton[i].nCx;
+		pDst[i].pos.h = (INT) pButton[i].nCy;
+		pDst[i].down.x = (INT) pButton[i].nDx;
+		pDst[i].down.y = (INT) pButton[i].nDy;
+		pDst[i].down.w = (INT) pButton[i].nCx;	// the artwork is as large as the key
+		pDst[i].down.h = (INT) pButton[i].nCy;
+		pDst[i].type = (INT) pButton[i].nType;
+		pDst[i].onLcd = 0;
+		pDst[i].pressed = pButton[i].bDown;
+	}
+	return nCount;
+}
+
+// The annunciators: where they are, their Down artwork and their kind; one without size is not defined
+UINT GetKmlAnnunciators(ScaleAnnunciator *pDst,UINT nMax)
+{
+	UINT i, nCount = ARRAYSIZEOF(pAnnunciator) < nMax ? ARRAYSIZEOF(pAnnunciator) : nMax;
+
+	for (i = 0; i < nCount; ++i)
+	{
+		ZeroMemory(&pDst[i],sizeof(*pDst));
+		pDst[i].pos.x = (INT) pAnnunciator[i].nOx;
+		pDst[i].pos.y = (INT) pAnnunciator[i].nOy;
+		pDst[i].pos.w = (INT) pAnnunciator[i].nCx;
+		pDst[i].pos.h = (INT) pAnnunciator[i].nCy;
+		pDst[i].down.x = (INT) pAnnunciator[i].nDx;
+		pDst[i].down.y = (INT) pAnnunciator[i].nDy;
+		pDst[i].down.w = (INT) pAnnunciator[i].nCx;
+		pDst[i].down.h = (INT) pAnnunciator[i].nCy;
+		pDst[i].mode = ScaleOpaqueMode(pAnnunciator[i].nOpaque,OPAQUE_DEFAULT);
+	}
+	return nCount;
 }
 
 BOOL MouseIsButton(DWORD x, DWORD y)
@@ -2327,6 +2510,39 @@ VOID MouseButtonUpAt(UINT nFlags, DWORD x, DWORD y)
 	UNREFERENCED_PARAMETER(nFlags);
 }
 
+// Plus: on a touch screen each finger holds its own key, as on
+// the calculator (ALPHA or a shift held by one finger while another types).
+// MouseButtonUpAt releases every key at the first finger up, so a touch
+// front end asks which button a finger went down on and releases only that
+// one when the finger lifts. The Windows front end doesn't use these.
+INT KmlButtonAt(DWORD x, DWORD y)			// the button MouseButtonDownAt presses, or -1
+{
+	UINT i;
+	for (i=0; i<nButtons; i++)
+	{
+		if (ClipButton(x,y,i)) return (INT) i;
+	}
+	return -1;
+}
+
+VOID KmlReleaseButton(UINT nId)				// release this button only
+{
+	UINT i;
+	if (nId >= nButtons) return;
+	ReleaseButton(nId);
+	if (bClicking && uButtonClicked == nId)	// its virtual or nohold click is done
+	{
+		bClicking = FALSE;
+		uButtonClicked = 0;
+	}
+	for (i=0; i<nButtons; i++)				// another finger still holds a button?
+	{
+		if (pButton[i].bDown) return;
+	}
+	bKeyPressed = FALSE;					// key not pressed
+	return;
+}
+
 VOID MouseMovesTo(UINT nFlags, DWORD x, DWORD y)
 {
 	// set cursor
@@ -2334,8 +2550,9 @@ VOID MouseMovesTo(UINT nFlags, DWORD x, DWORD y)
 	// make sure that class cursor is NULL
 	_ASSERT(GetClassLongPtr(hWnd,GCLP_HCURSOR) == 0);
 
-	// cursor over button -> hand cursor else normal arrow cursor
-	SetCursor(MouseIsButton(x,y) ? hCursorHand : hCursorArrow);
+	// cursor over button -> hand cursor, over the resize zone of the borderless
+	// scaled window -> sizing cursor, else normal arrow cursor
+	SetCursor(MouseIsButton(x,y) || TerminalHintAt((INT) x,(INT) y) ? hCursorHand : ScaleZoneCursor((INT) x,(INT) y,hCursorArrow));
 
 	if (!(nFlags&MK_LBUTTON)) return;						// left mouse key not pressed -> quit
 	if (bKeyPressed && !ClipButton(x,y,uLastKeyPressed))	// not on last pressed key
@@ -2446,7 +2663,11 @@ static VOID ResizeMainBitmap(INT nMul, INT nDiv)
 		nBackgroundH = MulDiv(nBackgroundH,nMul,nDiv);
 		nLcdX = MulDiv(nLcdX,nMul,nDiv);
 		nLcdY = MulDiv(nLcdY,nMul,nDiv);
-		nLcdZoom = MulDiv(nLcdZoom,nMul,nDiv);
+		nLcdZoom = max(1,MulDiv(nLcdZoom,nMul,nDiv));
+		if (nLcdyZoom != (UINT) -1)			// initialized
+		{
+			nLcdyZoom = max(1,MulDiv(nLcdyZoom,nMul,nDiv));
+		}
 
 		// update script coordinates (buttons)
 		for (i = 0; i < nButtons; ++i)
@@ -2626,16 +2847,11 @@ BOOL InitKML(LPCTSTR szFilename, BOOL bNoLog)
 	KmlBlock* pBlock;
 	BOOL      bOk = FALSE;
 
-	KillKML();
+	BOOL keepSkin = bNoLog && hMainDC != NULL && lstrcmpi(szFilename,szCurrentKml) == 0;
 
-	// get current keyboard layout input locale
-	if (GetKeyboardLayoutName(szKLID))
-	{
-		wKeybLocId = (WORD) _tcstoul(szKLID,NULL,16);
-	}
-
-	nBlocksIncludeLevel = 0;
+	if (!keepSkin) KillKML();
 	PrintfToLog(_T("Reading %s"), szFilename);
+	KmlTrace("Load: opening KML");
 	SetCurrentDirectory(szEmuDirectory);
 	hFile = CreateFile(szFilename,
 					   GENERIC_READ,
@@ -2653,14 +2869,30 @@ BOOL InitKML(LPCTSTR szFilename, BOOL bNoLog)
 	if ((lpBuf = MapKMLFile(hFile)) == NULL)
 		goto quit;
 
+	if (keepSkin)
+	{
+		CrcRom(&Chipset.wRomCrc);			// Save can still identify the ROM after teardown
+		KillKML();
+		keepSkin = FALSE;
+		PrintfToLog(_T("Reading %s"), szFilename);
+	}
+	KmlTrace("Load: reading keyboard locale");
+	// get current keyboard layout input locale
+	if (GetKeyboardLayoutName(szKLID))
+	{
+		wKeybLocId = (WORD) _tcstoul(szKLID,NULL,16);
+	}
+
+	nBlocksIncludeLevel = 0;
 	InitLex(lpBuf);
-	pKml = ParseBlocks(TRUE,				// include blocks
-					   FALSE);				// keyword "End" is invalid
+	KmlTrace("Load: parsing KML and includes");
+	pKml = ParseBlocks(TRUE,FALSE);
 	CleanLex();
 
 	free(lpBuf);
 	if (pKml == NULL) goto quit;
 
+	KmlTrace("Load: initializing script blocks");
 	pBlock = pKml;
 	while (pBlock)
 	{
@@ -2687,10 +2919,12 @@ BOOL InitKML(LPCTSTR szFilename, BOOL bNoLog)
 			break;
 		default:
 			PrintfToLog(_T("Block %s Ignored."), GetStringOf(pBlock->eType));
-			pBlock = pBlock->pNext;
 		}
 		pBlock = pBlock->pNext;
 	}
+	KmlTrace("Load: applying skin geometry and painting");
+	if (!FaceApplyKML(szFilename,pButton,&nButtons,&nScaleMul,&nScaleDiv))	// a face: the geometry and the picture of the script
+		goto quit;
 
 	if (!isModelValid(cCurrentRomType))
 	{
@@ -2719,7 +2953,11 @@ BOOL InitKML(LPCTSTR szFilename, BOOL bNoLog)
 		goto quit;
 	}
 
-	ResizeMainBitmap(nScaleMul,nScaleDiv);	// resize main picture
+	KmlTrace("Load: preparing the calculator window");
+	if (!ScaleKmlStart(szFilename,nScaleMul,nScaleDiv))	// resizable window: the skin stays as it is
+	{
+		ResizeMainBitmap(nScaleMul,nScaleDiv);	// resize main picture
+	}
 	CreateLcdBitmap();
 
 	PrintfToLog(_T("%i Buttons Defined"), nButtons);
@@ -2730,6 +2968,7 @@ BOOL InitKML(LPCTSTR szFilename, BOOL bNoLog)
 	bOk = TRUE;
 
 quit:
+	KmlTrace(bOk ? "Load: KML ready" : "Load: KML failed (see the KML log dialog)");
 	if (bOk)
 	{
 		if (!bNoLog)
@@ -2745,14 +2984,15 @@ quit:
 	else
 	{
 		AddToLog(_T("Press Cancel to Abort."));
-		if (!DisplayKMLLog(bOk))
-		{
-			KillKML();
-			return FALSE;
-		}
+		DisplayKMLLog(FALSE);
+		if (keepSkin) ClearLog();
+		else KillKML();
+		return FALSE;
 	}
 
+	KmlTrace("Load: resizing calculator window");
 	ResizeWindow();
+	KmlTrace("Load: calculator window ready");
 	ClearLog();
 	return bOk;
 }

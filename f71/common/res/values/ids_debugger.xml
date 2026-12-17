@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="dbg_status" type="id" />
+    <item name="dbg_close" type="id" />
+    <item name="dbg_run_stop" type="id" />
+    <item name="dbg_step_into" type="id" />
+    <item name="dbg_step_over" type="id" />
+    <item name="dbg_step_out" type="id" />
+    <item name="dbg_tabs" type="id" />
+    <item name="dbg_summary" type="id" />
+    <item name="dbg_code_address" type="id" />
+    <item name="dbg_code_go" type="id" />
+    <item name="dbg_code_at_pc" type="id" />
+    <item name="dbg_code_syntax" type="id" />
+    <item name="dbg_code_next" type="id" />
+    <item name="dbg_code_list" type="id" />
+    <item name="dbg_reg_pc" type="id" />
+    <item name="dbg_reg_d0" type="id" />
+    <item name="dbg_reg_d1" type="id" />
+    <item name="dbg_reg_p" type="id" />
+    <item name="dbg_reg_apply" type="id" />
+    <item name="dbg_reg_copy" type="id" />
+    <item name="dbg_registers" type="id" />
+    <item name="dbg_bp_address" type="id" />
+    <item name="dbg_bp_type" type="id" />
+    <item name="dbg_bp_set" type="id" />
+    <item name="dbg_bp_rpl" type="id" />
+    <item name="dbg_bp_clear" type="id" />
+    <item name="dbg_bp_list" type="id" />
+    <item name="dbg_mem_map" type="id" />
+    <item name="dbg_mem_size" type="id" />
+    <item name="dbg_mem_address" type="id" />
+    <item name="dbg_mem_go" type="id" />
+    <item name="dbg_mem_at_pc" type="id" />
+    <item name="dbg_mem_at_d0" type="id" />
+    <item name="dbg_mem_at_d1" type="id" />
+    <item name="dbg_mem_prev" type="id" />
+    <item name="dbg_mem_next" type="id" />
+    <item name="dbg_mem_write_input" type="id" />
+    <item name="dbg_mem_write" type="id" />
+    <item name="dbg_mem_dump" type="id" />
+</resources>

@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
 	<uses-permission android:name="android.permission.VIBRATE" />
 
+    <queries><package android:name="org.emu71.plus.photofaces" /></queries>
+
     <application
 	    android:name="org.emulator.calculator.EmuApplication"
         android:allowBackup="true"
@@ -15,6 +17,7 @@
         android:fullBackupContent="@xml/backup_descriptor">
         <activity
             android:name=".MainActivity"
+            android:windowSoftInputMode="stateHidden"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:launchMode="singleTop"
             android:theme="@style/AppTheme.NoActionBar"
@@ -30,19 +33,11 @@
 
                 <data android:scheme="content"
                     android:mimeType="*/*"
-                    android:pathPattern=".*\\.e38"
+                    android:pathPattern=".*\\.e71"
                     android:host="*"/>
                 <data android:scheme="content"
                     android:mimeType="*/*"
-                    android:pathPattern=".*\\.e39"
-                    android:host="*"/>
-                <data android:scheme="content"
-                    android:mimeType="*/*"
-                    android:pathPattern=".*\\.e48"
-                    android:host="*"/>
-                <data android:scheme="content"
-                    android:mimeType="*/*"
-                    android:pathPattern=".*\\.e49"
+                    android:pathPattern=".*\\..*\\.e71"
                     android:host="*"/>
             </intent-filter>
         </activity>
@@ -55,6 +50,9 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/provider_paths"/>
         </provider>
+        <receiver
+            android:name="org.emulator.calculator.FaceShortcuts"
+            android:exported="false" />
     </application>
 
 </manifest>

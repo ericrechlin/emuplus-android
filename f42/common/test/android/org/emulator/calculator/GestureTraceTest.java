@@ -10,6 +10,9 @@ import static org.junit.Assert.assertTrue;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -403,6 +406,162 @@ public class GestureTraceTest {
         }
         Log.i("GestureTrace", "SUMMARY " + traces + " traces, " + failures + " failures\n" + failed);
         assertTrue(failed.toString(), true);   // the failures are the result, not a test error
+    }
+
+    // ---------------------------------------------------------------- the frames
+
+    private static String hex(int[] v) {
+        StringBuilder b = new StringBuilder("[");
+        for (int x : v) b.append(String.format(Locale.ROOT, "%08x ", x));
+        return b.append(']').toString();
+    }
+
+    /**
+     * Types fast while the view is drawn into a software bitmap as often as the main thread allows (what
+     * {@code onDraw} really draws, read pixel by pixel). Every frame is compared with the settled face: the four
+     * corners of the face bitmap (transparent, so the background shows) must keep their colour, and the LCD must
+     * not flash blank. A second thread reads the emulator's own bitmap in a loop and counts how often a corner is
+     * not what it should be, which shows the emulator painting. Run with
+     * {@code -e class ...GestureTraceTest#frames -e night yes|no -e zoom 2 -e bursts 12}.
+     */
+    @Test public void frames() throws Exception {
+        android.os.Bundle args = InstrumentationRegistry.getArguments();
+        String night = args.getString("night", "");
+        float zoomArg = Float.parseFloat(args.getString("zoom", "1"));
+        int bursts = Integer.parseInt(args.getString("bursts", "12"));
+        if (!night.isEmpty()) {
+            java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                    instrumentation.getUiAutomation().executeShellCommand("cmd uimode night " + night));
+            while (in.read() >= 0) { }
+            SystemClock.sleep(1500);
+        }
+        Intent launch = instrumentation.getTargetContext().getPackageManager()
+                .getLaunchIntentForPackage(instrumentation.getTargetContext().getPackageName());
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        activity = instrumentation.startActivitySync(launch);
+        try {
+            long deadline = SystemClock.uptimeMillis() + 30000;
+            while (!NativeLib.isDocumentAvailable() && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(100);
+            SystemClock.sleep(2500);
+            ui(() -> {
+                View root = activity.getWindow().getDecorView();
+                view = (MainScreenView) find(root, MainScreenView.class);
+                drawer = (DrawerLayout) find(root, DrawerLayout.class);
+                overlay = (LCDOverlappingView) find(root, LCDOverlappingView.class);
+                density = view.getResources().getDisplayMetrics().density;
+            });
+            recordKeys();
+            findKeys();
+            reset(zoomArg, true);
+            final int w = view.getWidth(), h = view.getHeight();
+            final Bitmap frame = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            final Canvas into = new Canvas(frame);
+            final int[][] at = new int[4][2];
+            final int[] lcd = new int[4];
+            ui(() -> {
+                int bw = view.getBitmap().getWidth(), bh = view.getBitmap().getHeight();
+                double[][] c = {{2, 2}, {bw - 3, 2}, {2, bh - 3}, {bw - 3, bh - 3}};
+                for (int i = 0; i < 4; i++) {
+                    at[i][0] = Math.max(0, Math.min(w - 1, Math.round(view.viewPanOffsetX + (float) c[i][0] * view.viewScaleFactorX)));
+                    at[i][1] = Math.max(0, Math.min(h - 1, Math.round(view.viewPanOffsetY + (float) c[i][1] * view.viewScaleFactorY)));
+                }
+                lcd[0] = Math.max(0, Math.round(view.viewPanOffsetX + NativeLib.getScreenPositionX() * view.viewScaleFactorX));
+                lcd[1] = Math.max(0, Math.round(view.viewPanOffsetY + NativeLib.getScreenPositionY() * view.viewScaleFactorY));
+                lcd[2] = Math.min(w, lcd[0] + Math.round(NativeLib.getScreenWidth() * view.viewScaleFactorX));
+                lcd[3] = Math.min(h, lcd[1] + Math.round(NativeLib.getScreenHeight() * view.viewScaleFactorY));
+            });
+            final int[][] golden = new int[1][];
+            ui(() -> {
+                frame.eraseColor(Color.MAGENTA);
+                view.draw(into);
+                golden[0] = new int[4];
+                for (int i = 0; i < 4; i++) golden[0][i] = frame.getPixel(at[i][0], at[i][1]);
+            });
+            final int[] row = new int[Math.max(1, lcd[2] - lcd[0])];
+            final java.util.function.Supplier<Integer> ink = () -> {   // LCD pixels that are not its most common colour
+                java.util.HashMap<Integer, Integer> count = new java.util.HashMap<>();
+                int total = 0;
+                for (int y = lcd[1]; y < lcd[3]; y += 2) {
+                    frame.getPixels(row, 0, row.length, lcd[0], y, row.length, 1);
+                    for (int x = 0; x < row.length; x += 2) { count.merge(row[x], 1, Integer::sum); total++; }
+                }
+                int most = 0;
+                for (int v : count.values()) most = Math.max(most, v);
+                return total - most;
+            };
+            final int[] settledInk = new int[1];
+            ui(() -> { frame.eraseColor(Color.MAGENTA); view.draw(into); settledInk[0] = ink.get(); });
+            Log.i("GestureFrames", String.format(Locale.ROOT, "setup night=%s zoom=%.1f view=%dx%d golden=%s lcd=%d,%d-%d,%d ink=%d",
+                    night, zoomArg, w, h, hex(golden[0]), lcd[0], lcd[1], lcd[2], lcd[3], settledInk[0]));
+            final int[] counts = new int[4];   // frames, wrong corner, blank lcd, white corner
+            final StringBuilder bad = new StringBuilder();
+            final boolean[] running = {true};
+            final int[] minInk = {Integer.MAX_VALUE};
+            final int[] lastInk = {settledInk[0], settledInk[0]};
+            final Handler main = new Handler(Looper.getMainLooper());
+            final Runnable sampler = new Runnable() {
+                @Override public void run() {
+                    if (!running[0]) return;
+                    frame.eraseColor(Color.MAGENTA);
+                    view.draw(into);
+                    counts[0]++;
+                    boolean wrong = false, white = false;
+                    int[] now = new int[4];
+                    for (int i = 0; i < 4; i++) {
+                        now[i] = frame.getPixel(at[i][0], at[i][1]);
+                        if (now[i] != golden[0][i]) {
+                            wrong = true;
+                            if (Color.red(now[i]) > 200 && Color.green(now[i]) > 200 && Color.blue(now[i]) > 200) white = true;
+                        }
+                    }
+                    int inkNow = ink.get();
+                    minInk[0] = Math.min(minInk[0], inkNow);
+                    if (wrong) counts[1]++;
+                    // A blank display between two frames that show something is a flash; a display the typing
+                    // really cleared stays blank, so it is not counted.
+                    if (lastInk[1] >= 20 && lastInk[0] < 20 && inkNow >= 20) counts[2]++;
+                    lastInk[1] = lastInk[0];
+                    lastInk[0] = inkNow;
+                    if (white) counts[3]++;
+                    if ((wrong || (lastInk[1] >= 20 && inkNow < 20)) && bad.length() < 500)
+                        bad.append(String.format(Locale.ROOT, "frame %d corners=%s ink=%d; ", counts[0], hex(now), inkNow));
+                    main.postDelayed(this, 1);
+                }
+            };
+            final Bitmap source = view.getBitmap();
+            final int sw = source.getWidth(), sh = source.getHeight();
+            final int[][] sp = {{2, 2}, {sw - 3, 2}, {2, sh - 3}, {sw - 3, sh - 3}};
+            final int[] sgold = new int[4];
+            for (int i = 0; i < 4; i++) sgold[i] = source.getPixel(sp[i][0], sp[i][1]);
+            final long[] reads = new long[2];
+            final Thread reader = new Thread(() -> {
+                while (running[0]) {
+                    boolean changed = false;
+                    for (int i = 0; i < 4; i++) if (source.getPixel(sp[i][0], sp[i][1]) != sgold[i]) changed = true;
+                    reads[0]++;
+                    if (changed) reads[1]++;
+                    try { Thread.sleep(0, 300000); } catch (InterruptedException e) { return; }
+                }
+            });
+            reader.start();
+            ui(() -> main.post(sampler));
+            for (int b = 0; b < bursts; b++) {
+                ArrayList<Finger> keys = new ArrayList<>();
+                for (int i = 0; i < 16; i++) {
+                    float[] p = rowPoints.get(i % rowPoints.size());
+                    keys.add(new Finger(p, 0, 0, i * 55, i * 55 + 35));
+                }
+                run(keys.toArray(new Finger[0]));
+                SystemClock.sleep(150);
+            }
+            SystemClock.sleep(500);
+            running[0] = false;
+            reader.join();
+            Log.i("GestureFrames", String.format(Locale.ROOT, "RESULT night=%s zoom=%.1f frames=%d wrongCorner=%d whiteCorner=%d blankLcd=%d minInk=%d settledInk=%d emulatorBitmapReads=%d tornReads=%d %s",
+                    night, zoomArg, counts[0], counts[1], counts[3], counts[2], minInk[0], settledInk[0], reads[0], reads[1], bad));
+        } finally {
+            instrumentation.runOnMainSync(activity::finish);
+        }
     }
 
     private void runTraces() throws Exception {

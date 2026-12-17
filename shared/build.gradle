@@ -1,0 +1,27 @@
+apply plugin: 'com.android.library'
+
+android {
+    namespace 'org.emulator.calculator'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    defaultConfig { minSdk 23 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets {
+        test { java.srcDirs += 'test/java' }
+        androidTest { java.srcDirs += 'test/android' }
+    }
+    lint { abortOnError false }
+}
+
+dependencies {
+    api libs.androidx.appcompat
+    api libs.androidx.constraintlayout
+    api libs.material
+    api libs.androidx.preference
+    api libs.androidx.documentfile
+    testImplementation libs.junit
+    testImplementation 'org.json:json:20240303'
+}

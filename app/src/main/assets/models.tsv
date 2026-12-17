@@ -1,0 +1,38 @@
+# group<TAB>name<TAB>family<TAB>faceplate script
+Financial	HP-10B	f42	real10b-adaptive.kml
+Financial	HP-10B New Style	f42	real10b-new-adaptive.kml
+Financial	HP-14B	f42	real14b-adaptive.kml
+Financial	HP-14B 50th Anniversary	f42	real14b-50th-adaptive.kml
+Financial	HP 17BII	f42	real17bii-adaptive.kml
+Financial	HP 17BII New Style	f42	real17bii-new-adaptive.kml
+Financial	HP-17B	f42	real17b-adaptive.kml
+Financial	HP 19BII	f42	real19bii-adaptive.kml
+Financial	HP 19BII International	f42	real19bii-international-adaptive.kml
+Scientific	HP-20S	f42	real20s-adaptive.kml
+Scientific	HP-21S	f42	real21s-adaptive.kml
+Scientific	HP-22S	f42	real22s-adaptive.kml
+Scientific	HP-22S Recessed Bezel	f42	real22s-recessed-adaptive.kml
+Scientific	HP-27S	f42	real27s-adaptive.kml
+Scientific	HP-27S Recessed Bezel	f42	real27s-recessed-adaptive.kml
+Scientific	HP-28C	f28	real28c-adaptive.kml
+Scientific	HP-28S	f42	real28s-adaptive.kml
+Scientific	HP 32SII	f42	real32sii-adaptive.kml
+Scientific	HP 32SII New Style	f42	real32sii-new-adaptive.kml
+Scientific	HP-32S	f42	real32s-adaptive.kml
+Scientific	HP-32S 50th Anniversary	f42	real32s-50th-adaptive.kml
+Scientific	HP-32S Recessed Bezel	f42	real32s-recessed-adaptive.kml
+Scientific	HP-42S	f42	real42s-adaptive.kml
+Scientific	HP-42S Recessed Bezel	f42	real42s-recessed-adaptive.kml
+Graphing	HP 38G	f48	real38g-adaptive.kml
+Graphing	HP 39G	f48	real39g-adaptive.kml
+Graphing	HP 39g+	f48	real39gp-adaptive.kml
+Graphing	HP 39gs	f48	real39gs-adaptive.kml
+Graphing	HP 40G	f48	real40g-adaptive.kml
+Graphing	HP 40gs	f48	real40gs-adaptive.kml
+Graphing	HP 48GX	f48	real48gx-adaptive.kml
+Graphing	HP 48SX	f48	real48sx-adaptive.kml
+Graphing	HP 48gII	f48	real48gii-adaptive.kml
+Graphing	HP 49G	f48	real49g-adaptive.kml
+Graphing	HP 49g+	f48	real49gp-adaptive.kml
+Graphing	HP 50g	f48	real50g-adaptive.kml
+Handheld computer	HP-71B	f71	real71b-adaptive.kml

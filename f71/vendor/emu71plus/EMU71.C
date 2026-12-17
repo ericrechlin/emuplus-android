@@ -28,8 +28,7 @@
 
 #define PRODUCT_NAME _T("Emu71+")
 static const TCHAR szUntitledCaption[] = _T("Untitled - ") PRODUCT_NAME;
-static const TCHAR szVersion[] = PRODUCT_NAME _T(" ") _T(PLUS_STR(PLUS_MAJOR)) _T(".") _T(PLUS_STR(PLUS_MINOR))
-                    _T(" (build ") _T(PLUS_STR(PLUS_BUILD)) _T(")")
+static const TCHAR szVersion[] = PRODUCT_NAME _T(" ") _T(PLUS_VERSION)
 #ifdef _DEBUG
                     _T(" Debug")
 #endif
@@ -1205,6 +1204,24 @@ static INT_PTR CALLBACK Disasm(HWND hDlg, UINT message, WPARAM wParam, LPARAM lP
 //
 // ID_ABOUT
 //
+static VOID OpenLicenseNotices(HWND hDlg)
+{
+	TCHAR path[MAX_PATH];
+	TCHAR *filename;
+	DWORD len = GetModuleFileName(NULL, path, ARRAYSIZEOF(path));
+
+	if (len > 0 && len < ARRAYSIZEOF(path) &&
+	    (filename = _tcsrchr(path, _T('\\'))) != NULL &&
+	    ARRAYSIZEOF(path) - (filename - path) >= ARRAYSIZEOF(_T("\\LICENSES\\index.html")))
+	{
+		lstrcpy(filename, _T("\\LICENSES\\index.html"));
+		if ((INT_PTR)ShellExecute(hDlg, _T("open"), path, NULL, NULL, SW_SHOWNORMAL) > 32)
+			return;
+	}
+	MessageBox(hDlg, _T("Extract LICENSES from the Windows ZIP next to the emulator to read the notices."),
+	           _T("Licenses and credits"), MB_OK | MB_ICONINFORMATION);
+}
+
 static INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
 	switch (message)
@@ -1215,6 +1232,11 @@ static INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 		return TRUE;
 	case WM_COMMAND:
 		wParam = LOWORD(wParam);
+		if (wParam==IDC_OPEN_NOTICES)
+		{
+			OpenLicenseNotices(hDlg);
+			return TRUE;
+		}
 		if ((wParam==IDOK)||(wParam==IDCANCEL))
 		{
 			EndDialog(hDlg, wParam);

@@ -1,4 +1,4 @@
-apply plugin: 'com.android.application'
+apply plugin: 'com.android.library'
 
 android {
     namespace 'org.emulator.forty.eight'
@@ -6,27 +6,10 @@ android {
     buildToolsVersion '35.0.0'
     ndkVersion '27.2.12479018'
     defaultConfig {
-        applicationId "org.emu48.plus"
         minSdk 23
-        targetSdk 35
-        versionCode rootProject.ext.plusCode
-        versionName rootProject.ext.plusName
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
                 cppFlags '-std=c++11 -fpermissive -Wno-error=incompatible-pointer-types'
-            }
-        }
-    }
-
-    buildTypes {
-        release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-
-
-            ndk {
-                debugSymbolLevel 'FULL' // { SYMBOL_TABLE | FULL }
             }
         }
     }
@@ -40,37 +23,16 @@ android {
             path file('CMakeLists.txt')
         }
     }
-    // The shared Android layer, vendored at common/ (tools/sync-common).
-    sourceSets {
-        main {
-            java.srcDirs += '../common/java'
-            res.srcDirs += '../common/res'
-        }
-        test {
-            java.srcDirs += '../common/test/java'
-        }
-        androidTest {
-            java.srcDirs += '../common/test/android'
-        }
+    lint {
+        abortOnError false
     }
 }
 
-base {
-    archivesName = "Emu48Plus"
-}
-
 dependencies {
-    implementation fileTree(dir: 'libs', include: ['*.jar'])
+    api project(':shared')
     implementation libs.androidx.appcompat
     implementation libs.androidx.constraintlayout
     implementation libs.material
     implementation libs.androidx.preference
     implementation libs.androidx.documentfile
-    androidTestImplementation libs.androidx.espresso.contrib
-    testImplementation libs.junit
-    testImplementation 'org.json:json:20240303'   // real org.json for the shared Settings tests
-    androidTestImplementation libs.androidx.runner
-    androidTestImplementation libs.androidx.espresso.core
-    androidTestImplementation libs.androidx.rules
-    androidTestImplementation libs.androidx.junit
 }

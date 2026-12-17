@@ -190,7 +190,7 @@ public class SettingsFragment extends AppCompatDialogFragment {
                 displaySettings.putBoolean("settings_fill_screen", displaySettings.getBoolean("settings_fill_screen", true));
                 displaySettings.putBoolean("settings_stretch_lcd", displaySettings.getBoolean("settings_stretch_lcd", true));
             }
-            setPreferencesFromResource(R.xml.pref_general, rootKey);
+            setPreferencesFromResource(R.xml.f28_pref_general, rootKey);
 
 
 			// Sound settings

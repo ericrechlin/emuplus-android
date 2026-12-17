@@ -409,8 +409,8 @@ UINT SwitchToState(UINT nNewState)
 			while (nState!=nNextState) Sleep(0);
 			break;
 		case SM_RETURN: // -> Return
+			nNextState = SM_INVALID;		// stop the worker before the debugger wakes it
 			DisableDebugger();				// disable debugger
-			nNextState = SM_INVALID;
 			if (Chipset.Shutdn)
 				SetEvent(hEventShutdn);
 			else

@@ -1,0 +1,13 @@
+diff --git a/HPILVID.H b/HPILVID.H
+index 95bcac5..7b46d2e 100644
+--- a/HPILVID.H
++++ b/HPILVID.H
+@@ -4,7 +4,7 @@
+ 
+ #include "TERMINAL.H"
+ 
+-#ifdef _WIN32
++#if defined _WIN32 || defined __ANDROID__
+ enum { HPIL_VIDEO_OFF, HPIL_VIDEO_FIRST, HPIL_VIDEO_LAST };
+ void HpilVideoInit(void);
+ void HpilVideoDetach(void);

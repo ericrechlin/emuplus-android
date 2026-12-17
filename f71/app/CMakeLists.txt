@@ -43,7 +43,7 @@ endif()
 set(PLUS ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/emu71plus)
 # The shared Android layer (common/) comes first; this app's own headers
 # (common-config.h, win32-plus.h) are in src/main/cpp.
-include_directories(../common/cpp/win32 src/main/cpp/core src/main/cpp/include-case ${PLUS} ../common/cpp)
+include_directories(../../shared/cpp/win32 src/main/cpp/core src/main/cpp/include-case ${PLUS} ../../shared/cpp)
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 add_compile_options(-ffile-prefix-map=${REPO_ROOT}=. -fno-strict-aliasing)
 add_compile_definitions(NP_FACE_EMBED)
@@ -56,7 +56,7 @@ set_source_files_properties(${PLUS}/face/face.c ${PLUS}/face/face_raster.c PROPE
 # Gradle automatically packages shared libraries with your APK.
 
 add_library( # Sets the name of the library.
-        native-lib
+        native-f71
 
         # Sets the library as a shared library.
         SHARED
@@ -109,14 +109,14 @@ add_library( # Sets the name of the library.
         src/main/cpp/core/loadprog.c
         src/main/cpp/core/timer.c
 
-        ../common/cpp/win32-layer.c
+        ../../shared/cpp/win32-layer.c
         src/main/cpp/win32-extras.c # Win32 pieces for HP-IL drives and the program loader
-        ../common/cpp/win32-socket.c # winsock shim over POSIX (host-testable)
-        ../common/cpp/win32-string.c # bounded lstrcpyn/GetFullPathName (host-testable)
-        ../common/cpp/bmp-rle.c
+        ../../shared/cpp/win32-socket.c # winsock shim over POSIX (host-testable)
+        ../../shared/cpp/win32-string.c # bounded lstrcpyn/GetFullPathName (host-testable)
+        ../../shared/cpp/bmp-rle.c
         src/main/cpp/android-lif.c
         src/main/cpp/lif71.c # LIF codec + HP-71 file header model (host-testable)
-        ../common/cpp/android-debugger.c
+        ../../shared/cpp/android-debugger.c
         src/main/cpp/android-layer.c
         src/main/cpp/android-portcfg.c # portcfg.c rewrite
         src/main/cpp/android-emu.c # Emu71.c rewrite
@@ -143,11 +143,11 @@ set_source_files_properties(
 # build script, prebuilt third-party libraries, or system libraries.
 
 target_link_libraries( # Specifies the target library.
-        native-lib
+        native-f71
         android
         jnigraphics
         OpenSLES
         log)
-target_include_directories(native-lib PRIVATE src/main/cpp)
+target_include_directories(native-f71 PRIVATE src/main/cpp)
 # Android 15+ devices may use 16 KB pages (checked by common/tools/check-16k-pages).
-target_link_options(native-lib PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_options(native-f71 PRIVATE "-Wl,-z,max-page-size=16384")

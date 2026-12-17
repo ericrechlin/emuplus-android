@@ -1,61 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-	<queries><package android:name="org.emu28.plus.photofaces"/></queries>
-
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <application
-	    android:name="org.emulator.calculator.EmuApplication"
-        android:allowBackup="true"
-        android:label="@string/app_name"
-        android:icon="@mipmap/ic_launcher"
-        android:supportsRtl="true"
-        android:resizeableActivity="true"
-        android:theme="@style/AppTheme"
-        android:fullBackupContent="@xml/backup_descriptor">
-        <activity
+    <application>
+        <activity android:process="${process28}"
             android:name=".MainActivity"
             android:windowSoftInputMode="stateHidden"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:launchMode="singleTop"
             android:theme="@style/AppTheme.NoActionBar"
 	        android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-
-                <data android:scheme="content"
-                    android:mimeType="*/*"
-                    android:pathPattern=".*\\.e18"
-                    android:host="*"/>
-                <data android:scheme="content"
-                    android:mimeType="*/*"
-                    android:pathPattern=".*\\.e28"
-                    android:host="*"/>
-                <data android:scheme="content"
-                    android:mimeType="*/*"
-                    android:pathPattern=".*\\.e28c"
-                    android:host="*"/>
-            </intent-filter>
         </activity>
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.provider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/provider_paths"/>
-        </provider>
-        <receiver
-            android:name="org.emulator.calculator.FaceShortcuts"
-            android:exported="false" />
     </application>
 
 </manifest>

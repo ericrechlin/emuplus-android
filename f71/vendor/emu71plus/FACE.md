@@ -365,8 +365,9 @@ once, when it is chosen: the face is drawn again at the new size.
 All on the host, from the directory of the emulator:
 
 - `make testface`: the format, the resolve, the rasterizer and the frame,
-  with `tests/face/min71.face`: 1227 checks.
-- `make facebench`: the same and then the numbers above, from
+  with `tests/face/min71.face`, plus the shipped card reader and terminal
+  layouts. The reader comparison paints only the slot and its surround.
+- `make facebench`: the timings above and the host checks, using
   `skins/real71b-xl/real71b-adaptive.face`.
 - `make testscalewin`: the scaled window on the host, with a face among
   its cases, `Compact` among them.
@@ -391,7 +392,7 @@ is the rectangle of annunciator 6, `FACE_TEST_KEY` the index of the `Button`
 block of a key with artwork, its code and its rectangle, `FACE_TEST_PLAIN`
 the same for a key without. With a `Compact` script they are in the compact
 rectangle. `skins/real71b-xl` replays with
-`FACE_TEST_ANN=338,243,82,25 FACE_TEST_KEY=0,401,159,1000,101,89`, both
+`FACE_TEST_ANN=338,243,82,25 FACE_TEST_KEY=0,401,157,1000,101,89`, both
 scripts with 50 checks and no failure.
 
 Under Wine, `make terminalreplay` builds a replay linked to the emulator's
@@ -401,9 +402,17 @@ Adaptive skin package. Set `TERMINAL_TEST_KML` to `real71b-terminal.kml` and
 `TERMINAL_TEST_CAPTURE` to a directory for window captures and screen text.
 The replay uses File → New to install the bundled HP-IL interface and ROM.
 It presses ON, waits for the HP-71B to address its loop, and types a session
-including `DISPLAY IS DISPLAY`, `WIDTH 80`, `RUN`, and `LIST`.
-Set `TERMINAL_SIDE_REPLAY=1` to also exercise hint clicks and reflow, the side
-keyboard at every grid size, and saved port configurations.
+including `DISPLAY IS DISPLAY`, `WIDTH 80`, `RUN`, and `LIST`. It then checks
+that reopening preserves custom ports and restores the interface and ROM
+if the Large Screen was saved without HP-IL.
+
+Set `TERMINAL_SIDE_REPLAY=1` for hint clicks and reflow and the side
+keyboard at every grid size. For the frame
+comparison, use a virtual desktop large enough to fit the windows with a
+solid `#1c6894` background. Set `TERMINAL_DESKTOP_CAPTURE=1` along with
+`TERMINAL_SIDE_REPLAY=1` and `TERMINAL_TEST_CAPTURE`. After the replay, run
+`python3 tests/check_terminal_frame.py "$TERMINAL_TEST_CAPTURE"` to check
+the painted edges, hint spacing and full and collapsed bezel pairs.
 
 A face as Nonpareil ships it gives the same pixels from the patched code as
 from the unpatched: checked once on the host, six of its faces (the 15C and
@@ -517,9 +526,6 @@ Spacing Stretching for its discrete-digit models.
 
 Use `make test-face-parity` for portable clause checks. The small faces in
 `tests/face/parity-*.face` can be painted individually with `make facepaint`.
-`make orientationreplay` builds the Windows menu replay. Run it beside
-`tests/face/parity.kml`, its two faces, fixture.ttf and the ROM named by the
-script. Set PARITY_FIXED=1 to exercise the fixed window.
 
 For files that omit these choices, emu71 uses
 `stretch-rounding natural` and unsigned brushed/sheen `phase item`.

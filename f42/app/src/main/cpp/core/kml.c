@@ -2278,12 +2278,12 @@ static __inline VOID TransparentCircle(UINT nOx, UINT nOy, UINT nCx, UINT nCy)
 	#undef LOWADJ
 }
 
-// The caller has just painted a fixed vector face's LCD under csGDILock.
+// The caller has just painted the fixed window's LCD under csGDILock: a held
+// Type 3 key inverts its part of the LCD again, on a face or a bitmap skin.
 VOID RefreshFaceLcdButtons(const RECT *lcd)
 {
 	UINT i;
 
-	if (!FaceSkinActive()) return;
 	for (i = 0; i < nButtons; ++i)
 	{
 		RECT key, overlap;
@@ -2564,6 +2564,19 @@ VOID RefreshButtons(RECT *rc)
 				EnterCriticalSection(&csGDILock); // solving NT GDI problems
 				{
 					BitBlt(hWindowDC, x0, y0, pButton[i].nCx, pButton[i].nCy, hMainDC, x0, y0, SRCCOPY);
+					if (pButton[i].nType == 3)	// and the LCD it covers, to invert
+					{
+						INT w, h;
+						RECT key, lcd, overlap;
+
+						GetSizeLcdBitmap(&w,&h);
+						SetRect(&lcd,nLcdX,nLcdY,nLcdX + w,nLcdY + h);
+						SetRect(&key,x0,y0,x0 + pButton[i].nCx,y0 + pButton[i].nCy);
+						if (IntersectRect(&overlap,&key,&lcd))
+							BitBlt(hWindowDC,overlap.left,overlap.top,overlap.right - overlap.left,
+								   overlap.bottom - overlap.top,hLcdDC,overlap.left - lcd.left,
+								   overlap.top - lcd.top,SRCCOPY);
+					}
 					GdiFlush();
 				}
 				LeaveCriticalSection(&csGDILock);
@@ -2816,6 +2829,16 @@ VOID MouseMovesTo(UINT nFlags, DWORD x, DWORD y)
 //#    Keyboard
 //#
 //################
+
+BOOL IsKeyMapped(BYTE nId)
+{
+	return pVKey[nId] != NULL;
+}
+
+BOOL IsPcKeyDown(BYTE nId)
+{
+	return byVKeyMap[nId] != 0;
+}
 
 VOID RunKey(BYTE nId, BOOL bPressed)
 {

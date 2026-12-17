@@ -149,9 +149,15 @@ VOID HpilDiskFullPath(LPCTSTR szIn,TCHAR szOut[MAX_PATH])
 	return;
 }
 
+// The folder of the default disk images, under %LOCALAPPDATA%. A build to be
+// tried beside an installed one is compiled with another name.
+#if !defined HPIL_DATA_FOLDER
+#define HPIL_DATA_FOLDER "Emu71+"
+#endif
+
 BOOL HpilDiskDataPath(LPCTSTR szName,TCHAR szPath[MAX_PATH])
 {
-	static CONST TCHAR szSubdir[] = _T("\\Emu71+");
+	static CONST TCHAR szSubdir[] = _T("\\") _T(HPIL_DATA_FOLDER);
 	DWORD dwAttrs;
 
 	if (FAILED(SHGetFolderPath(NULL,CSIDL_LOCAL_APPDATA | CSIDL_FLAG_CREATE,NULL,SHGFP_TYPE_CURRENT,szPath)))

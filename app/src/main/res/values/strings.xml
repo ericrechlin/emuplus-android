@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Emu+</string>
+    <string name="new_calculator">New calculator</string>
+    <string name="choose_model">Choose a calculator</string>
+    <string name="not_a_calculator_file">This is not a saved calculator.</string>
+</resources>

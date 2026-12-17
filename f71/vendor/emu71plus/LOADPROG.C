@@ -1285,7 +1285,7 @@ UINT LoadProgramFiles(const LPCTSTR *apszFile,UINT nFiles)
 			break;
 		case HP71_LIF:
 			// a disk with one file is there to bring that file into the calculator
-			if (file.files == 1 && Hp71FileVolumeEntry(&file,0)) break;
+			if (file.files == 1 && Hp71FileVolumeEntry(&file,file.firstFile)) break;
 			MountVolume(apszFile[i],&file,szBase);
 			bToMemory = FALSE;
 			break;

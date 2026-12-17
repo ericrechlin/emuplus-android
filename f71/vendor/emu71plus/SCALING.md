@@ -212,60 +212,23 @@ the mouse draw at the same time.
 
 ## Tests
 
-`tests/scale_test.c` drives `SCALE.C` and `SCALEPIX.C`: the snap zones going
-up and down, the snap points of Zoom 1, 2, 4 and 8 and of Zoomxy 8 12 and
-7 9 with the edges of their bands, and only the whole multiples above the
-size of the script, the window sizes at locked and free proportions, a
-dragged window rectangle and the largest whole multiple for a maximized
-one, the LCD layouts of the matrix and of the digits at 1x, 1.5x, 2x and
-below 1x, the digits also where the LCD does not lie at the origin of the
-skin, the size of the LCD at every zoom level of 1x to 6x skins from every
-origin the skin allows, the pixels a part of the LCD can change, a button of
-Type 3 or 4 covering the LCD, the dots with whole and fractional coverage
-and in rows that are not driven, the Lanczos filter against a reference in
-double precision, a small skin with a matrix, an annunciator, a softkey and
-buttons of every
-type, and the three annunciator modes over the skin and over the screen:
-painting again, switching off, a new contrast, the order of overlapping
-ones, and the blend against its formula at 1x, 2x and below 1x. And the zoom
-levels: the preferred levels of a script, the level a window opens at when
-its own does not fit, and for every shipped script a window at each level
-by its exact ratio and by the ratio rounded to whole client pixels, with
-Zoom In and Zoom Out up and down the list.
+`tests/scale_test.c` checks window sizing, snapping and LCD layout. It
+samples 1x through 6x skins at integer and fractional zooms and checks the
+original off-by-one LCD widths at 1/3 and 1/6. The same fractional frames
+exercise partial display updates and buttons that cover the display.
+The pixel checks include a double-precision Lanczos reference, one-third
+stripe reduction, copied artwork, and all three annunciator modes.
 
-`tests/scalewin_test.c` drives `SCALEWIN.C`, the Windows side, over an
-imitation of the Windows calls it makes (`tests/win`), with the window
-procedure of the emulator handing it the messages, and with the records of
-the `KML.H` of this emulator: an annunciator without the command takes there
-the default the emulator has. It goes through the Settings dialog by its
-real entry points: Allow Scaling on, the script loaded again, the first
-paint of the scaled window, the display, the keys, and the annunciators in
-the three modes and without the command, a dragged window, Allow Scaling
-off and on again, a script with a Scale command or an annunciator bitmap, a
-7-segment display, digit columns with the Offset of their Lcd block, a
-transparent skin, and one whose interpolated colors hit the transparent
-one, with its region at seven zooms; the menu bar, drags below and above 1
-on a Zoom 4 screen and below 1 on a Zoomxy 8 12 screen; the window without
-title bar and menu bar with its resize zone; and that nothing of it is
-left over.
+`tests/scalewin_test.c` drives `SCALEWIN.C` through the emulator's window
+messages using `tests/win`. It switches scaling on and off, injects a failed
+bitmap capture and failed script reloads, and checks painting, keys, and
+annunciators. It exercises wrapped menus, restoring a Ctrl-dragged window,
+the borderless resize grip on rounded and transparent skins, and the
+zoom menu from its lowest to highest level and back on four scripts.
 
-`tests/scalewin_test.c` also drags from the resize zone of the borderless
-window and measures it on skins with square and rounded corners and with a
-transparent margin, with the sizing cursor; and it goes through the zoom
-levels: the zoom a script comes back at, the level a window opens at when
-its own does not fit, the Zoom submenu over an imitation of menus with its
-check mark and its grayed ends, Zoom In and Zoom Out up and down the levels
-of four scripts, and another KML script, which opens at its own kept zoom
-or at 1x, never at the size of the one before.
-
-`tests/annunc_test.c` drives `ANNUNC.C` over an imitation of the GDI calls
-it makes (`tests/gdi`): the three modes over the screen and over the skin, a
-pressed key over an annunciator, painting again, switching off, a display
-that is off, a new ink, the order of overlapping ones in whatever order they
-are reported, the three modes over one another, the rectangle that is brought
-up to date when they overlap, and that nothing it creates is left over. It is
-built twice: with the mode an annunciator takes without the command as Emu28,
-Emu42 and Emu71+ give it, transparent, and as Emu48+ gives it, opaque.
+`tests/annunc_test.c` exercises the fixed window with simulated GDI calls.
+It checks the transparent default, all three explicit modes, changes of
+ink and power, overlapping annunciators, pressed keys and resource cleanup.
 
     make test       # builds and runs them on the host; prints "<n> checks, 0 failures"
     make testexe    # builds build/<toolchain>/scale_test.exe, the same tests for Windows
@@ -291,42 +254,6 @@ Integer with a Zoom 4 skin dragged below and above 1x; a skin with `Zoomxy`;
 switching Allow Scaling off and on.
 Then check annunciators with `Opaque` 0, 1 and 2 in one skin, on and off, two
 of them overlapping that change one after the other.
-
-### Replaying Windows zoom messages
-
-Build the test executable with `make zoomreplay`. It links this emulator's
-window procedure and compiled menu resources. Run it from a private copy
-of the KML directory with the skin's artwork, includes and local ROM.
-Use a fresh Wine prefix or a disposable Windows user profile because the
-emulator reads and writes per-user settings. Set `ZOOM_TEST_KML` to the
-filename of the test skin. The driver selects it in New Document, sends
-menu commands and checks both menu resources after painting. Its exit
-status is zero when all checks pass.
-
-The test supports real71b-xl (with the `.kml` extension).
-
-### Replaying the LCD rectangle
-
-Build with `make lcdreplay`. Run `lcd_messages.exe` as the zoom replay, from
-a private copy of a KML directory, and set `LCD_TEST_KML` to the file name of
-its script. The script must give every color its Lcd block defines one
-color of its own that the bitmap has nowhere. The driver stops the
-calculator, walks the zoom levels and measures, in the painted window, the
-rectangle of that color around the LCD of the script. One line per level
-gives the rectangle, the size the level gives the LCD, and how far each edge
-of the rectangle lies from the edge of the LCD in the skin as the background
-is scaled. A level whose window would be larger than the screen is skipped.
-The exit status is zero when the LCD has the whole client pixels the window
-scale gives it at every level, and the size of the level wherever that is
-whole. `LCD_TEST_SMOOTH=0` shows the screen in whole pixels per dot as far
-as the window allows. `LCD_TEST_FRACTIONS=1/5,1/4` measures scales the Zoom
-menu does not list, in a window of the client size a drag leaves at them;
-`LCD_TEST_CAPTURE` names a directory for a PPM picture of each.
-
-This needs an emulator that fills the LCD with the color of an off dot,
-every row of it, as Emu48 does. Emu71+ shows the rows the calculator drives
-only, so with it the replay finds no rectangle to measure, says so and
-passes; the host tests cover the size of its LCD.
 
 ### Replaying a .face skin
 

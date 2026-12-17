@@ -385,13 +385,13 @@ VOID KmlTrace(const char *szStage)
 	CloseHandle(hFile);
 }
 
-static VOID ScanKmlFolder(LPCTSTR szFolder, UINT *pnKmlFiles)
+static VOID ScanKmlFolder(LPCTSTR root, LPCTSTR szFolder, UINT *pnKmlFiles)
 {
 	HANDLE hFindFile;
 	WIN32_FIND_DATA pFindFileData;
 	TCHAR szPrefix[MAX_PATH], szFilename[MAX_PATH], szPath[MAX_PATH];
 
-	if (!KmlJoin(szPrefix,szKmlRoot,szFolder) ||
+	if (!KmlJoin(szPrefix,root,szFolder) ||
 		!KmlJoin(szPath,szPrefix,_T("*.KML"))) return;
 	hFindFile = FindFirstFile(szPath,&pFindFileData);
 	if (hFindFile == INVALID_HANDLE_VALUE) return;
@@ -444,18 +444,20 @@ static VOID ScanKmlFolder(LPCTSTR szFolder, UINT *pnKmlFiles)
 	FindClose(hFindFile);
 }
 
-static VOID CreateKmlList(VOID)
+static VOID CreateKmlList(LPCTSTR directory)
 {
 	HANDLE hFindFile;
 	WIN32_FIND_DATA data;
-	TCHAR szPath[MAX_PATH];
+	TCHAR root[MAX_PATH], szPath[MAX_PATH];
+	DWORD length;
 	UINT nKmlFiles = 0;
 
 	_ASSERT(pKmlList == NULL);
 	KmlTrace("Chooser: scanning KML files");
-	if (!KmlRoot()) return;
-	ScanKmlFolder(_T(""),&nKmlFiles);
-	if (KmlJoin(szPath,szKmlRoot,_T("*")))
+	length = GetFullPathName(directory,ARRAYSIZEOF(root),root,NULL);
+	if (!length || length >= ARRAYSIZEOF(root)) return;
+	ScanKmlFolder(root,_T(""),&nKmlFiles);
+	if (KmlJoin(szPath,root,_T("*")))
 	{
 		hFindFile = FindFirstFile(szPath,&data);
 		if (hFindFile != INVALID_HANDLE_VALUE)
@@ -464,7 +466,7 @@ static VOID CreateKmlList(VOID)
 			{
 				if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
 					lstrcmp(data.cFileName,_T(".")) != 0 && lstrcmp(data.cFileName,_T("..")) != 0)
-					ScanKmlFolder(data.cFileName,&nKmlFiles);
+					ScanKmlFolder(root,data.cFileName,&nKmlFiles);
 			} while (FindNextFile(hFindFile,&data));
 			FindClose(hFindFile);
 		}
@@ -581,6 +583,7 @@ static INT_PTR CALLBACK ChooseKMLProc(HWND hDlg, UINT message, WPARAM wParam, LP
 	HWND hList;
 	KmlScript* pList;
 	UINT nIndex;
+	TCHAR directory[MAX_PATH];
 
 	switch (message)
 	{
@@ -597,12 +600,11 @@ static INT_PTR CALLBACK ChooseKMLProc(HWND hDlg, UINT message, WPARAM wParam, LP
 			// fall into IDC_UPDATE to search for KML files in new folder
 		case IDC_UPDATE:
 			DestroyKmlList();
-			GetDlgItemText(hDlg,IDC_EMUDIR,szEmuDirectory,ARRAYSIZEOF(szEmuDirectory));
-			CreateKmlList();
+			GetDlgItemText(hDlg,IDC_EMUDIR,directory,ARRAYSIZEOF(directory));
+			CreateKmlList(directory);
 			UpdateScriptList(hDlg);			// update combo box with script titles
 			return TRUE;
 		case IDOK:
-			GetDlgItemText(hDlg,IDC_EMUDIR,szEmuDirectory,ARRAYSIZEOF(szEmuDirectory));
 			hList = GetDlgItem(hDlg,IDC_KMLSCRIPT);
 			nIndex = (UINT) SendMessage(hList, CB_GETCURSEL, 0, 0);
 			nIndex = (UINT) SendMessage(hList, CB_GETITEMDATA, nIndex, 0);
@@ -610,6 +612,7 @@ static INT_PTR CALLBACK ChooseKMLProc(HWND hDlg, UINT message, WPARAM wParam, LP
 			{
 				if (pList->nId == nIndex)
 				{
+					GetDlgItemText(hDlg,IDC_EMUDIR,szEmuDirectory,ARRAYSIZEOF(szEmuDirectory));
 					lstrcpy((LPTSTR) GetWindowLongPtr(hDlg,DWLP_USER), pList->szFilename);
 					EndDialog(hDlg, IDOK);
 					break;
@@ -629,7 +632,7 @@ BOOL DisplayChooseKml(CHAR cType,LPTSTR selected)
 {
 	INT_PTR nResult;
 	cKmlType = cType;
-	CreateKmlList();
+	CreateKmlList(szEmuDirectory);
 	nResult = DialogBoxParam(hApp, MAKEINTRESOURCE(IDD_CHOOSEKML), hWnd, (DLGPROC)ChooseKMLProc,(LPARAM) selected);
 	KmlTrace(nResult == IDOK ? "Chooser: selected script" : "Chooser: closed without a selection");
 	DestroyKmlList();
@@ -2162,12 +2165,12 @@ static __inline VOID TransparentCircle(UINT nOx, UINT nOy, UINT nCx, UINT nCy)
 	#undef LOWADJ
 }
 
-// The caller has just painted a fixed vector face's LCD under csGDILock.
+// The caller has just painted the fixed window's LCD under csGDILock: a held
+// Type 3 key inverts its part of the LCD again, on a face or a bitmap skin.
 VOID RefreshFaceLcdButtons(const RECT *lcd)
 {
 	UINT i;
 
-	if (!FaceSkinActive()) return;
 	for (i = 0; i < nButtons; ++i)
 	{
 		RECT key, overlap;
@@ -2448,6 +2451,19 @@ VOID RefreshButtons(RECT *rc)
 				EnterCriticalSection(&csGDILock); // solving NT GDI problems
 				{
 					BitBlt(hWindowDC, x0, y0, pButton[i].nCx, pButton[i].nCy, hMainDC, x0, y0, SRCCOPY);
+					if (pButton[i].nType == 3)	// and the LCD it covers, to invert
+					{
+						INT w, h;
+						RECT key, lcd, overlap;
+
+						GetSizeLcdBitmap(&w,&h);
+						SetRect(&lcd,nLcdX,nLcdY,nLcdX + w,nLcdY + h);
+						SetRect(&key,x0,y0,x0 + pButton[i].nCx,y0 + pButton[i].nCy);
+						if (IntersectRect(&overlap,&key,&lcd))
+							BitBlt(hWindowDC,overlap.left,overlap.top,overlap.right - overlap.left,
+								   overlap.bottom - overlap.top,hLcdDC,overlap.left - lcd.left,
+								   overlap.top - lcd.top,SRCCOPY);
+					}
 					GdiFlush();
 				}
 				LeaveCriticalSection(&csGDILock);
@@ -2700,6 +2716,11 @@ VOID MouseMovesTo(UINT nFlags, DWORD x, DWORD y)
 //#    Keyboard
 //#
 //################
+
+BOOL IsKeyMapped(BYTE nId)
+{
+	return pVKey[nId] != NULL;
+}
 
 VOID RunKey(BYTE nId, BOOL bPressed)
 {

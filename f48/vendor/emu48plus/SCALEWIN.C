@@ -28,7 +28,7 @@
 #define MAXANNUNCIATORS 60						// annunciators of a KML script, as KML.C
 #define MAXDOTS SCALE_MAXDOTS					// the largest dot matrix of the emulator, scaleemu.h
 
-BOOL bAllowScaling = FALSE;
+BOOL bAllowScaling = TRUE;
 BOOL bAllowScreenPixelStretching = FALSE;
 BOOL bLockOrientation = FALSE;
 BOOL bLockProportions = TRUE;

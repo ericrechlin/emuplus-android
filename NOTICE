@@ -1,0 +1,5 @@
+Emu+ for Android combines four Android apps and the Windows cores they emulate with.
+
+- The Android window and input layer: Emu28, Emu42, Emu48 and Emu71 for Android by Régis Cosnier (GPL-2.0-or-later, USB serial driver MIT). Each calculator's folder keeps his files, his ReadMe and the license files that came with them.
+- The calculator cores: Emu28+, Emu42+, Emu48+ and Emu71+ (GPL-2.0-or-later), from the emu28plus, emu42plus, emu48plus and emu71plus repositories at the commits named in cores/cores.ini. Their upstream authors are named in the file headers and in the history of those repositories.
+- Third-party notices per calculator: f28/THIRD-PARTY-NOTICES.md, f42/THIRD-PARTY-NOTICES.md, f71/THIRD-PARTY-NOTICES.md, f48/ROM-MANIFEST.txt and f48/ReadMe.txt. The calculator firmware (ROM) terms are in f48/ROM-MANIFEST.txt and f71/ROMS-NOTICE.txt.

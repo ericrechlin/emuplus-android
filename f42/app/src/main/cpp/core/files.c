@@ -699,13 +699,34 @@ VOID ResetDocument(VOID)
 	return;
 }
 
+// Only roll back a document that this operation actually backed up.
+static BOOL BeginDocumentChange(BOOL *hadDocument)
+{
+	*hadDocument = bDocumentAvail;
+	if (*hadDocument && !SaveBackup())
+	{
+		AbortMessage(_T("Not enough memory to back up the current document."));
+		return FALSE;
+	}
+	ResetDocument();
+	return TRUE;
+}
+
+static VOID CancelDocumentChange(BOOL hadDocument)
+{
+	if (!hadDocument)
+		ResetDocument();
+	else if (RestoreBackup())
+		ResetBackup();
+}
+
 BOOL NewDocument(VOID)
 {
+	BOOL hadDocument;
 	TCHAR selected[MAX_PATH] = _T("");
 	// Cancel leaves the current ROM, window and saved zoom intact.
 	if (!DisplayChooseKml(0,selected)) return FALSE;
-	SaveBackup();
-	ResetDocument();
+	if (!BeginDocumentChange(&hadDocument)) return FALSE;
 	lstrcpy(szCurrentKml,selected);
 	if (!InitKML(szCurrentKml,FALSE)) goto restore;
 	Chipset.type = cCurrentRomType;
@@ -894,8 +915,7 @@ BOOL NewDocument(VOID)
 	bDocumentAvail = TRUE;					// document available
 	return TRUE;
 restore:
-	RestoreBackup();
-	ResetBackup();
+	CancelDocumentChange(hadDocument);
 	return FALSE;
 }
 
@@ -903,6 +923,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 {
 	#define CHECKAREA(s,e) (offsetof(CHIPSET_M,e)-offsetof(CHIPSET_M,s)+sizeof(((CHIPSET_M *)NULL)->e))
 
+	BOOL hadDocument;
 	HANDLE hFile = INVALID_HANDLE_VALUE;
 	DWORD  lBytesRead,lSizeofChipset;
 	BYTE   byFileSignature[sizeof(bySignature)];
@@ -915,8 +936,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 			return TRUE;
 	}
 
-	SaveBackup();
-	ResetDocument();
+	if (!BeginDocumentChange(&hadDocument)) return FALSE;
 
 	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)
@@ -926,44 +946,37 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	}
 
 	// Read and Compare Emu42 1.0 format signature
-	ReadFile(hFile, byFileSignature, sizeof(byFileSignature), &lBytesRead, NULL);
-	if (memcmp(byFileSignature,bySignature,sizeof(byFileSignature)) != 0)
+	if (!ReadFile(hFile,byFileSignature,sizeof(byFileSignature),&lBytesRead,NULL) ||
+		lBytesRead != sizeof(byFileSignature) || memcmp(byFileSignature,bySignature,sizeof(byFileSignature)) != 0)
 	{
 		AbortMessage(_T("This file is not a valid Emu42+ document."));
 		goto restore;
 	}
 
-	// read length of KML script name
-	ReadFile(hFile,&nLength,sizeof(nLength),&lBytesRead,NULL);
-
-	// KML script name too long for file buffer
+	// The script name is stored as a byte count and ANSI bytes.
+	if (!ReadFile(hFile,&nLength,sizeof(nLength),&lBytesRead,NULL) ||
+		lBytesRead != sizeof(nLength)) goto read_err;
 	if (nLength >= ARRAYSIZEOF(szCurrentKml))
 	{
-		// skip heading KML script name characters until remainder fits into file buffer
+		// Older documents can include a long path. Keep the trailing filename.
 		UINT nSkip = nLength - (ARRAYSIZEOF(szCurrentKml) - 1);
-		SetFilePointer(hFile, nSkip, NULL, FILE_CURRENT);
-
+		if (SetFilePointer(hFile,nSkip,NULL,FILE_CURRENT) == INVALID_SET_FILE_POINTER)
+			goto read_err;
 		nLength = ARRAYSIZEOF(szCurrentKml) - 1;
 	}
 	#if defined _UNICODE
+	if (nLength)
 	{
-		LPSTR szTmp = (LPSTR) malloc(nLength);
-		if (szTmp == NULL)
-		{
-			AbortMessage(_T("Memory Allocation Failure."));
-			goto restore;
-		}
-		ReadFile(hFile, szTmp, nLength, &lBytesRead, NULL);
-		MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, szTmp, lBytesRead,
-							szCurrentKml, ARRAYSIZEOF(szCurrentKml));
-		free(szTmp);
+		char script[MAX_PATH];
+		if (!ReadFile(hFile,script,nLength,&lBytesRead,NULL) || lBytesRead != nLength)
+			goto read_err;
+		nLength = MultiByteToWideChar(CP_ACP,0,script,nLength,szCurrentKml,ARRAYSIZEOF(szCurrentKml)-1);
+		if (!nLength) goto read_err;
 	}
 	#else
-	{
-		ReadFile(hFile, szCurrentKml, nLength, &lBytesRead, NULL);
-	}
+	if (!ReadFile(hFile,szCurrentKml,nLength,&lBytesRead,NULL) || lBytesRead != nLength)
+		goto read_err;
 	#endif
-	if (nLength != lBytesRead) goto read_err;
 	szCurrentKml[nLength] = 0;
 	ResolveSavedKml(szCurrentKml);
 
@@ -1008,9 +1021,6 @@ BOOL OpenDocument(LPCTSTR szFilename)
 		if (!DisplayChooseKml(Chipset.type,szCurrentKml))
 			goto restore;
 	}
-	// reload old button state
-	ReloadButtons(Chipset.Keyboard_Row,ARRAYSIZEOF(Chipset.Keyboard_Row));
-
 	if (Chipset.bSlave)						// 2nd slave controller
 	{
 		// read slave chipset size inside file
@@ -1108,6 +1118,12 @@ BOOL OpenDocument(LPCTSTR szFilename)
 		if (IsDataPacked(ChipsetS.IORam,sizeof(ChipsetS.IORam))) goto read_err;
 	}
 
+	// A saved key press has no matching host key-up after reopening.
+	ZeroMemory(Chipset.Keyboard_Row,sizeof(Chipset.Keyboard_Row));
+	Chipset.IR15X = 0;
+	ScanKeyboard(TRUE,FALSE);
+	ReloadButtons(Chipset.Keyboard_Row,ARRAYSIZEOF(Chipset.Keyboard_Row));
+
 	LoadBreakpointList(hFile);				// load debugger breakpoint list
 
 	lstrcpy(szCurrentFilename, szFilename);
@@ -1126,97 +1142,96 @@ read_err:
 restore:
 	if (INVALID_HANDLE_VALUE != hFile)		// close if valid handle
 		CloseHandle(hFile);
-	RestoreBackup();
-	ResetBackup();
+	CancelDocumentChange(hadDocument);
 	return FALSE;
 	#undef CHECKAREA
 }
 
-BOOL SaveDocument(VOID)
+BOOL WriteDocumentBytes(HANDLE file, LPCVOID data, DWORD size)
 {
-	DWORD           lBytesWritten;
-	DWORD           lSizeofChipset;
-	UINT            nLength;
-	WINDOWPLACEMENT wndpl;
+	DWORD written;
+	return WriteFile(file,data,size,&written,NULL) && written == size;
+}
 
-	if (hCurrentFile == NULL) return FALSE;
+static BOOL WriteDocument(HANDLE file)
+{
+	WINDOWPLACEMENT wndpl = {0};
+	DWORD size;
+	UINT length;
+	#if defined _UNICODE
+	char script[MAX_PATH];
+	// The document stores the byte count in the system code page, excluding the terminator.
+	int bytes = WideCharToMultiByte(CP_ACP,0,szCurrentKml,-1,script,sizeof(script),NULL,NULL);
+	if (!bytes) goto failed;
+	length = bytes - 1;
+	#else
+	LPCTSTR script = szCurrentKml;
+	length = lstrlen(script);
+	#endif
 
-	_ASSERT(hWnd);							// window open
-	wndpl.length = sizeof(wndpl);			// update saved window position
-	GetWindowPlacement(hWnd, &wndpl);
+	_ASSERT(hWnd);
+	wndpl.length = sizeof(wndpl);
+	GetWindowPlacement(hWnd,&wndpl);
 	Chipset.nPosX = (SWORD) wndpl.rcNormalPosition.left;
 	Chipset.nPosY = (SWORD) wndpl.rcNormalPosition.top;
+	CrcRom(&Chipset.wRomCrc);
 
-	SetFilePointer(hCurrentFile,0,NULL,FILE_BEGIN);
-
-	if (!WriteFile(hCurrentFile, bySignature, sizeof(bySignature), &lBytesWritten, NULL))
-	{
-		AbortMessage(_T("Could not write into file !"));
-		return FALSE;
-	}
-
-	CrcRom(&Chipset.wRomCrc);				// save fingerprint of ROM
-
-	nLength = lstrlen(szCurrentKml);
-	WriteFile(hCurrentFile, &nLength, sizeof(nLength), &lBytesWritten, NULL);
-	#if defined _UNICODE
-	{
-		LPSTR szTmp = (LPSTR) malloc(nLength);
-		if (szTmp != NULL)
-		{
-			WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
-								szCurrentKml, nLength,
-								szTmp, nLength, NULL, NULL);
-			WriteFile(hCurrentFile, szTmp, nLength, &lBytesWritten, NULL);
-			free(szTmp);
-		}
-	}
-	#else
-	{
-		WriteFile(hCurrentFile, szCurrentKml, nLength, &lBytesWritten, NULL);
-	}
-	#endif
-	lSizeofChipset = sizeof(Chipset);
-	WriteFile(hCurrentFile, &lSizeofChipset, sizeof(lSizeofChipset), &lBytesWritten, NULL);
-	WriteFile(hCurrentFile, &Chipset, lSizeofChipset, &lBytesWritten, NULL);
+	size = sizeof(Chipset);
+	if (SetFilePointer(file,0,NULL,FILE_BEGIN) != 0 ||
+		!WriteDocumentBytes(file,bySignature,sizeof(bySignature)) ||
+		!WriteDocumentBytes(file,&length,sizeof(length)) ||
+		!WriteDocumentBytes(file,script,length) ||
+		!WriteDocumentBytes(file,&size,sizeof(size)) ||
+		!WriteDocumentBytes(file,&Chipset,size)) goto failed;
 	if (Chipset.bSlave)
 	{
-		lSizeofChipset = sizeof(ChipsetS);
-		WriteFile(hCurrentFile, &lSizeofChipset, sizeof(lSizeofChipset), &lBytesWritten, NULL);
-		WriteFile(hCurrentFile, &ChipsetS, lSizeofChipset, &lBytesWritten, NULL);
+		size = sizeof(ChipsetS);
+		if (!WriteDocumentBytes(file,&size,sizeof(size)) ||
+			!WriteDocumentBytes(file,&ChipsetS,size)) goto failed;
 	}
-	if (Chipset.NCE2Ram)  WriteFile(hCurrentFile, mNCE2, Chipset.NCE2Size,  &lBytesWritten, NULL);
-	if (Chipset.NCE3Ram)  WriteFile(hCurrentFile, mNCE3, Chipset.NCE3Size,  &lBytesWritten, NULL);
-	if (ChipsetS.NCE2Ram) WriteFile(hCurrentFile, sNCE2, ChipsetS.NCE2Size, &lBytesWritten, NULL);
-	if (ChipsetS.NCE3Ram) WriteFile(hCurrentFile, sNCE3, ChipsetS.NCE3Size, &lBytesWritten, NULL);
-	SaveBreakpointList(hCurrentFile);		// save debugger breakpoint list
-	SetEndOfFile(hCurrentFile);				// cut the rest
+	if (Chipset.NCE2Ram && !WriteDocumentBytes(file,mNCE2,Chipset.NCE2Size)) goto failed;
+	if (Chipset.NCE3Ram && !WriteDocumentBytes(file,mNCE3,Chipset.NCE3Size)) goto failed;
+	if (ChipsetS.NCE2Ram && !WriteDocumentBytes(file,sNCE2,ChipsetS.NCE2Size)) goto failed;
+	if (ChipsetS.NCE3Ram && !WriteDocumentBytes(file,sNCE3,ChipsetS.NCE3Size)) goto failed;
+	if (!SaveBreakpointList(file) || !SetEndOfFile(file) || !FlushFileBuffers(file)) goto failed;
 	return TRUE;
+
+failed:
+	AbortMessage(_T("Could not save the complete document."));
+	return FALSE;
+}
+
+BOOL SaveDocument(VOID)
+{
+	return hCurrentFile != NULL && WriteDocument(hCurrentFile);
 }
 
 BOOL SaveDocumentAs(LPCTSTR szFilename)
 {
 	HANDLE hFile;
 
-	if (hCurrentFile)						// already file in use
+	if (hCurrentFile && lstrcmpi(szCurrentFilename,szFilename) == 0) return SaveDocument();
+
+	// Keep the current name and handle until the new document is complete.
+	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);
+	if (hFile == INVALID_HANDLE_VALUE)
 	{
-		CloseHandle(hCurrentFile);			// close it, even it's same, so data always will be saved
-		hCurrentFile = NULL;
-	}
-	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
-	if (hFile == INVALID_HANDLE_VALUE)		// error, couldn't create a new file
-	{
-		AbortMessage(_T("This file must be currently used by another instance of Emu42+."));
+		AbortMessage(_T("Could not open the destination file for writing."));
 		return FALSE;
 	}
-	lstrcpy(szCurrentFilename, szFilename);	// save new file name
-	hCurrentFile = hFile;					// and the corresponding handle
-	#if defined _USRDLL						// DLL version
-		// notify main proc about current document file
+	if (!WriteDocument(hFile))
+	{
+		CloseHandle(hFile);
+		return FALSE;
+	}
+	if (hCurrentFile) CloseHandle(hCurrentFile);
+	hCurrentFile = hFile;
+	lstrcpy(szCurrentFilename,szFilename);
+	#if defined _USRDLL
 		if (pEmuDocumentNotify) pEmuDocumentNotify(szCurrentFilename);
 	#endif
-	SetWindowPathTitle(szCurrentFilename);	// update window title line
-	return SaveDocument();					// save current content
+	SetWindowPathTitle(szCurrentFilename);
+	return TRUE;
 }
 
 
@@ -1227,15 +1242,32 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
 //#
 //################
 
+static LPBYTE CopyRamBank(LPBYTE source,DWORD size)
+{
+	LPBYTE copy = (LPBYTE) malloc(size);
+	if (copy) CopyMemory(copy,source,size);
+	return copy;
+}
+
 BOOL SaveBackup(VOID)
 {
-	WINDOWPLACEMENT wndpl;
-
-	BOOL bSucc = TRUE;
+	WINDOWPLACEMENT wndpl = {0};
+	LPBYTE master2 = NULL,master3 = NULL,slave2 = NULL,slave3 = NULL;
 
 	if (!bDocumentAvail) return FALSE;
+	_ASSERT(nState != SM_RUN);
 
-	_ASSERT(nState != SM_RUN);				// emulation engine is running
+	// Do not discard a good backup until every enabled bank has been copied.
+	if (Chipset.NCE2Ram && !(master2 = CopyRamBank(mNCE2,Chipset.NCE2Size))) goto failed;
+	if (Chipset.NCE3Ram && !(master3 = CopyRamBank(mNCE3,Chipset.NCE3Size))) goto failed;
+	if (ChipsetS.NCE2Ram && !(slave2 = CopyRamBank(sNCE2,ChipsetS.NCE2Size))) goto failed;
+	if (ChipsetS.NCE3Ram && !(slave3 = CopyRamBank(sNCE3,ChipsetS.NCE3Size))) goto failed;
+
+	ResetBackup();
+	Backup_mNCE2 = master2;
+	Backup_mNCE3 = master3;
+	Backup_sNCE2 = slave2;
+	Backup_sNCE3 = slave3;
 
 	// save window position
 	_ASSERT(hWnd);							// window open
@@ -1246,54 +1278,19 @@ BOOL SaveBackup(VOID)
 
 	lstrcpy(szBackupFilename, szCurrentFilename);
 	lstrcpy(szBackupKml, szCurrentKml);
-	if (Backup_mNCE2) { free(Backup_mNCE2); Backup_mNCE2 = NULL; }
-	if (Backup_mNCE3) { free(Backup_mNCE3); Backup_mNCE3 = NULL; }
-	if (Backup_sNCE2) { free(Backup_sNCE2); Backup_sNCE2 = NULL; }
-	if (Backup_sNCE3) { free(Backup_sNCE3); Backup_sNCE3 = NULL; }
 	CopyMemory(&BackupChipset, &Chipset, sizeof(Chipset));
-	if (Chipset.bSlave)						// 2nd slave controller
-	{
+	if (Chipset.bSlave)
 		CopyMemory(&BackupChipsetS, &ChipsetS, sizeof(ChipsetS));
-	}
-	if (Chipset.NCE2Ram)					// RAM at NCE2 master
-	{
-		Backup_mNCE2 = (LPBYTE) malloc(Chipset.NCE2Size);
-		if (Backup_mNCE2)
-		{
-			CopyMemory(Backup_mNCE2, mNCE2, Chipset.NCE2Size);
-		}
-		bSucc = bSucc && (Backup_mNCE2 != NULL);
-	}
-	if (Chipset.NCE3Ram)					// RAM at NCE3 master
-	{
-		Backup_mNCE3 = (LPBYTE) malloc(Chipset.NCE3Size);
-		if (Backup_mNCE3)
-		{
-			CopyMemory(Backup_mNCE3, mNCE3, Chipset.NCE3Size);
-		}
-		bSucc = bSucc && (Backup_mNCE3 != NULL);
-	}
-	if (ChipsetS.NCE2Ram)					// RAM at NCE2 slave
-	{
-		Backup_sNCE2 = (LPBYTE) malloc(ChipsetS.NCE2Size);
-		if (Backup_sNCE2)
-		{
-			CopyMemory(Backup_sNCE2, sNCE2, ChipsetS.NCE2Size);
-		}
-		bSucc = bSucc && (Backup_sNCE2 != NULL);
-	}
-	if (ChipsetS.NCE3Ram)					// RAM at NCE3 slave
-	{
-		Backup_sNCE3 = (LPBYTE) malloc(ChipsetS.NCE3Size);
-		if (Backup_sNCE3)
-		{
-			CopyMemory(Backup_sNCE3, sNCE3, ChipsetS.NCE3Size);
-		}
-		bSucc = bSucc && (Backup_sNCE3 != NULL);
-	}
 	CreateBackupBreakpointList();
-	bBackup = bSucc;
-	return bSucc;
+	bBackup = TRUE;
+	return TRUE;
+
+failed:
+	free(master2);
+	free(master3);
+	free(slave2);
+	free(slave3);
+	return FALSE;
 }
 
 BOOL RestoreBackup(VOID)
@@ -1327,42 +1324,13 @@ BOOL RestoreBackup(VOID)
 	{
 		CopyMemory(&ChipsetS, &BackupChipsetS, sizeof(ChipsetS));
 	}
-	if (Chipset.NCE2Ram)					// RAM at NCE2 master
-	{
-		mNCE2 = (LPBYTE) malloc(Chipset.NCE2Size);
-		if (mNCE2)
-		{
-			CopyMemory(mNCE2, Backup_mNCE2, Chipset.NCE2Size);
-		}
-		bSucc = bSucc && (mNCE2 != NULL);
-	}
-	if (Chipset.NCE3Ram)					// RAM at NCE3 master
-	{
-		mNCE3 = (LPBYTE) malloc(Chipset.NCE3Size);
-		if (mNCE3)
-		{
-			CopyMemory(mNCE3, Backup_mNCE3, Chipset.NCE3Size);
-		}
-		bSucc = bSucc && (mNCE3 != NULL);
-	}
-	if (ChipsetS.NCE2Ram)					// RAM at NCE2 slave
-	{
-		sNCE2 = (LPBYTE) malloc(ChipsetS.NCE2Size);
-		if (sNCE2)
-		{
-			CopyMemory(sNCE2, Backup_sNCE2, ChipsetS.NCE2Size);
-		}
-		bSucc = bSucc && (sNCE2 != NULL);
-	}
-	if (ChipsetS.NCE3Ram)					// RAM at NCE3 slave
-	{
-		sNCE3 = (LPBYTE) malloc(ChipsetS.NCE3Size);
-		if (sNCE3)
-		{
-			CopyMemory(sNCE3, Backup_sNCE3, ChipsetS.NCE3Size);
-		}
-		bSucc = bSucc && (sNCE3 != NULL);
-	}
+	if (Chipset.NCE2Ram) mNCE2 = CopyRamBank(Backup_mNCE2,Chipset.NCE2Size);
+	if (Chipset.NCE3Ram) mNCE3 = CopyRamBank(Backup_mNCE3,Chipset.NCE3Size);
+	if (ChipsetS.NCE2Ram) sNCE2 = CopyRamBank(Backup_sNCE2,ChipsetS.NCE2Size);
+	if (ChipsetS.NCE3Ram) sNCE3 = CopyRamBank(Backup_sNCE3,ChipsetS.NCE3Size);
+	bSucc = (!Chipset.NCE2Ram || mNCE2) && (!Chipset.NCE3Ram || mNCE3) &&
+			(!ChipsetS.NCE2Ram || sNCE2) && (!ChipsetS.NCE3Ram || sNCE3);
+	if (bSucc) ReloadButtons(Chipset.Keyboard_Row,ARRAYSIZEOF(Chipset.Keyboard_Row));
 	UpdateContrast();						// update contrast
 	SetWindowPathTitle(szCurrentFilename);	// update window title line
 	SetWindowLocation(hWnd,Chipset.nPosX,Chipset.nPosY);

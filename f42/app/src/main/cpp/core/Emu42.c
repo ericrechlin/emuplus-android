@@ -1437,6 +1437,24 @@ static INT_PTR CALLBACK Disasm(HWND hDlg, UINT message, WPARAM wParam, LPARAM lP
 //
 // ID_ABOUT
 //
+static VOID OpenLicenseNotices(HWND hDlg)
+{
+	TCHAR path[MAX_PATH];
+	TCHAR *filename;
+	DWORD len = GetModuleFileName(NULL, path, ARRAYSIZEOF(path));
+
+	if (len > 0 && len < ARRAYSIZEOF(path) &&
+	    (filename = _tcsrchr(path, _T('\\'))) != NULL &&
+	    ARRAYSIZEOF(path) - (filename - path) >= ARRAYSIZEOF(_T("\\LICENSES\\index.html")))
+	{
+		lstrcpy(filename, _T("\\LICENSES\\index.html"));
+		if ((INT_PTR)ShellExecute(hDlg, _T("open"), path, NULL, NULL, SW_SHOWNORMAL) > 32)
+			return;
+	}
+	MessageBox(hDlg, _T("Extract LICENSES from the Windows ZIP next to the emulator to read the notices."),
+	           _T("Licenses and credits"), MB_OK | MB_ICONINFORMATION);
+}
+
 static INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
 	switch (message)
@@ -1447,6 +1465,11 @@ static INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 		return TRUE;
 	case WM_COMMAND:
 		wParam = LOWORD(wParam);
+		if (wParam==IDC_OPEN_NOTICES)
+		{
+			OpenLicenseNotices(hDlg);
+			return TRUE;
+		}
 		if ((wParam==IDOK)||(wParam==IDCANCEL))
 		{
 			EndDialog(hDlg, wParam);
@@ -1623,22 +1646,79 @@ static LRESULT OnNcMouseMove(UINT nFlags, WORD x, WORD y)
 	UNREFERENCED_PARAMETER(y);
 }
 
+// Remember the KMI scancode chosen on keydown. A modifier can be
+// released before the character it helped type, including with AltGr.
+static UINT pcKeyMap[256];
+
+static BOOL IsAltGr(VOID)
+{
+	return (GetKeyState(VK_RMENU) & 0x8000) && (GetKeyState(VK_CONTROL) & 0x8000);
+}
+
+static BYTE CalculatorKey(int nVirtKey, LPARAM lKeyData)
+{
+	static CONST WCHAR characters[] = L"()%=~;[\\`<>?^'\"{}]";
+	static CONST BYTE codes[] = {154, 155, 156, 157, 158, 159, 184, 185, 232,
+	                           200, 201, 202, 203, 204, 205, 206, 207, 208};
+	BYTE state[256];
+	WCHAR text[4];
+	UINT i;
+
+	if ((GetKeyState(VK_CONTROL) & 0x8000) && !IsAltGr())
+		return (BYTE)nVirtKey;
+	if (!GetKeyboardState(state)) return (BYTE)nVirtKey;
+	// Flag 4 leaves the OS dead-key state alone (Windows 10 1607+).
+	if (ToUnicodeEx(nVirtKey, (lKeyData >> 16) & 0xFF, state, text, ARRAYSIZEOF(text),
+	                4, GetKeyboardLayout(0)) != 1)
+		return (BYTE)nVirtKey;
+	for (i = 0; i < ARRAYSIZEOF(codes); ++i)
+		if (characters[i] == text[0] && IsKeyMapped(codes[i])) return codes[i];
+	return (BYTE)nVirtKey;
+}
+
+static BOOL PcCodeHeld(UINT code)
+{
+	UINT i;
+	for (i = 0; i < ARRAYSIZEOF(pcKeyMap); ++i)
+		if (pcKeyMap[i] == code) return TRUE;
+	return FALSE;
+}
+
 static LRESULT OnKeyDown(int nVirtKey, LPARAM lKeyData)
 {
-	if (nMacroState == MACRO_PLAY) return 0; // playing macro
-	// call RunKey() only once (suppress autorepeat feature)
-	if (nState == SM_RUN && (lKeyData & 0x40000000) == 0)
-		RunKey((BYTE)nVirtKey, TRUE);
+	UINT code;
+	BOOL alreadyDown;
+
+	if (nMacroState == MACRO_PLAY) return 0;
+	if (nState == SM_RUN && (UINT)nVirtKey < ARRAYSIZEOF(pcKeyMap) &&
+	    (lKeyData & 0x40000000) == 0 && !pcKeyMap[nVirtKey])
+	{
+		code = CalculatorKey(nVirtKey, lKeyData) + 1;
+		alreadyDown = PcCodeHeld(code);
+		pcKeyMap[nVirtKey] = code;
+		if (!alreadyDown) RunKey((BYTE)(code - 1), TRUE);
+	}
 	bMouseButton = FALSE;
 	return 0;
 }
 
 static LRESULT OnKeyUp(int nVirtKey, LPARAM lKeyData)
 {
-	if (nMacroState == MACRO_PLAY) return 0; // playing macro
-	if (nState == SM_RUN) RunKey((BYTE)nVirtKey, FALSE);
+	UINT code;
+	if ((UINT)nVirtKey >= ARRAYSIZEOF(pcKeyMap)) return 0;
+	code = pcKeyMap[nVirtKey];
+	pcKeyMap[nVirtKey] = 0;
+	if (code && nMacroState != MACRO_PLAY && nState == SM_RUN && !PcCodeHeld(code))
+		RunKey((BYTE)(code - 1), FALSE);
 	return 0;
 	UNREFERENCED_PARAMETER(lKeyData);
+}
+
+static VOID ReleasePcKeys(VOID)
+{
+	UINT i;
+	for (i = 0; i < ARRAYSIZEOF(pcKeyMap); ++i)
+		if (pcKeyMap[i]) OnKeyUp(i, 0);
 }
 
 static LRESULT OnCopyData(PCOPYDATASTRUCT psCDS)
@@ -1649,32 +1729,27 @@ static LRESULT OnCopyData(PCOPYDATASTRUCT psCDS)
 		// current instance has document loaded and got a wide-character file name
 		if (bDocumentAvail && psCDS->cbData > 0 && psCDS->lpData != NULL)
 		{
-			TCHAR  szActFilename[MAX_PATH];
-			LPTSTR lpFilePart;				// address of file name in path
-
-			#if defined _UNICODE
-			{
-				// get full path file name for requested state file
-				GetFullPathName((LPCTSTR) psCDS->lpData,ARRAYSIZEOF(szBufferFilename),szBufferFilename,&lpFilePart);
-			}
-			#else
-			{
-				CHAR szAscFilename[MAX_PATH];
-
-				WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
-									(LPCWSTR) psCDS->lpData, -1,
-									szAscFilename, ARRAYSIZEOF(szAscFilename), NULL, NULL);
-
-				// get full path file name for requested state file
-				GetFullPathName(szAscFilename,ARRAYSIZEOF(szBufferFilename),szBufferFilename,&lpFilePart);
-			}
+			TCHAR szRequested[MAX_PATH],szActFilename[MAX_PATH];
+			LPCWSTR path = (LPCWSTR) psCDS->lpData;
+			DWORD length;
+			#if !defined _UNICODE
+			CHAR szAscFilename[MAX_PATH];
 			#endif
 
-			// get full path file name for actual state file
-			GetFullPathName(szCurrentFilename,ARRAYSIZEOF(szActFilename),szActFilename,&lpFilePart);
+			// Save As uses szBufferFilename. Keep the incoming path across the dialog.
+			if (psCDS->cbData % sizeof(WCHAR) || path[psCDS->cbData / sizeof(WCHAR) - 1] || !*path)
+				return FALSE;
+			#if defined _UNICODE
+			length = GetFullPathName(path,ARRAYSIZEOF(szRequested),szRequested,NULL);
+			#else
+			if (!WideCharToMultiByte(CP_ACP,0,path,-1,szAscFilename,ARRAYSIZEOF(szAscFilename),NULL,NULL))
+				return FALSE;
+			length = GetFullPathName(szAscFilename,ARRAYSIZEOF(szRequested),szRequested,NULL);
+			#endif
+			if (!length || length >= ARRAYSIZEOF(szRequested)) return FALSE;
 
-			// check if both file names are unequal
-			if (lstrcmpi(szBufferFilename,szActFilename) != 0)
+			length = GetFullPathName(szCurrentFilename,ARRAYSIZEOF(szActFilename),szActFilename,NULL);
+			if (!length || length >= ARRAYSIZEOF(szActFilename) || lstrcmpi(szRequested,szActFilename) != 0)
 			{
 				UINT nCurState = SM_RUN;
 
@@ -1684,9 +1759,9 @@ static LRESULT OnCopyData(PCOPYDATASTRUCT psCDS)
 					if (IDCANCEL == SaveChanges(bAutoSave))
 						goto cancel;
 				}
-				if (OpenDocument(szBufferFilename)) // open new file
+				if (OpenDocument(szRequested)) // open new file
 				{
-					MruAdd(szBufferFilename);
+					MruAdd(szRequested);
 				}
 cancel:
 				if (pbyRom) SwitchToState(nCurState);
@@ -1776,6 +1851,15 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 					hRgn = NULL;
 					UpdateWindowBars();
 				}
+				// the fixed window draws the annunciators from tiles copied out
+				// of the face it showed: copy those of the face it shows now
+				EnterCriticalSection(&csGDILock);
+				if (hAnnunDC != NULL)
+				{
+					DestroyAnnunBitmap();
+					CreateAnnunBitmapFromMain();
+				}
+				LeaveCriticalSection(&csGDILock);
 				UpdateContrast();
 				ResizeWindow();
 			}
@@ -1840,6 +1924,18 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 	case WM_CAPTURECHANGED: ScaleGripUp(); return 0;	// a drag of the grip ends with the capture
 	case WM_MOUSEMOVE:    return OnMouseMove((UINT) wParam, LOWORD(lParam), HIWORD(lParam));
 	case WM_NCMOUSEMOVE:  return OnNcMouseMove((UINT) wParam, LOWORD(lParam), HIWORD(lParam));
+	case WM_KILLFOCUS:
+		ReleasePcKeys();
+		break;
+	case WM_SYSKEYDOWN:
+		if (IsAltGr() || (wParam == VK_F10 && !(lParam & 0x20000000) &&
+		    nState == SM_RUN && IsKeyMapped(VK_F10)))
+			return OnKeyDown((int)wParam, lParam);
+		break;
+	case WM_SYSKEYUP:
+		if (wParam < ARRAYSIZEOF(pcKeyMap) && pcKeyMap[wParam])
+			return OnKeyUp((int)wParam, lParam);
+		break;
 	case WM_KEYUP:        return OnKeyUp((int)wParam, lParam);
 	case WM_KEYDOWN:      return OnKeyDown((int)wParam, lParam);
 	#if !defined _USRDLL					// not in DLL version

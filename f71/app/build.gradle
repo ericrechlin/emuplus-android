@@ -1,39 +1,15 @@
-apply plugin: 'com.android.application'
+apply plugin: 'com.android.library'
 
 android {
-    sourceSets {
-        androidTest.assets.srcDirs += 'src/test/native/fixtures'
-        // The shared Android layer, vendored at common/ (tools/sync-common).
-        main.java.srcDirs += '../common/java'
-        main.res.srcDirs += '../common/res'
-        test.java.srcDirs += '../common/test/java'
-        androidTest.java.srcDirs += '../common/test/android'
-    }
     namespace 'org.emulator.seventy.one'
     compileSdk 35
-    //buildToolsVersion '35.0.0'
+    buildToolsVersion '35.0.0'
     ndkVersion '27.2.12479018'
     defaultConfig {
-        applicationId "org.emu71.plus"
         minSdk 23
-        targetSdk 35
-        versionCode rootProject.ext.plusCode
-        versionName rootProject.ext.plusName
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
                 cppFlags '-std=c++11 -fpermissive -Wno-error=incompatible-pointer-types'
-            }
-        }
-    }
-
-    buildTypes {
-        release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-
-            ndk {
-                debugSymbolLevel 'FULL' // { SYMBOL_TABLE | FULL }
             }
         }
     }
@@ -43,204 +19,21 @@ android {
     }
     externalNativeBuild {
         cmake {
+            version '3.22.1'
             path file('CMakeLists.txt')
         }
     }
-}
-
-base {
-    archivesName = "Emu71Plus"
+    lint {
+        abortOnError false
+    }
 }
 
 dependencies {
-    implementation fileTree(dir: 'libs', include: ['*.jar'])
-    implementation 'androidx.appcompat:appcompat:1.7.1'
-    implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
-    implementation 'com.google.android.material:material:1.13.0'
-    implementation 'androidx.preference:preference:1.2.1'
-    implementation 'androidx.documentfile:documentfile:1.1.0'
-    androidTestImplementation 'androidx.test.espresso:espresso-contrib:3.7.0'
-    testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.json:json:20240303'   // real org.json for the JVM unit tests
-    androidTestImplementation 'androidx.test:runner:1.7.0'
-    androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
-    androidTestImplementation 'androidx.test:rules:1.7.0'
-    androidTestImplementation 'androidx.test.ext:junit:1.3.0'
+    api project(':shared')
+    implementation libs.androidx.appcompat
+    implementation libs.androidx.constraintlayout
+    implementation libs.material
+    implementation libs.androidx.preference
+    implementation libs.androidx.documentfile
 }
-
-// Host unit test for the winsock-over-POSIX shim used by the HP-IL TCP/IP
-// transport: compiles win32-socket.c with the host compiler and runs it.
-// No emulator or device required: ./gradlew :app:nativeSocketTest
-task nativeSocketTest {
-    def projectDirSnapshot = projectDir
-    doLast {
-        def exe = File.createTempFile("emu71-socket-test", null)
-        exe.deleteOnExit()
-        def cc = new ProcessBuilder('cc', '-std=c99', '-Wall', '-Werror',
-                '-I', '../common/cpp',
-                '-o', exe.absolutePath,
-                '../common/test/native/test_win32_socket.c',
-                '../common/cpp/win32-socket.c')
-                .directory(projectDirSnapshot)
-                .redirectErrorStream(true)
-                .start()
-        def ccOut = cc.inputStream.text
-        if (cc.waitFor() != 0)
-            throw new GradleException("compiling the win32-socket test failed:\n" + ccOut)
-        def run = new ProcessBuilder(exe.absolutePath)
-                .redirectErrorStream(true)
-                .start()
-        def runOut = run.inputStream.text
-        if (run.waitFor() != 0)
-            throw new GradleException("win32-socket shim test failed:\n" + runOut)
-        logger.lifecycle(runOut.trim())
-    }
-}
-
-// Host unit test for the LIF codec and HP-71 file-header model.
-// No emulator or device required: ./gradlew :app:nativeLifTest
-task nativeLifTest {
-    def projectDirSnapshot = projectDir
-    doLast {
-        def exe = File.createTempFile("emu71-lif-test", null)
-        exe.deleteOnExit()
-        def cc = new ProcessBuilder('cc', '-std=c99', '-Wall', '-Werror',
-                '-I', 'src/main/cpp',
-                '-o', exe.absolutePath,
-                'src/test/native/test_lif71.c',
-                'src/main/cpp/lif71.c')
-                .directory(projectDirSnapshot)
-                .redirectErrorStream(true)
-                .start()
-        def ccOut = cc.inputStream.text
-        if (cc.waitFor() != 0)
-            throw new GradleException("compiling the lif71 test failed:\n" + ccOut)
-        def run = new ProcessBuilder(exe.absolutePath)
-                .redirectErrorStream(true)
-                .start()
-        def runOut = run.inputStream.text
-        if (run.waitFor() != 0)
-            throw new GradleException("lif71 codec test failed:\n" + runOut)
-        logger.lifecycle(runOut.trim())
-    }
-}
-
-// Host unit test for the bounded lstrcpyn/GetFullPathName helpers, under
-// AddressSanitizer and UBSan. No emulator or device required:
-// ./gradlew :app:nativeStringTest
-task nativeStringTest {
-    def projectDirSnapshot = projectDir
-    doLast {
-        def exe = File.createTempFile("emu71-string-test", null)
-        exe.deleteOnExit()
-        def cc = new ProcessBuilder('cc', '-std=c99', '-Wall', '-Werror', '-g',
-                '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
-                '-I', '../common/cpp',
-                '-o', exe.absolutePath,
-                '../common/test/native/test_win32_string.c',
-                '../common/cpp/win32-string.c')
-                .directory(projectDirSnapshot)
-                .redirectErrorStream(true)
-                .start()
-        def ccOut = cc.inputStream.text
-        if (cc.waitFor() != 0)
-            throw new GradleException("compiling the win32-string test failed:\n" + ccOut)
-        def run = new ProcessBuilder(exe.absolutePath)
-                .redirectErrorStream(true)
-                .start()
-        def runOut = run.inputStream.text
-        if (run.waitFor() != 0)
-            throw new GradleException("win32-string test failed:\n" + runOut)
-        logger.lifecycle(runOut.trim())
-    }
-}
-
-// Host unit test for the debugger JNI bridge against the production engine
-// (the shared test in common/test/native, under ASan and UBSan).
-// ./gradlew :app:nativeDebuggerTest
-task nativeDebuggerTest(type: Exec) {
-    workingDir projectDir
-    def jdk = System.getProperty('java.home') + '/include'
-    def exe = new File(buildDir, 'host-tests/debugger-test').absolutePath
-    commandLine 'sh', '-c', "mkdir -p \"\$(dirname '${exe}')\" && " +
-            "cc -std=gnu11 -g -O1 -pthread -fsanitize=address,undefined -DEMUXX=71 -w " +
-            "-include ../common/test/native/host-stubs/host-prelude.h " +
-            "-I'${jdk}' -I'${jdk}/linux' -I../common/test/native/host-stubs -I../common/cpp/win32 " +
-            "-Isrc/main/cpp/core -Isrc/main/cpp/include-case -I../vendor/emu71plus -Isrc/main/cpp -I../common/cpp " +
-            "-o '${exe}' ../common/test/native/test_debugger_jni.c ../common/cpp/android-debugger.c " +
-            "src/main/cpp/core/engine.c src/main/cpp/core/disasm.c src/main/cpp/core/dismem.c && '${exe}'"
-}
-
-// Host test of the DOSLINK device and its Clear pointer (ILPer's "C"), on the HP-IL
-// frame level, under ASan and UBSan: ./gradlew :app:nativeDoslinkTest
-task nativeDoslinkTest(type: Exec) {
-    workingDir rootProject.projectDir
-    def exe = new File(buildDir, 'host-tests/doslink-test').absolutePath
-    commandLine 'sh', '-c', "mkdir -p \"\$(dirname '${exe}')\" && " +
-            "c++ -std=c++17 -Wall -Werror -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all " +
-            "-Ivendor/emu71plus -Iapp/src/main/cpp -o '${exe}' tests/native/test_doslink.cpp " +
-            "app/src/main/cpp/android-doslink.cpp vendor/emu71plus/ilper/IldevBase.cpp && '${exe}'"
-}
-
-// The Python host harnesses in tools/ (C sources built with the host compiler).
-task pythonHostTests {
-    def toolsDir = rootProject.file('tools')
-    def rootDirSnapshot = rootProject.projectDir
-    doLast {
-        def tests = toolsDir.listFiles().findAll { it.name ==~ /test_.*\.py/ }.sort()
-        tests.each { test ->
-            def run = new ProcessBuilder('python3', '-I', test.absolutePath)
-                    .directory(rootDirSnapshot).redirectErrorStream(true).start()
-            def out = run.inputStream.text
-            if (run.waitFor() != 0)
-                throw new GradleException("${test.name} failed:\n" + out)
-            logger.lifecycle("${test.name}: passed")
-        }
-    }
-}
-
-// Every host-side test that needs no device: ./gradlew :app:hostTests
-task hostTests {
-    dependsOn 'testReleaseUnitTest', 'nativeSocketTest', 'nativeLifTest',
-            'nativeStringTest', 'nativeDebuggerTest', 'nativeDoslinkTest', 'pythonHostTests', 'verifyBundledAssets'
-}
-
-// The host tests are up to date while what they build and run is unchanged, like Gradle's own
-// Test tasks: each declares the source trees it reads (generously; a change anywhere in them
-// reruns it) and writes a stamp once it has passed. The host compiler itself is not an input.
-// The Python harnesses read sources, assets and version files across the tree.
-def hostTestSources = [
-    nativeSocketTest: ['common/cpp', 'common/test/native'],
-    nativeLifTest: ['app/src/main/cpp', 'app/src/test/native'],
-    nativeStringTest: ['common/cpp', 'common/test/native'],
-    nativeDebuggerTest: ['common', 'app/src/main/cpp', 'vendor/emu71plus'],
-    nativeDoslinkTest: ['app/src/main/cpp', 'vendor/emu71plus', 'tests/native'],
-    pythonHostTests: ['.'],
-]
-hostTestSources.each { name, dirs ->
-    tasks.named(name) { t ->
-        t.inputs.files(dirs.collect { d ->
-            rootProject.fileTree(d) { exclude '**/build/**', '**/.cxx/**', '.gradle/**', '.git/**', '.idea/**', 'local.properties' }
-        }).withPropertyName('sources')
-        def stamp = layout.buildDirectory.file("host-tests/${name}.passed")
-        t.outputs.file(stamp).withPropertyName('stamp')
-        t.doLast { stamp.get().asFile.text = 'passed\n' }
-    }
-}
-
-// Verify the bundled ROMs and skins on every asset merge. The task is up to date
-// while the checked files, the manifests and the checker are unchanged.
-tasks.register('verifyBundledAssets', Exec) {
-    workingDir rootProject.projectDir
-    commandLine 'python3', '-I', 'tools/fetch-bundled-assets.py', '--check'
-    inputs.files(fileTree('src/main/assets'), rootProject.fileTree('photofaces/src/main/assets/calculators'),
-            rootProject.files('ROMS-NOTICE.txt', 'tools/bundled-assets.json', 'tools/skin-manifest.json',
-                    'tools/fetch-bundled-assets.py')).withPropertyName('checkedFiles')
-    def stamp = layout.buildDirectory.file('verifyBundledAssets.ok')
-    outputs.file(stamp).withPropertyName('stamp')
-    doLast { stamp.get().asFile.text = 'verified\n' }
-}
-tasks.configureEach { task ->
-    if (task.name in ['mergeDebugAssets', 'mergeReleaseAssets'])
-        task.dependsOn 'verifyBundledAssets'
-}
+

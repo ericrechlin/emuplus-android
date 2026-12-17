@@ -11,14 +11,17 @@ case "$rev" in ''|-*) echo 'expected a Nonpareil revision' >&2; exit 2 ;; esac
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-repo=${NONPAREIL_DIR:-"$root/../nonpareil-plus"}
-if [ -z "${NONPAREIL_DIR:-}" ] && [ ! -d "$repo" ]; then
-    [ -n "${NONPAREIL_URL:-}" ] || { echo 'set NONPAREIL_DIR to a Nonpareil+ checkout, or NONPAREIL_URL to fetch the pinned revision from' >&2; exit 2; }
+repo=${NONPAREIL_DIR:-"$root/../nonpareil-native"}
+if [ ! -d "$repo" ] && [ -n "${NONPAREIL_REMOTE:-}" ]; then
     repo=$tmp/source
     git init -q --bare "$repo"
-    git -C "$repo" remote add origin "$NONPAREIL_URL"
+    git -C "$repo" remote add origin "$NONPAREIL_REMOTE"
     git -C "$repo" fetch -q --no-tags --depth=1 --filter=blob:none origin "$rev"
     rev=FETCH_HEAD
+fi
+if [ ! -d "$repo" ]; then
+    echo "Set NONPAREIL_DIR to a local checkout or NONPAREIL_REMOTE to a clone URL." >&2
+    exit 2
 fi
 sha=$(git -C "$repo" rev-parse --verify --end-of-options "$rev^{commit}")
 git -C "$repo" show "$sha:tools/face-sync" > "$tmp/face-sync"

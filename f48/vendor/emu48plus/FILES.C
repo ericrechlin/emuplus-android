@@ -13,6 +13,7 @@
 #include "kml.h"
 #include "i28f160.h"						// flash support
 #include "debugger.h"
+#include "STATEIO.H"
 #include "lodepng.h"
 #include <wincrypt.h>
 
@@ -808,11 +809,17 @@ static BOOL CrcPort2(WORD *pwCrc)			// calculate fingerprint of port2
 	return TRUE;
 }
 
+BOOL Is48G(VOID)
+{
+	// This field is already stored in native and web state files.
+	return Chipset.type == 'G' && Chipset.Port0Size == 32;
+}
+
 BOOL MapPort2(LPCTSTR szFilename)
 {
 	DWORD dwFileSizeLo,dwFileSizeHi;
 
-	if (pbyPort2 != NULL) return FALSE;
+	if (Is48G() || pbyPort2 != NULL) return FALSE;
 	bPort2Writeable = TRUE;
 	dwPort2Size = 0;						// reset size of port2
 
@@ -995,16 +1002,18 @@ BOOL NewDocument(VOID)
 		// use 2nd command line argument if defined
 		MapPort2((nArgc < 3) ? szPort2Filename : ppArgv[2]);
 	}
-	if (Chipset.type == 'G')				// HP48GX
+	if (Chipset.type == 'G')				// HP48G/GX
 	{
-		Chipset.Port0Size = 128;
-		Chipset.Port1Size = 128;
+		Chipset.Port0Size = nCurrentClass == CLASS_48G ? 32 : 128;
+		Chipset.Port1Size = Is48G() ? 0 : 128;
 		Chipset.Port2Size = 0;
+		Chipset.cards_status = Is48G() ? 0 : 0xA;
 
-		Chipset.cards_status = 0xA;
-
-		// use 2nd command line argument if defined
-		MapPort2((nArgc < 3) ? szPort2Filename : ppArgv[2]);
+		if (!Is48G())
+		{
+			// use 2nd command line argument if defined
+			MapPort2((nArgc < 3) ? szPort2Filename : ppArgv[2]);
+		}
 	}
 	if (Chipset.type == 'X' || Chipset.type == '2' || Chipset.type == 'Q')				// HP49G/HP48gII/HP49g+/50g   // CdB for HP: add apples
 	{
@@ -1119,24 +1128,21 @@ BOOL OpenDocument(LPCTSTR szFilename)
 		}
 		#if defined _UNICODE
 		{
-			LPSTR szTmp = (LPSTR) malloc(nLength);
-			if (szTmp == NULL)
-			{
-				AbortMessage(_T("Memory Allocation Failure."));
-				goto restore;
-			}
-			ReadFile(hFile, szTmp, nLength, &lBytesRead, NULL);
-			MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, szTmp, lBytesRead,
-								szCurrentKml, ARRAYSIZEOF(szCurrentKml));
-			free(szTmp);
+			CHAR szTmp[MAX_PATH];
+			int nChars;
+
+			if (!ReadFile(hFile,szTmp,nLength,&lBytesRead,NULL) || nLength != lBytesRead) goto read_err;
+			nChars = MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,szTmp,nLength,
+										szCurrentKml,ARRAYSIZEOF(szCurrentKml)-1);
+			if (nLength && !nChars) goto read_err;
+			szCurrentKml[nChars] = 0;
 		}
 		#else
 		{
-			ReadFile(hFile, szCurrentKml, nLength, &lBytesRead, NULL);
+			if (!ReadFile(hFile,szCurrentKml,nLength,&lBytesRead,NULL) || nLength != lBytesRead) goto read_err;
+			szCurrentKml[nLength] = 0;
 		}
 		#endif
-		if (nLength != lBytesRead) goto read_err;
-		szCurrentKml[nLength] = 0;
 		break;
 	case 0xFF: // Win48 2.05 format
 		break;
@@ -1168,6 +1174,13 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	{
 		AbortMessage(_T("Emulator state file with invalid calculator model."));
 		goto restore;
+	}
+
+	if (Is48G())
+	{
+		if (Chipset.Port1Size || Chipset.Port2Size) goto read_err;
+		Chipset.cards_status = 0;
+		Chipset.wPort2Crc = 0;
 	}
 
 	// the name comes from the file: terminate it before it is copied
@@ -1202,9 +1215,6 @@ BOOL OpenDocument(LPCTSTR szFilename)
 		if (!DisplayChooseKml(Chipset.type,szCurrentKml))
 			goto restore;
 	}
-	// reload old button state
-	ReloadButtons(Chipset.Keyboard_Row,ARRAYSIZEOF(Chipset.Keyboard_Row));
-
 	FlashInit();							// init flash structure
 
 	if (Chipset.Port0Size)
@@ -1238,7 +1248,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	}
 
 	// HP48SX/GX
-	if (cCurrentRomType=='S' || cCurrentRomType=='G')
+	if (cCurrentRomType=='S' || (cCurrentRomType=='G' && !Is48G()))
 	{
 		MapPort2((nArgc < 3) ? szPort2Filename : ppArgv[2]);
 		// port2 changed and card detection enabled
@@ -1284,6 +1294,12 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	// check CPU main registers
 	if (IsDataPacked(Chipset.A,CHECKAREA(A,R4))) goto read_err;
 
+	// A saved key press has no matching host key-up after reopening.
+	ZeroMemory(Chipset.Keyboard_Row,sizeof(Chipset.Keyboard_Row));
+	Chipset.IR15X = 0;
+	ScanKeyboard(TRUE,FALSE);
+	ReloadButtons(Chipset.Keyboard_Row,ARRAYSIZEOF(Chipset.Keyboard_Row));
+
 	LoadBreakpointList(hFile);				// load debugger breakpoint list
 
 	lstrcpy(szCurrentFilename, szFilename);
@@ -1321,91 +1337,77 @@ restore:
 	#undef CHECKAREA
 }
 
+static BOOL WriteDocument(HANDLE hFile)
+{
+	DWORD lSizeofChipset = sizeof(CHIPSET);
+	UINT nLength;
+	WINDOWPLACEMENT wndpl;
+	#if defined _UNICODE
+	CHAR szKml[MAX_PATH];
+
+	// The file holds byte counts, even in the Unicode build.
+	nLength = WideCharToMultiByte(CP_ACP,WC_COMPOSITECHECK,szCurrentKml,-1,
+								  szKml,ARRAYSIZEOF(szKml),NULL,NULL);
+	if (!nLength) return FALSE;
+	--nLength;								// omit the terminator
+	if (!WideCharToMultiByte(CP_ACP,WC_COMPOSITECHECK,szSdFilename,-1,
+							 Chipset.szSdCard,ARRAYSIZEOF(Chipset.szSdCard),NULL,NULL))
+		return FALSE;
+	#else
+	LPCSTR szKml = szCurrentKml;
+	nLength = lstrlen(szKml);
+	lstrcpy(Chipset.szSdCard,szSdFilename);
+	#endif
+
+	wndpl.length = sizeof(wndpl);
+	if (GetWindowPlacement(hWnd,&wndpl))
+	{
+		Chipset.nPosX = (SWORD) wndpl.rcNormalPosition.left;
+		Chipset.nPosY = (SWORD) wndpl.rcNormalPosition.top;
+	}
+	CrcRom(&Chipset.wRomCrc);
+	CrcPort2(&Chipset.wPort2Crc);
+
+	return SetFilePointer(hFile,0,NULL,FILE_BEGIN) == 0
+		&& WriteStateBytes(hFile,bySignature[0],16)
+		&& WriteStateBytes(hFile,&nLength,sizeof(nLength))
+		&& WriteStateBytes(hFile,szKml,nLength)
+		&& WriteStateBytes(hFile,&lSizeofChipset,sizeof(lSizeofChipset))
+		&& WriteStateBytes(hFile,&Chipset,lSizeofChipset)
+		&& (!Chipset.Port0Size || WriteStateBytes(hFile,Port0,Chipset.Port0Size*2048))
+		&& (!Chipset.Port1Size || WriteStateBytes(hFile,Port1,Chipset.Port1Size*2048))
+		&& (!Chipset.Port2Size || WriteStateBytes(hFile,Port2,Chipset.Port2Size*2048))
+		&& SaveBreakpointList(hFile)
+		&& SetEndOfFile(hFile);
+}
+
 BOOL SaveDocument(VOID)
 {
-	DWORD           lBytesWritten;
-	DWORD           lSizeofChipset;
-	UINT            nLength;
-	WINDOWPLACEMENT wndpl;
-
-	if (hCurrentFile == NULL) return FALSE;
-
-	_ASSERT(hWnd);							// window open
-	wndpl.length = sizeof(wndpl);			// update saved window position
-	GetWindowPlacement(hWnd, &wndpl);
-	Chipset.nPosX = (SWORD) wndpl.rcNormalPosition.left;
-	Chipset.nPosY = (SWORD) wndpl.rcNormalPosition.top;
-
-	SetFilePointer(hCurrentFile,0,NULL,FILE_BEGIN);
-
-	// write default "Emu48 Document\xFE" signature
-	if (!WriteFile(hCurrentFile, bySignature[0], 16, &lBytesWritten, NULL))
-	{
-		AbortMessage(_T("Could not write into document file!"));
-		return FALSE;
-	}
-
-	CrcRom(&Chipset.wRomCrc);				// save fingerprint of ROM
-	CrcPort2(&Chipset.wPort2Crc);			// save fingerprint of port2
-
-	// HP49G+/HP50G: saved SD card file name in chipset
-	#if defined _UNICODE
-	{
-		WideCharToMultiByte(CP_ACP,WC_COMPOSITECHECK,
-							szSdFilename,-1,
-							Chipset.szSdCard,ARRAYSIZEOF(Chipset.szSdCard),NULL,NULL);
-	}
-	#else
-	{
-		lstrcpy(Chipset.szSdCard,szSdFilename);
-	}
-	#endif
-
-	nLength = lstrlen(szCurrentKml);
-	WriteFile(hCurrentFile, &nLength, sizeof(nLength), &lBytesWritten, NULL);
-	#if defined _UNICODE
-	{
-		LPSTR szTmp = (LPSTR) malloc(nLength);
-		if (szTmp != NULL)
-		{
-			WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
-								szCurrentKml, nLength,
-								szTmp, nLength, NULL, NULL);
-			WriteFile(hCurrentFile, szTmp, nLength, &lBytesWritten, NULL);
-			free(szTmp);
-		}
-	}
-	#else
-	{
-		WriteFile(hCurrentFile, szCurrentKml, nLength, &lBytesWritten, NULL);
-	}
-	#endif
-	lSizeofChipset = sizeof(CHIPSET);
-	WriteFile(hCurrentFile, &lSizeofChipset, sizeof(lSizeofChipset), &lBytesWritten, NULL);
-	WriteFile(hCurrentFile, &Chipset, lSizeofChipset, &lBytesWritten, NULL);
-	if (Chipset.Port0Size) WriteFile(hCurrentFile, Port0, Chipset.Port0Size*2048, &lBytesWritten, NULL);
-	if (Chipset.Port1Size) WriteFile(hCurrentFile, Port1, Chipset.Port1Size*2048, &lBytesWritten, NULL);
-	if (Chipset.Port2Size) WriteFile(hCurrentFile, Port2, Chipset.Port2Size*2048, &lBytesWritten, NULL);
-	SaveBreakpointList(hCurrentFile);		// save debugger breakpoint list
-	SetEndOfFile(hCurrentFile);				// cut the rest
-	return TRUE;
+	if (hCurrentFile && WriteDocument(hCurrentFile)) return TRUE;
+	AbortMessage(_T("Could not write into document file!"));
+	return FALSE;
 }
 
 BOOL SaveDocumentAs(LPCTSTR szFilename)
 {
 	HANDLE hFile;
 
-	if (hCurrentFile)						// already file in use
+	// Keep the current document open until its replacement has been written.
+	if (hCurrentFile && lstrcmpi(szCurrentFilename,szFilename) == 0)
+		return SaveDocument();
+	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);
+	if (hFile == INVALID_HANDLE_VALUE)
 	{
-		CloseHandle(hCurrentFile);			// close it, even it's same, so data always will be saved
-		hCurrentFile = NULL;
-	}
-	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
-	if (hFile == INVALID_HANDLE_VALUE)		// error, couldn't create a new file
-	{
-		AbortMessage(_T("This file must be currently used by another instance of Emu48+."));
+		AbortMessage(_T("Could not open the document file for writing."));
 		return FALSE;
 	}
+	if (!WriteDocument(hFile))
+	{
+		CloseHandle(hFile);
+		AbortMessage(_T("Could not write into document file!"));
+		return FALSE;
+	}
+	if (hCurrentFile) CloseHandle(hCurrentFile);
 	lstrcpy(szCurrentFilename, szFilename);	// save new file name
 	hCurrentFile = hFile;					// and the corresponding handle
 	#if defined _USRDLL						// DLL version
@@ -1413,7 +1415,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
 		if (pEmuDocumentNotify) pEmuDocumentNotify(szCurrentFilename);
 	#endif
 	SetWindowPathTitle(szCurrentFilename);	// update window title line
-	return SaveDocument();					// save current content
+	return TRUE;
 }
 
 

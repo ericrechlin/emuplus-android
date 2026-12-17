@@ -189,10 +189,10 @@ VOID LoadBreakpointList(HANDLE hFile)
 //
 // save breakpoint list
 //
-VOID SaveBreakpointList(HANDLE hFile)
+BOOL SaveBreakpointList(HANDLE hFile)
 {
-	return;
 	UNREFERENCED_PARAMETER(hFile);
+	return TRUE;
 }
 
 //

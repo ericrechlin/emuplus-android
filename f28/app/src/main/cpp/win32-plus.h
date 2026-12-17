@@ -9,6 +9,8 @@ typedef void *LPMINMAXINFO;
 #define FILE_APPEND_DATA 4
 #define OPEN_ALWAYS 4
 #define lstrlenA strlen
+#include <unistd.h>
+#define FlushFileBuffers(h) (fsync((h)->fileDescriptor)==0)
 #define DWLP_USER 8
 #define CB_GETCOUNT 0x146
 #define SetWindowLongPtr(hwnd,index,value) ((void)0)

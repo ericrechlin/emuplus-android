@@ -722,7 +722,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *
     }
     return result;
 }
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileOpen(JNIEnv *env, jobject thisz, jstring stateFilename, jstring kmlFolder) {
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JNIEnv *env, jobject thisz, jstring stateFilename, jstring kmlFolder) {
     if (bDocumentAvail) {
         SwitchToState(SM_INVALID);
         if(bAutoSave) {
@@ -775,7 +775,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileOpen(JNIEnv 
     }
     return result;
 }
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileSave(JNIEnv *env, jobject thisz) {
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_saveStateByPath(JNIEnv *env, jobject thisz) {
     // szBufferFilename must be set before calling that!!!
     BOOL result = FALSE;
     if (bDocumentAvail)
@@ -787,7 +787,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileSave(JNIEnv 
     }
     return result;
 }
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileSaveAs(JNIEnv *env, jobject thisz, jstring newStateFilename) {
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_saveStateAsByPath(JNIEnv *env, jobject thisz, jstring newStateFilename) {
     const char *newStateFilenameUTF8 = (*env)->GetStringUTFChars(env, newStateFilename , NULL) ;
 
     BOOL result = FALSE;

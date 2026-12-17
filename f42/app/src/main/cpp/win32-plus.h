@@ -14,6 +14,8 @@ typedef void *LPMINMAXINFO;
 #define FILE_ATTRIBUTE_DIRECTORY 16
 #define _tcsnicmp strncasecmp
 #define lstrlenA strlen
+#include <unistd.h>
+#define FlushFileBuffers(h) (fsync((h)->fileDescriptor)==0)
 #define IsZoomed(window) FALSE
 extern DWORD GetEnvironmentVariable(LPCTSTR name, LPTSTR buf, DWORD size);
 extern DWORD GetModuleFileName(HINSTANCE module, LPTSTR buf, DWORD size);

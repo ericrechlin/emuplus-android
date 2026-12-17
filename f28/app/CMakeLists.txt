@@ -50,7 +50,7 @@ endif()
 
 # win32/case: this app's case aliases of core headers; then the shared
 # Android layer (common/) and this app's own headers (common-config.h).
-include_directories(src/main/cpp/win32/case ../common/cpp/win32 src/main/cpp/core ../common/cpp)
+include_directories(src/main/cpp/win32/case ../../shared/cpp/win32 src/main/cpp/core ../../shared/cpp)
 get_filename_component(COMMON_DIR ../common ABSOLUTE)
 
 # Creates and names a library, sets it as either STATIC
@@ -59,7 +59,7 @@ get_filename_component(COMMON_DIR ../common ABSOLUTE)
 # Gradle automatically packages shared libraries with your APK.
 
 add_library( # Sets the name of the library.
-        native-lib
+        native-f28
 
         # Sets the library as a shared library.
         SHARED
@@ -78,6 +78,7 @@ add_library( # Sets the name of the library.
         src/main/cpp/core/engine.c
 #        src/main/cpp/core/external.c REMOVED in 1.34
         src/main/cpp/core/fetch.c
+        src/main/cpp/core/document.c
         src/main/cpp/core/files.c
         src/main/cpp/core/keyboard.c
         src/main/cpp/core/keymacro.c
@@ -107,11 +108,11 @@ add_library( # Sets the name of the library.
         src/main/cpp/core/face/face.c
         src/main/cpp/core/face/face_raster.c
         src/main/cpp/plus-platform.c
-        ../common/cpp/win32-layer.c
-        ../common/cpp/win32-socket.c
-        ../common/cpp/win32-string.c
-        ../common/cpp/bmp-rle.c
-        ../common/cpp/android-debugger.c
+        ../../shared/cpp/win32-layer.c
+        ../../shared/cpp/win32-socket.c
+        ../../shared/cpp/win32-string.c
+        ../../shared/cpp/bmp-rle.c
+        ../../shared/cpp/android-debugger.c
         src/main/cpp/android-layer.c
         src/main/cpp/android-emu.c # Emu28.c rewrite
         src/main/cpp/emu-jni.c
@@ -122,18 +123,18 @@ add_library( # Sets the name of the library.
 # build script, prebuilt third-party libraries, or system libraries.
 
 target_link_libraries( # Specifies the target library.
-        native-lib
+        native-f28
         android
         jnigraphics
         OpenSLES
         log)
 
-target_link_options(native-lib PRIVATE "-Wl,-z,max-page-size=16384")
-target_compile_options(native-lib PRIVATE "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=app" "-ffile-prefix-map=${COMMON_DIR}=common"
+target_link_options(native-f28 PRIVATE "-Wl,-z,max-page-size=16384")
+target_compile_options(native-f28 PRIVATE "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=app" "-ffile-prefix-map=${COMMON_DIR}=common"
     "-fdebug-prefix-map=${CMAKE_BINARY_DIR}=native-build" -fno-strict-aliasing)
-target_include_directories(native-lib PRIVATE src/main/cpp)
+target_include_directories(native-f28 PRIVATE src/main/cpp)
 
-get_target_property(NATIVE_SOURCES native-lib SOURCES)
+get_target_property(NATIVE_SOURCES native-f28 SOURCES)
 foreach(source IN LISTS NATIVE_SOURCES)
     if(source MATCHES "^src/main/cpp/core/")
         set_source_files_properties(${source} PROPERTIES COMPILE_OPTIONS "${UPSTREAM_WARNING_FLAGS}")

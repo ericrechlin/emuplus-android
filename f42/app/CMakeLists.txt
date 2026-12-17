@@ -60,7 +60,7 @@ if(CMAKE_BUILD_TYPE STREQUAL Release)
 endif()
 
 # The shared Android layer (common/), then this app's own headers (common-config.h).
-include_directories(../common/cpp/win32 ../common/cpp src/main/cpp)
+include_directories(../../shared/cpp/win32 ../../shared/cpp src/main/cpp)
 
 # Creates and names a library, sets it as either STATIC
 # or SHARED, and provides the relative paths to its source code.
@@ -68,7 +68,7 @@ include_directories(../common/cpp/win32 ../common/cpp src/main/cpp)
 # Gradle automatically packages shared libraries with your APK.
 
 add_library( # Sets the name of the library.
-        native-lib
+        native-f42
 
         # Sets the library as a shared library.
         SHARED
@@ -111,11 +111,11 @@ add_library( # Sets the name of the library.
         src/main/cpp/core/usrprg32.c
         src/main/cpp/core/usrprg42.c
 
-        ../common/cpp/win32-layer.c
-        ../common/cpp/win32-socket.c
-        ../common/cpp/win32-string.c
-        ../common/cpp/bmp-rle.c
-        ../common/cpp/android-debugger.c
+        ../../shared/cpp/win32-layer.c
+        ../../shared/cpp/win32-socket.c
+        ../../shared/cpp/win32-string.c
+        ../../shared/cpp/bmp-rle.c
+        ../../shared/cpp/android-debugger.c
         src/main/cpp/android-layer.c
         src/main/cpp/core/annunc.c
         src/main/cpp/core/face.c
@@ -134,12 +134,12 @@ add_library( # Sets the name of the library.
 # build script, prebuilt third-party libraries, or system libraries.
 
 target_link_libraries( # Specifies the target library.
-        native-lib
+        native-f42
         android
         jnigraphics
         OpenSLES
         log)
 
-target_link_options(native-lib PRIVATE "-Wl,--wrap=SetMainBitmap")
+target_link_options(native-f42 PRIVATE "-Wl,--wrap=SetMainBitmap")
 # Android 15+ devices may use 16 KB pages: align every LOAD segment to 16 KB.
-target_link_options(native-lib PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_options(native-f42 PRIVATE "-Wl,-z,max-page-size=16384")

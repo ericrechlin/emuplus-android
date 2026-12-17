@@ -278,6 +278,7 @@ extern VOID    UnmapRom(VOID);
 extern VOID    ResetDocument(VOID);
 extern BOOL    NewDocument(VOID);
 extern BOOL    OpenDocument(LPCTSTR szFilename);
+extern BOOL    WriteDocumentBytes(HANDLE file,LPCVOID data,DWORD size);
 extern BOOL    SaveDocument(VOID);
 extern BOOL    SaveDocumentAs(LPCTSTR szFilename);
 extern BOOL    SaveBackup(VOID);

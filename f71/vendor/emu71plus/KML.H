@@ -137,6 +137,8 @@ extern BOOL MouseIsButton(DWORD x, DWORD y);
 extern VOID MouseButtonDownAt(UINT nFlags, DWORD x, DWORD y);
 extern VOID MouseButtonUpAt(UINT nFlags, DWORD x, DWORD y);
 extern VOID MouseMovesTo(UINT nFlags, DWORD x, DWORD y);
+extern INT  KmlButtonAt(DWORD x, DWORD y);
+extern VOID KmlReleaseButton(UINT nId);
 LPCTSTR KmlAsset(LPCTSTR filename, LPTSTR path);
 void KmlTerminalKey(UINT id, BOOL press);
 extern VOID RunKey(BYTE nId, BOOL bPressed);

@@ -22,7 +22,7 @@
 #define J_DATA			16u
 #define J_CRC			(J_DATA + LIF_SECTOR)
 #define J_RECORD		(J_CRC + 4u)		// 276 bytes
-#define J_COMMIT		256u				// commit to base image every 256 dirty sectors
+#define J_COMMIT		256u				// commit to base image every 256 records, including rewrites
 #define J_MAX_BYTES		(32u * 1024u * 1024u)
 
 #define CHUNK			(1u << 20)
@@ -44,9 +44,8 @@ struct IMGFILE
 	uint32_t records;
 	uint32_t replayed;
 	int torn;
-	int broken;
+	enum { JOURNAL_OK, APPEND_FAILED, REPLAY_FAILED } journalError;
 	uint64_t end;
-	uint32_t seq;
 };
 
 //################
@@ -88,6 +87,8 @@ static int Decode(const uint8_t *rec,uint32_t seq,uint32_t *sector,const uint8_t
 	if (LifGet(rec + 8,4) != seq) return 0;
 	if (LifGet(rec + J_CRC,4) != Crc32(rec,J_CRC)) return 0;
 	*sector = LifGet(rec + 12,4);
+	if (rec[5] == J_SECTOR && *sector >= LIF_MAX_SECTORS) return 0;
+	if (rec[5] == J_FORMAT && (*sector == 0 || *sector > LIF_MAX_SECTORS)) return 0;
 	*data = rec + J_DATA;
 	return rec[5];
 }
@@ -137,7 +138,6 @@ static int Apply(IMGFILE *f,int type,uint32_t sector,const uint8_t *data)
 
 	if (type == (int) J_SECTOR)
 	{
-		if (sector >= LIF_MAX_SECTORS) return 0;
 		if (sector >= f->sectors)
 		{
 			// the image grows: what lies between is blank, and goes to the file with the commit
@@ -151,7 +151,7 @@ static int Apply(IMGFILE *f,int type,uint32_t sector,const uint8_t *data)
 		return 1;
 	}
 	// a format: the medium is blank from now on, and has that many sectors
-	if (sector == 0 || sector > LIF_MAX_SECTORS || !EnsureBuf(f,sector)) return 0;
+	if (!EnsureBuf(f,sector)) return 0;
 	f->sectors = sector;
 	memset(f->data,0xFF,(size_t) sector * LIF_SECTOR);
 	memset(f->held,0,sizeof(f->held));
@@ -160,26 +160,23 @@ static int Apply(IMGFILE *f,int type,uint32_t sector,const uint8_t *data)
 	return 1;
 }
 
-static void Replay(IMGFILE *f,const uint8_t *buf,uint64_t size)
+static int Replay(IMGFILE *f,const uint8_t *buf,uint64_t size)
 {
 	uint32_t sector;
 	const uint8_t *data;
 	int type;
 
 	f->end = 0;
-	f->seq = 0;
 	f->records = 0;
 	while (size - f->end >= J_RECORD)
 	{
-		type = Decode(buf + f->end,f->seq + 1u,&sector,&data);
-		if (type == 0 || !Apply(f,type,sector,data)) break;
+		type = Decode(buf + f->end,f->records + 1u,&sector,&data);
+		if (type == 0) break;
+		if (!Apply(f,type,sector,data)) return IMGFILE_ENOMEM;
 		f->end += J_RECORD;
-		++f->seq;
 		++f->records;
 	}
-	f->torn = (f->end != size);
-	f->replayed = f->records;
-	return;
+	return IMGFILE_OK;
 }
 
 //################
@@ -203,54 +200,59 @@ static int ReadAll(const IMGFILE_OPS *ops,void *file,uint64_t size,uint8_t *buf)
 	return IMGFILE_OK;
 }
 
-static int JournalOpen(IMGFILE *f)
+static int ReadJournal(IMGFILE *f,uint64_t size)
 {
-	uint64_t size;
-	uint32_t replayed = f->replayed;
-	int torn = f->torn;
 	uint8_t *buf;
 	int rc;
 
+	if (size == 0) return Replay(f,NULL,0);
+	if (size > J_MAX_BYTES) return IMGFILE_EIO;
+	buf = (uint8_t *) malloc((size_t) size);
+	if (buf == NULL) return IMGFILE_ENOMEM;
+	rc = ReadAll(f->ops,f->journal,size,buf);
+	if (rc == IMGFILE_OK) rc = Replay(f,buf,size);
+	free(buf);
+	return rc;
+}
+
+static int JournalOpen(IMGFILE *f)
+{
+	uint64_t size;
+	int rc;
+
 	if (f->journal != NULL) return IMGFILE_OK;
-	f->end = 0;
-	f->seq = 0;
-	f->records = 0;
 	rc = f->ops->open(f->ops->os,f->journalPath,IMGFILE_CREATE,&size,&f->journal);
+	if (rc == IMGFILE_OK) rc = ReadJournal(f,size);
 	if (rc != IMGFILE_OK)
 	{
-		f->broken = 1;
-		return IMGFILE_EIO;
+		// Even a later Close must leave an incompletely replayed journal alone.
+		f->journalError = REPLAY_FAILED;
+		return rc;
 	}
 	if (size == 0) return IMGFILE_OK;
 
-	if (size > J_MAX_BYTES || (buf = (uint8_t *) malloc((size_t) size)) == NULL)
-	{
-		f->broken = 1;
-		return IMGFILE_EIO;
-	}
-	rc = ReadAll(f->ops,f->journal,size,buf);
-	if (rc == IMGFILE_OK) Replay(f,buf,size);
-	free(buf);
-	f->replayed = replayed;
-	f->torn = torn;
-	if (rc != IMGFILE_OK) f->broken = 1;
-	else if (f->end != size && (rc = f->ops->resize(f->journal,f->end)) != IMGFILE_OK) f->broken = 1;
-	else if ((rc = f->ops->flush(f->journal)) != IMGFILE_OK) f->broken = 1;
-	return rc == IMGFILE_OK ? IMGFILE_OK : IMGFILE_EIO;
+	if (f->end != size) rc = f->ops->resize(f->journal,f->end);
+	if (rc == IMGFILE_OK) rc = f->ops->flush(f->journal);
+	if (rc != IMGFILE_OK) f->journalError = APPEND_FAILED;
+	return rc;
 }
 
 static int Append(IMGFILE *f,const uint8_t rec[J_RECORD])
 {
-	int rc = f->ops->write(f->journal,f->end,rec,J_RECORD);
+	int rc;
+
+	// A failed base commit can leave many batches in the journal. Never
+	// acknowledge a record that would make the journal too large to read.
+	if (f->end > J_MAX_BYTES - J_RECORD) return IMGFILE_EIO;
+	rc = f->ops->write(f->journal,f->end,rec,J_RECORD);
 
 	if (rc == IMGFILE_OK) rc = f->ops->flush(f->journal);
 	if (rc != IMGFILE_OK)
 	{
-		f->broken = 1;
+		f->journalError = APPEND_FAILED;
 		return IMGFILE_EIO;
 	}
 	f->end += J_RECORD;
-	++f->seq;
 	++f->records;
 	return IMGFILE_OK;
 }
@@ -287,6 +289,7 @@ int ImgFileCommit(IMGFILE *f)
 
 	if (f == NULL) return IMGFILE_EIO;
 	if (!f->writable) return IMGFILE_EROFS;
+	if (f->journalError == REPLAY_FAILED) return IMGFILE_EIO;
 	if (f->journal == NULL && f->heldCount == 0 && f->fileSectors == f->sectors) return IMGFILE_OK;
 
 	if (f->fileSectors != f->sectors)
@@ -330,7 +333,6 @@ int ImgFileCommit(IMGFILE *f)
 	rc = f->ops->erase(f->ops->os,f->journalPath);
 	if (rc != IMGFILE_OK) return rc;		// the image is complete; the journal will be read again, to no effect
 	f->end = 0;
-	f->seq = 0;
 	f->records = 0;
 	return IMGFILE_OK;
 }
@@ -375,6 +377,7 @@ IMGFILE *ImgFileOpen(const IMGFILE_OPS *ops,const void *path,const void *journal
 {
 	IMGFILE *f = (IMGFILE *) calloc(1,sizeof(*f));
 	uint64_t size;
+	uint32_t partial;
 	int rc, writable = (mode != IMGFILE_RO);
 
 	if (error != NULL) *error = IMGFILE_ENOMEM;
@@ -387,6 +390,7 @@ IMGFILE *ImgFileOpen(const IMGFILE_OPS *ops,const void *path,const void *journal
 	rc = ops->open(ops->os,path,mode,&size,&f->image);
 	if (rc != IMGFILE_OK) return GiveUp(f,NULL,rc,error);
 
+	partial = (uint32_t) (size % LIF_SECTOR);
 	if (size == 0 && mode == IMGFILE_CREATE)
 	{
 		// a file just made: no medium until it is formatted
@@ -394,12 +398,12 @@ IMGFILE *ImgFileOpen(const IMGFILE_OPS *ops,const void *path,const void *journal
 	}
 	else
 	{
-		if (size == 0 || (size % LIF_SECTOR) != 0 || size / LIF_SECTOR > LIF_MAX_SECTORS)
+		if (size < LIF_SECTOR || size > (uint64_t) LIF_MAX_SECTORS * LIF_SECTOR)
 			return GiveUp(f,f->image,IMGFILE_ESIZE,error);
 		f->sectors = f->fileSectors = f->maxSectors = (uint32_t) (size / LIF_SECTOR);
 		if (!EnsureBuf(f,f->sectors))
 			return GiveUp(f,f->image,IMGFILE_ENOMEM,error);
-		rc = ReadAll(ops,f->image,size,f->data);
+		rc = ReadAll(ops,f->image,size - partial,f->data);
 		if (rc != IMGFILE_OK) return GiveUp(f,f->image,rc,error);
 	}
 
@@ -407,16 +411,25 @@ IMGFILE *ImgFileOpen(const IMGFILE_OPS *ops,const void *path,const void *journal
 	rc = ops->open(ops->os,journal,IMGFILE_RO,&size,&f->journal);
 	if (rc == IMGFILE_OK)
 	{
-		uint8_t *buf;
-
-		if (size > J_MAX_BYTES || (buf = (uint8_t *) malloc((size_t) (size ? size : 1u))) == NULL)
-			return GiveUp(f,f->image,IMGFILE_EIO,error);
-		rc = ReadAll(ops,f->journal,size,buf);
-		if (rc == IMGFILE_OK) Replay(f,buf,size);
-		free(buf);
+		rc = ReadJournal(f,size);
+		if (rc != IMGFILE_OK) return GiveUp(f,f->image,rc,error);
 		ops->close(f->journal);
 		f->journal = NULL;
-		if (rc != IMGFILE_OK) return GiveUp(f,f->image,rc,error);
+		f->replayed = f->records;
+		f->torn = (f->end != size);
+
+		// A short write while extending the base can leave part of a sector.
+		// Only complete it if replay supplies that sector with a matching prefix.
+		if (partial)
+		{
+			uint8_t tail[LIF_SECTOR];
+			size_t pos = (size_t) f->fileSectors * LIF_SECTOR;
+
+			if (f->sectors <= f->fileSectors) return GiveUp(f,f->image,IMGFILE_ESIZE,error);
+			rc = ops->read(f->image,pos,tail,partial);
+			if (rc != IMGFILE_OK) return GiveUp(f,f->image,rc,error);
+			if (memcmp(tail,f->data + pos,partial) != 0) return GiveUp(f,f->image,IMGFILE_ESIZE,error);
+		}
 
 		if (writable)
 		{
@@ -424,9 +437,9 @@ IMGFILE *ImgFileOpen(const IMGFILE_OPS *ops,const void *path,const void *journal
 			ImgFileCommit(f);
 		}
 	}
-	else if (rc != IMGFILE_ENOENT)
+	else if (rc != IMGFILE_ENOENT || partial)
 	{
-		return GiveUp(f,f->image,rc,error);
+		return GiveUp(f,f->image,rc == IMGFILE_ENOENT ? IMGFILE_ESIZE : rc,error);
 	}
 
 	if (error != NULL) *error = IMGFILE_OK;
@@ -487,18 +500,18 @@ int ImgFileWrite(IMGFILE *f,uint32_t sector,const uint8_t buf[LIF_SECTOR])
 	int rc;
 
 	if (!f->writable) return IMGFILE_EROFS;
-	if (f->broken) return IMGFILE_EIO;
+	if (f->journalError != JOURNAL_OK) return IMGFILE_EIO;
 	if (sector >= f->maxSectors) return IMGFILE_ERANGE;
 	if (!EnsureBuf(f,sector + 1u)) return IMGFILE_ENOMEM;
 
 	rc = JournalOpen(f);
 	if (rc != IMGFILE_OK) return rc;
-	Encode(rec,J_SECTOR,sector,f->seq + 1u,buf);
+	Encode(rec,J_SECTOR,sector,f->records + 1u,buf);
 	rc = Append(f,rec);
 	if (rc != IMGFILE_OK) return rc;
 
 	Apply(f,J_SECTOR,sector,buf);
-	if (f->heldCount >= J_COMMIT) ImgFileCommit(f);
+	if (f->records >= J_COMMIT) ImgFileCommit(f);
 	return IMGFILE_OK;
 }
 
@@ -508,14 +521,14 @@ int ImgFileFormat(IMGFILE *f,uint32_t initSectors,uint32_t maxSectors)
 	int rc;
 
 	if (!f->writable) return IMGFILE_EROFS;
-	if (f->broken) return IMGFILE_EIO;
+	if (f->journalError != JOURNAL_OK) return IMGFILE_EIO;
 	if (initSectors == 0 || maxSectors == 0 || initSectors > maxSectors || maxSectors > LIF_MAX_SECTORS)
 		return IMGFILE_ERANGE;
 	if (!EnsureBuf(f,initSectors)) return IMGFILE_ENOMEM;
 
 	rc = JournalOpen(f);
 	if (rc != IMGFILE_OK) return rc;
-	Encode(rec,J_FORMAT,initSectors,f->seq + 1u,NULL);
+	Encode(rec,J_FORMAT,initSectors,f->records + 1u,NULL);
 	rc = Append(f,rec);
 	if (rc != IMGFILE_OK) return rc;
 

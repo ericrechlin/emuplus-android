@@ -213,22 +213,32 @@ extern UINT    WorkerThread(LPVOID pParam);
 // Fetch.c
 extern VOID    EvalOpcode(LPBYTE I);
 
-// Files.c
-extern TCHAR   szEmuDirectory[MAX_PATH];
-extern TCHAR   szCurrentDirectory[MAX_PATH];
+// Document.c
 extern TCHAR   szCurrentKml[MAX_PATH];
 extern TCHAR   szBackupKml[MAX_PATH];
 extern TCHAR   szCurrentFilename[MAX_PATH];
 extern TCHAR   szBackupFilename[MAX_PATH];
-extern TCHAR   szBufferFilename[MAX_PATH];
 extern BOOL    bDocumentAvail;
 extern LPBYTE  pbyRamExt;
+extern BOOL    bBackup;
+extern VOID    ResetDocument(VOID);
+extern BOOL    NewDocument(VOID);
+extern BOOL    OpenDocument(LPCTSTR szFilename);
+extern BOOL    SaveDocument(VOID);
+extern BOOL    SaveDocumentAs(LPCTSTR szFilename);
+extern BOOL    SaveBackup(VOID);
+extern BOOL    RestoreBackup(VOID);
+extern BOOL    ResetBackup(VOID);
+
+// Files.c
+extern TCHAR   szEmuDirectory[MAX_PATH];
+extern TCHAR   szCurrentDirectory[MAX_PATH];
+extern TCHAR   szBufferFilename[MAX_PATH];
 extern LPBYTE  pbyRom;
 extern DWORD   dwRomSize;
 extern WORD    wRomCrc;
 extern BYTE    cCurrentRomType;
 extern UINT    nCurrentClass;
-extern BOOL    bBackup;
 extern VOID    SetWindowLocation(HWND hWnd,INT nPosX,INT nPosY);
 extern DWORD   GetCutPathName(LPCTSTR szFileName,LPTSTR szBuffer,DWORD dwBufferLength,INT nCutLength);
 extern VOID    SetWindowPathTitle(LPCTSTR szFileName);
@@ -238,14 +248,6 @@ extern BOOL    CrcRom(WORD *pwChk);
 extern BOOL    MapRom(LPCTSTR szFilename);
 extern BOOL    MapRomBmp(HBITMAP hBmp);
 extern VOID    UnmapRom(VOID);
-extern VOID    ResetDocument(VOID);
-extern BOOL    NewDocument(VOID);
-extern BOOL    OpenDocument(LPCTSTR szFilename);
-extern BOOL    SaveDocument(VOID);
-extern BOOL    SaveDocumentAs(LPCTSTR szFilename);
-extern BOOL    SaveBackup(VOID);
-extern BOOL    RestoreBackup(VOID);
-extern BOOL    ResetBackup(VOID);
 extern BOOL    GetOpenFilename(VOID);
 extern BOOL    GetSaveAsFilename(VOID);
 extern BOOL    GetLoadObjectFilename(LPCTSTR lpstrFilter,LPCTSTR lpstrDefExt);

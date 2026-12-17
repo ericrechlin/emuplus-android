@@ -81,6 +81,8 @@ typedef struct
 	uint32_t sectors;		// of the volume
 	LIFINFO  info;			// as LifCheck() saw it
 	uint32_t files;			// the files in its directory
+	uint32_t slots;			// stored directory slots before the end marker, including purged entries
+	uint32_t firstFile;		// slot of the first live entry when files > 0
 	uint32_t start;			// the first sector of the file Hp71FileVolumeEntry() chose; 0 before
 
 	// HP71_DUMP
@@ -98,7 +100,7 @@ typedef struct
 // calculator cannot use; file->fault says why when it looked like something.
 extern int Hp71FileLook(const uint8_t *data,size_t size,HP71FILE *file);
 
-// The file index (from 0) of the LIF volume that file is: a file to load, with
+// Physical slot index (from 0, counting purged entries) of a file to load, with
 // its name, type, flags and length. Returns 1, or 0 with file->fault set when
 // the file is not one the calculator can take into main memory.
 extern int Hp71FileVolumeEntry(HP71FILE *file,uint32_t index);

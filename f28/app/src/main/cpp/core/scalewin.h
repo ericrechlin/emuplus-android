@@ -44,7 +44,7 @@ BOOL GetScaledArt(HDC hDC);					// 7-segment: the composed LCD bitmap
 
 // the window procedure: EMU42.C, EMU28.C, EMU71.C or EMU48.C
 VOID ScalePaintRect(const RECT *lprc);			// WM_PAINT
-HRGN ScaleCreateRegion(void);					// the window region at the current scale, made of the skin at 1x
+BOOL ScaleInstallRegion(void);				// transfer the new skin region to Windows
 INT ScaleHitTest(INT x,INT y);				// the resize grip inside the visible borderless window
 
 #define SCALE_HIT_NONE 0						// the emulator's own: the skin, or a move

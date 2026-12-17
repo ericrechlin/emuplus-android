@@ -15,6 +15,7 @@
 #include "color.h"
 #include "disrpl.h"
 #include "debugger.h"
+#include "STATEIO.H"
 #include "scalewin.h"
 
 #define MAXCODELINES     15					// number of lines in code window
@@ -3488,7 +3489,7 @@ VOID LoadBreakpointList(HANDLE hFile)		// NULL = clear breakpoint list
 	if (hFile) ReadFile(hFile, &wBreakpointCount, sizeof(wBreakpointCount), &lBytesRead, NULL);
 
 	// breakpoints found
-	if (lBytesRead == sizeof(wBreakpointCount) && wBreakpointCount < ARRAYSIZEOF(sBreakpoint))
+	if (lBytesRead == sizeof(wBreakpointCount) && wBreakpointCount <= ARRAYSIZEOF(sBreakpoint))
 	{
 		WORD wBreakpointSize;
 
@@ -3497,8 +3498,9 @@ VOID LoadBreakpointList(HANDLE hFile)		// NULL = clear breakpoint list
 		if (lBytesRead == sizeof(wBreakpointSize) && wBreakpointSize == sizeof(sBreakpoint[0]))
 		{
 			// read breakpoints
-			ReadFile(hFile, sBreakpoint, wBreakpointCount * sizeof(sBreakpoint[0]), &lBytesRead, NULL);
-			_ASSERT(lBytesRead == wBreakpointCount * sizeof(sBreakpoint[0]));
+			DWORD size = wBreakpointCount * sizeof(sBreakpoint[0]);
+			if (!ReadFile(hFile,sBreakpoint,size,&lBytesRead,NULL) || lBytesRead != size)
+				wBreakpointCount = 0;
 		}
 		else								// changed breakpoint structure
 		{
@@ -3515,29 +3517,14 @@ VOID LoadBreakpointList(HANDLE hFile)		// NULL = clear breakpoint list
 //
 // save breakpoint list
 //
-VOID SaveBreakpointList(HANDLE hFile)
+BOOL SaveBreakpointList(HANDLE hFile)
 {
-	if (wBreakpointCount)					// defined breakpoints
-	{
-		DWORD lBytesWritten;
+	WORD wBreakpointSize = sizeof(sBreakpoint[0]);
 
-		WORD wBreakpointSize = sizeof(sBreakpoint[0]);
-
-		_ASSERT(hFile);						// valid file pointer?
-
-		// write number of breakpoints
-		WriteFile(hFile, &wBreakpointCount, sizeof(wBreakpointCount), &lBytesWritten, NULL);
-		_ASSERT(lBytesWritten == sizeof(wBreakpointCount));
-
-		// write size of one breakpoint
-		WriteFile(hFile, &wBreakpointSize, sizeof(wBreakpointSize), &lBytesWritten, NULL);
-		_ASSERT(lBytesWritten == sizeof(wBreakpointSize));
-
-		// write breakpoints
-		WriteFile(hFile, sBreakpoint, wBreakpointCount * sizeof(sBreakpoint[0]), &lBytesWritten, NULL);
-		_ASSERT(lBytesWritten == wBreakpointCount * sizeof(sBreakpoint[0]));
-	}
-	return;
+	if (!wBreakpointCount) return TRUE;
+	return WriteStateBytes(hFile,&wBreakpointCount,sizeof(wBreakpointCount))
+		&& WriteStateBytes(hFile,&wBreakpointSize,sizeof(wBreakpointSize))
+		&& WriteStateBytes(hFile,sBreakpoint,wBreakpointCount * sizeof(sBreakpoint[0]));
 }
 
 //

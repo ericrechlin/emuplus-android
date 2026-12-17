@@ -1,0 +1,72 @@
+package org.emuplus.app;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
+import android.widget.ListView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+/** One list of all calculators, grouped by kind. Nobody needs to know which engine a model uses. */
+public class ModelListActivity extends Activity {
+    private static final class Row {
+        final String text;
+        final Models.Model model;   // null for a group heading
+
+        Row(String text, Models.Model model) {
+            this.text = text;
+            this.model = model;
+        }
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setTitle(R.string.choose_model);
+        List<Row> rows = new ArrayList<>();
+        try {
+            String group = null;
+            for (Models.Model m : Models.load(this)) {
+                if (!m.group.equals(group)) {
+                    group = m.group;
+                    rows.add(new Row(group, null));
+                }
+                rows.add(new Row(m.name, m));
+            }
+        } catch (IOException e) {
+            Toast.makeText(this, e.toString(), Toast.LENGTH_LONG).show();
+        }
+        ListView list = new ListView(this);
+        list.setAdapter(new ArrayAdapter<Row>(this, android.R.layout.simple_list_item_1, rows) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                TextView view = (TextView) super.getView(position, convertView, parent);
+                Row row = getItem(position);
+                boolean heading = row.model == null;
+                view.setText(row.text);
+                view.setTextSize(heading ? 14 : 18);
+                view.setAllCaps(heading);
+                view.setPadding(heading ? 48 : 96, heading ? 40 : 16, 48, heading ? 8 : 16);
+                return view;
+            }
+
+            @Override
+            public boolean isEnabled(int position) {
+                return getItem(position).model != null;
+            }
+        });
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            Row row = rows.get(position);
+            if (row.model == null) return;
+            startActivity(Models.openNew(this, row.model));
+            finish();
+        });
+        setContentView(list);
+    }
+}

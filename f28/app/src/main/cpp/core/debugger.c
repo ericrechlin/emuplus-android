@@ -20,8 +20,6 @@
 #define MAXCODELINES     15					// number of lines in code window
 #define MAXMEMLINES       6					// number of lines in memory window
 #define MAXMEMITEMS      16					// number of address items in a memory window line
-#define MAXBREAKPOINTS  256					// max. number of breakpoints
-
 #define REG_START  IDC_REG_A				// first register in register update table
 #define REG_STOP   IDC_MISC_KEY				// last register in register update table
 #define REG_SIZE   (REG_STOP-REG_START+1)	// size of register update table
@@ -48,13 +46,6 @@ typedef struct CToolBarData
 	WORD wItemCount;
 	WORD aItems[1];
 } CToolBarData;
-
-typedef struct								// type of breakpoint table
-{
-	BOOL	bEnable;						// breakpoint enabled
-	UINT	nType;							// breakpoint type
-	DWORD	dwAddr;							// breakpoint address
-} BP_T;
 
 static CONST int nCol[] =
 {
@@ -3307,62 +3298,15 @@ static BOOL OnInfoIntr(HWND hDlg)
 //
 VOID LoadBreakpointList(HANDLE hFile)		// NULL = clear breakpoint list
 {
-	DWORD lBytesRead = 0;
-
-	// read number of breakpoints
-	if (hFile) ReadFile(hFile, &wBreakpointCount, sizeof(wBreakpointCount), &lBytesRead, NULL);
-
-	// breakpoints found
-	if (lBytesRead == sizeof(wBreakpointCount) && wBreakpointCount < ARRAYSIZEOF(sBreakpoint))
-	{
-		WORD wBreakpointSize;
-
-		// read size of one breakpoint
-		ReadFile(hFile, &wBreakpointSize, sizeof(wBreakpointSize), &lBytesRead, NULL);
-		if (lBytesRead == sizeof(wBreakpointSize) && wBreakpointSize == sizeof(sBreakpoint[0]))
-		{
-			// read breakpoints
-			ReadFile(hFile, sBreakpoint, wBreakpointCount * sizeof(sBreakpoint[0]), &lBytesRead, NULL);
-			_ASSERT(lBytesRead == wBreakpointCount * sizeof(sBreakpoint[0]));
-		}
-		else								// changed breakpoint structure
-		{
-			wBreakpointCount = 0;			// clear breakpoint list
-		}
-	}
-	else									// no breakpoints or breakpoint buffer too small
-	{
-		wBreakpointCount = 0;				// clear breakpoint list
-	}
-	return;
+	wBreakpointCount = ReadBreakpointTable(hFile,sBreakpoint);
 }
 
 //
 // save breakpoint list
 //
-VOID SaveBreakpointList(HANDLE hFile)
+BOOL SaveBreakpointList(HANDLE hFile)
 {
-	if (wBreakpointCount)					// defined breakpoints
-	{
-		DWORD lBytesWritten;
-
-		WORD wBreakpointSize = sizeof(sBreakpoint[0]);
-
-		_ASSERT(hFile);						// valid file pointer?
-
-		// write number of breakpoints
-		WriteFile(hFile, &wBreakpointCount, sizeof(wBreakpointCount), &lBytesWritten, NULL);
-		_ASSERT(lBytesWritten == sizeof(wBreakpointCount));
-
-		// write size of one breakpoint
-		WriteFile(hFile, &wBreakpointSize, sizeof(wBreakpointSize), &lBytesWritten, NULL);
-		_ASSERT(lBytesWritten == sizeof(wBreakpointSize));
-
-		// write breakpoints
-		WriteFile(hFile, sBreakpoint, wBreakpointCount * sizeof(sBreakpoint[0]), &lBytesWritten, NULL);
-		_ASSERT(lBytesWritten == wBreakpointCount * sizeof(sBreakpoint[0]));
-	}
-	return;
+	return WriteBreakpointTable(hFile,sBreakpoint,wBreakpointCount);
 }
 
 //

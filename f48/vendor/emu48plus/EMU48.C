@@ -526,7 +526,7 @@ static INT_PTR CALLBACK SettingsMemoryProc(HWND hDlg, UINT uMsg, WPARAM wParam, 
 	{
 	case WM_INITDIALOG:
 		// HP48SX/GX
-		if (cCurrentRomType=='S' || cCurrentRomType=='G' || cCurrentRomType==0)
+		if (cCurrentRomType=='S' || (cCurrentRomType=='G' && !Is48G()) || cCurrentRomType==0)
 		{
 			// init port1 enable checkbox
 			CheckDlgButton(hDlg,IDC_PORT1EN,(Chipset.cards_status & PORT1_PRESENT) != 0);
@@ -686,7 +686,7 @@ static INT_PTR CALLBACK SettingsMemoryProc(HWND hDlg, UINT uMsg, WPARAM wParam, 
 				SwitchToState(nOldState);
 			}
 			// HP48SX/GX port2 change settings detection
-			if (cCurrentRomType=='S' || cCurrentRomType=='G' || cCurrentRomType==0)
+			if (cCurrentRomType=='S' || (cCurrentRomType=='G' && !Is48G()) || cCurrentRomType==0)
 			{
 				TCHAR szFilename[MAX_PATH];
 				BOOL  bOldPort2IsShared = bPort2IsShared;
@@ -1944,6 +1944,24 @@ static INT_PTR CALLBACK Disasm(HWND hDlg, UINT message, WPARAM wParam, LPARAM lP
 //
 // ID_ABOUT
 //
+static VOID OpenLicenseNotices(HWND hDlg)
+{
+	TCHAR path[MAX_PATH];
+	TCHAR *filename;
+	DWORD len = GetModuleFileName(NULL, path, ARRAYSIZEOF(path));
+
+	if (len > 0 && len < ARRAYSIZEOF(path) &&
+	    (filename = _tcsrchr(path, _T('\\'))) != NULL &&
+	    ARRAYSIZEOF(path) - (filename - path) >= ARRAYSIZEOF(_T("\\LICENSES\\index.html")))
+	{
+		lstrcpy(filename, _T("\\LICENSES\\index.html"));
+		if ((INT_PTR)ShellExecute(hDlg, _T("open"), path, NULL, NULL, SW_SHOWNORMAL) > 32)
+			return;
+	}
+	MessageBox(hDlg, _T("Extract LICENSES from the Windows ZIP next to the emulator to read the notices."),
+	           _T("Licenses and credits"), MB_OK | MB_ICONINFORMATION);
+}
+
 static INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
 	switch (message)
@@ -1954,6 +1972,11 @@ static INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 		return TRUE;
 	case WM_COMMAND:
 		wParam = LOWORD(wParam);
+		if (wParam==IDC_OPEN_NOTICES)
+		{
+			OpenLicenseNotices(hDlg);
+			return TRUE;
+		}
 		if ((wParam==IDOK)||(wParam==IDCANCEL))
 		{
 			EndDialog(hDlg, wParam);
@@ -2130,22 +2153,83 @@ static LRESULT OnNcMouseMove(UINT nFlags, WORD x, WORD y)
 	UNREFERENCED_PARAMETER(y);
 }
 
+// Remember the KMI scancode chosen on keydown. A modifier can be
+// released before the character it helped type, including with AltGr.
+static UINT pcKeyMap[256];
+
+static BOOL IsAltGr(VOID)
+{
+	return (GetKeyState(VK_RMENU) & 0x8000) && (GetKeyState(VK_CONTROL) & 0x8000);
+}
+
+static BYTE CalculatorKey(int nVirtKey, LPARAM lKeyData)
+{
+	static CONST WCHAR characters[] = L"()%=~;[\\`<>?^'\"{}]:!#_";
+	static CONST BYTE codes[] = {154, 155, 156, 157, 158, 159, 184, 185, 232,
+	                           200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212};
+	BYTE state[256];
+	WCHAR text[4];
+	UINT i;
+
+	if ((GetKeyState(VK_CONTROL) & 0x8000) && !IsAltGr())
+	{
+		if (nVirtKey == 'Z' && !(GetKeyState(VK_SHIFT) & 0x8000) && IsKeyMapped(213))
+			return 213;						// Ctrl+Z
+		return (BYTE)nVirtKey;
+	}
+	if (!GetKeyboardState(state)) return (BYTE)nVirtKey;
+	// Flag 4 leaves the OS dead-key state alone (Windows 10 1607+).
+	if (ToUnicodeEx(nVirtKey, (lKeyData >> 16) & 0xFF, state, text, ARRAYSIZEOF(text),
+	                4, GetKeyboardLayout(0)) != 1)
+		return (BYTE)nVirtKey;
+	for (i = 0; i < ARRAYSIZEOF(codes); ++i)
+		if (characters[i] == text[0] && IsKeyMapped(codes[i])) return codes[i];
+	return (BYTE)nVirtKey;
+}
+
+static BOOL PcCodeHeld(UINT code)
+{
+	UINT i;
+	for (i = 0; i < ARRAYSIZEOF(pcKeyMap); ++i)
+		if (pcKeyMap[i] == code) return TRUE;
+	return FALSE;
+}
+
 static LRESULT OnKeyDown(int nVirtKey, LPARAM lKeyData)
 {
-	if (nMacroState == MACRO_PLAY) return 0; // playing macro
-	// call RunKey() only once (suppress autorepeat feature)
-	if (nState == SM_RUN && (lKeyData & 0x40000000) == 0)
-		RunKey((BYTE)nVirtKey, TRUE);
+	UINT code;
+	BOOL alreadyDown;
+
+	if (nMacroState == MACRO_PLAY) return 0;
+	if (nState == SM_RUN && (UINT)nVirtKey < ARRAYSIZEOF(pcKeyMap) &&
+	    (lKeyData & 0x40000000) == 0 && !pcKeyMap[nVirtKey])
+	{
+		code = CalculatorKey(nVirtKey, lKeyData) + 1;
+		alreadyDown = PcCodeHeld(code);
+		pcKeyMap[nVirtKey] = code;
+		if (!alreadyDown) RunKey((BYTE)(code - 1), TRUE);
+	}
 	bMouseButton = FALSE;
 	return 0;
 }
 
 static LRESULT OnKeyUp(int nVirtKey, LPARAM lKeyData)
 {
-	if (nMacroState == MACRO_PLAY) return 0; // playing macro
-	if (nState == SM_RUN) RunKey((BYTE)nVirtKey, FALSE);
+	UINT code;
+	if ((UINT)nVirtKey >= ARRAYSIZEOF(pcKeyMap)) return 0;
+	code = pcKeyMap[nVirtKey];
+	pcKeyMap[nVirtKey] = 0;
+	if (code && nMacroState != MACRO_PLAY && nState == SM_RUN && !PcCodeHeld(code))
+		RunKey((BYTE)(code - 1), FALSE);
 	return 0;
 	UNREFERENCED_PARAMETER(lKeyData);
+}
+
+static VOID ReleasePcKeys(VOID)
+{
+	UINT i;
+	for (i = 0; i < ARRAYSIZEOF(pcKeyMap); ++i)
+		if (pcKeyMap[i]) OnKeyUp(i, 0);
 }
 
 static LRESULT OnCopyData(PCOPYDATASTRUCT psCDS)
@@ -2156,32 +2240,28 @@ static LRESULT OnCopyData(PCOPYDATASTRUCT psCDS)
 		// current instance has document loaded and got a wide-character file name
 		if (bDocumentAvail && psCDS->cbData > 0 && psCDS->lpData != NULL)
 		{
-			TCHAR  szActFilename[MAX_PATH];
-			LPTSTR lpFilePart;				// address of file name in path
-
+			TCHAR szActFilename[MAX_PATH] = _T("");
+			TCHAR szRequested[MAX_PATH];		// Save As can reuse szBufferFilename
+			LPTSTR lpFilePart;
+			DWORD length;
 			#if defined _UNICODE
-			{
-				// get full path file name for requested state file
-				GetFullPathName((LPCTSTR) psCDS->lpData,ARRAYSIZEOF(szBufferFilename),szBufferFilename,&lpFilePart);
-			}
+			LPCTSTR request = (LPCTSTR) psCDS->lpData;
 			#else
-			{
-				CHAR szAscFilename[MAX_PATH];
+			CHAR request[MAX_PATH];
 
-				WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
-									(LPCWSTR) psCDS->lpData, -1,
-									szAscFilename, ARRAYSIZEOF(szAscFilename), NULL, NULL);
-
-				// get full path file name for requested state file
-				GetFullPathName(szAscFilename,ARRAYSIZEOF(szBufferFilename),szBufferFilename,&lpFilePart);
-			}
+			if (!WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
+									 (LPCWSTR) psCDS->lpData, -1,
+									 request, ARRAYSIZEOF(request), NULL, NULL))
+				return FALSE;
 			#endif
+			length = GetFullPathName(request,ARRAYSIZEOF(szRequested),szRequested,&lpFilePart);
+			if (!length || length >= ARRAYSIZEOF(szRequested)) return FALSE;
 
-			// get full path file name for actual state file
-			GetFullPathName(szCurrentFilename,ARRAYSIZEOF(szActFilename),szActFilename,&lpFilePart);
+			if (szCurrentFilename[0])
+				GetFullPathName(szCurrentFilename,ARRAYSIZEOF(szActFilename),szActFilename,&lpFilePart);
 
 			// check if both file names are unequal
-			if (lstrcmpi(szBufferFilename,szActFilename) != 0)
+			if (lstrcmpi(szRequested,szActFilename) != 0)
 			{
 				UINT nCurState = SM_RUN;
 
@@ -2191,9 +2271,9 @@ static LRESULT OnCopyData(PCOPYDATASTRUCT psCDS)
 					if (IDCANCEL == SaveChanges(bAutoSave))
 						goto cancel;
 				}
-				if (OpenDocument(szBufferFilename)) // open new file
+				if (OpenDocument(szRequested)) // open new file
 				{
-					MruAdd(szBufferFilename);
+					MruAdd(szRequested);
 				}
 cancel:
 				if (pbyRom) SwitchToState(nCurState);
@@ -2350,8 +2430,19 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 	case WM_CAPTURECHANGED: ScaleGripUp(); return 0;	// a drag of the grip ends with the capture
 	case WM_MOUSEMOVE:    return OnMouseMove((UINT) wParam, LOWORD(lParam) - ScaleClientFace().left, HIWORD(lParam) - ScaleClientFace().top);
 	case WM_NCMOUSEMOVE:  return OnNcMouseMove((UINT) wParam, LOWORD(lParam), HIWORD(lParam));
-	case WM_KEYUP:        return OnKeyUp((int) wParam, lParam);
-	case WM_KEYDOWN:      return OnKeyDown((int) wParam, lParam);
+	case WM_KILLFOCUS:
+		ReleasePcKeys();
+		break;
+	case WM_SYSKEYDOWN:
+		if (IsAltGr())
+			return OnKeyDown((int)wParam, lParam);
+		break;
+	case WM_SYSKEYUP:
+		if (wParam < ARRAYSIZEOF(pcKeyMap) && pcKeyMap[wParam])
+			return OnKeyUp((int)wParam, lParam);
+		break;
+	case WM_KEYUP:        return OnKeyUp((int)wParam, lParam);
+	case WM_KEYDOWN:      return OnKeyDown((int)wParam, lParam);
 	#if !defined _USRDLL					// not in DLL version
 		case WM_COPYDATA: return OnCopyData((PCOPYDATASTRUCT) lParam);
 	#endif

@@ -28,13 +28,84 @@ static WORD wFaceHeld[ARRAYSIZEOF(Chipset.Keyboard_Row)];	// keys held on the fa
 // later is then ignored. The ON key is apart: ON+C and the like are held on
 // purpose.
 
+// Plus: with Authentic Calculator Speed the calculator is slow, and a
+// key held a fixed time can come and go between two reads of its keyboard:
+// letters were lost, and a key typed twice ran together into one. So a key
+// that changes is held, after the usual minimum, until the emulated
+// calculator has read the keyboard row of that key (A=IN or C=IN with the
+// row selected), as a real one does when it takes a key or sees it let go.
+// A wait ends after at most KeyWaitPress ms for a key going down, KeyWaitRelease
+// ms for one going up, and is not made while the calculator sleeps (SHUTDN)
+// for a key going up, as nothing reads then.
+#define KeyWaitPress	500
+#define KeyWaitRelease	250
+#define KeyReadSettle	24			// the key stays so long after the first read, for the ROM's debounce
+#define KeyDeafMs		2000		// after a wait ran out, the ROM is not looking: do not wait for this long
+static HANDLE hKeyRead = NULL;				// a read of the watched row
+static volatile LONG lWatchRows = 0;		// the rows watched, one bit each; 0: none
+static volatile DWORD dwReadTick = 0;		// when the watched row was first read
+static volatile BOOL bReadSeen = FALSE;		// it has been read since the key changed
+static DWORD dwDeafUntil = 0;				// no waiting before this tick (the ROM did not read for a whole wait)
+
+// A key has just changed: watch its row. Call before ScanKeyboard() lets the calculator see it.
+static VOID KeyboardWatch(UINT out, UINT in)
+{
+	if (!hKeyRead) hKeyRead = CreateEvent(NULL,TRUE,FALSE,NULL);
+	EnterCriticalSection(&csKeyLock);
+	{
+		if (hKeyRead && in != 0x8000 && out < ARRAYSIZEOF(Chipset.Keyboard_Row))
+		{
+			ResetEvent(hKeyRead);
+			bReadSeen = FALSE;
+			lWatchRows = 1L << out;
+		}
+		else
+		{
+			lWatchRows = 0;
+		}
+	}
+	LeaveCriticalSection(&csKeyLock);
+	return;
+}
+
+// Hold the key at least dwKeyMinDelay, and until its row was read.
+static VOID KeyboardHold(BOOL bPress)
+{
+	DWORD dwStart = GetTickCount();
+	DWORD dwMax = bPress ? KeyWaitPress : KeyWaitRelease;
+	DWORD dwUsed;
+
+	Sleep(dwKeyMinDelay);
+	if (lWatchRows != 0 && nState == SM_RUN && (bPress || !Chipset.Shutdn))
+	{
+		dwUsed = GetTickCount() - dwStart;
+		if (dwUsed < dwMax && (int) (GetTickCount() - dwDeafUntil) >= 0)
+		{
+			if (WaitForSingleObject(hKeyRead,dwMax - dwUsed) == WAIT_OBJECT_0)
+			{
+				// the ROM debounces: it wants the key to stay as it is for a few reads, not one
+				DWORD dwSince = GetTickCount() - dwReadTick;
+				if (dwSince < KeyReadSettle) Sleep(KeyReadSettle - dwSince);
+			}
+			else if (bPress)
+			{
+				// a press the ROM never looked at: it is busy or off, do not hold the window for the next keys
+				dwDeafUntil = GetTickCount() + KeyDeafMs;
+			}
+		}
+	}
+	lWatchRows = 0;
+	return;
+}
+
 static VOID KeyboardRelease(UINT out, UINT in)
 {
 	KeyMacroRecord(FALSE,out,in);			// as if released here
 	Chipset.Keyboard_Row[out] &= (~in);		// clear key marker in keyboard row
 	AdjKeySpeed();							// adjust key repeat speed
+	KeyboardWatch(out,in);
 	ScanKeyboard(FALSE,FALSE);				// update Chipset.in register by 1ms keyboard poll
-	Sleep(dwKeyMinDelay);					// keep it released for a definite time
+	KeyboardHold(FALSE);					// keep it released for a definite time
 	return;
 }
 
@@ -83,6 +154,11 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
 		WORD wOldIn = Chipset.in;			// save old Chipset.in state
 
 		Chipset.in = Keyboard_GetIR();		// update Chipset.in register
+		if (bActive && !bReset && ((Chipset.out & 0x3FF) == (UINT) lWatchRows))
+		{
+			if (!bReadSeen) { bReadSeen = TRUE; dwReadTick = GetTickCount(); }
+			SetEvent(hKeyRead);		// the calculator looked at this row alone, as its key scan does
+		}
 		Chipset.in |= Chipset.IR15X;		// add ON key
 
 		// interrupt for any new pressed keys?
@@ -183,7 +259,8 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
 			Chipset.Keyboard_Row[out] &= (~in); // clear key marker in keyboard row
 	}
 	AdjKeySpeed();							// adjust key repeat speed
+	KeyboardWatch(out,in);
 	ScanKeyboard(FALSE,FALSE);				// update Chipset.in register by 1ms keyboard poll
-	Sleep(dwKeyMinDelay);					// hold key state for a definite time
+	KeyboardHold(bPress);					// hold key state for a definite time
 	return;
 }

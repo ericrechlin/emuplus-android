@@ -427,6 +427,8 @@ static VOID ScanKmlFolder(LPCTSTR szFolder, UINT *pnKmlFiles)
 		if (   bInvalidPlatform
 			|| (szTitle == NULL)
 			|| (cKmlType && szTitle[0] != cKmlType)
+			|| (cKmlType == 'G' &&
+				(GetIntegerParam(pBlock,TOK_GLOBAL,TOK_CLASS,0) == CLASS_48G) != Is48G())
 			|| !isModelValid(szTitle[0]))
 		{
 			FreeBlocks(pBlock);
@@ -2679,13 +2681,22 @@ VOID MouseMovesTo(UINT nFlags, DWORD x, DWORD y)
 //#
 //################
 
+BOOL IsKeyMapped(BYTE nId)
+{
+	return pVKey[nId] != NULL;
+}
+
 VOID RunKey(BYTE nId, BOOL bPressed)
 {
 	if (pVKey[nId])
 	{
 		KmlLine* pLine = pVKey[nId]->pFirstLine;
+		BOOL bPc = bKeyboardPc;
 		byVKeyMap[nId] = (BYTE) bPressed;
+		bKeyboardPc = TRUE;					// these keys come from the PC keyboard
+		++dwKeyboardPcRun;					// and this Map's keys are one chord
 		while (pLine) pLine = RunLine(pLine);
+		bKeyboardPc = bPc;
 	}
 	else
 	{
@@ -2963,6 +2974,13 @@ BOOL InitKML(LPCTSTR szFilename, BOOL bNoLog)
 		}
 		pBlock = pBlock->pNext;
 	}
+	if (Chipset.type && (Chipset.type == 'G' || cCurrentRomType == 'G') &&
+		Is48G() != (cCurrentRomType == 'G' && nCurrentClass == CLASS_48G))
+	{
+		AddToLog(_T("This KML script requires a different HP 48G/GX memory configuration."));
+		goto quit;
+	}
+
 	KmlTrace("Load: applying skin geometry and painting");
 	if (!FaceApplyKML(szFilename,pButton,&nButtons,&nScaleMul,&nScaleDiv)) goto quit;
 	if (FaceSkinActive())

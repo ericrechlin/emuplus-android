@@ -42,6 +42,7 @@
 static HANDLE hRead = INVALID_HANDLE_VALUE;		// the image, from the start of a selector to its end
 static HANDLE hWrite = INVALID_HANDLE_VALUE;	// and from its first write to its end
 static BOOL bCardWritable;						// the file took writing when the document opened
+static BOOL bCardMounted;						// the FAT and timestamp describe this image
 static FILETIME ftCard;							// when the image was last written, as it was mounted
 static TCHAR szCard[MAX_PATH];					// the image, as the document named it when the card was opened
 static char szParam[PARAM_MAX + 1];				// the last component of a path: the parameter block
@@ -119,10 +120,8 @@ BOOL FatDiskWrite(DWORD dwLba, const BYTE *pbySector)
 // the time of the image is the one the mount holds
 static BOOL CardMount(VOID)
 {
-	if (!FatMount(0) && !FatMount(2048))
-		return FALSE;
-	GetFileTime(hRead,NULL,NULL,&ftCard);
-	return TRUE;
+	bCardMounted = (FatMount(0) || FatMount(2048)) && GetFileTime(hRead,NULL,NULL,&ftCard);
+	return bCardMounted;
 }
 
 // the start of a selector: the image is opened to read, for as long as the selector runs
@@ -133,19 +132,19 @@ static VOID CardBegin(VOID)
 	return;
 }
 
-// the end of a selector: what was written is flushed, the time of the image
-// becomes the one of the mount, and nothing stays open
+// Only local writes advance the mount time. A selector that never checked
+// the volume must leave a host edit visible to the next CardReady call.
 static VOID CardEnd(VOID)
 {
 	if (hWrite != INVALID_HANDLE_VALUE)
 	{
-		FlushFileBuffers(hWrite);
+		BOOL flushed = FlushFileBuffers(hWrite);
 		CloseHandle(hWrite);
 		hWrite = INVALID_HANDLE_VALUE;
+		bCardMounted = bCardMounted && flushed && GetFileTime(hRead,NULL,NULL,&ftCard);
 	}
 	if (hRead != INVALID_HANDLE_VALUE)
 	{
-		GetFileTime(hRead,NULL,NULL,&ftCard);
 		CloseHandle(hRead);
 		hRead = INVALID_HANDLE_VALUE;
 	}
@@ -160,7 +159,9 @@ static BOOL CardReady(VOID)
 
 	if (hRead == INVALID_HANDLE_VALUE)
 		return FALSE;
-	return GetFileTime(hRead,NULL,NULL,&ft) && CompareFileTime(&ft,&ftCard) != 0 ? CardMount() : TRUE;
+	if (bCardMounted && GetFileTime(hRead,NULL,NULL,&ft) && CompareFileTime(&ft,&ftCard) == 0)
+		return TRUE;
+	return CardMount();
 }
 
 VOID SdCardClose(VOID)
@@ -168,7 +169,7 @@ VOID SdCardClose(VOID)
 	CardEnd();
 	bCardWritable = FALSE;
 	szCard[0] = 0;
-	ZeroMemory(&ftCard,sizeof(ftCard));		// the next card is mounted at its first selector
+	bCardMounted = FALSE;
 	return;
 }
 
@@ -553,7 +554,8 @@ static VOID Access(VOID)
 			}
 			Nwrite(pbyNib,dwAddr + 10 + 2 * dwDone,2 * (UINT) n);
 		}
-		FatClose(h);
+		if (!FatClose(h) || dwDone != dwSize)
+			break;
 		w.carry = FALSE;
 		Nunpack(w.R0,dwAddr,5);
 		break;
@@ -602,7 +604,8 @@ static VOID Access(VOID)
 							if (FatWrite(h,pby,(int) dwBytes) != (int) dwBytes)
 								dwCode = 5;
 						}
-						FatClose(h);
+						if (!FatClose(h))
+							dwCode = 5;
 					}
 				}
 			Nunpack64(w.B,dwCode,16);
@@ -630,6 +633,7 @@ static VOID Format(VOID)
 	if (CardReady() && CardSize(hRead,&size) && size.HighPart == 0)
 	{
 		bOK = bCardWritable && FatFormat(size.LowPart >> 20,Now(NULL,NULL));
+		if (!bOK) bCardMounted = FALSE;
 	}
 	Nunpack(w.C,bOK ? 0 : 1,5);
 	w.carry = !bOK;

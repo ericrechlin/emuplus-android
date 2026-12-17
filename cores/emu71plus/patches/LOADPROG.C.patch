@@ -1,0 +1,17 @@
+diff --git a/LOADPROG.C b/LOADPROG.C
+index 2ed87d4..b5c2dc0 100644
+--- a/LOADPROG.C
++++ b/LOADPROG.C
+@@ -1413,6 +1413,7 @@ LRESULT OnDropFiles(HDROP hDrop)
+ 	return 0;
+ }
+ 
++#ifndef __ANDROID__							// the Export LIF dialog of the Windows program: Android has its own (android-lif.c)
+ //################
+ //#
+ //#    File, Export LIF
+@@ -1742,3 +1743,4 @@ LRESULT OnFileExportLif(VOID)
+ 	ExportClear();
+ 	return 0;
+ }
++#endif // __ANDROID__

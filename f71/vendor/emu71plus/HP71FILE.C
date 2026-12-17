@@ -46,22 +46,6 @@
 //#
 //################
 
-static uint32_t Little(const uint8_t *p,unsigned n)
-{
-	uint32_t v = 0;
-
-	while (n--) v = v * 256 + *p++;
-	return v;
-}
-
-static uint32_t Big(const uint8_t *p,unsigned n)
-{
-	uint32_t v = 0;
-
-	while (n--) v = v * 256 + *p++;
-	return v;
-}
-
 // The value of a hexadecimal digit, or -1
 static int HexDigit(uint8_t c)
 {
@@ -218,7 +202,7 @@ uint32_t Hp71FileCatalogLength(const HP71FILE *file)
 static int FromDirectory(const uint8_t *e,HP71FILE *file)
 {
 	const HP71TYPE *p = TypeOf((unsigned) ((e[10] << 8) | e[11]));
-	uint32_t records, length;
+	uint64_t body;
 
 	if (p == NULL || (e[10] == 0x00 && e[11] == 0xFF))
 	{
@@ -233,32 +217,37 @@ static int FromDirectory(const uint8_t *e,HP71FILE *file)
 	switch (p->copyCode)
 	{
 	case 0:											// the length in nibbles is in the implementation field
-		file->body = e[28] | ((uint32_t) e[29] << 8) | ((uint32_t) e[30] << 16);
+		body = e[28] | ((uint32_t) e[29] << 8) | ((uint32_t) e[30] << 16);
 		break;
 	case 2:											// SDATA: registers of 8 bytes
-		file->body = Little(e + 28,2) * 16;
+		body = LifGet(e + 28,2) * 16;
 		break;
 	case 4:											// TEXT: every sector that was allocated to it
-		file->body = Big(e + 16,4) * 512;
+		body = (uint64_t) LifGet(e + 16,4) * 512;
 		break;
 	default:										// DATA: a number of records of a length in bytes
-		records = Little(e + 28,2);
-		length  = Little(e + 30,2);
 		memcpy(file->impl,e + 28,4);
-		file->body = 8 + records * length * 2;
+		body = 8 + (uint64_t) LifGet(e + 28,2) * LifGet(e + 30,2) * 2;
 		break;
 	}
-	if (file->body == 0)
+	if (body == 0)
 	{
 		file->fault = HP71_FAULT_LENGTH;
 		return 0;
 	}
-	if (file->body > HP71_MAX_BODY)
+	if (body > HP71_MAX_BODY)
 	{
 		file->fault = HP71_FAULT_SIZE;
 		return 0;
 	}
+	file->body = (uint32_t) body;
 	return 1;
+}
+
+// Only DATA takes part of its RAM body from the directory entry.
+static uint32_t StoredNibbles(const HP71FILE *file)
+{
+	return file->copyCode == 1 ? file->body - 8 : file->body;
 }
 
 // The name, the type, the flags and the copy code from the 37 nibbles of the
@@ -518,7 +507,6 @@ bad:
 }
 
 static int Hp71FileText(const uint8_t *text,size_t size,HP71FILE *file);
-static uint32_t VolumeFiles(const HP71FILE *file);
 
 // Text that is not a hex dump: HP71_TEXT when every line is a program line
 static int TextKind(const uint8_t *text,size_t size,HP71FILE *file)
@@ -588,6 +576,38 @@ static int LifName(const uint8_t *e)
 	return 1;
 }
 
+// LifCheck validates the whole disk for mounting. For extraction we can
+// still inspect an individual entry if another file on the disk is bad.
+static int LookVolume(const uint8_t *data,uint32_t sectors,HP71FILE *file)
+{
+	LIFINFO *info = &file->info;
+	uint32_t length;
+	const uint8_t *entry;
+
+	LifCheck(data,sectors,info);
+	if (info->dirStart < 1 || info->dirStart >= sectors || info->dirLength == 0) return 0;
+	length = sectors - info->dirStart;
+	if (info->dirLength < length) length = info->dirLength;
+	// Only a validated compact volume may omit the tail of the directory.
+	if (length < info->dirLength && info->result != LIF_OK) return 0;
+
+	file->kind = HP71_LIF;
+	file->volume = data;
+	file->sectors = sectors;
+	file->files = file->firstFile = 0;
+	entry = data + (size_t) info->dirStart * LIF_SECTOR;
+	for (file->slots = 0; file->slots < length * LIF_ENTRIES; ++file->slots, entry += LIF_ENTRY)
+	{
+		uint32_t type = LifGet(entry + 10,2);
+
+		if (type == 0xFFFF) break;
+		if (type == 0) continue;
+		if (file->files == 0) file->firstFile = file->slots;
+		++file->files;
+	}
+	return 1;
+}
+
 int Hp71FileLook(const uint8_t *data,size_t size,HP71FILE *file)
 {
 	uint8_t *nib;
@@ -596,20 +616,9 @@ int Hp71FileLook(const uint8_t *data,size_t size,HP71FILE *file)
 	if (size == 0) return HP71_NONE;
 	file->kind = HP71_NONE;
 
-	// a LIF volume: 8000h, then the LIF ID 1000h in the twelfth byte, and a
-	// directory inside it. LifCheck() says whether the whole of it is sound;
-	// a single file is read from its directory entry alone.
-	if (size >= 2 * LIF_SECTOR && (size % LIF_SECTOR) == 0 && data[0] == 0x80 && data[1] == 0x00 && data[12] == 0x10 && data[13] == 0x00
-		&& Big(data + 8,4) >= 1 && Big(data + 8,4) < size / LIF_SECTOR && Big(data + 16,4) >= 1
-		&& Big(data + 8,4) + Big(data + 16,4) <= size / LIF_SECTOR)
-	{
-		file->kind    = HP71_LIF;
-		file->volume  = data;
-		file->sectors = (uint32_t) (size / LIF_SECTOR);
-		LifCheck(data,file->sectors,&file->info);
-		file->files   = VolumeFiles(file);
-		return HP71_LIF;
-	}
+	if (size >= 2 * LIF_SECTOR && size % LIF_SECTOR == 0 && size / LIF_SECTOR <= LIF_MAX_SECTORS
+		&& LifGet(data,2) == 0x8000 && LifGet(data + 12,2) == 0x1000
+		&& LookVolume(data,(uint32_t) (size / LIF_SECTOR),file)) return HP71_LIF;
 	if (IsDocument(data,size))
 	{
 		file->kind = HP71_DOCUMENT;
@@ -659,7 +668,7 @@ int Hp71FileLook(const uint8_t *data,size_t size,HP71FILE *file)
 	NameFromEntry(data,file->name);
 	if (ValidName(file->name) && FromDirectory(data,file))
 	{
-		if (size >= 32 + (file->body + 1) / 2 && size <= 32 + Big(data + 16,4) * LIF_SECTOR)
+		if (size - 32 >= (StoredNibbles(file) + 1) / 2 && size - 32 <= (uint64_t) LifGet(data + 16,4) * LIF_SECTOR)
 		{
 			file->kind   = HP71_TRANSFER;
 			file->source = data;
@@ -681,44 +690,19 @@ int Hp71FileLook(const uint8_t *data,size_t size,HP71FILE *file)
 	return HP71_NONE;
 }
 
-// The entry index (from 0) of the directory of the volume, the purged entries
-// counted: NULL past its end marker or its last sector
-static const uint8_t *VolumeEntry(const HP71FILE *file,uint32_t index)
-{
-	uint32_t sector = Big(file->volume + 8,4), length = Big(file->volume + 16,4), i;
-
-	for (i = 0; i <= index && i / LIF_ENTRIES < length; ++i)
-	{
-		const uint8_t *e = file->volume + (size_t) (sector + i / LIF_ENTRIES) * LIF_SECTOR + (i % LIF_ENTRIES) * LIF_ENTRY;
-
-		if (Big(e + 10,2) == 0xFFFF) return NULL;
-		if (i == index) return e;
-	}
-	return NULL;
-}
-
-// The active files in the directory of the volume
-static uint32_t VolumeFiles(const HP71FILE *file)
-{
-	uint32_t index, files = 0;
-
-	for (index = 0; index < Big(file->volume + 16,4) * LIF_ENTRIES; ++index)
-	{
-		const uint8_t *e = VolumeEntry(file,index);
-
-		if (e == NULL) break;
-		if (Big(e + 10,2) != 0) ++files;
-	}
-	return files;
-}
-
 int Hp71FileVolumeEntry(HP71FILE *file,uint32_t index)
 {
-	const uint8_t *e = VolumeEntry(file,index);
+	const uint8_t *e;
 	HP71FILE one;
-	uint32_t blocks;
+	uint32_t start, blocks;
 
-	if (e == NULL || Big(e + 10,2) == 0)
+	if (index >= file->slots)
+	{
+		file->fault = HP71_FAULT_LENGTH;
+		return 0;
+	}
+	e = file->volume + (size_t) file->info.dirStart * LIF_SECTOR + (size_t) index * LIF_ENTRY;
+	if (LifGet(e + 10,2) == 0)
 	{
 		file->fault = HP71_FAULT_LENGTH;
 		return 0;
@@ -729,14 +713,20 @@ int Hp71FileVolumeEntry(HP71FILE *file,uint32_t index)
 		file->fault = one.fault;
 		return 0;
 	}
-	blocks = Big(e + 16,4);
-	if (one.body > blocks * 512 || Big(e + 12,4) + blocks > file->sectors)
+	start = LifGet(e + 12,4);
+	blocks = LifGet(e + 16,4);
+	if (start == 0 || blocks > file->sectors || start > file->sectors - blocks || blocks == 0
+		|| StoredNibbles(&one) > blocks * (2 * LIF_SECTOR))
 	{
 		file->fault = HP71_FAULT_LENGTH;
 		return 0;
 	}
+	// Keep the previous selection until the new entry has passed all checks.
+	free(file->nibbles);
+	file->nibbles = NULL;
+	file->fault = HP71_OK;
 	NameFromEntry(e,file->name);
-	file->start    = Big(e + 12,4);						// checked above against the volume
+	file->start    = start;
 	file->type     = one.type;
 	file->baseType = one.baseType;
 	file->flags    = one.flags;
@@ -746,11 +736,18 @@ int Hp71FileVolumeEntry(HP71FILE *file,uint32_t index)
 	return 1;
 }
 
+static void UnpackNibbles(uint8_t *out,const uint8_t *data,uint32_t count)
+{
+	uint32_t i;
+
+	for (i = 0; i < count; ++i) out[i] = (uint8_t) ((data[i / 2] >> (4 * (i % 2))) & 15);
+}
+
 int Hp71FileUnpack(HP71FILE *file)
 {
 	const uint8_t *data;
 	uint8_t *nib;
-	size_t i;
+	uint32_t stored;
 
 	if (file->nibbles != NULL) return 1;
 	nib = (uint8_t *) malloc(file->body);
@@ -775,14 +772,9 @@ int Hp71FileUnpack(HP71FILE *file)
 			}
 			data = file->volume + (size_t) file->start * LIF_SECTOR;
 		}
-		if (file->copyCode == 1)
-		{
-			// DATA: the implementation field of the directory entry goes before the records
-			for (i = 0; i < 4; ++i) nib[i] = (uint8_t) ((file->impl[i / 2] >> (4 * (i % 2))) & 15);
-			for (i = 0; i < 4; ++i) nib[4 + i] = (uint8_t) ((file->impl[2 + i / 2] >> (4 * (i % 2))) & 15);
-		}
-		else i = 0;
-		for (; i < file->body; ++i) nib[i] = (uint8_t) ((data[i / 2] >> (4 * (i % 2))) & 15);
+		stored = StoredNibbles(file);
+		if (file->copyCode == 1) UnpackNibbles(nib,file->impl,8);
+		UnpackNibbles(nib + (file->body - stored),data,stored);
 		file->nibbles = nib;
 		return 1;
 	}

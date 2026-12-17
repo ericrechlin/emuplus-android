@@ -365,7 +365,7 @@ VOID UpdateMainDisplay(VOID)
 	EnterCriticalSection(&csGDILock);		// solving NT GDI problems
 	{
 	// CdB for HP: add 64/80 line display for apples
-		StretchBlt(hWindowDC, nLcdX, nLcdY+Chipset.d0size*nLcdZoom, 131*nLcdZoom*nGdiXZoom, MAINSCREENHEIGHT*nLcdZoom*nGdiYZoom,
+		StretchBlt(hWindowDC, nLcdX, nLcdY+Chipset.d0size*nLcdZoom*nGdiYZoom, 131*nLcdZoom*nGdiXZoom, MAINSCREENHEIGHT*nLcdZoom*nGdiYZoom,
 			       hLcdDC, Chipset.boffset, Chipset.d0size, 131, MAINSCREENHEIGHT, SRCCOPY);
 		GdiFlush();
 	}

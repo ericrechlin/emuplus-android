@@ -27,6 +27,19 @@
 #define DBG_STEPOVER	3
 #define DBG_STEPOUT		4
 
+#define MAXBREAKPOINTS  256					// max. number of breakpoints
+
+typedef struct								// type of breakpoint table
+{
+	BOOL	bEnable;						// breakpoint enabled
+	UINT	nType;							// breakpoint type
+	DWORD	dwAddr;							// breakpoint address
+} BP_T;
+
+// document.c
+extern WORD    ReadBreakpointTable(HANDLE hFile, BP_T *table);
+extern BOOL    WriteBreakpointTable(HANDLE hFile, const BP_T *table, WORD count);
+
 // debugger.c
 extern VOID    UpdateDbgCycleCounter(VOID);
 extern BOOL    CheckBreakpoint(DWORD dwAddr, DWORD wRange, UINT nType);
@@ -34,6 +47,6 @@ extern VOID    NotifyDebugger(INT nType);
 extern VOID    DisableDebugger(VOID);
 extern LRESULT OnToolDebug(VOID);
 extern VOID    LoadBreakpointList(HANDLE hFile);
-extern VOID    SaveBreakpointList(HANDLE hFile);
+extern BOOL    SaveBreakpointList(HANDLE hFile);
 extern VOID    CreateBackupBreakpointList(VOID);
 extern VOID    RestoreBackupBreakpointList(VOID);

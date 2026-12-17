@@ -1,0 +1,48 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'org.emuplus.app'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    ndkVersion '27.2.12479018'
+    defaultConfig {
+        applicationId "org.emuplus.app"
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName "0.1"
+        // Each calculator has its own process. A test build (-PtestFamily=f48) puts that one in the app's own
+        // process, because an instrumentation test runs there.
+        def tf = project.findProperty('testFamily') ?: ''
+        ['28', '42', '48', '71'].each { n ->
+            manifestPlaceholders["process${n}"] = tf ? 'org.emuplus.app' : ":f${n}"
+        }
+        manifestPlaceholders["testFamily"] = tf
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug   // the debug key only; there is no release key yet
+        }
+    }
+    testBuildType 'release'
+    sourceSets {
+        androidTest { java.srcDirs += '../shared/test/android' }
+    }
+    lint { abortOnError false }
+}
+
+dependencies {
+    implementation project(':f28')
+    implementation project(':f42')
+    implementation project(':f48')
+    implementation project(':f71')
+    androidTestImplementation libs.androidx.runner
+    androidTestImplementation libs.androidx.rules
+    androidTestImplementation libs.androidx.junit
+}

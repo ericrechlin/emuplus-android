@@ -25,7 +25,6 @@
 #define SECTOR 512
 #define ENTRIES (SECTOR / 32)                  // directory entries a sector
 #define LAST_CLUSTER 0xFFEF                    // the last cluster number of a chain
-#define CHAIN_END 0xFFF8                       // from here a FAT entry ends a chain
 #define LAST_VOLUME_CLUSTERS 0xFFF4            // the clusters that make it FAT16
 #define FIRST_VOLUME_CLUSTERS 0xFF5            // and not FAT12
 #define ATTR_LFN 0x0F                          // the attribute byte of a long name entry
@@ -83,14 +82,16 @@ static DWORD LbaOf(DWORD dwCluster)
    return fs.dwData + (dwCluster - 2) * fs.wSpc;
 }
 
-static WORD FatGet(DWORD dwCluster)
+// A failed read is distinct from an end marker in the FAT.
+static BOOL FatGet(DWORD dwCluster, DWORD *pdwNext)
 {
    BYTE pby[SECTOR];
    DWORD dwEntry = dwCluster & (SECTOR / 2 - 1);
 
    if (!Xfer(fs.dwFat + (dwCluster >> 8), pby, FALSE))
-      return CHAIN_END;
-   return RD16(pby + 2 * dwEntry);
+      return FALSE;
+   *pdwNext = RD16(pby + 2 * dwEntry);
+   return TRUE;
 }
 
 // the entry in every FAT
@@ -170,12 +171,12 @@ static BOOL FreeChain(DWORD dwCluster)
 
    while (CLUSTER_OF(dwCluster))
    {
-      WORD wNext = FatGet(dwCluster);
+      DWORD dwNext;
 
-      if (dwLeft-- == 0 || !FatPut(dwCluster, 0))
+      if (dwLeft-- == 0 || !FatGet(dwCluster, &dwNext) || !FatPut(dwCluster, 0))
          return FALSE;
       fs.dwFree++;
-      dwCluster = wNext;
+      dwCluster = dwNext;
    }
    return TRUE;
 }
@@ -217,7 +218,7 @@ static BOOL ReadBoot(DWORD dwLba)
 }
 
 // the directory dwIndex names, with the sector it is in read into pbyBuf:
-// where the entry is in the sector, -1 past the last entry
+// where the entry is in the sector, -1 past the last entry, -2 on a read error
 static INT DirEntry(const FAT16POS *pPos, DWORD dwIndex, LPBYTE pbyBuf, DWORD *pdwSector)
 {
    DWORD dwCluster = pPos->dwFirst;
@@ -234,7 +235,8 @@ static INT DirEntry(const FAT16POS *pPos, DWORD dwIndex, LPBYTE pbyBuf, DWORD *p
 
       while (dwIndex >= dwEntries)
       {
-         dwCluster = FatGet(dwCluster);
+         if (!FatGet(dwCluster, &dwCluster))
+            return -2;
          if (!CLUSTER_OF(dwCluster))
             return -1;
          dwIndex -= dwEntries;
@@ -242,7 +244,7 @@ static INT DirEntry(const FAT16POS *pPos, DWORD dwIndex, LPBYTE pbyBuf, DWORD *p
       *pdwSector = LbaOf(dwCluster) + dwIndex / ENTRIES;
    }
    if (!Xfer(*pdwSector, pbyBuf, FALSE))
-      return -1;
+      return -2;
    return (dwIndex % ENTRIES) * 32;
 }
 
@@ -528,10 +530,19 @@ static BOOL DirFreeRun(FAT16POS *pPos, DWORD *pdwIndex, UINT n)
          return TRUE;
       }
    }
-   if (!CLUSTER_OF(pPos->dwFirst))
+   if (nOff != -1 || !CLUSTER_OF(pPos->dwFirst))
       return FALSE;
-   for (dwCluster = pPos->dwFirst; CLUSTER_OF(FatGet(dwCluster)); dwCluster = FatGet(dwCluster))
-      ;
+   dwCluster = pPos->dwFirst;
+   for (;;)
+   {
+      DWORD dwNext;
+
+      if (!FatGet(dwCluster, &dwNext))
+         return FALSE;
+      if (!CLUSTER_OF(dwNext))
+         break;
+      dwCluster = dwNext;
+   }
    dwNew = Allocate();
    if (dwNew == 0 || !FatPut(dwCluster, (WORD) dwNew))
       return FALSE;
@@ -888,20 +899,17 @@ int FatRead(int nFile, LPBYTE pbyBuf, int nLength)
 
       if (dwChunk > (DWORD) nLength)
          dwChunk = (DWORD) nLength;
-      if (!Xfer(SectorOf(), pby, FALSE))
-         break;
+      if (!CLUSTER_OF(file.dwCluster) || !Xfer(SectorOf(), pby, FALSE))
+         return -1;
       CopyMemory(pbyBuf + dwDone, pby + dwOff, dwChunk);
       file.dwPos += dwChunk;
       dwDone += dwChunk;
       nLength -= (int) dwChunk;
-      // the chain goes on with the next cluster at every boundary
-      if (file.dwPos % (fs.wSpc * SECTOR) == 0)
+      // Keep the bytes already read, but never reuse this cluster at the next boundary.
+      if (file.dwPos < file.dwSize && file.dwPos % (fs.wSpc * SECTOR) == 0)
       {
-         DWORD dwNext = FatGet(file.dwCluster);
-
-         if (!CLUSTER_OF(dwNext))
-            break;
-         file.dwCluster = dwNext;
+         if (!FatGet(file.dwCluster, &file.dwCluster))
+            file.dwCluster = 0;
       }
    }
    return (int) dwDone;
@@ -922,8 +930,10 @@ int FatWrite(int nFile, const BYTE *pbyBuf, int nLength)
       // the first cluster of the file, then a new one at the end of every cluster
       if (file.dwPos % (fs.wSpc * SECTOR) == 0)
       {
-         DWORD dwCluster = file.dwPos == 0 ? file.dwFirst : FatGet(file.dwCluster);
+         DWORD dwCluster = file.dwFirst;
 
+         if (file.dwPos != 0 && !FatGet(file.dwCluster, &dwCluster))
+            break;
          if (!CLUSTER_OF(dwCluster))
          {
             dwCluster = Allocate();
@@ -980,7 +990,7 @@ BOOL FatRemove(const char *szName)
 {
    FAT16POS pos, at;
    BYTE pby[SECTOR];
-   DWORD dwSector, dwIndex;
+   DWORD dwSector, dwIndex, dwFirst;
    BOOL bOK = TRUE;
 
    if (!fs.byMounted || file.bOpen || !LongNameOK(szName))
@@ -989,18 +999,21 @@ BOOL FatRemove(const char *szName)
    pos.dwIndex = 0;
    if (!DirFind(&pos, szName, &at, pby) || (pby[11] & FAT16_DIR) != 0)
       return FALSE;
-   FreeChain(RD16(pby + 26));
-   // the entry, and the entries of its long name before it, are deleted
+   dwFirst = RD16(pby + 26);
+   // Delete the short entry before freeing any cluster it still references.
    for (dwIndex = at.dwIndex + 1; dwIndex-- > 0;)
    {
       INT nOff = DirEntry(&pos, dwIndex, pby, &dwSector);
 
       if (nOff < 0)
-         break;
+         return FALSE;
       if (dwIndex != at.dwIndex && (pby[nOff + 11] != ATTR_LFN || pby[nOff] == DELETED))
          break;
       pby[nOff] = DELETED;
-      bOK = Xfer(dwSector, pby, TRUE) && bOK;
+      if (!Xfer(dwSector, pby, TRUE))
+         return FALSE;
+      if (dwIndex == at.dwIndex)
+         bOK = FreeChain(dwFirst);
    }
    return bOK;
 }

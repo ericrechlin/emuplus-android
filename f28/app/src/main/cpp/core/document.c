@@ -1,0 +1,506 @@
+/*
+ *   document.c
+ *
+ *   This file is part of Emu28
+ *
+ *   Copyright (C) 2002 Christoph Gießelink
+ *
+ */
+#include "pch.h"
+#include "Emu28.h"
+#include "KML.H"
+#include "DEBUGGER.H"
+
+// external memory
+#define EXTMEM (Chipset.Ext1Size + Chipset.Ext2Size)
+
+TCHAR  szCurrentKml[MAX_PATH];
+TCHAR  szBackupKml[MAX_PATH];
+TCHAR  szCurrentFilename[MAX_PATH];
+TCHAR  szBackupFilename[MAX_PATH];
+BOOL   bDocumentAvail = FALSE;				// document not available
+
+LPBYTE pbyRamExt = NULL;					// external RAM memory pointer
+
+BOOL   bBackup = FALSE;
+
+// document signatures
+static CONST BYTE bySignature[] = "Emu28 Document\xFE";
+static HANDLE hCurrentFile = NULL;
+
+static TCHAR   szBackupDirectory[MAX_PATH];
+static CHIPSET BackupChipset;
+static LPBYTE  pbyBackupRamExt;
+
+//################
+//#
+//#    Documents
+//#
+//################
+
+static BOOL IsDataPacked(VOID *pMem, DWORD dwSize)
+{
+	DWORD *pdwMem = (DWORD *) pMem;
+
+	_ASSERT((dwSize % sizeof(DWORD)) == 0);
+	if ((dwSize % sizeof(DWORD)) != 0) return TRUE;
+
+	for (dwSize /= sizeof(DWORD); dwSize-- > 0;)
+	{
+		if ((*pdwMem++ & 0xF0F0F0F0) != 0)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+VOID ResetDocument(VOID)
+{
+	DisableDebugger();
+	if (szCurrentKml[0])
+	{
+		KillKML();
+	}
+	if (hCurrentFile)
+	{
+		CloseHandle(hCurrentFile);
+		hCurrentFile = NULL;
+	}
+	szCurrentKml[0] = 0;
+	szCurrentFilename[0] = 0;
+	if (hWnd) SetWindowTitle(NULL);
+	if (pbyRamExt)
+	{
+		free(pbyRamExt);
+		pbyRamExt = NULL;
+	}
+	ZeroMemory(&Chipset,sizeof(Chipset));
+	ZeroMemory(&RMap,sizeof(RMap));			// delete MMU mappings
+	ZeroMemory(&WMap,sizeof(WMap));
+	bDocumentAvail = FALSE;					// document not available
+	return;
+}
+
+// Keep the backup available for another try if the old skin cannot be loaded.
+static VOID CancelReplacement(BOOL hadDocument)
+{
+	if (hadDocument && RestoreBackup()) ResetBackup();
+	else ResetDocument();
+}
+
+static BOOL SaveBackupFrom(LPCTSTR directory);
+
+BOOL NewDocument(VOID)
+{
+	BOOL hadDocument = bDocumentAvail;
+	TCHAR selected[MAX_PATH] = _T(""), directory[MAX_PATH];
+
+	// The selected script may be relative to a different directory.
+	lstrcpy(directory,szEmuDirectory);
+	if (!DisplayChooseKml(0,selected)) return FALSE;
+	if (hadDocument && !SaveBackupFrom(directory))
+	{
+		lstrcpy(szEmuDirectory,directory);
+		return FALSE;
+	}
+	ResetDocument();
+	lstrcpy(szCurrentKml,selected);
+	if (!InitKML(szCurrentKml,FALSE)) goto restore;
+	Chipset.type = cCurrentRomType;
+	CrcRom(&Chipset.wRomCrc);				// save fingerprint of loaded ROM
+
+	switch (nCurrentClass)					// decode external RAM
+	{
+	case 0:  // no module
+		break;
+	case 4:  // Educalc #82-420  $65.95
+		Chipset.Ext1Size = _KB(4);
+		break;
+	case 32: // Educalc #71-656  $149.95
+		Chipset.Ext1Size = _KB(32);
+		break;
+	case 64: // Educalc #71-656B $294.95
+		Chipset.Ext1Size = _KB(32);
+		Chipset.Ext2Size = _KB(32);
+		break;
+	}
+
+	if (EXTMEM)								// allocate external memory
+	{
+		pbyRamExt = (LPBYTE) calloc(EXTMEM,sizeof(*pbyRamExt));
+		if (pbyRamExt == NULL) goto restore;
+	}
+
+	LoadBreakpointList(NULL);				// clear debugger breakpoint list
+	bDocumentAvail = TRUE;					// document available
+	return TRUE;
+restore:
+	CancelReplacement(hadDocument);
+	return FALSE;
+}
+
+static VOID SetDocumentFile(HANDLE hFile, LPCTSTR szFilename)
+{
+	if (hCurrentFile) CloseHandle(hCurrentFile);
+	hCurrentFile = hFile;
+	lstrcpy(szCurrentFilename,szFilename);
+#if defined _USRDLL
+	if (pEmuDocumentNotify) pEmuDocumentNotify(szCurrentFilename);
+#endif
+	SetWindowPathTitle(szCurrentFilename);
+}
+
+static BOOL ReadBlock(HANDLE hFile, VOID *data, DWORD size)
+{
+	DWORD read;
+	return ReadFile(hFile,data,size,&read,NULL) && read == size;
+}
+
+static BOOL SkipBytes(HANDLE hFile, DWORD count)
+{
+	// SetFilePointer takes a signed distance when the high word is absent.
+	return count <= 0x7FFFFFFF && SetFilePointer(hFile,count,NULL,FILE_CURRENT) != INVALID_SET_FILE_POINTER;
+}
+
+static BOOL ReadKmlName(HANDLE hFile)
+{
+	UINT length;
+#if defined _UNICODE
+	CHAR name[MAX_PATH];
+#endif
+	if (!ReadBlock(hFile,&length,sizeof(length))) return FALSE;
+	// Older files can have longer paths. Keep the suffix that fits.
+	if (length >= ARRAYSIZEOF(szCurrentKml))
+	{
+		UINT limit = ARRAYSIZEOF(szCurrentKml) - 1;
+		if (!SkipBytes(hFile,length - limit)) return FALSE;
+		length = limit;
+	}
+#if defined _UNICODE
+	if (length)
+	{
+		if (!ReadBlock(hFile,name,length)) return FALSE;
+		length = MultiByteToWideChar(CP_ACP,0,name,length,szCurrentKml,ARRAYSIZEOF(szCurrentKml)-1);
+		if (!length) return FALSE;
+	}
+#else
+	if (length && !ReadBlock(hFile,szCurrentKml,length)) return FALSE;
+#endif
+	szCurrentKml[length] = 0;
+	return TRUE;
+}
+
+BOOL OpenDocument(LPCTSTR szFilename)
+{
+	#define CHECKAREA(s,e) (offsetof(CHIPSET,e)-offsetof(CHIPSET,s)+sizeof(((CHIPSET *)NULL)->e))
+
+	BOOL   hadDocument = bDocumentAvail;
+	HANDLE hFile = INVALID_HANDLE_VALUE;
+	DWORD  size, known;
+	BYTE   byFileSignature[sizeof(bySignature)];
+
+	// Open file
+	if (lstrcmpi(szCurrentFilename,szFilename) == 0)
+	{
+		if (YesNoMessage(_T("Do you want to reload this document?")) == IDNO)
+			return TRUE;
+	}
+
+	if (hadDocument && !SaveBackup()) return FALSE;
+	ResetDocument();
+
+	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	if (hFile == INVALID_HANDLE_VALUE)
+	{
+		AbortMessage(_T("This file is missing or already loaded in another instance of Emu28+."));
+		goto restore;
+	}
+
+	// Read and Compare Emu28 1.0 format signature
+	if (!ReadBlock(hFile,byFileSignature,sizeof(byFileSignature))) goto read_err;
+	if (memcmp(byFileSignature,bySignature,sizeof(byFileSignature)) != 0)
+	{
+		AbortMessage(_T("This file is not a valid Emu28+ document."));
+		goto restore;
+	}
+
+	if (!ReadKmlName(hFile) || !ReadBlock(hFile,&size,sizeof(size))) goto read_err;
+
+	// ResetDocument zeroed fields missing from older files. Skip any fields
+	// appended by a newer version before reading the external RAM.
+	known = size < sizeof(Chipset) ? size : sizeof(Chipset);
+	if (!ReadBlock(hFile,&Chipset,known)) goto read_err;
+	if (size > known && !SkipBytes(hFile,size - known)) goto read_err;
+
+	if (!isModelValid(Chipset.type))		// check for valid model in emulator state file
+	{
+		AbortMessage(_T("Emulator state file with invalid calculator model."));
+		goto restore;
+	}
+
+	if (EXTMEM)
+	{
+		pbyRamExt = (LPBYTE) malloc(EXTMEM);
+		if (pbyRamExt == NULL)
+		{
+			AbortMessage(_T("Memory Allocation Failure."));
+			goto restore;
+		}
+
+		if (!ReadBlock(hFile,pbyRamExt,EXTMEM)) goto read_err;
+
+		// check if external RAM data is packed
+		if (IsDataPacked(pbyRamExt,EXTMEM)) goto read_err;
+	}
+
+	SetWindowLocation(hWnd,Chipset.nPosX,Chipset.nPosY);
+
+	while (TRUE)
+	{
+		if (szCurrentKml[0])				// KML file name
+		{
+			BOOL bOK = InitKML(szCurrentKml,FALSE);
+			bOK = bOK && (cCurrentRomType == Chipset.type);
+			if (bOK) break;
+
+			KillKML();
+		}
+		if (!DisplayChooseKml(Chipset.type,szCurrentKml))
+			goto restore;
+	}
+	if (Chipset.wRomCrc != wRomCrc)			// ROM changed
+	{
+		CpuReset();
+		Chipset.Shutdn = FALSE;				// automatic restart
+	}
+
+	// check CPU main registers
+	if (IsDataPacked(Chipset.A,CHECKAREA(A,R4))) goto read_err;
+
+	// check internal IO and RAM data area
+	if (IsDataPacked(Chipset.IORamM,CHECKAREA(IORamM,RamS))) goto read_err;
+
+	// A saved key press has no matching host key-up after reopening.
+	ZeroMemory(Chipset.Keyboard_Row,sizeof(Chipset.Keyboard_Row));
+	Chipset.IR15X = 0;
+	ScanKeyboard(TRUE,FALSE);
+	ReloadButtons(Chipset.Keyboard_Row,ARRAYSIZEOF(Chipset.Keyboard_Row));
+
+	LoadBreakpointList(hFile);				// load debugger breakpoint list
+
+	SetDocumentFile(hFile,szFilename);
+	bDocumentAvail = TRUE;					// document available
+	return TRUE;
+
+read_err:
+	AbortMessage(_T("This file must be truncated, and cannot be loaded."));
+restore:
+	if (INVALID_HANDLE_VALUE != hFile)		// close if valid handle
+		CloseHandle(hFile);
+	CancelReplacement(hadDocument);
+	return FALSE;
+	#undef CHECKAREA
+}
+
+// The trailer is optional. Ignore missing, incompatible or incomplete lists.
+WORD ReadBreakpointTable(HANDLE hFile, BP_T *table)
+{
+	WORD count, size;
+	if (!hFile || !ReadBlock(hFile,&count,sizeof(count)) || count > MAXBREAKPOINTS ||
+		!ReadBlock(hFile,&size,sizeof(size)) || size != sizeof(*table) ||
+		!ReadBlock(hFile,table,count * size))
+		return 0;
+	return count;
+}
+
+static BOOL WriteBlock(HANDLE hFile, const VOID *data, DWORD size)
+{
+	DWORD written;
+	return WriteFile(hFile,data,size,&written,NULL) && written == size;
+}
+
+BOOL WriteBreakpointTable(HANDLE hFile, const BP_T *table, WORD count)
+{
+	WORD size = sizeof(*table);
+	if (!count) return TRUE;				// no trailer for an empty list
+	return WriteBlock(hFile,&count,sizeof(count))
+		&& WriteBlock(hFile,&size,sizeof(size))
+		&& WriteBlock(hFile,table,count * size);
+}
+
+static BOOL WriteDocument(HANDLE hFile)
+{
+	DWORD size = sizeof(Chipset);
+	UINT length;
+	WINDOWPLACEMENT wndpl;
+#if defined _UNICODE
+	CHAR name[MAX_PATH];
+	// The file stores a byte count. Check the conversion before writing anything.
+	length = WideCharToMultiByte(CP_ACP,0,szCurrentKml,-1,name,sizeof(name),NULL,NULL);
+	if (!length) return FALSE;
+	--length;								// exclude the terminator
+#else
+	LPCTSTR name = szCurrentKml;
+	length = lstrlen(name);
+#endif
+
+	wndpl.length = sizeof(wndpl);
+	if (!GetWindowPlacement(hWnd,&wndpl)) return FALSE;
+	Chipset.nPosX = (SWORD) wndpl.rcNormalPosition.left;
+	Chipset.nPosY = (SWORD) wndpl.rcNormalPosition.top;
+	if (!CrcRom(&Chipset.wRomCrc)) return FALSE;
+
+	return SetFilePointer(hFile,0,NULL,FILE_BEGIN) == 0
+		&& WriteBlock(hFile,bySignature,sizeof(bySignature))
+		&& WriteBlock(hFile,&length,sizeof(length))
+		&& WriteBlock(hFile,name,length)
+		&& WriteBlock(hFile,&size,sizeof(size))
+		&& WriteBlock(hFile,&Chipset,size)
+		&& (!EXTMEM || WriteBlock(hFile,pbyRamExt,EXTMEM))
+		&& SaveBreakpointList(hFile)
+		&& SetEndOfFile(hFile);
+}
+
+BOOL SaveDocument(VOID)
+{
+	if (!hCurrentFile) return FALSE;
+	if (WriteDocument(hCurrentFile)) return TRUE;
+	AbortMessage(_T("Could not write into file !"));
+	return FALSE;
+}
+
+BOOL SaveDocumentAs(LPCTSTR szFilename)
+{
+	HANDLE hFile;
+
+	// The open file denies other writers, including a second handle of our own.
+	if (hCurrentFile)
+	{
+		TCHAR path[MAX_PATH];
+		DWORD n = GetFullPathName(szCurrentFilename,ARRAYSIZEOF(path),path,NULL);
+		if (lstrcmpi(szCurrentFilename,szFilename) == 0 ||
+			(n && n < ARRAYSIZEOF(path) && lstrcmpi(path,szFilename) == 0))
+			return SaveDocument();
+	}
+
+	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);
+	if (hFile == INVALID_HANDLE_VALUE)
+	{
+		AbortMessage(_T("Could not open the file for writing."));
+		return FALSE;
+	}
+	if (!WriteDocument(hFile))
+	{
+		CloseHandle(hFile);
+		AbortMessage(_T("Could not write into file !"));
+		return FALSE;
+	}
+	SetDocumentFile(hFile,szFilename);
+	return TRUE;
+}
+
+
+//################
+//#
+//#    Backup
+//#
+//################
+
+static LPBYTE CopyRam(LPBYTE data, DWORD size)
+{
+	LPBYTE copy = (LPBYTE) malloc(size);
+	if (copy) CopyMemory(copy,data,size);
+	else AbortMessage(_T("Memory Allocation Failure."));
+	return copy;
+}
+
+BOOL SaveBackup(VOID)
+{
+	return SaveBackupFrom(szEmuDirectory);
+}
+
+static BOOL SaveBackupFrom(LPCTSTR directory)
+{
+	WINDOWPLACEMENT wndpl;
+	LPBYTE ram = NULL;
+
+	if (!bDocumentAvail) return FALSE;
+
+	_ASSERT(nState != SM_RUN);				// emulation engine is running
+
+	// Allocate first so a failure preserves both the live RAM and the previous backup.
+	if (EXTMEM && !(ram = CopyRam(pbyRamExt,EXTMEM))) return FALSE;
+
+	// save window position
+	_ASSERT(hWnd);							// window open
+	wndpl.length = sizeof(wndpl);			// update saved window position
+	GetWindowPlacement(hWnd, &wndpl);
+	Chipset.nPosX = (SWORD) wndpl.rcNormalPosition.left;
+	Chipset.nPosY = (SWORD) wndpl.rcNormalPosition.top;
+
+	lstrcpy(szBackupFilename, szCurrentFilename);
+	lstrcpy(szBackupKml, szCurrentKml);
+	lstrcpy(szBackupDirectory,directory);
+	free(pbyBackupRamExt);
+	pbyBackupRamExt = ram;
+	CopyMemory(&BackupChipset,&Chipset,sizeof(Chipset));
+	CreateBackupBreakpointList();
+	bBackup = TRUE;
+	return TRUE;
+}
+
+BOOL RestoreBackup(VOID)
+{
+	BOOL bDbgOpen;
+	LPBYTE ram = NULL;
+	DWORD size = BackupChipset.Ext1Size + BackupChipset.Ext2Size;
+
+	if (!bBackup) return FALSE;
+	if (size && !(ram = CopyRam(pbyBackupRamExt,size))) return FALSE;
+
+	bDbgOpen = (nDbgState != DBG_OFF);		// debugger window open?
+	ResetDocument();
+	// need chipset for contrast setting in InitKML()
+	Chipset.contrast = BackupChipset.contrast;
+	lstrcpy(szEmuDirectory,szBackupDirectory);
+	if (!InitKML(szBackupKml,TRUE))
+	{
+		free(ram);
+		return FALSE;
+	}
+	lstrcpy(szCurrentKml, szBackupKml);
+	lstrcpy(szCurrentFilename, szBackupFilename);
+	if (szCurrentFilename[0])
+	{
+		hCurrentFile = CreateFile(szCurrentFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+		if (hCurrentFile == INVALID_HANDLE_VALUE)
+		{
+			hCurrentFile = NULL;
+			szCurrentFilename[0] = 0;
+		}
+	}
+	CopyMemory(&Chipset, &BackupChipset, sizeof(Chipset));
+	pbyRamExt = ram;
+	ReloadButtons(Chipset.Keyboard_Row,ARRAYSIZEOF(Chipset.Keyboard_Row));
+	SetWindowPathTitle(szCurrentFilename);	// update window title line
+	SetWindowLocation(hWnd,Chipset.nPosX,Chipset.nPosY);
+	RestoreBackupBreakpointList();			// restore the debugger breakpoint list
+	if (bDbgOpen) OnToolDebug();			// reopen the debugger
+	bDocumentAvail = TRUE;
+	return TRUE;
+}
+
+BOOL ResetBackup(VOID)
+{
+	if (!bBackup) return FALSE;
+	szBackupFilename[0] = 0;
+	szBackupKml[0] = 0;
+	szBackupDirectory[0] = 0;
+	if (pbyBackupRamExt)
+	{
+		free(pbyBackupRamExt);
+		pbyBackupRamExt = NULL;
+	}
+	ZeroMemory(&BackupChipset,sizeof(BackupChipset));
+	bBackup = FALSE;
+	return TRUE;
+}

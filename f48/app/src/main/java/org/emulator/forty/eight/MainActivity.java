@@ -166,7 +166,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             getWindow().setStatusBarContrastEnforced(false);
             getWindow().setNavigationBarContrastEnforced(false);
         }
-        setContentView(R.layout.activity_main);
+        setContentView(R.layout.f48_activity_main);
         drawer = findViewById(R.id.drawer_layout);
         org.emulator.calculator.EdgeGesture.keepLeftEdgeForTheSideMenu(drawer);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -250,7 +250,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
         fragmentPrinterSimulator.setPrinterSimulator(printerSimulator);
         printerSimulator.setOnPrinterOutOfPaperListener((currentLine, maxLine, currentPixelRow, maxPixelRow) -> runOnUiThread(
-                () -> Toast.makeText(MainActivity.this, String.format(Locale.US, getString(R.string.message_printer_out_of_paper), maxLine, maxPixelRow), Toast.LENGTH_LONG).show()
+                () -> Toast.makeText(MainActivity.this, String.format(Locale.US, getString(R.string.f48_message_printer_out_of_paper), maxLine, maxPixelRow), Toast.LENGTH_LONG).show()
                 )
         );
 
@@ -350,7 +350,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             }
         }
         Bitmap face = mainScreenView.getBitmap();
-        android.graphics.drawable.Icon icon = android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher);
+        android.graphics.drawable.Icon icon = android.graphics.drawable.Icon.createWithResource(this, R.mipmap.f48_ic_launcher);
         if (face != null && face.getWidth() > 0 && face.getHeight() > 0) {
             Bitmap thumbnail = Bitmap.createBitmap(108, 108, Bitmap.Config.ARGB_8888);
             android.graphics.Canvas canvas = new android.graphics.Canvas(thumbnail);
@@ -371,13 +371,20 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         showAlert(getString(R.string.shortcut_failed), false);
     }
 
+    // New calculator: one list of all models, owned by the app's first screen.
+    private void openModelList() {
+        startActivity(new Intent().setClassName(getPackageName(), "org.emuplus.app.ModelListActivity"));
+    }
+
     private boolean openFaceShortcut(Intent intent, boolean running) {
-        if (intent == null || !FaceShortcuts.OPEN_FACE.equals(intent.getAction())) return false;
-        String script = intent.getStringExtra(FaceShortcuts.EXTRA_KML);
-        String folder = intent.getStringExtra(FaceShortcuts.EXTRA_FOLDER);
+        // org.emuplus.action.NEW_FACE: the model list asks for a new calculator with a bundled face.
+        boolean fresh = intent != null && "org.emuplus.action.NEW_FACE".equals(intent.getAction());
+        if (intent == null || !(fresh || FaceShortcuts.OPEN_FACE.equals(intent.getAction()))) return false;
+        String script = fresh ? intent.getStringExtra("script") : intent.getStringExtra(FaceShortcuts.EXTRA_KML);
+        String folder = fresh ? "" : intent.getStringExtra(FaceShortcuts.EXTRA_FOLDER);
         if (script == null || script.isEmpty() || folder == null) return false;
         // MainActivity is exported: open only faces this app pinned itself.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !FaceShortcuts.isPinned(this, script, folder)) {
+        if (!fresh && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !FaceShortcuts.isPinned(this, script, folder))) {
             Log.w(TAG, "Ignoring a face shortcut that is not pinned by this app");
             return false;
         }
@@ -677,7 +684,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         // Handle navigation view item clicks here.
         int id = item.getItemId();
         if (id == R.id.nav_new) {
-            OnFileNew();
+            openModelList();
         } else if (id == R.id.nav_open) {
             OnFileOpen();
         } else if (id == R.id.nav_save) {
@@ -1007,7 +1014,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("*/*");
-            intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.filename) + "-state.e48");
+            intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.f48_filename) + "-state.e48");
 	        saveWhenLaunchingActivity = false;
             startActivityForResult(intent, INTENT_GETOPENFILENAME);
         });
@@ -1020,7 +1027,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
         int model = NativeLib.getCurrentModel();
-        String emuXX = getString(R.string.filename);
+        String emuXX = getString(R.string.f48_filename);
         String filename = emuXX + "-state.e48";
         switch (model) {
             case 'S': //HP48SX
@@ -1099,7 +1106,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.filename) + "-object.hp");
+        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.f48_filename) + "-object.hp");
 	    saveWhenLaunchingActivity = false;
         startActivityForResult(intent, INTENT_OBJECT_LOAD);
     }
@@ -1123,7 +1130,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.filename) + "-object.hp");
+        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.f48_filename) + "-object.hp");
 	    saveWhenLaunchingActivity = false;
         startActivityForResult(intent, INTENT_OBJECT_SAVE);
     }
@@ -1135,7 +1142,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             final String[] objectsToSave = NativeLib.getObjectsToSave();
             objectsToSaveItemChecked = new boolean[objectsToSave.length];
             new AlertDialog.Builder(MainActivity.this)
-                    .setTitle(getResources().getString(R.string.message_object_save_program))
+                    .setTitle(getResources().getString(R.string.f48_message_object_save_program))
                     .setMultiChoiceItems(objectsToSave, null, (dialog, which, isChecked) -> objectsToSaveItemChecked[which] = isChecked).setPositiveButton("OK", (dialog, id) -> {
                         //NativeLib.onObjectSave(url);
                         SaveObject();
@@ -1148,7 +1155,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         Bitmap bitmapScreen = mainScreenView.getBitmap();
         if(bitmapScreen == null)
             return;
-        String imageFilename = getString(R.string.filename) + "-" + new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
+        String imageFilename = getString(R.string.f48_filename) + "-" + new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
         try {
             File storagePath = new File(this.getExternalCacheDir(), "");
             File imageFile = File.createTempFile(imageFilename, ".png", storagePath);
@@ -1179,7 +1186,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
         NativeLib.onViewCopy(bitmapScreen);
 
-        String imageFilename = getString(R.string.filename) + "-" + new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
+        String imageFilename = getString(R.string.f48_filename) + "-" + new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
         try {
             File storagePath = new File(this.getExternalCacheDir(), "");
             File imageFile = File.createTempFile(imageFilename, ".png", storagePath);
@@ -1344,7 +1351,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private void OnCreateRAMCard() {
         String[] stringArrayRAMCards = getResources().getStringArray(R.array.ram_cards);
         new AlertDialog.Builder(MainActivity.this)
-                .setTitle(getResources().getString(R.string.create_ram_card_title))
+                .setTitle(getResources().getString(R.string.f48_create_ram_card_title))
                 .setItems(stringArrayRAMCards, (dialog, which) -> {
                     Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                     intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1472,7 +1479,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.filename) + "-macro.mac");
+        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.f48_filename) + "-macro.mac");
 	    saveWhenLaunchingActivity = false;
         startActivityForResult(intent, INTENT_MACRO_SAVE);
     }
@@ -1481,7 +1488,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.filename) + "-macro.mac");
+        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.f48_filename) + "-macro.mac");
 	    saveWhenLaunchingActivity = false;
         startActivityForResult(intent, INTENT_MACRO_LOAD);
     }
@@ -1862,7 +1869,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 						String description;
 						if(currentKml != null) {
 							if(kmlScriptFolder != null)
-								description = String.format(Locale.US, getString(R.string.message_open_kml_not_found_description3), currentKml, kmlScriptFolder);
+								description = String.format(Locale.US, getString(R.string.f48_message_open_kml_not_found_description3), currentKml, kmlScriptFolder);
 							else
 								description = String.format(Locale.US, getString(R.string.message_open_kml_not_found_description2), currentKml);
 						} else
@@ -1890,7 +1897,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         String url = saveAs == null ? NativeLib.getCurrentFilename() : saveAs.getDataString();
         int result = saveAs == null ? NativeLib.onFileSave() : NativeLib.onFileSaveAs(url);
         if (!finishSave(result, () -> documentSaved(url, saveAs), next))
-            showAlert(getString(R.string.message_state_save_failed), true);
+            showAlert(getString(R.string.f48_message_state_save_failed), true);
     }
 
     // New, Open and Close must leave the current calculator intact if the core couldn't save it.
@@ -1912,7 +1919,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         }
         String flash = settings.getString("settings_flash_port2", null);
         if (flash != null && !flash.isEmpty())
-            showAlert(getString(R.string.message_state_and_flash_saved, getFilenameFromURL(url), getFilenameFromURL(flash)));
+            showAlert(getString(R.string.f48_message_state_and_flash_saved, getFilenameFromURL(url), getFilenameFromURL(flash)));
         else
             showAlert(getString(R.string.message_state_saved, getFilenameFromURL(url)));
     }

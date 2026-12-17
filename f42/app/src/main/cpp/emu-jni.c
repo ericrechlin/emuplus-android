@@ -737,7 +737,7 @@ static int openStateFile(const char *filename) {
     return FALSE;
 }
 
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileOpen(JNIEnv *env, jobject thisz, jstring stateFilename, jstring kmlFolder) {
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JNIEnv *env, jobject thisz, jstring stateFilename, jstring kmlFolder) {
     char filename[MAX_PATH], folder[MAX_PATH] = "assets/calculators/";
     if (!readPath(env, stateFilename, filename) || (kmlFolder && !readPath(env, kmlFolder, folder))) {
         strcpy(szKmlLog, "Invalid or excessively long file path.");
@@ -760,7 +760,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileOpen(JNIEnv 
     return result;
 }
 
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileSave(JNIEnv *env, jobject thisz) {
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_saveStateByPath(JNIEnv *env, jobject thisz) {
     // szBufferFilename must be set before calling that!!!
     BOOL result = FALSE;
     if (bDocumentAvail)
@@ -772,7 +772,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileSave(JNIEnv 
     }
     return result;
 }
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileSaveAs(JNIEnv *env, jobject thisz, jstring newStateFilename) {
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_saveStateAsByPath(JNIEnv *env, jobject thisz, jstring newStateFilename) {
     if (!bDocumentAvail || !readPath(env, newStateFilename, szBufferFilename)) return FALSE;
     SwitchToState(SM_INVALID);
     BOOL result = SaveDocumentAs(szBufferFilename);

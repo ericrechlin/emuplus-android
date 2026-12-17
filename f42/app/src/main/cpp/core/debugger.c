@@ -3333,62 +3333,30 @@ static BOOL OnInfoIntr(HWND hDlg)
 //
 VOID LoadBreakpointList(HANDLE hFile)		// NULL = clear breakpoint list
 {
-	DWORD lBytesRead = 0;
+	WORD count,size;
+	DWORD bytes,read;
 
-	// read number of breakpoints
-	if (hFile) ReadFile(hFile, &wBreakpointCount, sizeof(wBreakpointCount), &lBytesRead, NULL);
-
-	// breakpoints found
-	if (lBytesRead == sizeof(wBreakpointCount) && wBreakpointCount < ARRAYSIZEOF(sBreakpoint))
-	{
-		WORD wBreakpointSize;
-
-		// read size of one breakpoint
-		ReadFile(hFile, &wBreakpointSize, sizeof(wBreakpointSize), &lBytesRead, NULL);
-		if (lBytesRead == sizeof(wBreakpointSize) && wBreakpointSize == sizeof(sBreakpoint[0]))
-		{
-			// read breakpoints
-			ReadFile(hFile, sBreakpoint, wBreakpointCount * sizeof(sBreakpoint[0]), &lBytesRead, NULL);
-			_ASSERT(lBytesRead == wBreakpointCount * sizeof(sBreakpoint[0]));
-		}
-		else								// changed breakpoint structure
-		{
-			wBreakpointCount = 0;			// clear breakpoint list
-		}
-	}
-	else									// no breakpoints or breakpoint buffer too small
-	{
-		wBreakpointCount = 0;				// clear breakpoint list
-	}
-	return;
+	// Missing or incomplete optional data means no breakpoints.
+	wBreakpointCount = 0;
+	if (!hFile || !ReadFile(hFile,&count,sizeof(count),&read,NULL) ||
+		read != sizeof(count) || !count || count > ARRAYSIZEOF(sBreakpoint)) return;
+	if (!ReadFile(hFile,&size,sizeof(size),&read,NULL) ||
+		read != sizeof(size) || size != sizeof(sBreakpoint[0])) return;
+	bytes = count * size;
+	if (ReadFile(hFile,sBreakpoint,bytes,&read,NULL) && read == bytes)
+		wBreakpointCount = count;
 }
 
 //
 // save breakpoint list
 //
-VOID SaveBreakpointList(HANDLE hFile)
+BOOL SaveBreakpointList(HANDLE hFile)
 {
-	if (wBreakpointCount)					// defined breakpoints
-	{
-		DWORD lBytesWritten;
-
-		WORD wBreakpointSize = sizeof(sBreakpoint[0]);
-
-		_ASSERT(hFile);						// valid file pointer?
-
-		// write number of breakpoints
-		WriteFile(hFile, &wBreakpointCount, sizeof(wBreakpointCount), &lBytesWritten, NULL);
-		_ASSERT(lBytesWritten == sizeof(wBreakpointCount));
-
-		// write size of one breakpoint
-		WriteFile(hFile, &wBreakpointSize, sizeof(wBreakpointSize), &lBytesWritten, NULL);
-		_ASSERT(lBytesWritten == sizeof(wBreakpointSize));
-
-		// write breakpoints
-		WriteFile(hFile, sBreakpoint, wBreakpointCount * sizeof(sBreakpoint[0]), &lBytesWritten, NULL);
-		_ASSERT(lBytesWritten == wBreakpointCount * sizeof(sBreakpoint[0]));
-	}
-	return;
+	WORD size = sizeof(sBreakpoint[0]);
+	if (!wBreakpointCount) return TRUE;
+	return WriteDocumentBytes(hFile,&wBreakpointCount,sizeof(wBreakpointCount)) &&
+		   WriteDocumentBytes(hFile,&size,sizeof(size)) &&
+		   WriteDocumentBytes(hFile,sBreakpoint,wBreakpointCount * size);
 }
 
 //

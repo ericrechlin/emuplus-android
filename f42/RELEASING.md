@@ -12,7 +12,7 @@ The main app (`org.emu42.plus`) and Photo Faceplates (`org.emu42.plus.photofaces
 
 ## Release checklist
 
-1. **Checks:** `tools/check.sh --release` passes. It runs the catalog, core-checksum, version and tool checks, the vendored face renderer check, the core provenance check (`docs/plans/core-on-main.md`) and the JVM unit tests. There is no hosted CI: this local check is the gate.
+1. **Checks:** `tools/check.sh --release` passes. It runs the catalog, core-checksum, version and tool checks, the vendored face renderer check, the core provenance check and the JVM unit tests. There is no hosted CI: this local check is the gate.
 2. **Version:** in `version.properties`, give a preview the next preview number (a count shared with Windows); a public release sets `preview` to 0, and a faceplate-only public update raises `face`. Tag the release `plus-<versionName>`, for example `plus-1.33.0.0-preview4`. Raise `photoVersionCode`/`photoVersionName` only if `photofaces/src` changed. Then `python3 tools/check_version.py --release`.
 3. **Build:** from a clean clone, follow `README.md`: `tools/catalog.py`, the core checksums, the Gradle unit tests and release builds (with `--no-build-cache`, so nothing comes from the build cache), then `python3 tools/package.py dist --source`. `package.py` refuses native libraries that aren't 16 KB-aligned.
 4. **Sign** both APKs in `dist` with `apksigner sign`, using the release key: v1, v2 and v3 schemes, the same key for both.

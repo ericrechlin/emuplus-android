@@ -269,13 +269,9 @@ BOOL FaceTerminalSize(INT *pnCols, INT *pnRows)
 	return terminal;
 }
 
+// The script's parser has checked and packed the six components (KML.C)
 void FaceTerminalColors(UINT ink, UINT glass)
 {
-	if (ink > 0xffffff || glass > 0xffffff)
-	{
-		KmlLog(_T("TerminalColors expects two 24-bit RGB values."));
-		return;
-	}
 	terminalStyle.ink = ink;
 	terminalStyle.glass = glass;
 	terminalStyle.hasColors = TRUE;

@@ -140,6 +140,7 @@ extern VOID MouseMovesTo(UINT nFlags, DWORD x, DWORD y);
 extern INT  KmlButtonAt(DWORD x, DWORD y);
 extern VOID KmlReleaseButton(UINT nId);
 extern VOID RunKey(BYTE nId, BOOL bPressed);
+extern BOOL     IsKeyMapped(BYTE nId);
 extern VOID PlayKey(UINT nOut, UINT nIn, BOOL bPressed);
 extern BOOL InitKML(LPCTSTR szFilename, BOOL bNoLog);
 extern VOID KillKML(VOID);

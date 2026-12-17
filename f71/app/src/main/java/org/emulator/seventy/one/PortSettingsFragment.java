@@ -832,7 +832,7 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.filename) + "rom.bin");
+        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.f71_filename) + "rom.bin");
         startActivityForResult(intent, INTENT_OPEN_ROM);
     }
 
@@ -843,7 +843,7 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.filename) + "-ram.bin");
+        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.f71_filename) + "-ram.bin");
         startActivityForResult(intent, INTENT_DATA_LOAD);
     }
     private void OnPortCfgDataSave(int portModuleIndex) {
@@ -852,7 +852,7 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.filename) + "-ram.bin");
+        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.f71_filename) + "-ram.bin");
         // INTENT_DATA_SAVE, not INTENT_OPEN_ROM: the ROM handler would just
         // overwrite the module file name and never call dataSave().
         startActivityForResult(intent, INTENT_DATA_SAVE);

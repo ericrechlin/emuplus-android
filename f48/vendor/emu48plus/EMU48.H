@@ -281,6 +281,9 @@ extern PATCHRESULT PatchRom(LPCTSTR szFilename);
 extern BOOL    CrcRom(WORD *pwChk);
 extern BOOL    MapRom(LPCTSTR szFilename);
 extern VOID    UnmapRom(VOID);
+// Model G shares one Saturn/ROM type. The KML class selects the 32 KB HP 48G.
+#define CLASS_48G 32
+extern BOOL    Is48G(VOID);
 extern BOOL    MapPort2(LPCTSTR szFilename);
 extern VOID    UnmapPort2(VOID);
 extern VOID    ResetDocument(VOID);
@@ -356,6 +359,8 @@ extern VOID GetBatteryState(BOOL *pbLBI, BOOL *pbVLBI);
 
 // Keyboard.c
 extern DWORD dwKeyMinDelay;
+extern BOOL  bKeyboardPc;
+extern DWORD dwKeyboardPcRun;
 extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
 extern VOID  KeyboardEvent(BOOL bPress, UINT out, UINT in);
 

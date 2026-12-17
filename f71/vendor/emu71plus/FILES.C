@@ -882,9 +882,6 @@ BOOL OpenDocument(LPCTSTR szFilename)
 		if (!DisplayChooseKml(Chipset.type,szCurrentKml))
 			goto restore;
 	}
-	// reload old button state
-	ReloadButtons(Chipset.Keyboard_Row,ARRAYSIZEOF(Chipset.Keyboard_Row));
-
 	if (Chipset.bExtModulesPlugged)			// ports plugged
 	{
 		PORTPLUG sExtPlugInfo;				// port plugged info
@@ -1134,6 +1131,12 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	}
 
 	EnsureTerminalHpil();					// a Large Screen saved without the HP-IL interface gets it
+	// A saved key press has no matching host key-up after reopening.
+	ZeroMemory(Chipset.Keyboard_Row,sizeof(Chipset.Keyboard_Row));
+	Chipset.IR15X = 0;
+	ScanKeyboard(TRUE,FALSE);
+	ReloadButtons(Chipset.Keyboard_Row,ARRAYSIZEOF(Chipset.Keyboard_Row));
+
 	LoadBreakpointList(hFile);				// load debugger breakpoint list
 	LoadScreenState(hFile);					// what the Large Screen showed
 

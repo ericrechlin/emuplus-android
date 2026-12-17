@@ -8,7 +8,7 @@ The emu71-terminal patch adds what the Large Screen needs from the rasterizer:
 `np_raster_text_vertical_bounds` for the key hints, `np_raster_mono_atlas`
 for the terminal fonts, and the `NP_FACE_SSE2_IMPL` define of the SSE2
 entry points. It goes away once Nonpareil has these functions
-([plan](../docs/plans/face-engine-upstream.md)).
+(see cores/README.md).
 
 The Makefile defines NP_FACE_EMBED to compile the portable face API. FACE.C
 uses it for full frames and key tiles. FACEWIN.C binds that artwork to KML,

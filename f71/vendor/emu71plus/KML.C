@@ -1628,6 +1628,7 @@ static KmlLine* InitLcd(KmlBlock* pBlock)
 			nLcdZoom = (UINT) pLine->nParam[0];
 			if (nLcdZoom == 0)
 				nLcdZoom = 1;
+			nLcdyZoom = (UINT) -1;			// Zoom sets both axes
 			break;
 		case TOK_ZOOMXY:
 			if ((nLcdZoom = (UINT) pLine->nParam[0]) == 0)
@@ -2624,6 +2625,39 @@ VOID MouseButtonUpAt(UINT nFlags, DWORD x, DWORD y)
 	uButtonClicked = 0;
 	return;
 	UNREFERENCED_PARAMETER(nFlags);
+}
+
+// Plus: on a touch screen each finger holds its own key, as on
+// the calculator (ALPHA or a shift held by one finger while another types).
+// MouseButtonUpAt releases every key at the first finger up, so a touch
+// front end asks which button a finger went down on and releases only that
+// one when the finger lifts. The Windows front end doesn't use these.
+INT KmlButtonAt(DWORD x, DWORD y)			// the button MouseButtonDownAt presses, or -1
+{
+	UINT i;
+	for (i=0; i<nButtons; i++)
+	{
+		if (ClipButton(x,y,i)) return (INT) i;
+	}
+	return -1;
+}
+
+VOID KmlReleaseButton(UINT nId)				// release this button only
+{
+	UINT i;
+	if (nId >= nButtons) return;
+	ReleaseButton(nId);
+	if (bClicking && uButtonClicked == nId)	// its virtual or nohold click is done
+	{
+		bClicking = FALSE;
+		uButtonClicked = 0;
+	}
+	for (i=0; i<nButtons; i++)				// another finger still holds a button?
+	{
+		if (pButton[i].bDown) return;
+	}
+	bKeyPressed = FALSE;					// key not pressed
+	return;
 }
 
 VOID MouseMovesTo(UINT nFlags, DWORD x, DWORD y)

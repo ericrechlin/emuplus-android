@@ -1,0 +1,37 @@
+package org.emulator.calculator;
+
+import android.content.ContentResolver;
+import android.net.Uri;
+
+import java.io.IOException;
+import java.io.OutputStream;
+
+/** A calculator save consists of the native document followed by its Android settings. */
+public enum StateSave {
+    SAVED, STATE_FAILED, SETTINGS_FAILED;
+
+    public static StateSave finish(int nativeResult, Settings settings, ContentResolver resolver,
+                                   String url, Runnable onSaved) {
+        return finish(nativeResult, nativeResult != 0 ? settings.stateFileTail() : null,
+                () -> resolver.openOutputStream(Uri.parse(url), "wa"), onSaved);
+    }
+
+    interface Destination {
+        OutputStream open() throws IOException;
+    }
+
+    static StateSave finish(int nativeResult, byte[] tail, Destination destination, Runnable onSaved) {
+        if (nativeResult == 0) return STATE_FAILED;
+        if (tail == null) return SETTINGS_FAILED;
+        try (OutputStream output = destination.open()) {
+            if (output == null) return SETTINGS_FAILED;
+            output.write(tail);
+            output.flush();
+        } catch (IOException | SecurityException | IllegalArgumentException | IllegalStateException e) {
+            e.printStackTrace();
+            return SETTINGS_FAILED;
+        }
+        onSaved.run();
+        return SAVED;
+    }
+}

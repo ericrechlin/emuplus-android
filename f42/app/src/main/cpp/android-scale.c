@@ -1,0 +1,269 @@
+/* Connect the portable Windows face frame to the Android bitmap and touch surface. */
+#include "core/pch.h"
+#include "core/Emu42.h"
+#include "core/scale.h"
+#include "core/scalewin.h"
+#include "core/face.h"
+#include "core/kml.h"
+#include <sys/stat.h>
+#include <math.h>
+
+BOOL bAllowScaling, bLockOrientation, bLockProportions, bScaleScreenSmoothly;
+BOOL bSnapToInteger, bAllowScreenPixelStretching, bAllowDigitSpacingStretching;
+INT nFaceLeft, nFaceTop;
+
+static ScaleFrame frame;
+static ScaleSurface surface;
+static ScaleButton buttons[256];
+static ScaleAnnunciator annunciators[ARRAYSIZEOF(pAnnunciator)];
+typedef struct {
+    ScaleLcd lcd;
+    BYTE dots[137 * 32], indicators[ARRAYSIZEOF(pAnnunciator)];
+    WORD segments[ARRAYSIZEOF(pAnnunciator)];
+} AndroidDisplay;
+
+static AndroidDisplay display;
+static struct { BOOL set, lit; DWORD color; } annState[ARRAYSIZEOF(pAnnunciator)];
+static int viewWidth, viewHeight;
+static BOOL dirty;
+
+BOOL ScaleIsActive(void) { return frame.face != NULL; }
+
+BOOL ScaleKmlStart(LPCTSTR name, INT mul, INT div) {
+    if (!FaceSkinActive()) return FALSE;
+    frame.face = FaceSkinStart();
+    if (!frame.face) return FALSE;
+    frame.out = &surface;
+    frame.ann = annunciators;
+    frame.btn = buttons;
+    dirty = TRUE;
+    return TRUE;
+}
+
+VOID ScaleKmlStop(void) {
+    FaceSkinStop();
+    memset(&frame, 0, sizeof(frame));
+    memset(&surface, 0, sizeof(surface));
+    memset(annState, 0, sizeof(annState));
+    memset(&display, 0, sizeof(display));
+}
+
+void AndroidFaceSize(int *width, int *height) {
+    if (!ScaleIsActive() || viewWidth < 64 || viewHeight < 64) return;
+    double fit = fmin((double)viewWidth / *width, (double)viewHeight / *height);
+    /* A raster smaller than the device LCD grid cannot serve every model. */
+    fit = fmax(fit, fmin(1.0, fmax(320.0 / *width, 320.0 / *height)));
+    *width = max(64,(int)lround(*width * fit));
+    *height = max(64,(int)lround(*height * fit));
+}
+
+static void Layout(void) {
+    frame.map.rx = frame.map.ry = ScaleRatioMake(1, 1);
+    frame.bgRect = (ScaleRect){0, 0, surface.w, surface.h};
+    frame.nAnn = GetKmlAnnunciators(annunciators, ARRAYSIZEOF(annunciators));
+    BOOL anyOpaque = FALSE;
+    for (int i = 0; i < frame.nAnn; ++i)
+        if (annunciators[i].mode != SCALE_MODE_TRANSPARENT) anyOpaque = TRUE;
+    frame.segmentCell = (ScaleRect){0};
+    for (int i = 0; i < frame.nAnn; ++i) {
+        ScaleRect *pos = &annunciators[i].pos;
+        if (frame.lcd.annInLcd) {
+            pos->x += nLcdX;
+            pos->y += nLcdY;
+            if (anyOpaque && annunciators[i].mode == SCALE_MODE_TRANSPARENT)
+                annunciators[i].mode = SCALE_MODE_OPAQUE;
+        }
+        annunciators[i].color = annState[i].color;
+        annunciators[i].on = ScaleAnnunciatorOn(annunciators[i].mode, annState[i].set,
+                                                annState[i].lit, annState[i].color);
+        if (frame.lcd.kind == SCALE_LCD_ART && i < 9 && !ScaleIsEmpty(*pos))
+            frame.segmentCell = ScaleIsEmpty(frame.segmentCell) ? *pos : ScaleUnion(frame.segmentCell, *pos);
+    }
+    FaceFrameLayout(&frame, 1);
+    if (frame.lcd.cells > 1) {
+        ScaleFrame digits = frame;
+        digits.map.rx = ScaleRatioMake(surface.w,nBackgroundW);
+        digits.map.ry = ScaleRatioMake(surface.h,nBackgroundH);
+        ScaleLayoutFrame(&digits, 1);
+        frame.layout = digits.layout;
+        frame.lcdMap = digits.lcdMap;
+    }
+    FaceImportAnnunciators(annunciators,frame.nAnn,&frame);
+    frame.nBtn = GetKmlButtons(buttons, ARRAYSIZEOF(buttons));
+    for (int i = 0; i < frame.nBtn; ++i)
+        buttons[i].onLcd = ScaleMostlyOnLcd(buttons[i].pos,frame.lcd.src);
+    FaceImportButtons(buttons,frame.nBtn,&frame);
+}
+
+extern BOOL AndroidTransparentPixel(DWORD rgba);
+
+static ScalePixel rgba(ScalePixel rgb) {
+    return 0xff000000 | ((rgb & 255) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 255);
+}
+
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_renderFace(JNIEnv *env,jclass type,jobject bitmap) {
+    if (!ScaleIsActive() || !bitmap) return;
+    AndroidBitmapInfo info;
+    if (AndroidBitmap_getInfo(env,bitmap,&info) || !FaceFrameSizeValid(info.width,info.height)) return;
+    EnterCriticalSection(&csGDILock);
+    BOOL resize = surface.w != (int)info.width || surface.h != (int)info.height;
+    if ((dirty || resize) && !AndroidBitmap_lockPixels(env,bitmap,(void **)&surface.pix)) {
+        surface.w = info.width;
+        surface.h = info.height;
+        surface.pitch = info.stride/4;
+        GetScaledLcd(&frame.lcd);
+        if (resize) Layout();
+        if (frame.lcd.kind == SCALE_LCD_DOTS) {
+            frame.lcd.dots = display.dots;
+            if (frame.lcd.cells > 1)
+                for (int i = 0; i < frame.nAnn; ++i) {
+                    annunciators[i].on = display.indicators[i];
+                    annunciators[i].color = frame.lcd.on;
+                }
+        }
+        if (frame.lcd.segmentDigits) frame.lcd.segmentDigits = display.segments;
+        FaceFramePaint(&frame,&frame.bgRect);
+        const ScaleLcd *lcd = &frame.lcd;
+        const ScaleLcdLayout *l = &frame.layout;
+        for (int c = 0; lcd->cells > 1 && c < lcd->cells; ++c)
+            ScaleDrawGrid(&surface,&frame.bgRect,l->x+c*l->pitch,l->y,l->stepX,l->stepY,
+                          lcd->cellCols,lcd->cellRows,display.dots+c*lcd->cellCols,lcd->stride,lcd->maxLevel,
+                          lcd->on,lcd->off,lcd->opaqueCells);
+        for (int y = 0; y < surface.h; ++y) {
+            ScalePixel *row = surface.pix + y*surface.pitch;
+            for (int x = 0; x < surface.w; ++x) {
+                ScalePixel pixel = rgba(row[x]);
+                row[x] = AndroidTransparentPixel(pixel) ? 0 : pixel;
+            }
+        }
+        AndroidBitmap_unlockPixels(env,bitmap);
+        surface.pix = NULL;
+        dirty = FALSE;
+    }
+    LeaveCriticalSection(&csGDILock);
+}
+
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setViewport(JNIEnv *env,jclass type,jint w,jint h) {
+    if (!FaceFrameSizeValid(w,h)) return;
+    viewWidth = w;
+    viewHeight = h;
+    if (ScaleIsActive()) mainViewResizeCallback(nBackgroundW,nBackgroundH);
+}
+
+BOOL AndroidRotateFace(void) {
+    if (!FaceSwitchOrientation(&frame.face)) return FALSE;
+    surface.w = surface.h = 0;
+    dirty = TRUE;
+    return TRUE;
+}
+
+int AndroidLcdMetric(int index) {
+    const ScaleRect *rect = &frame.layout.rect;
+    int values[] = {rect->x, rect->y, rect->w, rect->h};
+    return values[index];
+}
+
+VOID ScaleUpdateWindowStyle(void) {}
+VOID ScaleResizeWindow(void) {}
+VOID ScaleOnSize(int width, int height) {}
+VOID ScaleLcdChanged(void) {
+    // The LCD timer has finished composing this frame. The next tick clears
+    // the dot mask before filling it, so the UI must paint a completed copy.
+    AndroidDisplay next = {0};
+    EnterCriticalSection(&csGDILock);
+    GetScaledLcd(&next.lcd);
+    if (next.lcd.kind == SCALE_LCD_DOTS) GetScaledDots(next.dots, next.indicators);
+    if (next.lcd.segmentDigits)
+        memcpy(next.segments, next.lcd.segmentDigits, sizeof(next.segments));
+    BOOL changed = memcmp(&next, &display, sizeof(next)) != 0;
+    if (changed) {
+        display = next;
+        dirty = TRUE;
+    }
+    LeaveCriticalSection(&csGDILock);
+    if (changed) mainViewUpdateCallback();
+}
+VOID ScaleDrawButton(UINT id, BOOL down) {
+    if (id >= ARRAYSIZEOF(buttons)) return;
+    EnterCriticalSection(&csGDILock);
+    buttons[id].pressed = down;
+    dirty = TRUE;
+    LeaveCriticalSection(&csGDILock);
+    mainViewUpdateCallback();
+}
+VOID ScaleDrawAnnunciator(UINT id, BOOL set, BOOL lit, DWORD color) {
+    if (id >= ARRAYSIZEOF(annunciators)) return;
+    EnterCriticalSection(&csGDILock);
+    annState[id].set = set;
+    annState[id].lit = lit;
+    annState[id].color = color;
+    annunciators[id].on = ScaleAnnunciatorOn(annunciators[id].mode,set,lit,color);
+    annunciators[id].color = color;
+    dirty = TRUE;
+    LeaveCriticalSection(&csGDILock);
+    mainViewUpdateCallback();
+}
+unsigned AndroidTouchKeys(ScaleButton *out, unsigned capacity) {
+    if (!ScaleIsActive()) return GetKmlButtons(out,capacity);
+    unsigned count = min(capacity,(unsigned)frame.nBtn);
+    memcpy(out,buttons,count * sizeof(*out));
+    return count;
+}
+
+BOOL ScaleHitKmlButton(UINT id, UINT x, UINT y) {
+    return id < frame.nBtn && ScaleHitButton(&frame,id,x,y);
+}
+HCURSOR ScaleZoneCursor(INT x, INT y, HCURSOR cursor) { return cursor; }
+VOID AdjustScaleWindowRect(LPRECT rect, DWORD style, BOOL menu) {}
+VOID ScaleSkinSettingsKey(LPCTSTR filename, LPTSTR key) { *key = 0; }
+
+BOOL IntersectRect(LPRECT dst, const RECT *a, const RECT *b) {
+    int left = max(a->left, b->left), right = min(a->right, b->right);
+    int top = max(a->top, b->top), bottom = min(a->bottom, b->bottom);
+    if (right <= left || bottom <= top) return FALSE;
+    SetRect(dst, left, top, right, bottom);
+    return TRUE;
+}
+
+char adaptiveRoot[MAX_PATH], photoRoot[MAX_PATH];
+
+DWORD GetModuleFileName(HINSTANCE module, LPTSTR buf, DWORD size) {
+    return snprintf(buf, size, "%s/Emu42", adaptiveRoot);
+}
+
+DWORD GetFileAttributes(LPCTSTR path) {
+    struct stat st;
+    if (!strncmp(path, "/__emu42_saf__/", 15)) {
+        HANDLE file = CreateFile(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
+        if (file == INVALID_HANDLE_VALUE) return (DWORD)-1;
+        CloseHandle(file);
+        return FILE_ATTRIBUTE_NORMAL;
+    }
+    if (stat(path, &st)) return (DWORD)-1;
+    return S_ISDIR(st.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
+}
+
+DWORD GetEnvironmentVariable(LPCTSTR name, LPTSTR buf, DWORD size) {
+    const char *value = getenv(name);
+    if (!value) return 0;
+    return snprintf(buf, size, "%s", value);
+}
+
+/* FaceApplyKML supplies bottom-up 0x00RRGGBB DIBs. The Android blitter
+ * keeps RGBA bytes in its 32-bit surfaces, including the pressed-key strip. */
+void AndroidFacePixels(HDC dc) {
+    HBITMAP bitmap = GetCurrentObject(dc, OBJ_BITMAP);
+    if (!bitmap || bitmap->androidFacePixels) return;
+    DWORD *pixels = (DWORD *)bitmap->bitmapBits;
+    size_t count = (size_t)bitmap->bitmapInfoHeader->biWidth * abs(bitmap->bitmapInfoHeader->biHeight);
+    for (size_t i = 0; i < count; ++i) {
+        DWORD rgb = pixels[i];
+        pixels[i] = 0xff000000 | ((rgb & 255) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 255);
+    }
+    bitmap->androidFacePixels = TRUE;
+}
+void __real_SetMainBitmap(HDC dc, HBITMAP old);
+void __wrap_SetMainBitmap(HDC dc, HBITMAP old) {
+    AndroidFacePixels(dc);
+    __real_SetMainBitmap(dc, old);
+}

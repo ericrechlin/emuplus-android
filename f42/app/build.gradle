@@ -1,43 +1,15 @@
 apply plugin: 'com.android.application'
 
-// Create a variable called keystorePropertiesFile, and initialize it to your
-// keystore.properties file, in the rootProject folder.
-def keystorePropertiesFile = rootProject.file("keystore.properties")
-def keystoreProperties = new Properties()
-def canSign = false
-if (keystorePropertiesFile.exists()) {
-    canSign = true
-    println("The release flavor will signed in the folder app/build/outputs/apk/release/")
-
-    // Load your keystore.properties file into the keystoreProperties object.
-    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-} else {
-    println("""
-            The keystore.properties file is not found, so, you will not be able to install an unsigned APK in an Android device.
-            Please, in the root folder, create a keystore.jks file with the command:
-            
-            keytool -genkey -keystore ./keystore.jks -keyalg RSA -validity 9125 -alias key0
-            
-            and create the file ./keystore.properties , with the following properties:
-            
-            storeFile=../keystore.jks
-            storePassword=myPassword
-            keyAlias=key0
-            keyPassword=myPassword
-            """)
-}
-
 android {
     namespace 'org.emulator.forty.two'
-    compileSdkVersion 37
-    buildToolsVersion '36.1.0'
-    ndkVersion '29.0.14033849 rc4'
+    compileSdk 35
+    ndkVersion '27.2.12479018'
     defaultConfig {
-        applicationId "org.emulator.forty.two"
+        applicationId "org.emu42.plus"
         minSdk 23
-        targetSdk 37
-        versionCode 27
-        versionName "2.8"
+        targetSdk 35
+        versionCode rootProject.ext.plusCode
+        versionName rootProject.ext.plusName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -46,31 +18,6 @@ android {
         }
     }
 
-    if (canSign) {
-        signingConfigs {
-            release {
-                storeFile file(keystoreProperties['storeFile'])
-                storePassword keystoreProperties['storePassword']
-                keyAlias keystoreProperties['keyAlias']
-                keyPassword keystoreProperties['keyPassword']
-                v1SigningEnabled true
-                v2SigningEnabled false
-            }
-        }
-    }
-    buildTypes {
-        release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (canSign) {
-                signingConfig signingConfigs.release
-            }
-
-            ndk {
-                debugSymbolLevel 'FULL' // { SYMBOL_TABLE | FULL }
-            }
-        }
-    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -78,12 +25,33 @@ android {
     externalNativeBuild {
         cmake {
             path file('CMakeLists.txt')
+            version '3.22.1'
+        }
+    }
+    // The shared Android layer, vendored at common/ (tools/sync-common).
+    sourceSets {
+        main {
+            java.srcDirs += '../common/java'
+            res.srcDirs += '../common/res'
+        }
+        test {
+            java.srcDirs += '../common/test/java'
+        }
+        androidTest {
+            java.srcDirs += '../common/test/android'
         }
     }
 }
 
 base {
     archivesName = "Emu42-v${android.defaultConfig.versionName}"
+}
+
+// KmlMetadataTest reads these assets directly, outside the JVM classpath.
+tasks.withType(Test).configureEach {
+    inputs.files(fileTree('src/main/assets') {
+        include 'catalog.tsv', 'calculators/real42s-adaptive.kml', 'calculators/real42s-adaptive-global.kmi'
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 dependencies {
@@ -93,10 +61,8 @@ dependencies {
     implementation 'com.google.android.material:material:1.13.0'
     implementation 'androidx.preference:preference:1.2.1'
     implementation 'androidx.documentfile:documentfile:1.1.0'
-    implementation 'androidx.test.espresso:espresso-contrib:3.7.0'
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'   // real org.json for the shared Settings tests
     androidTestImplementation 'androidx.test:runner:1.7.0'
-    androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
-    androidTestImplementation 'androidx.test:rules:1.7.0'
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'
 }

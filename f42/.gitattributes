@@ -1,0 +1,11 @@
+# Keep every file's bytes exactly as committed. Sources from the upstream
+# Windows and Android projects use CRLF and newer files use LF, so no line
+# ending conversion is applied.
+* -text
+*.png binary
+*.ROM binary
+*.ttf binary
+*.jar binary
+*.webp binary
+# Working notes are not part of the source archive.
+docs/plans/ export-ignore

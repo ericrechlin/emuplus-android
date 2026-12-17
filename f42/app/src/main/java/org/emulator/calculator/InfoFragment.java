@@ -82,7 +82,13 @@ public class InfoFragment extends AppCompatDialogFragment {
             is.close();
             
             // Convert the buffer into a string.
-            String text = new String(buffer);
+            String text = new String(buffer, java.nio.charset.StandardCharsets.UTF_8);
+            try {
+                // Show which build this is, so reports can name it.
+                android.content.pm.PackageInfo info = requireContext().getPackageManager()
+                        .getPackageInfo(requireContext().getPackageName(), 0);
+                text = "Version " + info.versionName + "\n\n" + text;
+            } catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
             
             // Finally stick the string into the text view.
 	        TextView textViewInfo = view.findViewById(Utils.resId(this, "id", "textViewInfo"));

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+	<queries><package android:name="org.emu42.plus.photofaces" /></queries>
 	<uses-permission android:name="android.permission.VIBRATE" />
 
     <application
@@ -14,6 +15,7 @@
         android:fullBackupContent="@xml/backup_descriptor">
         <activity
             android:name=".MainActivity"
+            android:windowSoftInputMode="stateHidden"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:launchMode="singleTop"
             android:theme="@style/AppTheme.NoActionBar"
@@ -27,21 +29,50 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
 
+                <!-- Emu42 state files, one extension per model (core/files.c). -->
                 <data android:scheme="content"
                     android:mimeType="*/*"
-                    android:pathPattern=".*\\.e38"
+                    android:pathPattern=".*\\.e10"
                     android:host="*"/>
                 <data android:scheme="content"
                     android:mimeType="*/*"
-                    android:pathPattern=".*\\.e39"
+                    android:pathPattern=".*\\.e14"
                     android:host="*"/>
                 <data android:scheme="content"
                     android:mimeType="*/*"
-                    android:pathPattern=".*\\.e48"
+                    android:pathPattern=".*\\.e17"
                     android:host="*"/>
                 <data android:scheme="content"
                     android:mimeType="*/*"
-                    android:pathPattern=".*\\.e49"
+                    android:pathPattern=".*\\.e19"
+                    android:host="*"/>
+                <data android:scheme="content"
+                    android:mimeType="*/*"
+                    android:pathPattern=".*\\.e20"
+                    android:host="*"/>
+                <data android:scheme="content"
+                    android:mimeType="*/*"
+                    android:pathPattern=".*\\.e21"
+                    android:host="*"/>
+                <data android:scheme="content"
+                    android:mimeType="*/*"
+                    android:pathPattern=".*\\.e22"
+                    android:host="*"/>
+                <data android:scheme="content"
+                    android:mimeType="*/*"
+                    android:pathPattern=".*\\.e27"
+                    android:host="*"/>
+                <data android:scheme="content"
+                    android:mimeType="*/*"
+                    android:pathPattern=".*\\.e28"
+                    android:host="*"/>
+                <data android:scheme="content"
+                    android:mimeType="*/*"
+                    android:pathPattern=".*\\.e32"
+                    android:host="*"/>
+                <data android:scheme="content"
+                    android:mimeType="*/*"
+                    android:pathPattern=".*\\.e42"
                     android:host="*"/>
             </intent-filter>
         </activity>
@@ -54,6 +85,9 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/provider_paths"/>
         </provider>
+        <receiver
+            android:name="org.emulator.calculator.FaceShortcuts"
+            android:exported="false" />
     </application>
 
 </manifest>

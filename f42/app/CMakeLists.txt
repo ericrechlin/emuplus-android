@@ -20,7 +20,21 @@ project("org.emulator.calculator.EmuApplication")
 #add_compile_options(-DDEBUG_ANDROID_THREAD)
 #add_compile_options(-DDEBUG_ANDROID_FILE)
 
-add_compile_options(-DNEW_WIN32_SOUND_ENGINE)
+add_compile_options(-DNEW_WIN32_SOUND_ENGINE -DNP_FACE_EMBED -ffp-contract=off
+    "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=." "-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=.")
+# Windows sources use several spellings for the same header.
+set(core "${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp/core")
+file(GLOB headers "${core}/*.h")
+foreach(header IN LISTS headers)
+    get_filename_component(name "${header}" NAME)
+    string(TOUPPER "${name}" upper)
+    string(TOLOWER "${name}" lower)
+    configure_file("${header}" "include/${upper}" COPYONLY)
+    configure_file("${header}" "include/${lower}" COPYONLY)
+endforeach()
+configure_file("${core}/ops.h" "include/Ops.h" COPYONLY)
+include_directories("${core}" "${CMAKE_CURRENT_BINARY_DIR}/include")
+
 
 # For the library LodePNG
 add_compile_options(-DLODEPNG_NO_COMPILE_CRC)
@@ -42,10 +56,11 @@ add_compile_options(-Wno-unsequenced)
 
 if(CMAKE_BUILD_TYPE STREQUAL Release)
 	message("RELEASE BUILD")
-	add_compile_options(-Ofast)
+	add_compile_options(-O2)
 endif()
 
-include_directories(src/main/cpp/win32)
+# The shared Android layer (common/), then this app's own headers (common-config.h).
+include_directories(../common/cpp/win32 ../common/cpp src/main/cpp)
 
 # Creates and names a library, sets it as either STATIC
 # or SHARED, and provides the relative paths to its source code.
@@ -96,8 +111,20 @@ add_library( # Sets the name of the library.
         src/main/cpp/core/usrprg32.c
         src/main/cpp/core/usrprg42.c
 
-        src/main/cpp/win32-layer.c
+        ../common/cpp/win32-layer.c
+        ../common/cpp/win32-socket.c
+        ../common/cpp/win32-string.c
+        ../common/cpp/bmp-rle.c
+        ../common/cpp/android-debugger.c
         src/main/cpp/android-layer.c
+        src/main/cpp/core/annunc.c
+        src/main/cpp/core/face.c
+        src/main/cpp/core/facewin.c
+        src/main/cpp/core/scale.c
+        src/main/cpp/core/scalepix.c
+        src/main/cpp/core/face/face.c
+        src/main/cpp/core/face/face_raster.c
+        src/main/cpp/android-scale.c
         src/main/cpp/android-emu.c # Emu42.c rewrite
         src/main/cpp/emu-jni.c
 )
@@ -112,3 +139,7 @@ target_link_libraries( # Specifies the target library.
         jnigraphics
         OpenSLES
         log)
+
+target_link_options(native-lib PRIVATE "-Wl,--wrap=SetMainBitmap")
+# Android 15+ devices may use 16 KB pages: align every LOAD segment to 16 KB.
+target_link_options(native-lib PRIVATE "-Wl,-z,max-page-size=16384")

@@ -55,8 +55,8 @@
 #define MACRO_PLAY	2
 
 // window styles
-#define STYLE_TITLE		(WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_OVERLAPPED)
-#define STYLE_NOTITLE	(WS_POPUP|WS_SYSMENU|WS_MINIMIZEBOX|WS_CLIPSIBLINGS)
+#define STYLE_TITLE		(WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_OVERLAPPED)
+#define STYLE_NOTITLE	(WS_POPUP|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_CLIPSIBLINGS)
 
 // WM_COPYDATA identifier
 #define CDID_FILENAME	1					// send file name
@@ -187,8 +187,10 @@ extern VOID   (*UpdateContrast)(VOID);
 extern VOID   SetLcdColor(UINT nId, UINT nRed, UINT nGreen, UINT nBlue);
 extern VOID   GetSizeLcdBitmap(INT *pnX, INT *pnY);
 extern VOID   CreateLcdBitmap(VOID);
+extern VOID   UpdateMainDisplay(VOID);
 extern VOID   DestroyLcdBitmap(VOID);
 extern BOOL   CreateMainBitmap(LPCTSTR szFilename);
+extern VOID   SetMainBitmap(HDC hDC, HBITMAP hBitmap);
 extern VOID   DestroyMainBitmap(VOID);
 extern BOOL   CreateAnnunBitmap(LPCTSTR szFilename);
 extern BOOL   CreateAnnunBitmapFromMain(VOID);
@@ -336,6 +338,7 @@ extern VOID GetBatteryState(BOOL *pbLBI, BOOL *pbVLBI);
 
 // Keyboard.c
 extern DWORD dwKeyMinDelay;
+extern BOOL  bKeyboardPc;
 extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
 extern VOID  KeyboardEvent(BOOL bPress, UINT out, UINT in);
 

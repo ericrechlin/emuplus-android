@@ -12,6 +12,9 @@
 #include "ops.h"
 #include "io.h"
 #include "kml.h"
+#include "SCALE.H"
+#include "scalewin.h"
+#include "ANNUNC.H"
 
 #define DISPLAY_FREQ	16					// display update 1/frequency (1/64) in ms
 
@@ -197,6 +200,42 @@ static __inline VOID GetDimLcdBitmapSaca(VOID)
 }
 
 //
+// how annunciator i of the script is drawn
+//
+static INT AnnunMode(UINT i)
+{
+	return ScaleOpaqueMode(pAnnunciator[i].nOpaque,OPAQUE_DEFAULT);
+}
+
+//
+// an opaque or a blended annunciator over the finished screen, at its
+// position, moved by nDxOff for a segment that belongs to another digit
+//
+static VOID PaintAnnunLayer(HDC hDC, UINT i, INT nDxOff)
+{
+	HDC hSelAnnunDC = hAnnunDC != NULL ? hAnnunDC : hMainDC;
+
+	if (AnnunMode(i) == SCALE_MODE_OPAQUE)
+	{
+		BitBlt(hDC,
+			   pAnnunciator[i].nOx + nDxOff, pAnnunciator[i].nOy,
+			   pAnnunciator[i].nCx, pAnnunciator[i].nCy,
+			   hSelAnnunDC,
+			   pAnnunciator[i].nDx, pAnnunciator[i].nDy,
+			   SRCCOPY);
+	}
+	else
+	{
+		MultiplySprite(hDC,
+					   pAnnunciator[i].nOx + nDxOff, pAnnunciator[i].nOy,
+					   pAnnunciator[i].nCx, pAnnunciator[i].nCy,
+					   hSelAnnunDC,
+					   pAnnunciator[i].nDx, pAnnunciator[i].nDy);
+	}
+	return;
+}
+
+//
 // create Sacajawea background bitmap with segments
 //
 static VOID SetBkBitmap(VOID)
@@ -236,8 +275,10 @@ static VOID SetBkBitmap(VOID)
 					   0x7F * nLcdXPixel, 0,
 					   ROP_PSDPxax);
 
-				// annunciators
-				if (pAnnunciator[nByteNo].nCx > 0)
+				// annunciators: the transparent ones, their shape in the
+				// background colour; an opaque or a blended one goes over the
+				// finished screen instead
+				if (pAnnunciator[nByteNo].nCx > 0 && AnnunMode(nByteNo) == SCALE_MODE_TRANSPARENT)
 				{
 					BitBlt(hBmpBkDC,
 						   pAnnunciator[nByteNo].nOx, pAnnunciator[nByteNo].nOy,
@@ -368,6 +409,13 @@ VOID GetSizeLcdBitmap(INT *pnX, INT *pnY)
 	return;
 }
 
+static UINT LewisZoomY(VOID)
+{
+	if (nLcdyZoom != (UINT) -1) return nLcdyZoom;
+	if (cCurrentRomType == 'O' || cCurrentRomType == 'Y') return nLcdZoom;
+	return (nLcdZoom * 1000 + 500) / 733;	// Pioneer pixel aspect ratio
+}
+
 VOID CreateLcdBitmap(VOID)
 {
 	INT  i;
@@ -383,6 +431,7 @@ VOID CreateLcdBitmap(VOID)
 
 		_ASSERT(nCurrentHardware == HDW_LEWIS);
 
+		nLcdyZoom = LewisZoomY();
 		// create LCD bitmap
 		if (cCurrentRomType != 'O' && cCurrentRomType != 'Y')
 		{
@@ -391,12 +440,6 @@ VOID CreateLcdBitmap(VOID)
 
 			// set display update routine
 			UpdateDisplayMem = UpdateDisplayPioneer;
-
-			if (nLcdyZoom == (UINT) -1)		// not initialized
-			{
-				// pixel aspect ratio = 0.733
-				nLcdyZoom = (nLcdZoom * 1000 + 500) / 733;
-			}
 		}
 		else
 		{
@@ -405,11 +448,6 @@ VOID CreateLcdBitmap(VOID)
 
 			// set display update routine
 			UpdateDisplayMem = UpdateDisplayClamshell;
-
-			if (nLcdyZoom == (UINT) -1)		// not initialized
-			{
-				nLcdyZoom = nLcdZoom;
-			}
 		}
 
 		// select pixel drawing routine
@@ -747,6 +785,12 @@ BOOL CreateMainBitmap(LPCTSTR szFilename)
 	return TRUE;
 }
 
+VOID SetMainBitmap(HDC hDC, HBITMAP hBitmap)
+{
+	hMainDC = hDC;
+	hMainBitmap = hBitmap;
+}
+
 VOID DestroyMainBitmap(VOID)
 {
 	if (hMainDC != NULL)
@@ -802,8 +846,8 @@ BOOL CreateAnnunBitmapFromMain(VOID)
 		// annunciator has a dimension
 		if (pAnnunciator[i].nCx * pAnnunciator[i].nCy > 0)
 		{
-			// quit for opaque annunciators
-			if (pAnnunciator[i].bOpaque == TRUE)
+			// quit for opaque and blended annunciators: they need the original bitmap
+			if (AnnunMode(i) != SCALE_MODE_TRANSPARENT)
 				return TRUE;				// quit with success
 
 			bmi.bmiHeader.biWidth += pAnnunciator[i].nCx;
@@ -1271,6 +1315,7 @@ static VOID UpdateDisplaySacajawea(VOID)
 {
 	// current annunciator DC
 	HDC hSelAnnunDC = hAnnunDC != NULL ? hAnnunDC : hMainDC;
+	UINT nLayer[ARRAYSIZEOF(pAnnunciator)], nLayers = 0, n;	// the annunciators drawn over the finished screen
 
 	EnterCriticalSection(&csGDILock);		// solving NT GDI problems
 	{
@@ -1308,8 +1353,14 @@ static VOID UpdateDisplaySacajawea(VOID)
 					   (nValue & 0x7F) * nLcdXPixel, 0,
 					   SRCCOPY);			// rectangle
 
-				// annunciator set
-				if ((nValue & 0x80) != 0 && pAnnunciator[nByteNo].nCx > 0)
+				// annunciator set: an opaque or a blended one goes over the
+				// finished screen
+				if ((nValue & 0x80) != 0 && pAnnunciator[nByteNo].nCx > 0
+					&& AnnunMode(nByteNo) != SCALE_MODE_TRANSPARENT)
+				{
+					nLayer[nLayers++] = nByteNo;
+				}
+				else if ((nValue & 0x80) != 0 && pAnnunciator[nByteNo].nCx > 0)
 				{
 					BitBlt(hLcdDC,
 						   pAnnunciator[nByteNo].nOx, pAnnunciator[nByteNo].nOy,
@@ -1323,18 +1374,29 @@ static VOID UpdateDisplaySacajawea(VOID)
 
 		// mask segment mask with background and brush
 		BitBlt(hLcdDC, 0, 0, nLcdXSize, nLcdYSize, hBmpBkDC, 0, 0, ROP_PDSPxax);
+
+		// the opaque and the blended annunciators, in the order of the script
+		for (n = 0; n < nLayers; ++n)
+		{
+			PaintAnnunLayer(hLcdDC,nLayer[n],0);
+		}
 		GdiFlush();
 	}
 	LeaveCriticalSection(&csGDILock);
 	return;
 }
 
+static WORD wBertDigits[ARRAYSIZEOF(pAnnunciator)];
+
 static VOID UpdateDisplayBert(VOID)
 {
 	EnterCriticalSection(&csGDILock);		// solving NT GDI problems
 	{
 		HDC hSelAnnunDC = hAnnunDC != NULL ? hAnnunDC : hMainDC;
+		UINT nLayer[ARRAYSIZEOF(byLcdTypeBert)], nLayers = 0, n;	// the segments drawn over the finished screen
+		INT  nLayerX[ARRAYSIZEOF(byLcdTypeBert)];					// the digit each of them is in
 
+		ZeroMemory(wBertDigits,sizeof(wBertDigits));
 		// set mask bitmap to background
 		PatBlt(hLcdDC, 0, 0, nLcdXSize, nLcdYSize, WHITENESS);
 
@@ -1346,7 +1408,7 @@ static VOID UpdateDisplayBert(VOID)
 			for (d = BDISP_BEGIN; d <= BDISP_END; ++d)
 			{
 				// x-offset for digit, dp or cm pattern
-				UINT nDigitOff = (UINT) (((d + 2) >> 2) - 1) * nLcdDistance;
+				UINT digit = ((d + 2) >> 2) - 1;
 
 				CONST BYTE *pbyLcdType = &byLcdTypeBert[d*4];
 
@@ -1361,19 +1423,32 @@ static VOID UpdateDisplayBert(VOID)
 					if (bySegType && (byValue & 1) != 0)
 					{
 						UINT nOx = pAnnunciator[--bySegType].nOx;
+						INT  nDxOff = 0;				// offset to next display position
 
 						if (bySegType <= 8)	// digit, dp or cm
 						{
-							// offset to next display position
-							nOx += nDigitOff;
+							wBertDigits[bySegType] |= (WORD) (1U << digit);
+							nDxOff = digit * nLcdDistance;
+							nOx += nDxOff;
 						}
+						else wBertDigits[bySegType] = 1;
 
-						BitBlt(hLcdDC,
-							   nOx, pAnnunciator[bySegType].nOy,
-							   pAnnunciator[bySegType].nCx, pAnnunciator[bySegType].nCy,
-							   hSelAnnunDC,
-							   pAnnunciator[bySegType].nDx, pAnnunciator[bySegType].nDy,
-							   SRCAND);
+						// an opaque or a blended segment goes over the finished screen
+						if (AnnunMode(bySegType) != SCALE_MODE_TRANSPARENT && nLayers < ARRAYSIZEOF(nLayer))
+						{
+							nLayer[nLayers] = bySegType;
+							nLayerX[nLayers] = nDxOff;
+							++nLayers;
+						}
+						else
+						{
+							BitBlt(hLcdDC,
+								   nOx, pAnnunciator[bySegType].nOy,
+								   pAnnunciator[bySegType].nCx, pAnnunciator[bySegType].nCy,
+								   hSelAnnunDC,
+								   pAnnunciator[bySegType].nDx, pAnnunciator[bySegType].nDy,
+								   SRCAND);
+						}
 					}
 				}
 			}
@@ -1381,20 +1456,35 @@ static VOID UpdateDisplayBert(VOID)
 
 		// mask segment mask with background and brush
 		BitBlt(hLcdDC, 0, 0, nLcdXSize, nLcdYSize, hMainDC, nLcdX, nLcdY, ROP_PDSPxax);
+
+		// the opaque and the blended segments, in the order they were found
+		for (n = 0; n < nLayers; ++n)
+		{
+			PaintAnnunLayer(hLcdDC,nLayer[n],nLayerX[n]);
+		}
 		GdiFlush();
 	}
 	LeaveCriticalSection(&csGDILock);
 	return;
 }
 
-static VOID UpdateMainDisplay(VOID)
+VOID UpdateMainDisplay(VOID)
 {
 	_ASSERT(UpdateDisplayMem);				// function not initialized
 	UpdateDisplayMem();						// update display memory
 
+	if (ScaleIsActive())					// resizable window
+	{
+		ScaleLcdChanged();
+		return;
+	}
+
 	EnterCriticalSection(&csGDILock);		// solving NT GDI problems
 	{
+		RECT lcd;
 		BitBlt(hWindowDC, nLcdX, nLcdY, nLcdXSize, nLcdYSize, hLcdDC, 0, 0, SRCCOPY);
+		SetRect(&lcd,nLcdX,nLcdY,nLcdX + nLcdXSize,nLcdY + nLcdYSize);
+		RefreshFaceLcdButtons(&lcd);
 		GdiFlush();
 	}
 	LeaveCriticalSection(&csGDILock);
@@ -1462,6 +1552,7 @@ VOID StopDisplay(VOID)
 	{
 		EnterCriticalSection(&csGDILock);	// solving NT GDI problems
 		{
+			if (nCurrentHardware == HDW_BERT) ZeroMemory(wBertDigits,sizeof(wBertDigits));
 			// get original background from bitmap
 			BitBlt(hLcdDC, 0, 0, nLcdXSize, nLcdYSize, hMainDC, nLcdX, nLcdY, SRCCOPY);
 			GdiFlush();
@@ -1469,6 +1560,11 @@ VOID StopDisplay(VOID)
 		LeaveCriticalSection(&csGDILock);
 	}
 	LeaveCriticalSection(&csLcdLock);
+	if (ScaleIsActive())					// resizable window: the screen is off now.  It is composed from the dots at each change, and the task that reported them is stopped: without this the window kept its last picture after the calculator turned itself off
+	{
+		ScaleLcdChanged();					// composed again, with no dot on
+		return;
+	}
 	InvalidateRect(hWnd,NULL,FALSE);
 	return;
 }
@@ -1527,7 +1623,8 @@ VOID UpdateAnnunciators(DWORD dwUpdateMask)
 			if (j < 0)  j = 0;
 			if (j > 31) j = 31;
 
-			DrawAnnunciator(i, nCount > 0 && dwKMLColor[j] != I, dwKMLColor[j]);
+			// One drive slot is the 42S key-hold flag.
+			DrawAnnunciator(i, nCount > 1, bAnnOn, dwKMLColor[j]);
 		}
 		dwUpdateMask >>= 1;
 	}
@@ -1535,19 +1632,51 @@ VOID UpdateAnnunciators(DWORD dwUpdateMask)
 	return;
 }
 
+// Bring the part of the LCD up to date that lies in rc, a rectangle of the
+// skin.  ANNUNC.C calls it under csGDILock.
+VOID RedrawLcdRect(const RECT *rc)
+{
+	RECT rLcd, r;
+
+	SetRect(&rLcd, nLcdX, nLcdY, nLcdX + nLcdXSize, nLcdY + nLcdYSize);
+	if (IntersectRect(&r, rc, &rLcd))
+	{
+		BitBlt(hWindowDC,
+				r.left, r.top,
+				r.right - r.left, r.bottom - r.top,
+				hLcdDC,
+				r.left - nLcdX, r.top - nLcdY,
+				SRCCOPY);
+	}
+	return;
+}
+
 VOID ResizeWindow(VOID)
 {
 	if (hWnd != NULL)						// if window created
 	{
+		ScaleUpdateWindowStyle();				// resizable window: a sizing frame while a skin is scaled
+		if (ScaleIsActive())					// the client area follows the scale of the window
+		{
+			ScaleResizeWindow();
+			return;
+		}
 		RECT rectWindow;
 		RECT rectClient;
+		if (IsZoomed(hWnd))
+		{
+			GetClientRect(hWnd,&rectClient);
+			ScaleOnSize(rectClient.right,rectClient.bottom);
+			InvalidateRect(hWnd,NULL,FALSE);
+			return;
+		}
 
 		rectWindow.left   = 0;
 		rectWindow.top    = 0;
 		rectWindow.right  = nBackgroundW;
 		rectWindow.bottom = nBackgroundH;
 
-		AdjustWindowRect(&rectWindow,
+		AdjustScaleWindowRect(&rectWindow,
 			(DWORD) GetWindowLongPtr(hWnd,GWL_STYLE),
 			GetMenu(hWnd) != NULL || IsRectEmpty(&rectWindow));
 		SetWindowPos(hWnd, bAlwaysOnTop ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0,
@@ -1576,4 +1705,164 @@ VOID ResizeWindow(VOID)
 		InvalidateRect(hWnd,NULL,TRUE);
 	}
 	return;
+}
+
+//################
+//#
+//#    The resizable window (SCALEWIN.C): the LCD as SCALE.C needs it
+//#
+//################
+
+static ScaleRect LcdRect(INT x,INT y,INT w,INT h)
+{
+	ScaleRect r;
+
+	r.x = x;
+	r.y = y;
+	r.w = w;
+	r.h = h;
+	return r;
+}
+
+// the dots of the Lewis matrix: 131 x 16, or 137 x 32 for the clamshell models
+static VOID GetMatrixSize(INT *pnCols,INT *pnRows)
+{
+	if (cCurrentRomType != 'O' && cCurrentRomType != 'Y')
+	{
+		*pnCols = 131;						// Pioneer
+		*pnRows = 16;
+	}
+	else
+	{
+		*pnCols = 137;						// Clamshell
+		*pnRows = 32;
+	}
+	return;
+}
+
+// Which kind of LCD this is, where it lies in the skin and which colours it uses.
+// A KML colour is 0x00RRGGBB, the layout of a pixel.
+VOID GetScaledLcd(ScaleLcd *pLcd)
+{
+	BYTE byContrast;
+	BOOL bOn;
+
+	ZeroMemory(pLcd,sizeof(*pLcd));
+	pLcd->src = LcdRect(nLcdX,nLcdY,nLcdXSize,nLcdYSize);
+	pLcd->maxLevel = 1;
+	pLcd->annInLcd = nCurrentHardware != HDW_LEWIS;	// Sacajawea and Bert draw them into the LCD bitmap
+
+	switch (nCurrentHardware)
+	{
+	case HDW_LEWIS:							// one dot matrix
+		bOn = (Chipset.IORam[DSPCTL] & DON) != 0;
+		byContrast = bOn ? ((Chipset.IORam[DSPCTL] & CONT4) << 3) | Chipset.IORam[CONTRAST] : 0;
+
+		pLcd->kind = SCALE_LCD_DOTS;
+		GetMatrixSize(&pLcd->cols,&pLcd->rows);
+		pLcd->stride = pLcd->cols;
+		pLcd->zoomX = nLcdZoom;
+		pLcd->zoomY = LewisZoomY();
+		pLcd->hasOff = bOn && dwKMLColor[byContrast+32] != I;
+		pLcd->off = dwKMLColor[byContrast+32];
+		pLcd->on = dwKMLColor[byContrast] != I ? dwKMLColor[byContrast] : W;
+		break;
+	case HDW_SACA:							// twelve digits of dot matrix columns
+		byContrast = Chipset.IORam[CONTRAST];
+		bOn = (Chipset.IORam[DSPCTL]&DON) != 0;
+
+		pLcd->kind = SCALE_LCD_DOTS;
+		pLcd->cells = 12;
+		pLcd->cellCols = COL_PER_CHAR;
+		pLcd->cellRows = PIX_PER_COL;
+		pLcd->cols = pLcd->cells * pLcd->cellCols;
+		pLcd->rows = PIX_PER_COL;
+		pLcd->stride = pLcd->cols;
+		pLcd->zoomX = nLcdXPixel;
+		pLcd->zoomY = nLcdYPixel;
+		pLcd->cellX = nLcdXOff;
+		pLcd->cellY = nLcdYOff;
+		pLcd->cellPitch = nLcdDistance;
+		pLcd->opaqueCells = bOn && dwKMLColor[byContrast+16] != I;	// as SetBkBitmap()
+		pLcd->off = dwKMLColor[byContrast+16];
+		pLcd->on = dwKMLColor[byContrast];
+		break;
+	default:								// HDW_BERT: a composed image
+		pLcd->kind = SCALE_LCD_ART;
+		pLcd->segmentDigits = wBertDigits;
+		pLcd->on = dwKMLColor[Chipset.b.IORam[BCONTRAST] & (DC2|DC1|DC0)];
+		pLcd->cellPitch = nLcdDistance;
+		break;
+	}
+	return;
+}
+
+// Which dots are on: of the Lewis matrix one byte per dot, of the Sacajawea
+// digit columns seven bytes per column, and the annunciator of the column.
+VOID GetScaledDots(LPBYTE pbyDots,LPBYTE pbyAnn)
+{
+	UINT x, y;
+
+	switch (nCurrentHardware)
+	{
+	case HDW_LEWIS:
+		{
+			INT nCols, nRows;
+			BYTE byContrast = ((Chipset.IORam[DSPCTL] & CONT4) << 3) | Chipset.IORam[CONTRAST];
+			BOOL bOn = (Chipset.IORam[DSPCTL] & DON) != 0 && dwKMLColor[byContrast] != I;
+			LPBYTE pbyMaskDot = pbyMask + (nLcdyZoom / 2) * LCD_ROW * nLcdZoom + nLcdZoom / 2;
+
+			GetMatrixSize(&nCols,&nRows);
+			for (y = 0; y < (UINT) nRows; ++y)	// the center of every dot
+			{
+				for (x = 0; x < (UINT) nCols; ++x)
+				{
+					pbyDots[x] = bOn ? pbyMaskDot[x * nLcdZoom] : 0;
+				}
+				pbyDots += nCols;
+				pbyMaskDot += nLcdyZoom * LCD_ROW * nLcdZoom;
+			}
+		}
+		break;
+	case HDW_SACA:
+		ZeroMemory(pbyDots,12 * COL_PER_CHAR * PIX_PER_COL);
+		ZeroMemory(pbyAnn,12 * COL_PER_CHAR);
+		if ((Chipset.IORam[DSPCTL]&DON) != 0 && dwKMLColor[Chipset.IORam[CONTRAST]] != I)
+		{
+			DWORD d;
+
+			for (d = PDISP_BEGIN; d <= PDISP_END; d += 2)	// as UpdateDisplaySacajawea()
+			{
+				DWORD i;
+				INT nValue;
+				const UINT nColumn = d >> 1;
+				const WORD w = *(WORD *) &Chipset.IORam[d];
+
+				// translate pixel column over row driver table
+				for (nValue = 0, i = PROW_END - 1; i >= PROW_START; i -= 2)
+				{
+					const WORD c = (w & *(WORD *) &Chipset.IORam[i]);
+
+					nValue = (nValue << 1) | (!!c);
+				}
+
+				// the rows of the column, the top one first
+				pbyDots += (nColumn / COL_PER_CHAR) * COL_PER_CHAR + (nColumn % COL_PER_CHAR);
+				for (i = 0; i < PIX_PER_COL; ++i)
+				{
+					pbyDots[i * 12 * COL_PER_CHAR] = (BYTE) ((nValue >> i) & 1);
+				}
+				pbyDots -= (nColumn / COL_PER_CHAR) * COL_PER_CHAR + (nColumn % COL_PER_CHAR);
+				pbyAnn[nColumn] = (nValue & 0x80) != 0 && pAnnunciator[nColumn].nCx > 0;
+			}
+		}
+		break;
+	}
+	return;
+}
+
+// Bert: the composed LCD bitmap into hDC, which has the size of the LCD
+BOOL GetScaledArt(HDC hDC)
+{
+	return BitBlt(hDC,0,0,nLcdXSize,nLcdYSize,hLcdDC,0,0,SRCCOPY);
 }

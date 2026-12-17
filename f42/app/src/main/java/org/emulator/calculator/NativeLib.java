@@ -22,6 +22,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class NativeLib {
+    public static native void setExpandedKeyTargets(boolean enabled);
 
     static {
         System.loadLibrary("native-lib");
@@ -30,12 +31,20 @@ public class NativeLib {
     static final int CALLBACK_TYPE_INVALIDATE = 0;
     static final int CALLBACK_TYPE_WINDOW_RESIZE = 1;
 
+    public static native void setSkinRoots(String adaptive, String photo);
+    public static native void setViewport(int width, int height);
+    public static native void renderFace(Bitmap bitmap);
+    public static native void orientFace(boolean landscape);
+    // A faceplate with both layouts: 1 the portrait one is shown, 2 the landscape one; else 0.
+    public static native int getFaceOrientation();
     public static native void start(AssetManager mgr, Activity activity);
     public static native void stop();
     public static native void changeBitmap(Bitmap bitmapMainScreen);
     public static native void draw();
     public static native boolean buttonDown(int x, int y);
     public static native void buttonUp(int x, int y);
+    public static native int touchDown(int x, int y);
+    public static native void releaseButton(int button);
     public static native void keyDown(int virtKey);
     public static native void keyUp(int virtKey);
 
@@ -43,13 +52,18 @@ public class NativeLib {
     public static native boolean isDocumentAvailable();
     public static native String getCurrentFilename();
     public static native int getCurrentModel();
+
+    // Bits returned by getModelCapabilities in emu-jni.c.
+    public static final int OBJECT_TRANSFER = 1;
+    public static final int STACK_COPY = 2;
+    public static final int STACK_PASTE = 4;
+    public static native int getModelCapabilities();
     public static native boolean isBackup();
     public static native String getKMLLog();
     public static native String getKMLTitle();
 	public static native String getCurrentKml();
-	public static native void setCurrentKml(String currentKml);
 	public static native String getEmuDirectory();
-	public static native void setEmuDirectory(String emuDirectory);
+    public static native boolean setKmlLocation(String filename, String folder);
     public static native boolean getPort1Plugged();
     public static native boolean getPort1Writable();
     public static native boolean getSoundEnabled();
@@ -65,8 +79,7 @@ public class NativeLib {
 
     public static native String[] getObjectsToSave();
     public static native int onObjectSave(String filename, boolean[] objectsToSaveItemChecked);
-	public static native void onViewCopy(Bitmap bitmapScreen);
-	public static native void onStackCopyVisible();
+	public static native String getVisibleDisplay();
     public static native void onStackCopy();
     public static native void onStackPaste();
     public static native void onViewReset();

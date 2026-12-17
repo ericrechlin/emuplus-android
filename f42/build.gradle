@@ -7,7 +7,7 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:9.4.1'
+        classpath 'com.android.tools.build:gradle:8.10.1'
         
 
         // NOTE: Do not place your application dependencies here; they belong
@@ -20,4 +20,22 @@ allprojects {
         google()
         mavenCentral()
     }
+}
+
+def versionHeader = file('app/src/main/cpp/core/plusver.h').text
+def component = { name -> (versionHeader =~ /#define PLUS_${name} (\d+)/)[0][1].toInteger() }
+def releaseVersions = new Properties()
+file('version.properties').withInputStream { releaseVersions.load(it) }
+def (plusBuild, plusFace, plusPreview) = ['build', 'face', 'preview'].collect { releaseVersions.getProperty(it).toInteger() }
+if (plusBuild > 99 || plusFace > 99 || plusPreview > 998)
+    throw new GradleException("version.properties: build and face must be 0..99, preview 0..998")
+// See version.properties for the scheme; tools/check_version.py mirrors it.
+ext.plusCode = (((component('MAJOR') * 100 + component('MINOR')) * 100 + plusBuild) * 100 + plusFace) * 1000 + (plusPreview ?: 999)
+ext.plusName = "${component('MAJOR')}.${component('MINOR')}.${plusBuild}.${plusFace}" + (plusPreview ? "-preview${plusPreview}" : "")
+ext.photoCode = releaseVersions.getProperty('photoVersionCode').toInteger()
+ext.photoName = releaseVersions.getProperty('photoVersionName')
+
+tasks.register('printVersions') {
+    def lines = "app ${rootProject.ext.plusCode} ${rootProject.ext.plusName}\nphotofaces ${rootProject.ext.photoCode} ${rootProject.ext.photoName}"
+    doLast { println lines }
 }

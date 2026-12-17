@@ -181,7 +181,13 @@ public class SettingsFragment extends AppCompatDialogFragment {
 			getPreferenceManager().setPreferenceDataStore(EmuApplication.getSettings());
 
 			// Load the preferences from an XML resource
-			setPreferencesFromResource(R.xml.pref_general, rootKey);
+			Settings displaySettings = EmuApplication.getSettings();
+            boolean legacyFill = "3".equals(displaySettings.getString("settings_auto_layout", ""));
+            if (legacyFill) {
+                displaySettings.putBoolean("settings_fill_screen", displaySettings.getBoolean("settings_fill_screen", true));
+                displaySettings.putBoolean("settings_stretch_lcd", displaySettings.getBoolean("settings_stretch_lcd", true));
+            }
+            setPreferencesFromResource(R.xml.pref_general, rootKey);
 
 
 			// Sound settings

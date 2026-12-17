@@ -1,50 +1,63 @@
-DESCRIPTION
+EMU42+ FOR ANDROID
 
-This project ports the Windows application Emu42 written in C to Android.
-It uses the Android NDK. The former Emu42 source code (written by Christoph Giesselink) remains untouched because of a thin win32 emulation layer above Linux/NDK!
-This win32 layer will allow to easily update from the original Emu42 source code.
-It can open or save the exact same state files (state.e??) than the original Windows application!
-
-Some KML files with theirs faceplates are embedded in the application but it is still possible to open a KML file and its dependencies by selecting a folder on your Android file system.
-If you want to modify them, you can download the already embedded KML scripts here: http://regis.cosnier.free.fr/soft/androidEmu42/KML-original-127.zip
-Or you can download the KML scripts from the original Emu42 Windows application archive (https://hp.giesselink.com/emu42.htm) and add your ROM files.
-Be careful about the case sensitivity of the filename in the KML script (Linux/Android is case sensitive, not Windows).
-
-The application does not request any permission (because it opens the files or the KML folders using the content:// scheme).
-
-The application is distributed with the same license under GPL and you can find the source code here:
-https://github.com/dgis/emu42android
+Emu42+ emulates the HP Pioneer calculators: the HP 10B, 14B, 17B, 17BII,
+19BII, 20S, 21S, 22S, 27S, 28S, 32S, 32SII and 42S. It opens an HP 42S on
+first launch. Every built-in model includes its ROM, so each calculator works
+without downloading anything.
 
 
-QUICK START
+GETTING STARTED
 
-1. Click on the 3 dots button at the top left (or from the left side, slide your finger to open the menu).
-2. Touch the "New..." menu item.
-3. Select a default calculator (or "[Select a Custom KML script folder...]" where you have copied the KML scripts and ROM files (Android 11 may not be able to use the Download folder)).
-4. And the calculator should now be opened.
-
-
-NOTES
-
-- For technical reason, this application need the Android 5.0 (API 21).
-- The Help menu displays Emu42's original help HTML page and may not accurately reflect the behavior of this Android version.
-- When using a custom KML script by selecting a folder (Not the folder Download for Android 11), you must take care of the case sensitivity of its dependency files.
-- To speed up printing, set the 'delay' to 0 in the calculator's print options.
+- Open the navigation menu with the button at the top left, or by swiping in
+  from the left edge.
+- New... chooses another model and faceplate. Change KML Script... changes the
+  faceplate of the current calculator without clearing its memory.
+- Save As... keeps a named calculator state, Open... restores it, and Recent
+  lists the last ones. Saved states are compatible with Emu42+ for Windows.
+- Add to Home Screen creates a shortcut that opens the current faceplate.
 
 
-NOT WORKING YET
+FACEPLATES
 
-- Disassembler
-- Debugger
+- The application includes 82 Adaptive faceplates. Paired faceplates switch
+  their artwork, LCD and keys when the device rotates.
+- Install the Emu42+ Photo Faceplates application to add 15 photographic
+  faceplates to New... and Change KML Script... It must come from the same
+  source as Emu42+ (the same signing certificate).
+- New... also accepts a folder of your own KML scripts and ROM files. File
+  names in KML scripts are case-sensitive on Android.
+
+
+SETTINGS AND TOOLS
+
+- Settings: Fill Screen (otherwise the faceplate keeps its proportions),
+  Stretch LCD Pixels (only with Fill Screen), Expand Key Hit Areas (on by
+  default), sound volume, haptic feedback, background color, the printer model
+  and macro speed.
+- Edit: load and save objects, copy the screen or the stack, paste to the
+  stack, reset the calculator, and save, restore or delete a backup.
+- View: Show the Printer Simulator... and the virtual keyboard. To speed up
+  printing, set the delay to 0 in the calculator's print options.
+- Tool: record and play key macros, and the Debugger / Disassembler: run,
+  stop and step through the calculator's code, inspect and edit registers and
+  memory, and set code, memory and RPL breakpoints.
+- Help shows the help of Emu42 for Windows. Its menus and dialogs differ from
+  this application's.
 
 
 LINKS
 
-- Original Emu42 for Windows from Christoph Giesselink and Sébastien Carlier: https://hp.giesselink.com/emu42.htm
-- The Museum of HP Calculators Forum: https://www.hpmuseum.org/forum/thread-12540.html
+- Emu42 for Windows by Christoph Gießelink and Sébastien Carlier:
+  https://hp.giesselink.com/emu42.htm
+- The original Android port by Régis Cosnier: https://github.com/dgis/emu42android
+- The Museum of HP Calculators forum: https://www.hpmuseum.org/forum/thread-12540.html
+- HP calculator ROMs and documentation: https://www.hpcalc.org/
 
 
-CHANGES
+HISTORY OF THE ORIGINAL ANDROID PORT
+
+Emu42+ builds on the Android port of Emu42 by Régis Cosnier. These are its
+releases.
 
 Version 2.8 (2026-09-26)
 
@@ -204,11 +217,35 @@ Version 1.0 (2019-06-05)
 - First public version available on the store. It is based on Emu42 version 1.22 from Christoph Gießelink.
 
 
-LICENSES
+LICENSES AND CREDITS
 
-Android version by Régis COSNIER.
-This program is based on Emu42 for Windows version, copyrighted by Christoph Gießelink & Sébastien Carlier.
+Emu42+ for Android is free software. You can redistribute it and/or modify it
+under the terms of the GNU General Public License, version 2, as published by
+the Free Software Foundation. It is distributed in the hope that it will be
+useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. The license text is in
+COPYING.txt in the application package and in the source code.
 
-This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation; either version 2 of the License, or (at your option) any later version.
-This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
-You should have received a copy of the GNU General Public License along with this program; if not, write to the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+The application may also be used under any later version of the GNU General
+Public License. The complete source code is published with every release of this application.
+
+- Emu42 for Windows: copyright Christoph Gießelink and Sébastien Carlier.
+  GPL version 2 or later.
+- The Android port and its Win32 compatibility layer: copyright Régis Cosnier.
+  GPL version 2 or later.
+- Emu42+ changes, the Android faceplate integration and the debugger: copyright
+  the Emu42+ authors. GPL version 2 or later.
+- The face parser and rasterizer, from Nonpareil+: copyright the Nonpareil+ authors.
+  GPL version 2 or later.
+- stb_truetype by Sean Barrett: public domain (Unlicense) or MIT.
+- LodePNG: copyright Lode Vandevenne, zlib license.
+- TeX Gyre Heros by B. Jackowski and J. M. Nowacki: the faceplate fonts are
+  derived from it under the GUST Font License (calculators/GUST-FONT-LICENSE.txt
+  and calculators/README-TeX-Gyre-Heros.txt).
+- AndroidX and Material Components for Android: copyright The Android Open
+  Source Project, Apache License 2.0 (LICENSE-Apache-2.0.txt).
+- The faceplate artwork and photographs: Eric Rechlin's Real Calcs faceplates.
+
+CALCULATOR ROMS
+
+The ROM images of the HP calculators are copyrighted by Hewlett-Packard (HP).

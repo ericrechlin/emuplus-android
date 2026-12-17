@@ -161,17 +161,10 @@ DWORD GetCutPathName(LPCTSTR szFileName, LPTSTR szBuffer, DWORD dwBufferLength, 
 
 VOID SetWindowPathTitle(LPCTSTR szFileName)
 {
-	TCHAR cPath[MAX_PATH];
-	RECT  rectClient;
-
-	if (*szFileName != 0)					// set new title
-	{
-		_ASSERT(hWnd != NULL);
-		VERIFY(GetClientRect(hWnd,&rectClient));
-		GetCutPathName(szFileName,cPath,ARRAYSIZEOF(cPath),rectClient.right/11);
-		SetWindowTitle(cPath);
-	}
-	return;
+	TCHAR name[_MAX_FNAME], extension[_MAX_EXT];
+	_tsplitpath(szFileName,NULL,NULL,name,extension);
+	// A leading dot alone belongs to the filename, as in ".session".
+	SetWindowTitle(name[0] ? name : extension[0] ? extension : _T("Untitled"));
 }
 
 
@@ -702,15 +695,18 @@ VOID ResetDocument(VOID)
 	ZeroMemory(&RMap,sizeof(RMap));			// delete MMU mappings
 	ZeroMemory(&WMap,sizeof(WMap));
 	bDocumentAvail = FALSE;					// document not available
+	if (hWnd) SetWindowTitle(NULL);
 	return;
 }
 
 BOOL NewDocument(VOID)
 {
+	TCHAR selected[MAX_PATH] = _T("");
+	// Cancel leaves the current ROM, window and saved zoom intact.
+	if (!DisplayChooseKml(0,selected)) return FALSE;
 	SaveBackup();
 	ResetDocument();
-
-	if (!DisplayChooseKml(0)) goto restore;
+	lstrcpy(szCurrentKml,selected);
 	if (!InitKML(szCurrentKml,FALSE)) goto restore;
 	Chipset.type = cCurrentRomType;
 	CrcRom(&Chipset.wRomCrc);				// save fingerprint of loaded ROM
@@ -925,7 +921,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)
 	{
-		AbortMessage(_T("This file is missing or already loaded in another instance of Emu42."));
+		AbortMessage(_T("This file is missing or already loaded in another instance of Emu42+."));
 		goto restore;
 	}
 
@@ -933,7 +929,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	ReadFile(hFile, byFileSignature, sizeof(byFileSignature), &lBytesRead, NULL);
 	if (memcmp(byFileSignature,bySignature,sizeof(byFileSignature)) != 0)
 	{
-		AbortMessage(_T("This file is not a valid Emu42 document."));
+		AbortMessage(_T("This file is not a valid Emu42+ document."));
 		goto restore;
 	}
 
@@ -969,6 +965,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	#endif
 	if (nLength != lBytesRead) goto read_err;
 	szCurrentKml[nLength] = 0;
+	ResolveSavedKml(szCurrentKml);
 
 	// read chipset size inside file
 	ReadFile(hFile, &lSizeofChipset, sizeof(lSizeofChipset), &lBytesRead, NULL);
@@ -1008,7 +1005,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 
 			KillKML();
 		}
-		if (!DisplayChooseKml(Chipset.type))
+		if (!DisplayChooseKml(Chipset.type,szCurrentKml))
 			goto restore;
 	}
 	// reload old button state
@@ -1209,7 +1206,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
 	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)		// error, couldn't create a new file
 	{
-		AbortMessage(_T("This file must be currently used by another instance of Emu42."));
+		AbortMessage(_T("This file must be currently used by another instance of Emu42+."));
 		return FALSE;
 	}
 	lstrcpy(szCurrentFilename, szFilename);	// save new file name
@@ -1418,7 +1415,7 @@ BOOL GetOpenFilename(VOID)
 
 	InitializeOFN(&ofn);
 	ofn.lpstrFilter =
-		_T("Emu42 Files (*.e10;*.e14;*.e17;*.e19;*.e20;*.e21;*.e22;*.e27;*.e28;*.e32;*.e42)\0")
+		_T("Emu42+ Files (*.e10;*.e14;*.e17;*.e19;*.e20;*.e21;*.e22;*.e27;*.e28;*.e32;*.e42)\0")
 		  _T("*.e10;*.e14;*.e17;*.e19;*.e20;*.e21;*.e22;*.e27;*.e28;*.e32;*.e42\0")
 		_T("HP-10B Files (*.e10)\0*.e10\0")
 		_T("HP-14B Files (*.e14)\0*.e14\0")
@@ -2625,6 +2622,7 @@ HRGN CreateRgnFromBitmap(HBITMAP hBmp,COLORREF color,DWORD dwTol)
 	DWORD dwRectsCount;
 	LONG x,y,xleft;
 	BOOL bFoundLeft;
+	WORD   depth;
 	BOOL bIsMask;
 
 	HRGN hRgn = NULL;						// no region defined
@@ -2669,7 +2667,14 @@ HRGN CreateRgnFromBitmap(HBITMAP hBmp,COLORREF color,DWORD dwTol)
 	}
 
 	// fill bits buffer
-	GetDIBits(hWindowDC,hBmp,0,bi->bmiHeader.biHeight,pbyBits,bi,DIB_RGB_COLORS);
+	depth = bi->bmiHeader.biBitCount;
+	if ((depth != 8 && depth != 16 && depth != 24 && depth != 32)
+		|| !GetDIBits(hWindowDC,hBmp,0,bi->bmiHeader.biHeight,pbyBits,bi,DIB_RGB_COLORS))
+	{
+		free(pbyBits);
+		free(bi);
+		return hRgn;
+	}
 
 	// convert color if current DC is 16-bit/32-bit bitfield coded
 	if (bi->bmiHeader.biCompression == BI_BITFIELDS)
@@ -2727,7 +2732,7 @@ HRGN CreateRgnFromBitmap(HBITMAP hBmp,COLORREF color,DWORD dwTol)
 		for (x = 0; pRgnData && x < bi->bmiHeader.biWidth; ++x)
 		{
 			// get color
-			switch (bi->bmiHeader.biBitCount)
+			switch (depth)
 			{
 			case 8:
 				bIsMask = fnColorCmp(*(LPDWORD)(&bi->bmiColors)[*pbyColor],color,dwTol);
@@ -2739,7 +2744,7 @@ HRGN CreateRgnFromBitmap(HBITMAP hBmp,COLORREF color,DWORD dwTol)
 			case 24:
 				bIsMask = fnColorCmp((*(LPDWORD)pbyColor & 0x00ffffff),color,dwTol);
 				break;
-			case 32:
+			default: // 32 bpp, checked above
 				bIsMask = fnColorCmp(*(LPDWORD)pbyColor,color,dwTol);
 			}
 			pbyColor += dwBpp;				// shift pointer to next color

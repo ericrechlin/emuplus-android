@@ -67,7 +67,11 @@ typedef enum eTokenId
 	TOK_ROM, //51
 	TOK_VGA, //52
 	TOK_LCD, //53
-	TOK_END //54
+	TOK_END, //54
+	TOK_FACE, //55
+	TOK_COMPACT, //56
+	TOK_FACEPIXELS, //57
+	TOK_ALTERNATEFACE
 } TokenId;
 
 #define TYPE_NONE    00
@@ -118,21 +122,30 @@ typedef struct KmlAnnunciator
 	UINT nOx, nOy;
 	UINT nDx, nDy;
 	UINT nCx, nCy;
-	BOOL bOpaque;
+	INT nOpaque;								// the Opaque command: 0, 1 or 2; -1 without one
 } KmlAnnunciator;
+
+// the mode of an annunciator (SCALE.H) when its block has no Opaque command
+#define OPAQUE_DEFAULT 0							// transparent; inside the Sacajawea and Bert screen: the mask
 
 extern KmlBlock* pKml;
 extern KmlAnnunciator pAnnunciator[60];
-extern BOOL DisplayChooseKml(CHAR cType);
+extern BOOL DisplayChooseKml(CHAR cType,LPTSTR selected);
 extern VOID FreeBlocks(KmlBlock* pBlock);
-extern VOID DrawAnnunciator(UINT nId, BOOL bOn, DWORD dwColor);
+extern VOID DrawAnnunciator(UINT nId, BOOL bSet, BOOL bLit, DWORD dwColor);
 extern VOID ReloadButtons(WORD *Keyboard_Row, UINT nSize);
 extern VOID RefreshButtons(RECT *rc);
+extern VOID RefreshFaceLcdButtons(const RECT *lcd);
 extern BOOL MouseIsButton(DWORD x, DWORD y);
 extern VOID MouseButtonDownAt(UINT nFlags, DWORD x, DWORD y);
 extern VOID MouseButtonUpAt(UINT nFlags, DWORD x, DWORD y);
 extern VOID MouseMovesTo(UINT nFlags, DWORD x, DWORD y);
+extern INT  KmlButtonAt(DWORD x, DWORD y);
+extern VOID KmlReleaseButton(UINT nId);
 extern VOID RunKey(BYTE nId, BOOL bPressed);
 extern VOID PlayKey(UINT nOut, UINT nIn, BOOL bPressed);
+extern VOID ResolveSavedKml(LPTSTR name);
 extern BOOL InitKML(LPCTSTR szFilename, BOOL bNoLog);
 extern VOID KillKML(VOID);
+
+VOID KmlTrace(const char *szStage);

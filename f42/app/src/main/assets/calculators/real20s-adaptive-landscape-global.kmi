@@ -1,0 +1,17 @@
+	Print    "================================================="
+	Print    ""
+	Print    "This Real 20S graphic is by Eric Rechlin."
+	Print    "KML script based on work by Christoph Giesselink"
+	Print    "http://www.hpcalc.org/"
+	Print    "Graphic based on a scan by Hewlett-Packard."
+	Print    ""
+	Print    "================================================="
+	Author   "Eric Rechlin"
+	Hardware "Lewis"	# Bert
+	Model    "F"		# Erni
+	Rom      "HP20S.ROM"
+	Face     "real20s-adaptive-landscape.face"
+	AlternateFace "real20s-adaptive.face"
+	Icon     "20s.ico"
+	Color    0 127 127 127
+	Debug    0

@@ -1,0 +1,15 @@
+# ROM images bundled in Emu42+ for Android: SHA-256, file, source.
+# The ROM images are copyright by HP.
+77f23d820a3ba96e3b84da5c7ac2d4e4b14f7d2f808e2f3d38d0501aa9531a44  HP10B.ROM  hpcalc.org ROM collection
+5b2f2964abf98fec01559b9949aee65f7c5d778a25dd611244e7b24f1735ebb5  HP14B.ROM  hpcalc.org ROM collection
+41a9cbc39b642626feb4ba91679ec8a8796c04e3e2af10a0a8076a9e2add0cab  HP17B.ROM  hpcalc.org ROM collection
+68a5ed3289be18d817a3cd60a039778df60d4dacaf1ac995065992d9fe8d2170  HP17BII.ROM  hpcalc.org ROM collection
+1132c06e80f39e995356a1192881457d607e785ed43b9e21253c54dd5c68d82a  HP19BII.ROM  hpcalc.org ROM collection
+0a35d4d2d93e5cf20e3be49aebdf3286aa70c1a4b618d33d27c8e9bd1b7bc86e  HP20S.ROM  hpcalc.org ROM collection
+4d4952cded3151b8656c0cfabef9e90594e09d9919adad7b7a4a6f4e8b93ad15  HP21S.ROM  hpcalc.org ROM collection
+3dae68bcb79adc70bcd86b2ec569db14dafe8cc61b6195194db2da79ccf17a71  HP22S.ROM  hpcalc.org ROM collection
+f176a00422ef130b60fef3ca2f7364bce86fa621fe673f1b3576797be805c32f  HP27S.ROM  hpcalc.org ROM collection
+b59a7828b2460a4564ad37311e36e37cc5cc01b9cf4f65ed1c9abe0882b85487  HP28S.ROM  hpcalc.org ROM collection
+453efc21c12ecba1292bd79998ea83e4b792dac793c149d8af2796ef82c2a061  HP32S.ROM  hpcalc.org ROM collection
+b79690f5235b3cf66461b7760f89b7a9f408d9ea8483e5cd515758ba7e150940  HP32SII.ROM  hpcalc.org ROM collection
+f4c5f9f0e1d89074b7ca49add99b3ea72ed7fae9370b421de20a0cd8384c08f3  HP42S.ROM  hpcalc.org ROM collection

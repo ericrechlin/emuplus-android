@@ -23,6 +23,7 @@
 #include "core/io.h"
 #include "core/kml.h"
 #include "win32-layer.h"
+#include "core/face.h"
 
 extern AAssetManager * assetManager;
 static jobject mainActivity = NULL;
@@ -51,6 +52,8 @@ extern void win32Init();
 extern void draw();
 extern BOOL buttonDown(int x, int y);
 extern void buttonUp(int x, int y);
+extern int touchDown(int x, int y);
+extern void releaseButton(int button);
 extern void keyDown(int virtKey);
 extern void keyUp(int virtKey);
 
@@ -120,6 +123,7 @@ void mainViewUpdateCallback() {
 }
 
 void mainViewResizeCallback(int x, int y) {
+    AndroidFaceSize(&x, &y);
     mainViewCallback(CALLBACK_TYPE_WINDOW_RESIZE, x, y);
 
     JNIEnv * jniEnv;
@@ -201,8 +205,6 @@ void sendMenuItemCommand(int menuItem) {
         }
     }
 }
-
-TCHAR lastKMLFilename[MAX_PATH];
 
 BOOL getFirstKMLFilenameForType(BYTE chipsetType) {
 	JNIEnv *jniEnv = getJNIEnvironment();
@@ -583,6 +585,12 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_buttonDown(JNI
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_buttonUp(JNIEnv *env, jobject thisz, jint x, jint y) {
     buttonUp(x, y);
 }
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_touchDown(JNIEnv *env, jobject thisz, jint x, jint y) {
+    return touchDown(x, y);
+}
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_releaseButton(JNIEnv *env, jobject thisz, jint button) {
+    releaseButton(button);
+}
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_keyDown(JNIEnv *env, jobject thisz, jint virtKey) {
     keyDown(virtKey);
 }
@@ -604,6 +612,14 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getCurrentModel(JN
     return cCurrentRomType;
 }
 
+// Keep the bit assignments in sync with NativeLib.java.
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getModelCapabilities(JNIEnv *env, jobject thisz) {
+    BYTE model = cCurrentRomType;
+    return (isObjectEn(model) ? 1 : 0)
+         | (isStackCEn(model) ? 2 : 0)
+         | (isStackPEn(model) ? 4 : 0);
+}
+
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_isBackup(JNIEnv *env, jobject thisz) {
     return (jboolean) (bBackup ? JNI_TRUE : JNI_FALSE);
 }
@@ -623,22 +639,33 @@ JNIEXPORT jstring JNICALL Java_org_emulator_calculator_NativeLib_getCurrentKml(J
 	return result;
 }
 
-JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setCurrentKml(JNIEnv *env, jobject thisz, jstring currentKml) {
-	const char *currentKmlUTF8 = (*env)->GetStringUTFChars(env, currentKml, NULL);
-	_tcscpy(szCurrentKml, currentKmlUTF8);
-	(*env)->ReleaseStringUTFChars(env, currentKml, currentKmlUTF8);
-}
-
 JNIEXPORT jstring JNICALL Java_org_emulator_calculator_NativeLib_getEmuDirectory(JNIEnv *env, jobject thisz) {
 	jstring result = (*env)->NewStringUTF(env, szEmuDirectory);
 	return result;
 }
 
-JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setEmuDirectory(JNIEnv *env, jobject thisz, jstring emuDirectory) {
-	const char *emuDirectoryUTF8 = (*env)->GetStringUTFChars(env, emuDirectory, NULL);
-	_tcscpy(szEmuDirectory, emuDirectoryUTF8);
-	//_tcscpy(szRomDirectory, emuDirectoryUTF8);
-	(*env)->ReleaseStringUTFChars(env, emuDirectory, emuDirectoryUTF8);
+// All core path buffers have MAX_PATH bytes, including the terminating zero.
+static BOOL copyPath(char *out, const char *path) {
+    size_t length = strlen(path);
+    if (length >= MAX_PATH) return FALSE;
+    memcpy(out, path, length + 1);
+    return TRUE;
+}
+
+static BOOL readPath(JNIEnv *env, jstring value, char *out) {
+    if (!value) return FALSE;
+    const char *path = (*env)->GetStringUTFChars(env, value, NULL);
+    if (!path) return FALSE;
+    BOOL ok = copyPath(out, path);
+    (*env)->ReleaseStringUTFChars(env, value, path);
+    return ok;
+}
+
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_setKmlLocation(JNIEnv *env, jobject thisz, jstring filename, jstring folder) {
+    char name[MAX_PATH];
+    if (!readPath(env, filename, name) || !readPath(env, folder, szEmuDirectory)) return JNI_FALSE;
+    strcpy(szCurrentKml, name);
+    return JNI_TRUE;
 }
 
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_getPort1Plugged(JNIEnv *env, jobject thisz) {
@@ -663,6 +690,11 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getMacroState(JNIE
 
 
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *env, jobject thisz, jstring kmlFilename, jstring kmlFolder) {
+    char filename[MAX_PATH], folder[MAX_PATH] = "assets/calculators/";
+    if (!readPath(env, kmlFilename, filename) || (kmlFolder && !readPath(env, kmlFolder, folder))) {
+        strcpy(szKmlLog, "Invalid or excessively long file path.");
+        return FALSE;
+    }
     if (bDocumentAvail) {
         SwitchToState(SM_INVALID);
         if(bAutoSave) {
@@ -670,29 +702,14 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *
         }
     }
 
-    const char *filenameUTF8 = (*env)->GetStringUTFChars(env, kmlFilename, NULL);
     chooseCurrentKmlMode = ChooseKmlMode_FILE_NEW;
-    _tcscpy(szChosenCurrentKml, filenameUTF8);
-    (*env)->ReleaseStringUTFChars(env, kmlFilename, filenameUTF8);
-
-	TCHAR * documentScheme = _T("document:");
-	TCHAR * documentSchemeFound = _tcsstr(szChosenCurrentKml, documentScheme);
-    if(kmlFolder) {
-	    const char *kmlFolderUTF8 = (*env)->GetStringUTFChars(env, kmlFolder, NULL);
-        // The folder URL is separated from the script filename and comes from the JSON settings in the state file.
-	    _tcscpy(szEmuDirectory, kmlFolderUTF8);
-	    //_tcscpy(szRomDirectory, kmlFolderUTF8);
-	    (*env)->ReleaseStringUTFChars(env, kmlFolder, kmlFolderUTF8);
-    } else if(documentSchemeFound) {
-	    // Keep the compatibility by allowing to put the KML folder combined with the KML script filename with a document: scheme.
-	    _tcscpy(szEmuDirectory, szChosenCurrentKml + _tcslen(documentScheme) * sizeof(TCHAR));
-        TCHAR * filename = _tcschr(szEmuDirectory, _T('|'));
-	    if(filename)
-            *filename = _T('\0');
-        //_tcscpy(szRomDirectory, szEmuDirectory);
-    } else {
-        _tcscpy(szEmuDirectory, "assets/calculators/");
-        //_tcscpy(szRomDirectory, "assets/calculators/");
+    strcpy(szChosenCurrentKml, filename);
+    strcpy(szEmuDirectory, folder);
+    // Older documents can carry the folder in the script name.
+    if (!kmlFolder && !strncmp(filename, "document:", 9)) {
+        strcpy(szEmuDirectory, filename + 9);
+        char *separator = strchr(szEmuDirectory, '|');
+        if (separator) *separator = '\0';
     }
 
     BOOL result = NewDocument();
@@ -709,52 +726,40 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *
     }
     return result;
 }
+
+static int openStateFile(const char *filename) {
+    securityExceptionOccured = FALSE;
+    kmlFileNotFound = FALSE;
+    BOOL result = OpenDocument(filename);
+    if (result) return result;
+    if (kmlFileNotFound) return -3;
+    if (securityExceptionOccured) return -2;
+    return FALSE;
+}
+
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileOpen(JNIEnv *env, jobject thisz, jstring stateFilename, jstring kmlFolder) {
+    char filename[MAX_PATH], folder[MAX_PATH] = "assets/calculators/";
+    if (!readPath(env, stateFilename, filename) || (kmlFolder && !readPath(env, kmlFolder, folder))) {
+        strcpy(szKmlLog, "Invalid or excessively long file path.");
+        return FALSE;
+    }
     if (bDocumentAvail) {
         SwitchToState(SM_INVALID);
         if(bAutoSave) {
             SaveDocument();
         }
     }
-    const char *stateFilenameUTF8 = (*env)->GetStringUTFChars(env, stateFilename, NULL);
-    _tcscpy(szBufferFilename, stateFilenameUTF8);
-	(*env)->ReleaseStringUTFChars(env, stateFilename, stateFilenameUTF8);
-
-	chooseCurrentKmlMode = ChooseKmlMode_FILE_OPEN;
-	if(kmlFolder) {
-		const char *kmlFolderUTF8 = (*env)->GetStringUTFChars(env, kmlFolder, NULL);
-		// The folder URL is separated from the script filename (not in the document: URL) and comes from the JSON settings in the state file.
-		_tcscpy(szEmuDirectory, kmlFolderUTF8);
-		//_tcscpy(szRomDirectory, kmlFolderUTF8);
-		(*env)->ReleaseStringUTFChars(env, kmlFolder, kmlFolderUTF8);
-		chooseCurrentKmlMode = ChooseKmlMode_FILE_OPEN_WITH_FOLDER;
-	} else { //TODO asset folder does not exist with Emu42!!!
-		// We are loading a KML script from the embedded asset folder inside the Android App.
-		// We directly set the variable "szEmuDirectory"/"szRomDirectory" and "szCurrentAssetDirectory" with the KML folder
-		// which contain the script and its dependencies like the includes, the images and the ROMs.
-		_tcscpy(szEmuDirectory, "assets/calculators/");
-		//_tcscpy(szRomDirectory, "assets/calculators/");
-	}
-
-	kmlFileNotFound = FALSE;
-    lastKMLFilename[0] = '\0';
-    BOOL result = OpenDocument(szBufferFilename);
+    strcpy(szBufferFilename, filename);
+    strcpy(szEmuDirectory, folder);
+    chooseCurrentKmlMode = kmlFolder ? ChooseKmlMode_FILE_OPEN_WITH_FOLDER : ChooseKmlMode_FILE_OPEN;
+    int result = openStateFile(szBufferFilename);
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
     mainViewResizeCallback(nBackgroundW, nBackgroundH);
-    if(result) {
-        if (pbyRom) SwitchToState(SM_RUN);
-    }
+    if (result > 0 && pbyRom) SwitchToState(SM_RUN);
     draw();
-    if(securityExceptionOccured) {
-        securityExceptionOccured = FALSE;
-        result = -2;
-    }
-    if(kmlFileNotFound) {
-	    kmlFileNotFound = FALSE;
-	    result = -3;
-    }
     return result;
 }
+
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileSave(JNIEnv *env, jobject thisz) {
     // szBufferFilename must be set before calling that!!!
     BOOL result = FALSE;
@@ -768,19 +773,10 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileSave(JNIEnv 
     return result;
 }
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileSaveAs(JNIEnv *env, jobject thisz, jstring newStateFilename) {
-    const char *newStateFilenameUTF8 = (*env)->GetStringUTFChars(env, newStateFilename , NULL) ;
-
-    BOOL result = FALSE;
-    if (bDocumentAvail)
-    {
-        SwitchToState(SM_INVALID);
-        _tcscpy(szBufferFilename, newStateFilenameUTF8);
-        result = SaveDocumentAs(szBufferFilename);
-        //SaveMapViewToFile(pbyPort2);
-        SwitchToState(SM_RUN);
-    }
-
-    (*env)->ReleaseStringUTFChars(env, newStateFilename, newStateFilenameUTF8);
+    if (!bDocumentAvail || !readPath(env, newStateFilename, szBufferFilename)) return FALSE;
+    SwitchToState(SM_INVALID);
+    BOOL result = SaveDocumentAs(szBufferFilename);
+    SwitchToState(SM_RUN);
     return result;
 }
 
@@ -961,22 +957,19 @@ JNIEXPORT jobjectArray JNICALL Java_org_emulator_calculator_NativeLib_getObjects
 
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectSave(JNIEnv *env, jobject thisz, jstring filename, jbooleanArray objectsToSaveItemChecked) {
 
-    const char *filenameUTF8 = (*env)->GetStringUTFChars(env, filename , NULL);
-
-    if (nState != SM_RUN)
-    {
+    if (nState != SM_RUN) {
         InfoMessage(_T("The emulator must be running to save an object."));
-        return 0;
+        return FALSE;
     }
-
-    if (WaitForSleepState())				// wait for cpu SHUTDN then sleep state
-    {
+    if (WaitForSleepState()) {
         InfoMessage(_T("The emulator is busy."));
-        return 0;
+        return FALSE;
     }
-
     _ASSERT(nState == SM_SLEEP);
 
+    BOOL result = FALSE;
+    const char *filenameUTF8 = (*env)->GetStringUTFChars(env, filename, NULL);
+    if (!filenameUTF8 || strlen(filenameUTF8) >= sizeof(getSaveObjectFilenameResult)) goto done;
 
     if(objectsToSaveItemChecked &&
         (  cCurrentRomType == 'L'  // HP32S
@@ -984,7 +977,9 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectSave(JNIEn
         || cCurrentRomType == 'D') // HP42S
     ) {
         jsize len = (*env)->GetArrayLength(env, objectsToSaveItemChecked);
+        if (len > MAX_ITEMDATA) goto done;
         jboolean *body = (*env)->GetBooleanArrayElements(env, objectsToSaveItemChecked, 0);
+        if (!body) goto done;
         selItemDataCount = 0;
         for (int i = 0; i < len; i++) {
             selItemDataIndex[i] = body[i] ? TRUE : FALSE;
@@ -1005,152 +1000,24 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectSave(JNIEn
         }
         getSaveObjectFilenameResult[0] = 0;
         currentDialogBoxMode = DialogBoxMode_UNKNOWN;
-    }
-    else									// HP28S
-    {
-        _ASSERT(cCurrentRomType == 'O');
-//        if (GetSaveObjectFilename(_T(HP_FILTER),_T("HP")))
-//        {
-            SaveObject(filenameUTF8);
-//        }
+        result = TRUE;
+    } else if (cCurrentRomType == 'O') {
+        result = SaveObject(filenameUTF8);
     }
 
+done:
+    if (filenameUTF8) (*env)->ReleaseStringUTFChars(env, filename, filenameUTF8);
     SwitchToState(SM_RUN);
-
-    (*env)->ReleaseStringUTFChars(env, filename, filenameUTF8);
-
-    return TRUE;
+    return result;
 }
 
-JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onViewCopy(JNIEnv *env, jobject thisz, jobject bitmapScreen) {
-
-    AndroidBitmapInfo bitmapScreenInfo;
-    int ret = AndroidBitmap_getInfo(env, bitmapScreen, &bitmapScreenInfo);
-    if (ret < 0) {
-        LOGE("AndroidBitmap_getInfo() failed ! error=%d", ret);
-        return;
-    }
-
-    void * pixelsDestination;
-    if ((ret = AndroidBitmap_lockPixels(env, bitmapScreen, &pixelsDestination)) < 0) {
-        LOGE("AndroidBitmap_lockPixels() failed ! error=%d", ret);
-    }
-
-    // DIB bitmap
-    #define WIDTHBYTES(bits) (((bits) + 31) / 32 * 4)
-    #define PALVERSION       0x300
-
-    HDC hSrcDC;
-    BITMAP bm;
-    LPBITMAPINFOHEADER lpbi;
-    PLOGPALETTE ppal;
-    HBITMAP hBmp;
-    HDC hBmpDC;
-    HANDLE hClipObj;
-    WORD wBits;
-    DWORD dwLen, dwSizeImage;
-    INT nxO, nyO, nxSize, nySize;
-
-    GetSizeLcdBitmap(&nxSize,&nySize); // get LCD size
-
-    nxO = nyO = 0;					// origin in HDC
-    hSrcDC = hLcdDC;				// use display HDC as source
-
-//	if (nCurrentHardware == HDW_SACA || nCurrentHardware == HDW_BERT)
-//	{
-//		MSG msg;
-//
-//		// pump WM_PAINT message for closing menu before getting image
-//		while (PeekMessage (&msg, hWnd, WM_PAINT, WM_PAINT, PM_REMOVE))
-//			DispatchMessage (&msg);
-//
-//		// calculate bitmap origins from hWindowDC
-//		nxO = nLcdX; if (nxO > 1) { nxO -= 2; nxSize += 4; };
-//		nyO = nLcdY; if (nyO > 1) { nyO -= 2; nySize += 4; };
-//
-//		hSrcDC = hWindowDC;				// use output HDC as source
-//	}
-
-    hBmp = CreateCompatibleBitmap(hSrcDC,nxSize,nySize);
-    hBmpDC = CreateCompatibleDC(hSrcDC);
-    hBmp = (HBITMAP) SelectObject(hBmpDC,hBmp);
-    EnterCriticalSection(&csGDILock); // solving NT GDI problems
-    {
-        // copy display area
-        BitBlt(hBmpDC,0,0,nxSize,nySize,hSrcDC,nxO,nyO,SRCCOPY);
-        GdiFlush();
-    }
-    LeaveCriticalSection(&csGDILock);
-    hBmp = (HBITMAP) SelectObject(hBmpDC,hBmp);
-
-    // fill BITMAP structure for size information
-    GetObject((HANDLE) hBmp, sizeof(bm), &bm);
-
-//    wBits = bm.bmPlanes * bm.bmBitsPixel;
-//    // make sure bits per pixel is valid
-//    if (wBits <= 1)
-//        wBits = 1;
-//    else if (wBits <= 4)
-//        wBits = 4;
-//    else if (wBits <= 8)
-//        wBits = 8;
-//    else // if greater than 8-bit, force to 24-bit
-//        wBits = 24;
-//
-//    dwSizeImage = WIDTHBYTES((DWORD)bm.bmWidth * wBits) * bm.bmHeight;
-//
-//    // calculate memory size to store CF_DIB data
-//    dwLen = sizeof(BITMAPINFOHEADER) + dwSizeImage;
-//    if (wBits != 24)				// a 24 bitcount DIB has no color table
-//    {
-//        // add size for color table
-//        dwLen += (DWORD) (1 << wBits) * sizeof(RGBQUAD);
-//    }
-
-
-
-
-
-    size_t strideSource = (size_t)(4 * ((hBmp->bitmapInfoHeader->biWidth * hBmp->bitmapInfoHeader->biBitCount + 31) / 32));
-    size_t strideDestination = bitmapScreenInfo.stride;
-    VOID * bitmapBitsSource = (VOID *)hBmp->bitmapBits;
-    VOID * bitmapBitsDestination = pixelsDestination + (hBmp->bitmapInfoHeader->biHeight - 1) * strideDestination;
-    for(int y = 0; y < hBmp->bitmapInfoHeader->biHeight; y++) {
-        memcpy(bitmapBitsDestination, bitmapBitsSource, strideSource);
-        bitmapBitsSource += strideSource;
-        bitmapBitsDestination -= strideDestination;
-    }
-
-
-    DeleteDC(hBmpDC);
-    DeleteObject(hBmp);
-    #undef WIDTHBYTES
-    #undef PALVERSION
-
-
-    AndroidBitmap_unlockPixels(env, bitmapScreen);
-}
-
-JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onStackCopyVisible(JNIEnv *env, jobject thisz) {
-	TCHAR cBuffer[256];				// temp. buffer for text
-	HANDLE hClipObj;
-	DWORD dwLen;
-
-	// get text display string
-	GetLcdNumber(cBuffer);
-	dwLen = (lstrlen(cBuffer) + 1) * sizeof(cBuffer[0]);
-	// memory allocation for clipboard data
-	if ((hClipObj = GlobalAlloc(GMEM_MOVEABLE, dwLen)) != NULL)
-	{
-		LPTSTR szText = (LPTSTR) GlobalLock(hClipObj);
-		lstrcpy(szText, cBuffer);
-#if defined _UNICODE
-		SetClipboardData(CF_UNICODETEXT, hClipObj);
-#else
-		SetClipboardData(CF_TEXT, hClipObj);
-#endif
-		GlobalUnlock(hClipObj);
-	}
+JNIEXPORT jstring JNICALL Java_org_emulator_calculator_NativeLib_getVisibleDisplay(JNIEnv *env, jclass type) {
+    TCHAR text[256] = {0};
+    jchar utf16[ARRAYSIZEOF(text)];
+    GetLcdNumber(text);
+    size_t length = strlen(text);
+    for (size_t i = 0; i < length; ++i) utf16[i] = (unsigned char)text[i];
+    return (*env)->NewString(env, utf16, (jsize)length);
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onStackCopy(JNIEnv *env, jobject thisz) {
@@ -1170,50 +1037,46 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onViewReset(JNIEnv
     SwitchToState(SM_RUN);
 }
 
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onViewScript(JNIEnv *env, jobject thisz, jstring kmlFilename, jstring kmlFolder) {
+enum KmlChange { KML_FAILED = -1, KML_RESTORED = 0, KML_APPLIED = 1 };
 
-    TCHAR szKmlFile[MAX_PATH];
-    SwitchToState(SM_INVALID);
-
-    // make a copy of the current KML script file name
-    lstrcpyn(szKmlFile,szCurrentKml,ARRAYSIZEOF(szKmlFile));
-
-    const char * filenameUTF8 = (*env)->GetStringUTFChars(env, kmlFilename , NULL) ;
-    _tcscpy(szCurrentKml, filenameUTF8);
-    (*env)->ReleaseStringUTFChars(env, kmlFilename, filenameUTF8);
-
-	if(kmlFolder) {
-		const char * kmlFolderUTF8 = (*env)->GetStringUTFChars(env, kmlFolder, NULL);
-		// The folder URL is separated from the script filename and comes from the JSON settings in the state file.
-		_tcscpy(szEmuDirectory, kmlFolderUTF8);
-		//_tcscpy(szRomDirectory, kmlFolderUTF8);
-		(*env)->ReleaseStringUTFChars(env, kmlFolder, kmlFolderUTF8);
-	} else {
-		// We are loading a KML script from the embedded asset folder inside the Android App.
-		// We directly set the variable "szEmuDirectory"/"szRomDirectory" and "szCurrentAssetDirectory" with the KML folder
-		// which contain the script and its dependencies like the includes, the images and the ROMs.
-		_tcscpy(szEmuDirectory, "assets/calculators/");
-		//_tcscpy(szRomDirectory, "assets/calculators/");
-	}
-
-	chooseCurrentKmlMode = ChooseKmlMode_CHANGE_KML;
-
-	BOOL bSucc = InitKML(szCurrentKml, FALSE);
-
-    if(!bSucc) {
-        // restore KML script file name
-        lstrcpyn(szCurrentKml,szKmlFile,ARRAYSIZEOF(szCurrentKml));
-
-        _tcsncpy(szKmlLogBackup, szKmlLog, sizeof(szKmlLog) / sizeof(TCHAR));
-
-        // try to restore old KML script
-        bSucc = InitKML(szCurrentKml, FALSE);
-
-        _tcsncpy(szKmlLog, szKmlLogBackup, sizeof(szKmlLog) / sizeof(TCHAR));
+static enum KmlChange changeKml(const char *filename, const char *folder) {
+    if (strlen(filename) >= sizeof(szCurrentKml) || strlen(folder) >= sizeof(szEmuDirectory)) {
+        strcpy(szKmlLog, "KML path too long.");
+        return KML_RESTORED;
     }
-    chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
+    TCHAR oldName[MAX_PATH], oldFolder[MAX_PATH];
+    strcpy(oldFolder, szEmuDirectory);
+    strcpy(oldName, szCurrentKml);
+    strcpy(szCurrentKml, filename);
+    strcpy(szEmuDirectory, folder);
+    if (InitKML(szCurrentKml, FALSE)) return KML_APPLIED;
 
-    if(bSucc) {
+    // Preserve the error that caused the rollback, even if the old face loads.
+    memcpy(szKmlLogBackup, szKmlLog, sizeof(szKmlLog));
+    strcpy(szCurrentKml, oldName);
+    strcpy(szEmuDirectory, oldFolder);
+    BOOL restored = InitKML(szCurrentKml, FALSE);
+    memcpy(szKmlLog, szKmlLogBackup, sizeof(szKmlLog));
+    return restored ? KML_RESTORED : KML_FAILED;
+}
+
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onViewScript(JNIEnv *env, jobject thisz, jstring kmlFilename, jstring kmlFolder) {
+    const char *filename = (*env)->GetStringUTFChars(env, kmlFilename, NULL);
+    if (!filename) return KML_RESTORED;
+    const char *folder = kmlFolder ? (*env)->GetStringUTFChars(env, kmlFolder, NULL) : "assets/calculators/";
+    if (!folder) {
+        (*env)->ReleaseStringUTFChars(env, kmlFilename, filename);
+        return KML_RESTORED;
+    }
+
+    SwitchToState(SM_INVALID);
+    chooseCurrentKmlMode = ChooseKmlMode_CHANGE_KML;
+    enum KmlChange result = changeKml(filename, folder);
+    chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
+    if (kmlFolder) (*env)->ReleaseStringUTFChars(env, kmlFolder, folder);
+    (*env)->ReleaseStringUTFChars(env, kmlFilename, filename);
+
+    if (result != KML_FAILED) {
         mainViewResizeCallback(nBackgroundW, nBackgroundH);
         draw();
         if (Chipset.wRomCrc != wRomCrc)		// ROM changed
@@ -1229,7 +1092,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onViewScript(JNIEn
         SetWindowTitle(NULL);
     }
 
-    return bSucc;
+    return result;
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupSave(JNIEnv *env, jobject thisz) {
@@ -1322,17 +1185,21 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getState(JNIEnv *e
 }
 
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getScreenPositionX(JNIEnv *env, jobject thisz) {
+    if (ScaleIsActive()) return AndroidLcdMetric(0);
     return nLcdX - nBackgroundX;
 }
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getScreenPositionY(JNIEnv *env, jobject thisz) {
+    if (ScaleIsActive()) return AndroidLcdMetric(1);
     return nLcdY - nBackgroundY;
 }
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getScreenWidth(JNIEnv *env, jobject thisz) {
+    if (ScaleIsActive()) return AndroidLcdMetric(2);
     INT nxSize,nySize;
     GetSizeLcdBitmap(&nxSize,&nySize);	// get LCD size
     return nxSize; //*nLcdZoom;
 }
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getScreenHeight(JNIEnv *env, jobject thisz) {
+    if (ScaleIsActive()) return AndroidLcdMetric(3);
     INT nxSize,nySize;
     GetSizeLcdBitmap(&nxSize,&nySize);	// get LCD size
     return nySize; //*nLcdZoom;
@@ -1359,4 +1226,31 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getLCDBackgroundCo
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_commEvent(JNIEnv *env, jclass clazz, jint commId, jint eventMask) {
 	commEvent(commId, eventMask);
+}
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setSkinRoots(JNIEnv *env, jclass type, jstring main, jstring photos) {
+    const char *a = (*env)->GetStringUTFChars(env, main, NULL);
+    const char *p = (*env)->GetStringUTFChars(env, photos, NULL);
+    strlcpy(adaptiveRoot, a, MAX_PATH);
+    strlcpy(photoRoot, p, MAX_PATH);
+    (*env)->ReleaseStringUTFChars(env, photos, p);
+    (*env)->ReleaseStringUTFChars(env, main, a);
+}
+
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getFaceOrientation(JNIEnv *env, jclass type) {
+    if (!bDocumentAvail || !FaceAlternateSize(NULL, NULL)) return 0;
+    return nBackgroundW > nBackgroundH ? 2 : 1;
+}
+
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_orientFace(JNIEnv *env, jclass type, jboolean landscape) {
+    if (!bDocumentAvail || !FaceAlternateSize(NULL, NULL) || (nBackgroundW > nBackgroundH) == !!landscape) return;
+    EnterCriticalSection(&csLcdLock);
+    EnterCriticalSection(&csGDILock);
+    BOOL changed = AndroidRotateFace();
+    if (changed) AndroidFacePixels(hMainDC);
+    LeaveCriticalSection(&csGDILock);
+    LeaveCriticalSection(&csLcdLock);
+    if (changed) {
+        mainViewResizeCallback(nBackgroundW, nBackgroundH);
+        draw();
+    }
 }

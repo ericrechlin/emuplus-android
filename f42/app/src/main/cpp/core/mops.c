@@ -524,13 +524,13 @@ static VOID NreadEx(BYTE *a, DWORD d, UINT s, BOOL bUpdate)
 	return;
 }
 
-__forceinline VOID Npeek(BYTE *a, DWORD d, UINT s)
+VOID Npeek(BYTE *a, DWORD d, UINT s)
 {
 	NreadEx(a, d, s, FALSE);
 	return;
 }
 
-__forceinline VOID Nread(BYTE *a, DWORD d, UINT s)
+VOID Nread(BYTE *a, DWORD d, UINT s)
 {
 	NreadEx(a, d, s, TRUE);
 	return;

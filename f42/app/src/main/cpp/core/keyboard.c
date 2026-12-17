@@ -12,6 +12,32 @@
 
 DWORD dwKeyMinDelay = 50;					// minimum time for key hold
 
+// Plus: one key at a time applies to the PC keyboard, where keys
+// typed fast roll over. A key held on the faceplate, by a finger on a touch
+// screen or a right-click, is held on purpose: it stays down while other
+// keys are typed or held, until it is let go. RunKey sets bKeyboardPc while
+// it sends the PC keyboard's keys.
+BOOL bKeyboardPc = FALSE;					// the key comes from the PC keyboard
+static WORD wFaceHeld[ARRAYSIZEOF(Chipset.Keyboard_Row)];	// keys held on the faceplate
+
+// Plus: one key at a time. Typed fast on a PC keyboard, keys are
+// held down together ("123": 1, 2 and 3 all down before 1 comes up), and the
+// calculators lose one of three keys held at once (the 20S keeps 12, the 28S
+// 13), as a real one would. A key going down while another is held releases
+// that one first, so each reaches the calculator on its own; its own release
+// later is then ignored. The ON key is apart: ON+C and the like are held on
+// purpose.
+
+static VOID KeyboardRelease(UINT out, UINT in)
+{
+	KeyMacroRecord(FALSE,out,in);			// as if released here
+	Chipset.Keyboard_Row[out] &= (~in);		// clear key marker in keyboard row
+	AdjKeySpeed();							// adjust key repeat speed
+	ScanKeyboard(FALSE,FALSE);				// update Chipset.in register by 1ms keyboard poll
+	Sleep(dwKeyMinDelay);					// keep it released for a definite time
+	return;
+}
+
 static WORD Keyboard_GetIR(VOID)
 {
 	WORD r = 0;
@@ -99,8 +125,37 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
 
 VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
 {
+	UINT row;
+
+	// A key held on the faceplate stops being held when it is let go, even
+	// while the calculator isn't running; and the matrix, replaced by a
+	// document, a new calculator or a reset, no longer holds a key it has lost.
+	if (!bKeyboardPc && !bPress && in != 0x8000 && out < ARRAYSIZEOF(Chipset.Keyboard_Row))
+		wFaceHeld[out] &= ~in;
+	for (row = 0; row < ARRAYSIZEOF(Chipset.Keyboard_Row); ++row)
+		wFaceHeld[row] &= Chipset.Keyboard_Row[row];
+
 	if (nState != SM_RUN)					// not in running state
 		return;								// ignore key
+
+	if (in != 0x8000 && out < ARRAYSIZEOF(Chipset.Keyboard_Row))
+	{
+		if (!bKeyboardPc)					// held on the faceplate: as long as it is held
+		{
+			if (bPress) wFaceHeld[out] |= in; else wFaceHeld[out] &= ~in;
+		}
+		// The matrix also holds keys restored from a document or backup.
+		else if (bPress)
+		{
+			for (row = 0; row < ARRAYSIZEOF(Chipset.Keyboard_Row); ++row)
+			{
+				WORD held = Chipset.Keyboard_Row[row] & ~wFaceHeld[row];
+				if (held && (row != out || held != in)) KeyboardRelease(row,held);
+			}
+		}
+		else if (!(Chipset.Keyboard_Row[out] & in) || (wFaceHeld[out] & in))
+			return;							// released when the next key went down, or still held on the faceplate
+	}
 
 	KeyMacroRecord(bPress,out,in);			// save all keyboard events
 

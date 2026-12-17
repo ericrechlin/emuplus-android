@@ -8,3 +8,7 @@
 .externalNativeBuild
 /app/.cxx
 /app/release
+
+**/build/
+/dist/
+__pycache__/

@@ -519,7 +519,7 @@ when key 71 0 rect 993 1160 3 42 radius 1 fill #69645b
 when key 71 0 rect 936 1188 59 18 radius 4 fill #403c34
 # artwork primary
 stretch-anchor 965.5 1178.5
-when key 71 0 text 965.969 1170.500 24.706 white center medium "ON"
+when key 71 0 text 965.969 1170.500 26.141 white center bold "ON"
 stretch-anchor none
 when key 71 1 rect 934 1154 63 53 radius 7 fill #585350
 when key 71 1 rect 936 1155 59 4 radius 2 gradient #716b64 #585350
@@ -528,7 +528,7 @@ when key 71 1 rect 993 1160 3 42 radius 1 fill #69645b
 when key 71 1 rect 936 1188 59 18 radius 4 fill #403c34
 # artwork primary
 stretch-anchor 965.5 1178.5
-when key 71 1 text 965.969 1170.500 24.706 white center medium "ON"
+when key 71 1 text 965.969 1170.500 26.141 white center bold "ON"
 stretch-anchor none
 # artwork legend
 stretch-anchor 965.5 1137

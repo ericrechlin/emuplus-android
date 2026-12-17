@@ -1512,8 +1512,8 @@ text 1158.780 2193.000 31.385 orange center medium yscale 1.13636 "VIEW"
 stretch-anchor none
 # artwork legend
 stretch-anchor 174.5 2359
-text 174.296 2358.500 42.497 white center bold "ON"
-text 175.596 2359.500 42.497 white center bold "ON"
+text 174.296 2358.000 41.649 white center bold "ON"
+text 175.596 2358.000 41.649 white center bold "ON"
 stretch-anchor none
 compact 64 379 1224 2012
 compact-hide separator

@@ -1505,8 +1505,8 @@ rect 749.005 1996.5 97.2217 3 radius 1.5 fill orange
 rect 979.774 1996.5 117.82 3 radius 1.5 fill orange
 # artwork legend
 stretch-anchor 174.5 2359
-text 174.296 2358.500 42.497 white center bold "ON"
-text 175.596 2359.500 42.497 white center bold "ON"
+text 174.296 2358.000 41.649 white center bold "ON"
+text 175.596 2358.000 41.649 white center bold "ON"
 stretch-anchor none
 compact 64 379 1224 2012
 compact-hide separator

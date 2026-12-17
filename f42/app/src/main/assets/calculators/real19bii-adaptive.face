@@ -405,7 +405,7 @@ stretch-anchor none
 stretch-anchor 375 367
 rect 345 357 60 20 radius 1 fill #a9aaa3
 rect 347 359 56 16 fill #656367
-text 375.181 367.000 17.264 chart center bold "ON"
+text 375.181 1245.000 26.584 chart center bold "ON"
 stretch-anchor none
 # artwork legend
 stretch-anchor 414.727 368
@@ -454,7 +454,7 @@ stretch-anchor none
 stretch-anchor 375 395
 rect 345 385 60 20 radius 1 fill #a9aaa3
 rect 347 387 56 16 fill #656367
-text 375.181 395.000 17.264 chart center bold "ON"
+text 375.181 1245.000 26.584 chart center bold "ON"
 stretch-anchor none
 # artwork legend
 stretch-anchor 414.727 396
@@ -657,7 +657,7 @@ when key 71 0 rect 995 1163 3 43 radius 1 fill #69645b
 when key 71 0 rect 939 1192 58 18 radius 4 fill #403c34
 # artwork legend
 stretch-anchor 968.0 1174.0
-when key 71 0 text 968.469 1174.000 24.706 white center medium "ON"
+when key 71 0 text 968.469 1174.000 26.584 white center bold "ON"
 stretch-anchor none
 when key 71 1 rect 937 1157 62 54 radius 7 fill #585350
 when key 71 1 rect 939 1158 58 4 radius 2 gradient #716b64 #585350
@@ -666,7 +666,7 @@ when key 71 1 rect 995 1163 3 43 radius 1 fill #69645b
 when key 71 1 rect 939 1192 58 18 radius 4 fill #403c34
 # artwork legend
 stretch-anchor 968.0 1174.0
-when key 71 1 text 968.469 1174.000 24.706 white center medium "ON"
+when key 71 1 text 968.469 1174.000 26.584 white center bold "ON"
 stretch-anchor none
 # artwork legend
 stretch-anchor 968.0 1140

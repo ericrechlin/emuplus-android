@@ -1262,8 +1262,8 @@ text 2386.879 1124 37.908 orange center medium "CATALOG"
 stretch-anchor none
 # artwork legend
 stretch-anchor 1405.5 1286
-text 1405.296 1285.5 42.497 white center bold "ON"
-text 1406.596 1286.5 42.497 white center bold "ON"
+text 1405.296 1285.000 39.877 white center bold "ON"
+text 1406.596 1285.000 39.877 white center bold "ON"
 stretch-anchor none
 compact-group none
 compact 76 294 2420 1024

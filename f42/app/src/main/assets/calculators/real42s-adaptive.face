@@ -1234,8 +1234,8 @@ text 1158.879 2198.000 37.908 orange center medium "CATALOG"
 stretch-anchor none
 # artwork legend
 stretch-anchor 177.5 2360
-text 177.296 2359.500 42.497 white center bold "ON"
-text 178.596 2360.500 42.497 white center bold "ON"
+text 177.296 2359.000 39.877 white center bold "ON"
+text 178.596 2359.000 39.877 white center bold "ON"
 stretch-anchor none
 compact 64 379 1224 2012
 compact-hide separator

@@ -1528,8 +1528,8 @@ text 2386.78 1119 31.385 orange center medium yscale 1.13636 "VIEW"
 stretch-anchor none
 # artwork legend
 stretch-anchor 1402.5 1285
-text 1402.296 1284.5 42.497 white center bold "ON"
-text 1403.596 1285.5 42.497 white center bold "ON"
+text 1402.296 1284.000 41.649 white center bold "ON"
+text 1403.596 1284.000 41.649 white center bold "ON"
 stretch-anchor none
 compact-group none
 compact 76 294 2420 1024

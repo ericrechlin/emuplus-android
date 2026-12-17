@@ -1405,7 +1405,7 @@ when key 401 0 rect 159 1005 3 79 radius 2 fill cap_side
 when key 401 0 rect 253 1005 3 79 radius 2 fill cap_right
 # artwork primary
 stretch-anchor 207.5 1044.5
-when key 401 0 text 207.87 1045.50 32.60 white center bold yscale 1.15 "ON"
+when key 401 0 text 207.870 1045.500 31.978 white center bold yscale 1.15 "ON"
 stretch-anchor none
 when key 401 1 rect 158 1003 99 83 radius 8 fill cap
 when key 401 1 rect 159 1005 97 6 radius 6 fill cap_hi
@@ -1413,7 +1413,7 @@ when key 401 1 rect 159 1005 3 79 radius 2 fill cap_side
 when key 401 1 rect 253 1005 3 79 radius 2 fill cap_right
 # artwork primary
 stretch-anchor 207.5 1044.5
-when key 401 1 text 207.87 1045.50 32.60 white center bold yscale 1.15 "ON"
+when key 401 1 text 207.870 1045.500 31.978 white center bold yscale 1.15 "ON"
 stretch-anchor none
 text 207.41 979.00 24.49 orange center "OFF"
 

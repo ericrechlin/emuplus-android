@@ -5,6 +5,9 @@ All notable changes to Emu71+ for Android. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The ON legend has one style on every Adaptive faceplate: bold, and the same size relative to its key.
+
 ### Fixed
 - **The corners and the display no longer flash while you type fast.** The emulator paints the calculator in steps and the screen could show it half painted: the corners of a rounded face flashed in the face's transparent color and the display went blank for a moment. The screen now shows only finished pictures, taken between two repaints.
 - **The side menu opens from the left edge in gesture navigation.** Android's Back gesture took an edge swipe that started within about 20 dp of the left edge and sent the app to the home screen. The middle of the left edge now belongs to the app.

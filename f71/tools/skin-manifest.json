@@ -93,7 +93,7 @@
       "epoch": 1796839114
     },
     "real71b-adaptive-full.face": {
-      "sha256": "3425ed6d8df0732cd6ae36c27c7ed2e6aba7e75a7bb9ee7e9a8d633637efc6a0",
+      "sha256": "c7484793f934548ce70f8782445c9ffe37db66336c6027cfeb69dfb73d0b7abe",
       "epoch": 1796144854
     },
     "real71b-adaptive-global.kmi": {
@@ -117,7 +117,7 @@
       "epoch": 1796839114
     },
     "real71b-adaptive-portrait.face": {
-      "sha256": "7caf957540ae5b20312fd448c09ffbbf33dcfd0fa566e9c99ac21eadf9e57338",
+      "sha256": "c9eb3ca6702c72a6b8772f68f86961715a6ab7348fd06aa1321647f19bf85fc7",
       "epoch": 1796144854
     },
     "real71b-adaptive-portrait.kml": {
@@ -125,7 +125,7 @@
       "epoch": 1796839114
     },
     "real71b-adaptive.face": {
-      "sha256": "f5b670ae996374af325979d114d0aef393c7940d1f67c2c2ccc9c1fe217bfd1f",
+      "sha256": "2012ec56a1d3d52e3b7b5f06ed88fc4d3ce459c638af8f5bd29ef25cff3c44a6",
       "epoch": 1796144854
     },
     "real71b-adaptive.kml": {
@@ -133,31 +133,31 @@
       "epoch": 1796839114
     },
     "real71b-terminal-side-40x25.face": {
-      "sha256": "4989b69815f166bbd90bddcf54b929f12482ea54e7d6490164eb6856d80ffeac",
+      "sha256": "b7f4bf1b1623d0c3653d41d64ab9dddb0b84366b7e9c3226dd8ce0b0f4fcc0be",
       "epoch": 1796681104
     },
     "real71b-terminal-side-80x25.face": {
-      "sha256": "283dcaab3fe4bf5a49acd84f9451c17f1d77f2c9caafb2b84441fec5b9aafed2",
+      "sha256": "e369735730b2bf2cd66a5f6b35473d9da0509b30e07ced14e44df5d6c501efb6",
       "epoch": 1796681104
     },
     "real71b-terminal-side-80x43.face": {
-      "sha256": "4186e7529fe567a0dd0e02f7fe72be9b1fdba263c1363294fa4e29cd14d76a71",
+      "sha256": "78ae48aa9d030ece0906c8eef8317803539540261b3b895379b32feb4416d816",
       "epoch": 1796681104
     },
     "real71b-terminal-side-80x50.face": {
-      "sha256": "afd2d80c02bc3ac20b993fb792755e54c24c7ca4c01d100661e851fe1da6c94d",
+      "sha256": "fd57ae6f0b5a777477fcfed12f70bef8dcbf67470d82c478e2e8e68ec90b4938",
       "epoch": 1796681104
     },
     "real71b-terminal-side-80x60.face": {
-      "sha256": "f0e866b385542a61c6e5b7329d38479e5aee51c71d8e1d728a30527009bf38c9",
+      "sha256": "109c1411bd9d48512d63039a36679507ecbc716d74c4da0e254800610aeb5efe",
       "epoch": 1796681104
     },
     "real71b-terminal-tall.face": {
-      "sha256": "2e8be73641af83569dfe42125f7a4eb3d89d06e1011566338bba8e846b2639a9",
+      "sha256": "c12b20f3f458f63802d9abaa489ab859fedd68073f891f451304068d3e24f373",
       "epoch": 1796681104
     },
     "real71b-terminal.face": {
-      "sha256": "06dbf4014b3cef6e0f247ad2e5dec69c7fdb089061af9917afc2bd31e6f6f861",
+      "sha256": "55a9a90675c50df54badd5f207e0cf8beee1792015ff56e38e2b7b9f480f1940",
       "epoch": 1796681104
     },
     "real71b-terminal.kml": {
@@ -191,7 +191,7 @@
       "epoch": 1795823769
     },
     "real71b-xl.kml": {
-      "sha256": "3d53721a248556e8d09981c925e30d1454a79740ca96b7e6f47dfc80119d0432",
+      "sha256": "d463c739f9f2d0b9d3083f792b927d9b46b0b41bc23f3582112557668b0811c9",
       "epoch": 1796839114
     },
     "real71b-xl.png": {

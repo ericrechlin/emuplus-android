@@ -1,43 +1,16 @@
 apply plugin: 'com.android.application'
 
-// Create a variable called keystorePropertiesFile, and initialize it to your
-// keystore.properties file, in the rootProject folder.
-def keystorePropertiesFile = rootProject.file("keystore.properties")
-def keystoreProperties = new Properties()
-def canSign = false
-if (keystorePropertiesFile.exists()) {
-    canSign = true
-    println("The release flavor will signed in the folder app/build/outputs/apk/release/")
-
-    // Load your keystore.properties file into the keystoreProperties object.
-    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-} else {
-    println("""
-            The keystore.properties file is not found, so, you will not be able to install an unsigned APK in an Android device.
-            Please, in the root folder, create a keystore.jks file with the command:
-            
-            keytool -genkey -keystore ./keystore.jks -keyalg RSA -validity 9125 -alias key0
-            
-            and create the file ./keystore.properties , with the following properties:
-            
-            storeFile=../keystore.jks
-            storePassword=myPassword
-            keyAlias=key0
-            keyPassword=myPassword
-            """)
-}
-
 android {
     namespace 'org.emulator.forty.eight'
-    compileSdkVersion 37
-    buildToolsVersion '36.1.0'
-    ndkVersion '29.0.14033849 rc4'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    ndkVersion '27.2.12479018'
     defaultConfig {
-        applicationId "org.emulator.forty.eight"
+        applicationId "org.emu48.plus"
         minSdk 23
-        targetSdk 37
-        versionCode 31
-        versionName "3.2"
+        targetSdk 35
+        versionCode rootProject.ext.plusCode
+        versionName rootProject.ext.plusName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -46,25 +19,11 @@ android {
         }
     }
 
-    if (canSign) {
-        signingConfigs {
-            release {
-                storeFile file(keystoreProperties['storeFile'])
-                storePassword keystoreProperties['storePassword']
-                keyAlias keystoreProperties['keyAlias']
-                keyPassword keystoreProperties['keyPassword']
-                v1SigningEnabled true
-                v2SigningEnabled false
-            }
-        }
-    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (canSign) {
-                signingConfig signingConfigs.release
-            }
+
 
             ndk {
                 debugSymbolLevel 'FULL' // { SYMBOL_TABLE | FULL }
@@ -77,13 +36,27 @@ android {
     }
     externalNativeBuild {
         cmake {
+            version '3.22.1'
             path file('CMakeLists.txt')
+        }
+    }
+    // The shared Android layer, vendored at common/ (tools/sync-common).
+    sourceSets {
+        main {
+            java.srcDirs += '../common/java'
+            res.srcDirs += '../common/res'
+        }
+        test {
+            java.srcDirs += '../common/test/java'
+        }
+        androidTest {
+            java.srcDirs += '../common/test/android'
         }
     }
 }
 
 base {
-    archivesName = "Emu48-v${android.defaultConfig.versionName}"
+    archivesName = "Emu48Plus"
 }
 
 dependencies {
@@ -93,8 +66,9 @@ dependencies {
     implementation libs.material
     implementation libs.androidx.preference
     implementation libs.androidx.documentfile
-    implementation libs.androidx.espresso.contrib
+    androidTestImplementation libs.androidx.espresso.contrib
     testImplementation libs.junit
+    testImplementation 'org.json:json:20240303'   // real org.json for the shared Settings tests
     androidTestImplementation libs.androidx.runner
     androidTestImplementation libs.androidx.espresso.core
     androidTestImplementation libs.androidx.rules

@@ -1,11 +1,10 @@
-This project ports the Windows application Emu48 written in C to Android.
-It uses the Android NDK. The former Emu48 source code (written by Sébastien Carlier and Christoph Giesselink) remains untouched because of a thin win32 emulation layer above Linux/NDK!
-This win32 layer will allow to easily update from the original Emu48 source code.
-It can open or save the exact same state files (state.e48/e49) than the original Windows application!
+Emu48+ emulates the HP 38G, 39G, 39g+, 39gs, 40G, 40gs, 48gII, 48GX, 48SX, 49G, 49g+, and 50g graphing calculators. It runs the Emu48+ 1.68 core, the same Saturn emulator as Emu48+ for Windows, and opens and saves the same state files.
 
-Some KML files with theirs faceplates are embedded in the application but it is still possible to open a KML file and its dependencies by selecting a folder.
+- The firmware for every model is included. The ROM images are copyright by HP, and HP has allowed their distribution for decades.
+- Adaptive vector faceplates stay sharp at any size, in portrait and landscape. The optional Emu48+ Photo Faceplates app adds photographic faceplates.
+- A Saturn debugger and disassembler, with breakpoints and stepping.
+- SD card images for the 49g+ and 50g, RAM cards for the 48SX and 48GX, and flash ROM management for the 49 series.
+- Printer simulator, macros, copy and paste of the stack, and USB OTG serial adapters.
+- Home-screen shortcuts to individual faceplates.
 
-The application does not request any permission (because it opens the files or the KML folders using the content:// scheme).
-
-The application is distributed with the same license under GPL and you can find the source code here:
-https://github.com/dgis/emu48android
+Emu48+ is free software under the GNU General Public License, version 2 or any later version. Based on Emu48 by Sébastien Carlier and Christoph Gießelink, Emu48+ by Eric Rechlin and Cyrille de Brébisson, and Emu48 for Android by Régis Cosnier.

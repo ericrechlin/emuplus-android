@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-	<uses-feature android:name="android.hardware.usb.host" android:required="false"/>
+	<queries><package android:name="org.emu48.plus.photofaces"/></queries>
+    <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
 
 	<uses-permission android:name="android.permission.VIBRATE" />
 
@@ -13,9 +14,11 @@
         android:supportsRtl="true"
         android:resizeableActivity="true"
         android:theme="@style/AppTheme"
-        android:fullBackupContent="@xml/backup_descriptor">
+        android:fullBackupContent="@xml/backup_descriptor"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <activity
             android:name=".MainActivity"
+            android:windowSoftInputMode="stateHidden"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:launchMode="singleTop"
             android:theme="@style/AppTheme.NoActionBar"
@@ -56,6 +59,9 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/provider_paths"/>
         </provider>
+        <receiver
+            android:name="org.emulator.calculator.FaceShortcuts"
+            android:exported="false" />
     </application>
 
 </manifest>

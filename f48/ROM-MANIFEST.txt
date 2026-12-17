@@ -1,0 +1,9 @@
+# Firmware shipped in app/src/main/assets/firmware: SHA-256, file, firmware.
+# The ROM images are copyrighted by HP and are not covered by the GPL.
+b5371ca6d25424a8138705aea919b7590b11f00b5eeb32f4aac33664d7d1c476  rom-1196.49g  HP 49G firmware 1.19-6 (https://www.hpcalc.org/hp49/pc/rom/beta1196.zip, member rom.49g)
+58c3de6b7fc75a0ba65fca7437c4d49d8f26ca9e334a57e4d3bc4f8fb2dc8c11  rom-210.49g  HP 50g firmware 2.10
+b01c13e24a692f35e6087106d58ec205b4696d5b5e35d57f8f94015f8bb1f1ca  rom-215.49g  HP 48gII and 49g+ firmware 2.15
+3c9f747f637757d3adc414ed14d7f3636033f34f0a72e6e453ee197987f16be7  rom.38g  HP 38G
+f7d8495bbce3d512bf7b72e5a6bd5bf0f4287b357df76cacd941a579791b074d  rom.39g  HP 39G, also used by the 39g+, 39gs, 40G, and 40gs faces
+de3a5a07b0f00640f4ba3599ea4092e9473113aad75c04bd03d3e37c059b5b33  rom.48g  HP 48GX
+1b82c950e6afcd485851b0488b1e337c6afb94242b93b8704ce9c325dd5bae9e  rom.48s  HP 48SX

@@ -1,0 +1,21 @@
+# Keep files byte for byte: upstream sources use CRLF, and the release
+# timestamps and vendor checksums depend on the exact bytes.
+* -text
+*.sh text eol=lf
+*.py text eol=lf
+gradlew text eol=lf
+*.png binary
+*.ico binary
+*.ttf binary
+*.jar binary
+*.38g binary
+*.39g binary
+*.48g binary
+*.48s binary
+*.49g binary
+*.gpatch binary
+# The shared layer (common/) must stay byte-identical to its pin (tools/sync-common).
+common/** -text
+# Working notes are not part of the source archive.
+docs/plans/ export-ignore
+docs/HISTORY-REWRITE.md export-ignore

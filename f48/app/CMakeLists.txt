@@ -49,10 +49,12 @@ add_compile_options(-Wno-unsequenced)
 
 if(CMAKE_BUILD_TYPE STREQUAL Release)
 	message("RELEASE BUILD")
-	add_compile_options(-Ofast)
+	
 endif()
 
-include_directories(src/main/cpp/win32)
+# The shared Android layer (common/) and this app's own Win32 headers.
+include_directories(../common/cpp/win32 src/main/cpp/win32)
+include(src/main/cpp/plus-core.cmake)
 
 # Creates and names a library, sets it as either STATIC
 # or SHARED, and provides the relative paths to its source code.
@@ -67,45 +69,54 @@ add_library( # Sets the name of the library.
 
         # Provides a relative path to your source file(s).
 
-        src/main/cpp/core/apple.c
-#        src/main/cpp/core/cursor.c
-        src/main/cpp/core/ddeserv.c
-#        src/main/cpp/core/debugger.c
-        src/main/cpp/core/disasm.c
-        src/main/cpp/core/dismem.c
-#		src/main/cpp/core/display.c
+        ${core}/apple.c
+#        ${core}/cursor.c
+        ${core}/ddeserv.c
+#        ${core}/debugger.c
+        ${core}/disasm.c
+        ${core}/dismem.c
+#		${core}/display.c
 		src/main/cpp/patch/display_ex.c
-        src/main/cpp/core/disrpl.c
-#        src/main/cpp/core/Emu48.c #-> To rewrite
-        src/main/cpp/core/engine.c
-#        src/main/cpp/core/external.c # Removed 167/166+
-        src/main/cpp/core/fetch.c
-        src/main/cpp/core/files.c
-        src/main/cpp/core/i28f160.c
-        src/main/cpp/core/keyboard.c
-        src/main/cpp/core/keymacro.c
-        src/main/cpp/core/kml.c
-        src/main/cpp/core/lodepng.c
-        src/main/cpp/core/lowbat.c
-        src/main/cpp/core/mops.c
-        src/main/cpp/core/mru.c
-        src/main/cpp/core/opcodes.c
-        src/main/cpp/core/pch.c
-#		src/main/cpp/core/pngcrc.c # Disabled to use new CRC function from lodepng.
-        src/main/cpp/core/redeye.c
-		src/main/cpp/core/romcrc.c
-        src/main/cpp/core/rpl.c
-        src/main/cpp/core/serial.c
-        src/main/cpp/core/settings.c
-#        src/main/cpp/core/sndenum.c
-        src/main/cpp/core/sound.c
-        src/main/cpp/core/stack.c
-        src/main/cpp/core/symbfile.c
-        src/main/cpp/core/timer.c
-#        src/main/cpp/core/udp.c
+        ${core}/disrpl.c
+#        ${core}/Emu48.c #-> To rewrite
+        ${core}/engine.c
+#        ${core}/external.c # Removed 167/166+
+        ${core}/fetch.c
+        ${core}/files.c
+        ${core}/i28f160.c
+        ${core}/keyboard.c
+        ${core}/keymacro.c
+        ${core}/kml.c
+        ${core}/lodepng.c
+        ${core}/lowbat.c
+        ${core}/mops.c
+        ${core}/mru.c
+        ${core}/opcodes.c
+        ${core}/pch.c
+#		${core}/pngcrc.c # Disabled to use new CRC function from lodepng.
+        ${core}/redeye.c
+		${core}/romcrc.c
+        ${core}/rpl.c
+        ${core}/serial.c
+        ${core}/settings.c
+#        ${core}/sndenum.c
+        ${core}/sound.c
+        ${core}/stack.c
+        ${core}/symbfile.c
+        ${core}/timer.c
+#        ${core}/udp.c
 
 
-        src/main/cpp/win32-layer.c
+        ${core}/fat16.c ${core}/sdcard.c ${core}/face.c ${core}/facewin.c
+        ${core}/annunc.c ${core}/scale.c ${core}/scalepix.c
+        ${vendor}/face/face.c ${vendor}/face/face_raster.c
+        src/main/cpp/plus-platform.c
+        ../vendor/sha256/sha256.c src/main/cpp/rom-hash.c
+        ../common/cpp/win32-layer.c
+        ../common/cpp/win32-socket.c
+        ../common/cpp/win32-string.c
+        ../common/cpp/bmp-rle.c
+        ../common/cpp/android-debugger.c
         src/main/cpp/android-layer.c
         src/main/cpp/android-emu.c # Emu48.c rewrite
         src/main/cpp/emu-jni.c
@@ -121,3 +132,6 @@ target_link_libraries( # Specifies the target library.
         jnigraphics
         OpenSLES
         log)
+target_include_directories(native-lib PRIVATE src/main/cpp ../common/cpp)
+# Android 15+ devices may use 16 KB pages (checked by common/tools/check-16k-pages).
+target_link_options(native-lib PRIVATE "-Wl,-z,max-page-size=16384")

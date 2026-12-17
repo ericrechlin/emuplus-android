@@ -22,6 +22,7 @@ import org.emulator.calculator.usbserial.util.SerialInputOutputManager;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.List;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -113,6 +114,10 @@ public class Serial {
 		return connectionStatus;
 	}
 
+	static UsbSerialPort portAt(List<UsbSerialPort> ports, int index) {
+		return index < 0 || index >= ports.size() ? null : ports.get(index);
+	}
+
 	public synchronized boolean connect(int vendorId, int productId, int portNum) {
 		if(debug) Log.d(TAG, String.format("connect('%04X:%04X', portNum: %d)", vendorId, productId, portNum));
 
@@ -137,12 +142,12 @@ public class Serial {
 			if(debug) Log.d(TAG, "connectionStatus = " + connectionStatus);
 			return false;
 		}
-		if(driver.getPorts().size() < portNum) {
+		usbSerialPort = portAt(driver.getPorts(), portNum);
+		if (usbSerialPort == null) {
 			connectionStatus = "serial_connection_failed_not_enough_ports_at_device";
 			if(debug) Log.d(TAG, "connectionStatus = " + connectionStatus);
 			return false;
 		}
-		usbSerialPort = driver.getPorts().get(portNum);
 		UsbDeviceConnection usbConnection;
 		try {
 			usbConnection = usbManager.openDevice(driver.getDevice());
@@ -181,8 +186,10 @@ public class Serial {
 				@Override
 				public void onNewData(byte[] data) {
 					if(debug) Log.d(TAG, "onNewData: " + Utils.bytesToHex(data));
-					boolean wasEmpty = readByteQueue.isEmpty();
+					if (data.length == 0) return;
+					boolean wasEmpty;
 					synchronized (readByteQueue) {
+						wasEmpty = readByteQueue.isEmpty();
 						for (byte datum : data)
 							readByteQueue.add(datum);
 					}
@@ -250,6 +257,7 @@ public class Serial {
 			return new byte[0];
 
 		byte[] result;
+		boolean more;
 		synchronized (readByteQueue) {
 			int nNumberOfReadBytes = Math.min(nNumberOfBytesToRead, readByteQueue.size());
 			result = new byte[nNumberOfReadBytes];
@@ -258,10 +266,20 @@ public class Serial {
 				if(byteRead != null)
 					result[i] = byteRead;
 			}
+			more = !readByteQueue.isEmpty();
 		}
-		if(readByteQueue.size() > 0)
+		if (more)
 			mainLooper.post(() -> NativeLib.commEvent(serialPortId, NativeLib.EV_RXCHAR));
 		return result;
+	}
+
+	static int writeToPort(UsbSerialPort port, byte[] data) throws IOException {
+		try {
+			port.write(data, WRITE_WAIT_MILLIS);
+			return data.length;
+		} catch (SerialTimeoutException e) {
+			return e.bytesTransferred;
+		}
 	}
 
 	public synchronized int write(byte[] data) {
@@ -271,17 +289,10 @@ public class Serial {
 		if(debug) Log.d(TAG, "write(data: [" + data.length + "]: " + Utils.bytesToHex(data) + ")");
 
 		try {
-			usbSerialPort.write(data, WRITE_WAIT_MILLIS);
-			if(debug) Log.d(TAG, "write() return: " + data.length);
-			// No exception, so, all the data has been sent!
-
-			// Consider that the write buffer is empty?
-			NativeLib.commEvent(serialPortId, NativeLib.EV_TXEMPTY);
-
-			return data.length;
-		} catch (SerialTimeoutException e) {
-			if(debug) Log.d(TAG, "write() Exception: " + e.toString());
-			return data.length - e.bytesTransferred;
+			int written = writeToPort(usbSerialPort, data);
+			if (written == data.length)
+				NativeLib.commEvent(serialPortId, NativeLib.EV_TXEMPTY);
+			return written;
 		} catch (Exception e) {
 			if(debug) Log.d(TAG, "write() Exception: " + e.toString());
 			onReceivedError(e);
@@ -299,8 +310,11 @@ public class Serial {
 		try {
 			boolean purgeWriteBuffers = (dwFlags & PURGE_TXABORT) == PURGE_TXABORT || (dwFlags & PURGE_TXCLEAR) == PURGE_TXCLEAR;
 			boolean purgeReadBuffers = (dwFlags & PURGE_RXABORT) == PURGE_RXABORT || (dwFlags & PURGE_RXCLEAR) == PURGE_RXCLEAR;
-			if(purgeReadBuffers)
-				readByteQueue.clear();
+			if (purgeReadBuffers) {
+				synchronized (readByteQueue) {
+					readByteQueue.clear();
+				}
+			}
 			usbSerialPort.purgeHwBuffers(purgeWriteBuffers, purgeReadBuffers);
 			return 1;
 		} catch (Exception e) {

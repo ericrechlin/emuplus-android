@@ -1,0 +1,148 @@
+// Host checks for the Android activity bridge. Only the exercised functions are linked.
+#include <assert.h>
+#include <stdarg.h>
+#include <string.h>
+#include "../../main/cpp/emu-jni.c"
+
+TCHAR szCurrentKml[MAX_PATH], szEmuDirectory[MAX_PATH], szRomDirectory[MAX_PATH];
+UINT nBackgroundW, nBackgroundH;
+CHIPSET Chipset;
+BYTE cCurrentRomType;
+WORD wRomCrc;
+LPBYTE pbyRom;
+static int resets;
+
+// setConfiguration handles all settings in one JNI entry point. Only the two
+// card slots should be touched by these calls.
+BOOL bGrayscale, bInterrupt, bRealSpeed, bPort2Writeable, bMacroRealSpeed;
+BOOL bAutoSave, bAutoSaveOnExit, bLoadObjectWarning, bAlwaysDisplayLog;
+UINT nState, nNextState, uWaveDevId;
+WORD wPort2Crc;
+DWORD dwWaveVol;
+INT nMacroTimeout;
+TCHAR szSerialWire[16], szSerialIr[16], szPort2Filename[MAX_PATH];
+void SetSpeed(BOOL adjust) { assert(0); }
+void SetLcdMode(BOOL mode) { assert(0); }
+BOOL SoundOpen(UINT device) { assert(0); return FALSE; }
+void SoundClose(void) { assert(0); }
+BOOL CommOpen(LPTSTR wire, LPTSTR ir) { assert(0); return FALSE; }
+BOOL CommIsOpen(void) { assert(0); return FALSE; }
+void Sleep(int ms) { assert(0); }
+void IOBit(DWORD d, BYTE bit, BOOL set) { assert(0); }
+void UnmapPort2(void) {}
+BOOL MapPort2(LPCTSTR path) { return TRUE; }
+
+UINT SwitchToState(UINT state) { return SM_RUN; }
+void draw(void) {}
+void CpuReset(void) { assert(0); }
+void ResetDocument(void) { ++resets; }
+void SetWindowTitle(LPCTSTR title) {}
+LPSTR lstrcpyn(LPSTR dest, LPCSTR source, int n) {
+    assert(strlen(source) < n);
+    return strcpy(dest, source);
+}
+
+BOOL InitKML(LPCTSTR script, BOOL noLog) {
+    strcpy(szKmlLog, script);
+    if (!strcmp(script, "new.kml")) return TRUE;
+    return !strcmp(script, "old.kml") && !strcmp(szEmuDirectory, "old/")
+           && !strcmp(szRomDirectory, "rom/");
+}
+
+static const char *getChars(JNIEnv *env, jstring s, jboolean *copy) { return (const char *)s; }
+static void releaseChars(JNIEnv *env, jstring s, const char *chars) {}
+static jclass activityClass(JNIEnv *env, jobject activity) { return (jclass)activity; }
+static jmethodID findPurge(JNIEnv *env, jclass cls, const char *name, const char *signature) {
+    assert(!strcmp(name, "serialPortPurgeComm") && !strcmp(signature, "(II)I"));
+    return (jmethodID)cls;
+}
+static jint capturePurgeFlags(JNIEnv *env, jobject activity, jmethodID method, ...) {
+    va_list args;
+    va_start(args, method);
+    jint port = va_arg(args, jint);
+    jint flags = va_arg(args, jint);
+    va_end(args);
+    assert(port == 17);
+    return flags;
+}
+static void deleteRef(JNIEnv *env, jobject ref) {}
+
+static const struct JNINativeInterface_ methods = {
+    .GetObjectClass = activityClass, .GetMethodID = findPurge,
+    .CallIntMethod = capturePurgeFlags, .DeleteLocalRef = deleteRef,
+    .GetStringUTFChars = getChars, .ReleaseStringUTFChars = releaseChars
+};
+static JNIEnv env = &methods;
+static jint getEnv(JavaVM *vm, void **out, jint version) {
+    *out = &env;
+    return JNI_OK;
+}
+static const struct JNIInvokeInterface_ vmMethods = { .GetEnv = getEnv };
+static JavaVM vm = &vmMethods;
+
+static void changeFace(void) {
+    strcpy(szCurrentKml, "old.kml");
+    strcpy(szEmuDirectory, "old/");
+    strcpy(szRomDirectory, "rom/");
+    jint result = Java_org_emulator_calculator_NativeLib_onViewScript(
+        &env, NULL, (jstring)"missing.kml", (jstring)"new/");
+    assert(resets == 0 && result < 0);
+    assert(!strcmp(szCurrentKml, "old.kml") && !strcmp(szEmuDirectory, "old/"));
+    assert(!strcmp(szRomDirectory, "rom/"));
+    assert(!strcmp(szKmlLog, "missing.kml")); // Preserve the original error.
+
+    char folder[MAX_PATH + 1];
+    memset(folder, 'a', MAX_PATH);
+    folder[MAX_PATH] = 0;
+    result = Java_org_emulator_calculator_NativeLib_onViewScript(
+        &env, NULL, (jstring)"new.kml", (jstring)folder);
+    assert(result < 0 && !strcmp(szCurrentKml, "old.kml"));
+    assert(!strcmp(szEmuDirectory, "old/") && !strcmp(szRomDirectory, "rom/"));
+
+    result = Java_org_emulator_calculator_NativeLib_onViewScript(
+        &env, NULL, (jstring)"new.kml", (jstring)"new/");
+    assert(result > 0 && !strcmp(szCurrentKml, "new.kml"));
+    assert(!strcmp(szEmuDirectory, "new/") && !strcmp(szRomDirectory, "new/"));
+    result = Java_org_emulator_calculator_NativeLib_onViewScript(
+        &env, NULL, (jstring)"missing.kml", (jstring)"new/");
+    assert(result < 0 && !strcmp(szCurrentKml, "new.kml") && resets == 0);
+
+    strcpy(szCurrentKml, "unavailable.kml");
+    result = Java_org_emulator_calculator_NativeLib_onViewScript(
+        &env, NULL, (jstring)"missing.kml", (jstring)"new/");
+    assert(result == 0 && resets == 1);
+}
+
+static void removablePorts(void) {
+    const BYTE models[] = {0, 'S', 'G', 'X', '2', 'Q', 'E', '6'};
+    for (size_t i = 0; i < sizeof(models); ++i) {
+        cCurrentRomType = models[i];
+        BOOL allowed = i < 3;
+        assert(Java_org_emulator_calculator_NativeLib_isPortExtensionPossible(&env, NULL) == allowed);
+        Chipset.Port1Size = 1;
+        Chipset.cards_status = 0;
+        szPort2Filename[0] = 0;
+        Java_org_emulator_calculator_NativeLib_setConfiguration(
+            &env, NULL, (jstring)"settings_port1", 1, 1, 1, NULL);
+        Java_org_emulator_calculator_NativeLib_setConfiguration(
+            &env, NULL, (jstring)"settings_port2", 1, 1, 0, (jstring)"card.bin");
+        assert(Chipset.cards_status == (allowed ? PORT1_PRESENT | PORT1_WRITE : 0));
+        assert(!strcmp(szPort2Filename, allowed ? "card.bin" : ""));
+    }
+    cCurrentRomType = 'G';
+    Chipset.Port1Size = 0;
+    Chipset.cards_status = 0;
+    Java_org_emulator_calculator_NativeLib_setConfiguration(
+        &env, NULL, (jstring)"settings_port1", 1, 1, 1, NULL);
+    assert(Chipset.cards_status == 0);
+}
+
+int main(void) {
+    java_machine = &vm;
+    changeFace();
+    removablePorts();
+    mainActivity = (jobject)&env;
+    assert(serialPortPurgeComm(17, 4) == 4); // PURGE_TXCLEAR
+    assert(serialPortPurgeComm(17, 8) == 8); // PURGE_RXCLEAR
+    return 0;
+}

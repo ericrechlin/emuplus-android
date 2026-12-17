@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later: the same rules as backup_descriptor.xml for cloud
+     backup and for device-to-device transfer. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="skins/" />
+        <exclude domain="file" path="sd-cards/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="skins/" />
+        <exclude domain="file" path="sd-cards/" />
+    </device-transfer>
+</data-extraction-rules>

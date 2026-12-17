@@ -20,6 +20,7 @@
 
 #include "core/pch.h"
 #include "emu.h"
+#include "core/FACE.H"
 #include "core/io.h"
 #include "core/kml.h"
 #include "win32-layer.h"
@@ -31,6 +32,7 @@ AndroidBitmapInfo androidBitmapInfo;
 //RECT mainViewRectangleToUpdate = { 0, 0, 0, 0 };
 enum DialogBoxMode currentDialogBoxMode;
 LPBYTE pbyRomBackup = NULL;
+static BOOL externalFlash;
 enum ChooseKmlMode chooseCurrentKmlMode;
 TCHAR szChosenCurrentKml[MAX_PATH];
 TCHAR szKmlLog[10240];
@@ -51,6 +53,8 @@ extern void win32Init();
 extern void draw();
 extern BOOL buttonDown(int x, int y);
 extern void buttonUp(int x, int y);
+extern int touchDown(int x, int y);
+extern void releaseButton(int button);
 extern void keyDown(int virtKey);
 extern void keyUp(int virtKey);
 
@@ -392,7 +396,7 @@ int serialPortPurgeComm(int serialPortId, int dwFlags) {
 		jclass mainActivityClass = (*jniEnv)->GetObjectClass(jniEnv, mainActivity);
 		if(mainActivityClass) {
 			jmethodID midStr = (*jniEnv)->GetMethodID(jniEnv, mainActivityClass, "serialPortPurgeComm", "(II)I");
-			result = (*jniEnv)->CallIntMethod(jniEnv, mainActivity, midStr, serialPortId);
+			result = (*jniEnv)->CallIntMethod(jniEnv, mainActivity, midStr, serialPortId, dwFlags);
 			(*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass);
 		}
 	}
@@ -462,7 +466,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_start(JNIEnv *env,
     //ReadSettings();
     //bRomWriteable = FALSE;
 
-    _tcscpy(szCurrentDirectory, "");
+    // The core restores this directory after each scoped ROM or image open.
     _tcscpy(szEmuDirectory, "assets/calculators/");
     _tcscpy(szRomDirectory, "assets/calculators/");
     _tcscpy(szPort2Filename, "");
@@ -585,6 +589,12 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_buttonDown(JNI
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_buttonUp(JNIEnv *env, jobject thisz, jint x, jint y) {
     buttonUp(x, y);
 }
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_touchDown(JNIEnv *env, jobject thisz, jint x, jint y) {
+    return touchDown(x, y);
+}
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_releaseButton(JNIEnv *env, jobject thisz, jint button) {
+    releaseButton(button);
+}
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_keyDown(JNIEnv *env, jobject thisz, jint virtKey) {
     keyDown(virtKey);
 }
@@ -697,6 +707,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *
         _tcscpy(szRomDirectory, "assets/calculators/");
     }
 
+    externalFlash = FALSE;
     BOOL result = NewDocument();
 
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
@@ -742,7 +753,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileOpen(JNIEnv 
     lastKMLFilename[0] = '\0';
 	// It is to open a new document, so we will trick the next KillKML() to prevent to UnmapROM()!!!
 	// pbyRom is then restored in the unused win32 GetKeyboardLayoutName(), just after KillKML() but before the final InitKML(). Crazy!
-	if (pbyRom) {
+	if (pbyRom && externalFlash) {
 		pbyRomBackup = pbyRom;
 		pbyRom = NULL;
 	}
@@ -800,6 +811,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileClose(JNIEnv
         if(bAutoSave)
             SaveDocument();
         ResetDocument();
+        externalFlash = FALSE;
         SetWindowTitle(NULL);
         szKmlTitle[0] = '\0';
         mainViewResizeCallback(nBackgroundW, nBackgroundH);
@@ -1046,57 +1058,60 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onViewReset(JNIEnv
     SwitchToState(SM_RUN);
 }
 
+static BOOL readKmlPath(JNIEnv *env, jstring path, TCHAR *dest) {
+    if (!path) return FALSE;
+    const char *chars = (*env)->GetStringUTFChars(env, path, NULL);
+    if (!chars) return FALSE;
+    BOOL fits = _tcslen(chars) < MAX_PATH;
+    if (fits) _tcscpy(dest, chars);
+    (*env)->ReleaseStringUTFChars(env, path, chars);
+    return fits;
+}
+
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onViewScript(JNIEnv *env, jobject thisz, jstring kmlFilename, jstring kmlFolder) {
+    TCHAR script[MAX_PATH], folder[MAX_PATH] = _T("assets/calculators/");
+    if (!readKmlPath(env, kmlFilename, script) || (kmlFolder && !readKmlPath(env, kmlFolder, folder))) {
+        lstrcpyn(szKmlLog, _T("Cannot read the KML filename or folder."), ARRAYSIZEOF(szKmlLog));
+        return -1;
+    }
 
-    TCHAR szKmlFile[MAX_PATH];
     SwitchToState(SM_INVALID);
-
-    // make a copy of the current KML script file name
-    lstrcpyn(szKmlFile,szCurrentKml,ARRAYSIZEOF(szKmlFile));
-
-    const char * filenameUTF8 = (*env)->GetStringUTFChars(env, kmlFilename , NULL) ;
-    _tcscpy(szCurrentKml, filenameUTF8);
-    (*env)->ReleaseStringUTFChars(env, kmlFilename, filenameUTF8);
-
-	if(kmlFolder) {
-		const char * kmlFolderUTF8 = (*env)->GetStringUTFChars(env, kmlFolder, NULL);
-		// The folder URL is separated from the script filename and comes from the JSON settings in the state file.
-		_tcscpy(szEmuDirectory, kmlFolderUTF8);
-		_tcscpy(szRomDirectory, kmlFolderUTF8);
-		(*env)->ReleaseStringUTFChars(env, kmlFolder, kmlFolderUTF8);
-	} else {
-		// We are loading a KML script from the embedded asset folder inside the Android App.
-		// We directly set the variable "szEmuDirectory"/"szRomDirectory" and "szCurrentAssetDirectory" with the KML folder
-		// which contain the script and its dependencies like the includes, the images and the ROMs.
-		_tcscpy(szEmuDirectory, "assets/calculators/");
-		_tcscpy(szRomDirectory, "assets/calculators/");
-	}
+    // A custom script and its ROM can live in different directories.
+    TCHAR oldScript[MAX_PATH], oldFolder[MAX_PATH], oldRomFolder[MAX_PATH];
+    _tcscpy(oldScript, szCurrentKml);
+    _tcscpy(oldFolder, szEmuDirectory);
+    _tcscpy(oldRomFolder, szRomDirectory);
+    _tcscpy(szCurrentKml, script);
+    _tcscpy(szEmuDirectory, folder);
+    _tcscpy(szRomDirectory, folder);
 
 	chooseCurrentKmlMode = ChooseKmlMode_CHANGE_KML;
 
 	// It is to open a new document, so we will trick the next KillKML() to prevent to UnmapROM()!!!
 	// pbyRom is then restored in the unused win32 GetKeyboardLayoutName(), just after KillKML() but before the final InitKML(). Crazy!
-	if (pbyRom) {
+	if (pbyRom && externalFlash) {
 		pbyRomBackup = pbyRom;
 		pbyRom = NULL;
 	}
-	BOOL bSucc = InitKML(szCurrentKml, FALSE);
-	if(pbyRomBackup) pbyRomBackup = NULL;
+    BOOL applied = InitKML(szCurrentKml, FALSE);
+    if (pbyRomBackup) pbyRomBackup = NULL;
 
-    if(!bSucc) {
-        // restore KML script file name
-        lstrcpyn(szCurrentKml,szKmlFile,ARRAYSIZEOF(szCurrentKml));
+    BOOL loaded = applied;
+    if (!applied) {
+        _tcscpy(szCurrentKml, oldScript);
+        _tcscpy(szEmuDirectory, oldFolder);
+        _tcscpy(szRomDirectory, oldRomFolder);
 
         _tcsncpy(szKmlLogBackup, szKmlLog, sizeof(szKmlLog) / sizeof(TCHAR));
 
         // try to restore old KML script
-        bSucc = InitKML(szCurrentKml, FALSE);
+        loaded = InitKML(szCurrentKml, FALSE);
 
         _tcsncpy(szKmlLog, szKmlLogBackup, sizeof(szKmlLog) / sizeof(TCHAR));
     }
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
 
-    if(bSucc) {
+    if (loaded) {
         mainViewResizeCallback(nBackgroundW, nBackgroundH);
         draw();
         if (Chipset.wRomCrc != wRomCrc)		// ROM changed
@@ -1112,7 +1127,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onViewScript(JNIEn
         SetWindowTitle(NULL);
     }
 
-    return bSucc;
+    return applied ? 1 : (loaded ? -1 : 0);
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupSave(JNIEnv *env, jobject thisz) {
@@ -1165,7 +1180,8 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_onLoadFlashROM
 	UnmapRom();
 	BYTE cCurrentRomTypeBackup = cCurrentRomType;
 	cCurrentRomType = 'Q'; // Fake the model to allow to load the ROM in RW!
-	BOOL result = MapRom(filenameUTF8);
+	BOOL result = *filenameUTF8 && MapRom(filenameUTF8);
+    externalFlash = result;
 	cCurrentRomType = cCurrentRomTypeBackup;
 	if(result) {
 		UpdatePatches(TRUE);                    // Apply the patch again if needed (not tested!)
@@ -1189,6 +1205,54 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_onLoadFlashROM
 	// or it is when saving the Flash ROM, so we have to manually load the default Flash ROM by resetting (loading the same KML script (OnViewScript))
 	(*env)->ReleaseStringUTFChars(env, filename, filenameUTF8);
 	return result ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_supportsSdCard(
+        JNIEnv *env, jclass type) {
+    return bDocumentAvail && cCurrentRomType == 'Q';
+}
+
+JNIEXPORT jstring JNICALL Java_org_emulator_calculator_NativeLib_getSdCard(
+        JNIEnv *env, jclass type) {
+    return (*env)->NewStringUTF(env, bDocumentAvail && cCurrentRomType == 'Q' ? szSdFilename : "");
+}
+
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_changeSdCard(
+        JNIEnv *env, jclass type, jstring image, jint megabytes) {
+    if (!bDocumentAvail || cCurrentRomType != 'Q' || !image) return JNI_FALSE;
+    const char *path = (*env)->GetStringUTFChars(env, image, NULL);
+    if (!path) return JNI_FALSE;
+    BOOL supportedSize = !megabytes || (megabytes >= 16 && megabytes <= 2048
+            && !(megabytes & (megabytes - 1)));
+    BOOL ok = FALSE;
+    if (strlen(path) < sizeof(szSdFilename) && supportedSize &&
+            (path[0] == '/' || (!path[0] && !megabytes))) {
+        UINT state = SwitchToState(SM_INVALID);
+        char previous[sizeof(szSdFilename)];
+        strcpy(previous, szSdFilename);
+        if (!megabytes || SdCardCreate(path, megabytes)) {
+            strcpy(szSdFilename, path);
+            ok = SdCardOpen();
+        }
+        if (!ok) {
+            strcpy(szSdFilename, previous);
+            if (!SdCardOpen()) szSdFilename[0] = 0;
+        } else if (strcmp(previous, path) && (Chipset.IORam[CARDCTL] & ECDT)
+                && (Chipset.IORam[TIMER2_CTRL] & RUN)) {
+            Chipset.HST |= MP;
+            IOBit(SRQ2, NINT, FALSE);
+            Chipset.SoftInt = TRUE;
+            bInterrupt = TRUE;
+        }
+        SwitchToState(state);
+    }
+    (*env)->ReleaseStringUTFChars(env, image, path);
+    return ok;
+}
+
+// The SX and GX have removable cards. Model zero allows configuration before startup.
+static BOOL supportsRemovablePorts(void) {
+    return cCurrentRomType == 'S' || cCurrentRomType == 'G' || cCurrentRomType == 0;
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setConfiguration(JNIEnv *env, jobject thisz, jstring key, jint isDynamic, jint intValue1, jint intValue2, jstring stringValue) {
@@ -1228,7 +1292,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setConfiguration(J
         BOOL settingsPort1en = (BOOL) intValue1;
         BOOL settingsPort1wr = (BOOL) intValue2;
         // port1
-        if (Chipset.Port1Size && (cCurrentRomType!='X' || cCurrentRomType!='2' || cCurrentRomType!='Q'))   // CdB for HP: add apples
+        if (Chipset.Port1Size && supportsRemovablePorts())
         {
             UINT nOldState = SwitchToState(SM_SLEEP);
 	        //LOGE("NativeLib_setConfiguration port1 start SwitchToState %d -> SM_SLEEP", nOldState);
@@ -1269,7 +1333,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setConfiguration(J
         BOOL bPort2AttChange = FALSE;
 
         // HP48SX/GX port2 change settings detection
-        if (cCurrentRomType=='S' || cCurrentRomType=='G' || cCurrentRomType==0) {
+        if (supportsRemovablePorts()) {
             if(settingsPort2en && settingsPort2load) {
                 if(_tcscmp(szPort2Filename, settingsPort2load) != 0) {
                     _tcscpy(szPort2Filename, settingsPort2load);
@@ -1344,7 +1408,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setConfiguration(J
 }
 
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_isPortExtensionPossible(JNIEnv *env, jobject thisz) {
-    return (uint8_t)(cCurrentRomType=='S' || cCurrentRomType=='G' || cCurrentRomType==0 ? JNI_TRUE : JNI_FALSE);
+    return supportsRemovablePorts() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getState(JNIEnv *env, jobject thisz) {
@@ -1380,4 +1444,21 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getLCDBackgroundCo
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_commEvent(JNIEnv *env, jclass clazz, jint commId, jint eventMask) {
 	commEvent(commId, eventMask);
+}
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getFaceOrientation(JNIEnv *env, jclass cls) {
+    if (!bDocumentAvail || !FaceAlternateSize(NULL,NULL)) return 0;
+    return nBackgroundW > nBackgroundH ? 2 : 1;
+}
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_orientFace(JNIEnv *env, jclass cls, jboolean landscape) {
+    if (!bDocumentAvail || !FaceAlternateSize(NULL,NULL) || ((nBackgroundW > nBackgroundH) == !!landscape)) return;
+    SwitchToState(SM_INVALID);
+    FaceFrame *frame = NULL;
+    EnterCriticalSection(&csGDILock);
+    BOOL changed = FaceSwitchOrientation(&frame);
+    LeaveCriticalSection(&csGDILock);
+    if (changed) {
+        mainViewResizeCallback(nBackgroundW,nBackgroundH);
+        draw();
+    }
+    SwitchToState(SM_RUN);
 }

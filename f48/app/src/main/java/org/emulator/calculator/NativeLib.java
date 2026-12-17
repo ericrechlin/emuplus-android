@@ -22,6 +22,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class NativeLib {
+    public static native boolean supportsSdCard();
+    public static native String getSdCard();
+    public static native boolean changeSdCard(String path, int createMegabytes);
+
+    public static native void setExpandedKeyTargets(boolean enabled);
 
     static {
         System.loadLibrary("native-lib");
@@ -36,6 +41,8 @@ public class NativeLib {
     public static native void draw();
     public static native boolean buttonDown(int x, int y);
     public static native void buttonUp(int x, int y);
+    public static native int touchDown(int x, int y);
+    public static native void releaseButton(int button);
     public static native void keyDown(int virtKey);
     public static native void keyUp(int virtKey);
 
@@ -56,6 +63,9 @@ public class NativeLib {
     public static native int getGlobalColor();
     public static native int getMacroState();
 
+    public static native void orientFace(boolean landscape);
+    // A faceplate with both layouts: 1 the portrait one is shown, 2 the landscape one; else 0.
+    public static native int getFaceOrientation();
     public static native int onFileNew(String kmlFilename, String kmlFolder);
     public static native int onFileOpen(String filename, String kmlFolder);
     public static native int onFileSave();
@@ -70,6 +80,7 @@ public class NativeLib {
     public static native void onStackCopy();
     public static native void onStackPaste();
     public static native void onViewReset();
+    /** 1 if applied, -1 if the previous face is still active, 0 if the document was lost. */
     public static native int onViewScript(String kmlFilename, String kmlFolder);
     public static native void onBackupSave();
     public static native void onBackupRestore();

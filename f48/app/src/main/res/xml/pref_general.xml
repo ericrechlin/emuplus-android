@@ -26,15 +26,19 @@
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/settings_category_ui_title">
-        <ListPreference
-            android:key="settings_auto_layout"
-            android:title="@string/settings_auto_layout_title"
-            android:dialogTitle="@string/settings_auto_layout_title"
-            android:summary="@string/settings_auto_layout_summary"
-            android:entries="@array/settings_auto_layout_item"
-            android:entryValues="@array/settings_auto_layout_value"
-            android:defaultValue="1"
-            />
+        <SwitchPreference
+            android:key="settings_fill_screen"
+            android:title="@string/settings_fill_screen"
+            android:defaultValue="false" />
+        <SwitchPreference
+            android:key="settings_stretch_lcd"
+            android:title="@string/settings_stretch_lcd"
+            android:dependency="settings_fill_screen"
+            android:defaultValue="false" />
+        <SwitchPreference
+            android:key="settings_expand_keys"
+            android:title="@string/settings_expand_keys"
+            android:defaultValue="true" />
         <ListPreference
             android:key="settings_rotation"
             android:title="@string/settings_rotation_title"
@@ -175,9 +179,12 @@
 	        android:title="@string/settings_flash_port2_title"
 	        android:summary=""
 	        />
+        <Preference
+            android:key="settings_sd_card"
+            android:title="@string/sd_card_title" />
     </PreferenceCategory>
 
-	<PreferenceCategory android:title="@string/settings_category_serial_ports_title">
+    <PreferenceCategory android:title="@string/settings_category_serial_ports_title">
 		<Preference
 			android:key="settings_serial_ports_wire"
 			android:title="@string/settings_serial_ports_wire_title"

@@ -1,0 +1,67 @@
+# Changelog
+
+All notable changes to Emu48+ for Android. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are `MAJOR.MINOR.BUILD.FACE`, followed by `-previewN` for a preview (see README); releases before 1.68.1.0-preview5 were `MAJOR.MINOR.BUILD.FACE-androidN`.
+
+## Unreleased
+
+### Fixed
+- **The side menu opens from the left edge in gesture navigation.** Android's Back gesture took an edge swipe that started within about 20 dp of the left edge and sent the app to the home screen. The middle of the left edge now belongs to the app (shared layer `e92f8be`).
+- **Sloppy touches no longer pan or zoom the faceplate.** Pinching needs a clear change in the distance between the fingers (more if both fingers are on keys). The double-tap-slide needs a still first tap, a second touch close to it and a clear slide. Panning needs a clear movement, a little more right after a key is released. A zoom starts from the current zoom with no jump. Typing with two thumbs and key presses that drift a little now leave the view alone. The movable LCD follows the same rules. Opening the side menu is unchanged (shared layer `a11d127`).
+- **A key held with one finger** stays down while other keys are tapped with another finger, until its own finger lifts: hold α (ALPHA) and type letters. Lifting the other finger released the held key too, and a finger that lifted could release another finger's key. Each finger now holds its own key (`TouchKeys` in the shared layer); its core gains `KmlButtonAt` and `KmlReleaseButton` from Emu48+ `0c2c80d`.
+- USB serial now rejects unavailable ports and counts only the bytes sent before a write timed out.
+- Clearing the USB serial transmit buffer now preserves queued input. Incoming bytes and receive notifications stay in sync during a purge.
+- Removable card settings no longer change built-in Port 1 memory on other calculator models.
+- Switching calculators during an SD import leaves the copied image available for manual selection without mounting it on the new calculator.
+- Unavailable files now report an error, and the app offers to load a new flash ROM only after the copy finishes successfully.
+- If a face change fails, the emulator now reloads the previous script from its original folder and shows the error.
+- The custom face picker reads model and ROM details from Global includes and skips incomplete scripts.
+- Reopening a state after a faceplate update now tries its original script first and stops retrying failed scripts.
+- If the emulator cannot save a calculator, it stays open so you can try Save As.
+- **Shared Android layer** `5db9b51` (was `682a4ca`), with its fixes: closing a calculator could hang, waiting forever for the emulation to stop, when it was not in the debugger; opening a state file can no longer override the app's own settings; the 82240A printer stays in Roman 8 and its self-test names the model; printing past the end of the paper no longer crashes; a truncated RLE faceplate is rejected; a full breakpoint list is kept; 4-bit bitmap faceplates get their right colors; closing a calculator could crash when a worker thread released its message queue.
+
+## [1.68.1.0-preview5] - 2026-12-11
+
+### Changed
+- **License:** the app is now distributed under GPL version 2 or (at your option) any later version. The face renderer is now licensed under these terms too (core `74a4b1c`: only its license notices change).
+- **Core:** Emu48+ `b87afb4` (was `74a4b1c`), with Christoph Giesselink's December 4 fixes: RPL garbage-collection and object-length fixes, an empty RPL return stack allowed (reading a file from the SD card needs it), and LodePNG 20261102. A state keeps its SD card's file name in the field his Emu48 and Emu48+ for Windows use. A 49g+ or 50g state saved on Windows opens with its calculator; its card, named by a Windows path, is attached again in Settings. The reader for an older Unicode state layout, which no public release wrote, is gone. The SD card has the safeguards of Emu48+ for Windows: a write never makes the image larger, a volume whose FAT is too short for its clusters is not mounted, and a damaged card name in a state is cut off at its field.
+- **Version:** the version names the public release it leads to, followed by the preview number: this is 1.68.1.0-preview5 (versionCode 1680100005), and the next public release will be 1.68.1.0 (the public Emu48+ 1.68 counts as 1.68.0.0). The previous preview was 1.68.4.0-android5. Release tags are `plus-<version>`, such as `plus-1.68.1.0-preview5`; earlier previews keep their tags.
+- Adaptive HP 39G, 40G and 49G: the six function-row keys are rounded on top like their bottom edge, and the four arrow keys are rounder, after Eric Rechlin's 49G photograph (emu48plus f64631f). Key hit boxes are unchanged. The landscape 39gs, 39g+, 40gs, 48gII, 49g+ and 50g faces no longer paint the faceplate colour under the whole canvas; it lies only behind the Compact crop, as in portrait, and the faces look the same.
+
+### Removed
+- Compatibility with earlier test builds (shared layer `common/` at `d69d5e6`): a home-screen face shortcut pinned before 2026-12-04 is no longer rewritten to carry its full title, and the first-launch preference of early Emu71+ builds is no longer kept out of the settings saved with a calculator.
+
+## [1.68.4.0-android5] - 2026-12-08
+
+### Changed
+- The version name now shows the full core version and Android release, for example `1.68.4.0-android5`. The version code is derived from it and always increases.
+- The ReadMe shown in the app, About, and the store text describe Emu48+ for Android, its firmware, and its license (GPL-2.0-only).
+- Bundled faceplate copies and SD card images are no longer included in Android backups, which they could push past Android's size limit.
+- On a tablet (any screen at least 600 dp wide in both directions), a faceplate with both layouts starts in the calculator's standard view, portrait, instead of the layout that matches the screen's orientation.
+- Photo Faceplates: the HP 49G and 49g+ Photo entries use Eric Rechlin's finished photographs and pressed sprites, the same bytes as the Emu48+ Photo skins (emu48plus 2a01cb5, RealCalcs 66a46cfb). Key and display positions are unchanged.
+
+### Fixed
+- **Fill Screen** (without Stretch LCD Pixels) showed gray bars above and below the display of a shaded LCD. The space around the display now has the LCD's own background.
+- On a tablet held in landscape, the on-screen keyboard opened over the calculator when the app started. It now stays closed until **View > Virtual Keyboard** opens it.
+- The Android layer (the Win32 layer, the debugger, settings and shortcuts) is now shared with Emu28+, Emu42+ and Emu71+ (`common/`), and picks up their fixes:
+  - **Files:** `CREATE_ALWAYS` really truncates; mapped files are released; `.ico`, RLE bitmap and color-table reads are bounded; `lstrcpyn` no longer reads past unterminated KML text; `GetFullPathName` and `SetDlgItemText` are bounded.
+  - **Behavior:** `MulDiv` works (KML `Scale`); `GetObject` reports bitmap heights; `RECT` has Win32's field order; timers are monotonic.
+  - **Settings tail:** escaped as JSON and written in one bounded write.
+- Home-screen face shortcuts open only if Emu48+ pinned them itself.
+- Icons in a user-chosen KML folder are validated before they're decoded. A one-image `.ico` or an icon that isn't 32-bit could read or write outside its buffer. The largest icon image is now used.
+
+### Added
+- **View > Rotate Calculator** shows the other layout of a faceplate that has both a portrait and a landscape one. Only the calculator turns: the phone, its status and navigation bars and the menu stay as they are. The choice is saved with the calculator. Rotating back to the layout that matches the phone's orientation lets the calculator follow the phone again.
+- The Photo Faceplates package includes a `NOTICE.txt`.
+- Developer tooling: `tools/check.sh`, `tools/version.py`, `tools/check_vendor.py`, a buildable native host test, and `RELEASING.md`.
+
+## [1.68.4.0-android4] - 2026-12-04
+- SD card management under Tools, toggle switches in Settings, and home-screen shortcuts named by model.
+
+## [1.68.4.0-android3] - 2026-12-04
+- Saturn debugger and disassembler. Debugger tab labels stay on one line on phones.
+
+## [1.68.4.0-android2] - 2026-12-04
+- Adaptive annunciators are painted with the LCD, and face transparency applies on Android.
+
+## [1.68.3.0-android1] - 2026-12-03
+- First private beta: Emu48+ 1.68 core, Adaptive faceplates, and the Photo Faceplates companion.

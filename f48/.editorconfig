@@ -1,0 +1,21 @@
+root = true
+
+[*]
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{py,sh,gradle,toml,md,xml,java}]
+indent_style = space
+indent_size = 4
+
+[*.md]
+trim_trailing_whitespace = false
+
+# Upstream sources keep their own bytes, CRLF line endings, and tabs.
+[{vendor/**,app/src/main/cpp/**,app/src/main/assets/**,photofaces/src/main/assets/**}]
+charset = unset
+end_of_line = unset
+indent_style = unset
+trim_trailing_whitespace = false
+insert_final_newline = unset

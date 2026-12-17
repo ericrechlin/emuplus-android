@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and earlier. Settings are backed up. Bundled skins are copies of
+     APK assets that the app recreates on demand, and SD card images can reach
+     2 GB, which would exceed the 25 MB Auto Backup quota and stop all backups. -->
 <full-backup-content>
-    <!-- Exclude specific shared preferences that contain GCM registration Id -->
+    <exclude domain="file" path="skins/" />
+    <exclude domain="file" path="sd-cards/" />
 </full-backup-content>

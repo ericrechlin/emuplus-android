@@ -19,7 +19,7 @@
 
     <!-- MainActivity -->
 
-    <string name="app_name">Emu48</string>
+    <string name="app_name">Emu48+</string>
     <string name="filename">emu48</string>
     <string name="action_settings">Settings</string>
     <string name="navigation_drawer_open">Open navigation drawer</string>
@@ -55,11 +55,12 @@
     <string name="nav_macro_record">Record Macro...</string>
     <string name="nav_macro_play">Play Macro...</string>
     <string name="nav_macro_stop">Macro Stop</string>
+    <string name="nav_debugger">Debugger / Disassembler</string>
 
 
     <string name="nav_help">Help</string>
     <string name="nav_item_help">Help</string>
-    <string name="nav_about">About Emu48...</string>
+    <string name="nav_about">About Emu48+...</string>
 
     <string name="load_custom_kml">[Select a Custom KML script folder...]</string>
     <string name="load_default_kml">[Default KML script folder]</string>
@@ -108,6 +109,9 @@
 	<string name="message_open_kml_not_found_alert">"Cannot find the KML template file, sorry."</string>
 	<string name="message_open_port2_file_not_found">Port 2 File not Found</string>
 	<string name="message_open_port2_file_not_found_description">The port 2 file "%s" cannot be found. You should select it again, please.</string>
+    <string name="message_flash_create_failed">Could not create the flash ROM. Check the source ROM and try again.</string>
+    <string name="message_ram_card_create_failed">Could not create the RAM card. Try another file.</string>
+    <string name="message_state_save_failed">Could not save the calculator. Try Save As to choose another file.</string>
     <string name="message_state_saved">State saved in %s</string>
 	<string name="message_state_and_flash_saved">State %s and flash %s saved</string>
     <string name="message_do_you_want_to_save">Do you want to save changes?\n(BACK to cancel)</string>
@@ -228,4 +232,24 @@
 	<string name="settings_serial_ports_ir_title">Infrared (2400 baud only)</string>
 	<string name="settings_serial_slowdown">Slowdown transmission (prevent errors with 9600 baud)</string>
 
+    <string name="settings_fill_screen">Fill Screen</string>
+    <string name="settings_stretch_lcd">Stretch LCD Pixels</string>
+    <string name="settings_expand_keys">Expand Key Hit Areas</string>
+    <string name="nav_add_home_shortcut">Add to Home Screen</string>
+    <string name="shortcut_unavailable">This launcher does not support pinned shortcuts.</string>
+    <string name="shortcut_failed">Could not add the shortcut.</string>
+    <string name="shortcut_skin_missing">The faceplate for this shortcut is unavailable.</string>
+    <string name="nav_manage_sd_card">Manage SD Card (HP 49g+/50g)...</string>
+    <string name="sd_card_no_images">No saved SD card images.</string>
+    <string name="sd_card_title">SD Card</string>
+    <string name="sd_card_none">No image mounted</string>
+    <string name="sd_card_create">Create Image</string>
+    <string name="sd_card_select">Select Image</string>
+    <string name="sd_card_import">Import a Copy</string>
+    <string name="sd_card_eject">Eject</string>
+    <string name="sd_card_bad_image">Could not mount this image. Choose a FAT16 SD card image between 16 MB and 2 GB.</string>
+    <string name="sd_card_create_failed">Could not create the SD card image.</string>
+    <string name="sd_card_import_failed">Could not import the SD card image.</string>
+    <string name="sd_card_only_49">Open an HP 49g+ or HP 50g to use an SD card image.</string>
+    <string name="sd_card_size">%1$d MB</string>
 </resources>

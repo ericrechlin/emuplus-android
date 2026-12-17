@@ -27,3 +27,17 @@ allprojects {
         }
     }
 }
+
+// Version MAJOR.MINOR.BUILD.FACE, with -previewN for a preview: MAJOR.MINOR from
+// the Windows core's PLUSVER.H, the rest from android-release.properties.
+// tools/version.py computes the same values and checks them against the release tags.
+def versionHeader = file('vendor/emu48plus/PLUSVER.H').text
+def component = { name -> (versionHeader =~ /#define PLUS_${name} (\d+)/)[0][1].toInteger() }
+def androidRelease = new Properties()
+file('android-release.properties').withInputStream { androidRelease.load(it) }
+def (build, face, preview) = ['build', 'face', 'preview'].collect { androidRelease.getProperty(it).trim().toInteger() }
+if (build > 99 || face > 99 || preview > 998)
+    throw new GradleException("android-release.properties: build and face must be 0..99, preview 0..998")
+// The last three digits are the preview, 999 for the public release, so a release follows its previews.
+ext.plusCode = (((component('MAJOR') * 100 + component('MINOR')) * 100 + build) * 100 + face) * 1000 + (preview ?: 999)
+ext.plusName = "${component('MAJOR')}.${component('MINOR')}.${build}.${face}" + (preview ? "-preview${preview}" : "")

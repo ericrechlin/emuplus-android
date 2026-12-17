@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- View > Rotate Calculator: shows the other layout of a faceplate with both a portrait and a landscape one -->
+    <string name="nav_rotate_calculator">Rotate Calculator</string>
+</resources>

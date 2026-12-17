@@ -8,3 +8,10 @@
 .externalNativeBuild
 /app/.cxx
 /app/release
+
+/dist/
+__pycache__/
+*.jks
+*.idsig
+
+/photofaces/build/

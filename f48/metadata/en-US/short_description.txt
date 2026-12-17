@@ -1,1 +1,1 @@
-Emu48 can emulate a HP38G, HP39G, HP40G, HP48SX, HP48GX, HP49G and more.
+HP 38G, 39G, 40G, 48SX, 48GX, 48gII, 49G, 49g+, and 50g emulator with firmware included.

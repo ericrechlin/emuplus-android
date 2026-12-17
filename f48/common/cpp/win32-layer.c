@@ -2739,6 +2739,38 @@ HRGN ExtCreateRegion(CONST XFORM *lpx, DWORD nCount, CONST RGNDATA *lpData) {
 	return NULL;
 }
 
+// The view draws finished copies of the calculator bitmap (FramePublisher.java). The copy is taken on the UI
+// thread under csGDILock, which the emulator holds while it paints, and never waits for it: if the emulator is
+// painting, the answer is 0 and the view asks again on the next frame.
+#ifdef __ANDROID__
+extern CRITICAL_SECTION csGDILock;
+
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_FramePublisher_copy(JNIEnv *env, jclass type, jobject from, jobject to) {
+	AndroidBitmapInfo a, b;
+	void *pixelsFrom = NULL, *pixelsTo = NULL;
+	jint result = 0;
+	if (AndroidBitmap_getInfo(env, from, &a) < 0 || AndroidBitmap_getInfo(env, to, &b) < 0) return -1;
+	if (a.width != b.width || a.height != b.height || a.format != b.format) return -1;
+	if (pthread_mutex_trylock(&csGDILock) != 0) return 0;
+	if (AndroidBitmap_lockPixels(env, from, &pixelsFrom) >= 0) {
+		if (AndroidBitmap_lockPixels(env, to, &pixelsTo) >= 0) {
+			if (a.stride == b.stride) {
+				memcpy(pixelsTo, pixelsFrom, (size_t) a.stride * a.height);
+			} else {
+				size_t row = a.width * 4u;
+				for (uint32_t y = 0; y < a.height; y++)
+					memcpy((char *) pixelsTo + (size_t) b.stride * y, (char *) pixelsFrom + (size_t) a.stride * y, row);
+			}
+			AndroidBitmap_unlockPixels(env, to);
+			result = 1;
+		}
+		AndroidBitmap_unlockPixels(env, from);
+	}
+	pthread_mutex_unlock(&csGDILock);
+	return result;
+}
+#endif
+
 BOOL GdiFlush(void) {
 	// COMMON_GDIFLUSH_SKIP(): Emu42+ skips the repaint while its scaled view draws.
 	if (!COMMON_GDIFLUSH_SKIP()) mainViewUpdateCallback();

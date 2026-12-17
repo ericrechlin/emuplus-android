@@ -44,6 +44,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -58,6 +59,9 @@ public class MainScreenView extends PanAndScaleView {
     private Paint paintFullCalc = new Paint();
 	private Paint paintLCD = new Paint();
     private Bitmap bitmapMainScreen;
+    // The emulator paints bitmapMainScreen in several steps; the view draws finished copies of it.
+    private final FramePublisher frames = new FramePublisher();
+    private final AtomicBoolean framesDirty = new AtomicBoolean(true);
 	private Rect srcBitmapCopy = new Rect();
     private SparseIntArray vkmap;
     private HashMap<Character, Integer> charmap;
@@ -498,14 +502,32 @@ public class MainScreenView extends PanAndScaleView {
 		this.onUpdateDisplayListener = onUpdateDisplayListener;
 	}
 
+	/**
+	 * The last finished picture of the calculator. When the emulator has drawn since the previous frame, a new copy
+	 * is taken; if the emulator is in the middle of a repaint, the previous picture stays and the view asks again
+	 * on the next frame.
+	 */
+	private Bitmap finishedPicture() {
+		if (framesDirty.getAndSet(false) || frames.shown() == null) {
+			if (!frames.publish(bitmapMainScreen)) {
+				framesDirty.set(true);
+				postInvalidateOnAnimation();
+			}
+		}
+		return frames.shown();
+	}
+
 	@Override
 	protected void onCustomDraw(Canvas canvas) {
 		if (debug) Log.d(TAG, "onCustomDraw()");
 
 		canvas.drawColor(getBackgroundColor());
 
+		Bitmap picture = finishedPicture();
+		if (picture == null) return;
+
 		// Copy the full calculator with antialiasing
-		canvas.drawBitmap(bitmapMainScreen, 0, 0, paintFullCalc);
+		canvas.drawBitmap(picture, 0, 0, paintFullCalc);
 
 //		synchronized (invalidateRectangle) {
 //			if (invalidateRectangle.isEmpty()) {
@@ -520,11 +542,11 @@ public class MainScreenView extends PanAndScaleView {
         if (usePixelBorders || (fillBounds && !stretchLcdPixels)) {
             updateLcdBounds();
             if (srcBitmapCopy.isEmpty() || srcBitmapCopy.left < 0 || srcBitmapCopy.top < 0
-                    || srcBitmapCopy.right > bitmapMainScreen.getWidth()
-                    || srcBitmapCopy.bottom > bitmapMainScreen.getHeight()) return;
+                    || srcBitmapCopy.right > picture.getWidth()
+                    || srcBitmapCopy.bottom > picture.getHeight()) return;
             // Fill Screen keeps the LCD in proportion: its window gets the LCD's own background
-            lcdLetterbox.draw(canvas, bitmapMainScreen, srcBitmapCopy, lcdBounds, viewScaleFactorX, viewScaleFactorY);
-            canvas.drawBitmap(bitmapMainScreen, srcBitmapCopy, lcdBounds, usePixelBorders ? paintLCD : paintFullCalc);
+            lcdLetterbox.draw(canvas, picture, srcBitmapCopy, lcdBounds, viewScaleFactorX, viewScaleFactorY);
+            canvas.drawBitmap(picture, srcBitmapCopy, lcdBounds, usePixelBorders ? paintLCD : paintFullCalc);
         }
 	}
 
@@ -586,6 +608,7 @@ public class MainScreenView extends PanAndScaleView {
 		try {
 			switch (type) {
 				case NativeLib.CALLBACK_TYPE_INVALIDATE:
+					framesDirty.set(true);
 					//	            int left = param1 >> 16;
 					//	            int top = param1 & 0xFFFF;
 					//	            int right = param2 >> 16;
@@ -613,6 +636,7 @@ public class MainScreenView extends PanAndScaleView {
 
 						bitmapMainScreen.eraseColor(getBackgroundColor());
 						NativeLib.changeBitmap(bitmapMainScreen);
+						framesDirty.set(true);
 
 						if (oldBitmapMainScreen != null) {
 							oldBitmapMainScreen.recycle();

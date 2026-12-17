@@ -1358,7 +1358,7 @@ when key 91 0 rect 1051 1134 13 57 radius 6 gradient #02020270 #02020200 horizon
 when key 91 0 rect 1132 1134 11 56 radius 5 gradient #99999900 #99999942 horizontal
 # artwork primary
 stretch-anchor 1098 1163
-when key 91 0 text 1074.599 1166 35.025 white left bold yscale 1.13749 uniform 1100.5 1166 "ON"
+when key 91 0 text 1073.991 1166.000 35.836 white left bold yscale 1.13749 uniform 1100.5 1166 "ON"
 stretch-anchor none
 when key 91 1 rect 1048 1126 100 75 radius 14 gradient #434343 #111111
 when key 91 1 rect 1051 1130 94 66 radius 11 gradient #272727 #191919
@@ -1367,7 +1367,7 @@ when key 91 1 rect 1051 1134 13 57 radius 6 gradient #02020270 #02020200 horizon
 when key 91 1 rect 1132 1134 11 56 radius 5 gradient #99999900 #99999942 horizontal
 # artwork primary
 stretch-anchor 1098 1163
-when key 91 1 text 1074.599 1166 35.025 white left bold yscale 1.13749 uniform 1100.5 1166 "ON"
+when key 91 1 text 1073.991 1166.000 35.836 white left bold yscale 1.13749 uniform 1100.5 1166 "ON"
 stretch-anchor none
 # artwork legend
 stretch-anchor 1066 1096.5

@@ -228,8 +228,27 @@ Scancode 98 	# Num 2
 	Map 98 93		# 2
 End
 
-Scancode 51 	# 3
-	Map 51 94		# 3
+Scancode 51	# 3, and # with Shift (Left Shift, 3)
+	IfPressed 51
+		IfPressed 16
+			SetFlag 6
+			IfMem 267 1 1
+			Else
+				Press 81
+				Release 81
+			End
+			Press 94
+			Release 94
+		Else
+			Map 51 94	# 3
+		End
+	Else
+		IfFlag 6
+			ResetFlag 6
+		Else
+			Map 51 94	# 3
+		End
+	End
 End
 Scancode 99 	# Num 3
 	Map 99 94		# 3

@@ -14,6 +14,7 @@
 
 package org.emulator.twenty.eight;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
@@ -86,6 +87,8 @@ public class SettingsFragment extends AppCompatDialogFragment {
 	@Override
 	public Dialog onCreateDialog(Bundle savedInstanceState) {
 		Dialog dialog = new AppCompatDialog(getContext(), getTheme()) {
+			// Back saves the settings and dismisses; the default cancel would skip dialogResult().
+			@SuppressLint("MissingSuperCall")
 			@Override
 			public void onBackPressed() {
 				dialogResult();
@@ -181,7 +184,13 @@ public class SettingsFragment extends AppCompatDialogFragment {
 			getPreferenceManager().setPreferenceDataStore(EmuApplication.getSettings());
 
 			// Load the preferences from an XML resource
-			setPreferencesFromResource(R.xml.pref_general, rootKey);
+			Settings displaySettings = EmuApplication.getSettings();
+            boolean legacyFill = "3".equals(displaySettings.getString("settings_auto_layout", ""));
+            if (legacyFill) {
+                displaySettings.putBoolean("settings_fill_screen", displaySettings.getBoolean("settings_fill_screen", true));
+                displaySettings.putBoolean("settings_stretch_lcd", displaySettings.getBoolean("settings_stretch_lcd", true));
+            }
+            setPreferencesFromResource(R.xml.pref_general, rootKey);
 
 
 			// Sound settings

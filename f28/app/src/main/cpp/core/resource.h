@@ -155,6 +155,11 @@
 #define IDC_TRACE_REGISTER              1121
 #define IDC_TRACE_MMU                   1122
 #define IDC_TRACE_OPCODE                1123
+#define IDC_ALLOWSCALING                1124
+#define IDC_ALLOWSCREENPIXELSTRETCHING  1128
+#define IDC_LOCKPROPORTIONS             1125
+#define IDC_SCALESCREENSMOOTHLY         1126
+#define IDC_SNAPTOINTEGER               1127
 #define ID_FILE_NEW                     40001
 #define ID_FILE_OPEN                    40002
 #define ID_FILE_SAVE                    40003
@@ -172,6 +177,12 @@
 #define ID_BACKUP_RESTORE               40015
 #define ID_BACKUP_DELETE                40016
 #define ID_VIEW_SCRIPT                  40017
+#define ID_VIEW_ZOOMIN                 40080
+#define ID_VIEW_ZOOMOUT                40081
+#define ID_VIEW_ROTATE                 40083
+#define ID_VIEW_LOCKORIENTATION          40084
+#define ID_VIEW_ZOOMDEFAULT            40082
+#define ID_VIEW_ZOOM_LEVEL             40200
 #define ID_STACK_COPY                   40019
 #define ID_STACK_PASTE                  40020
 #define ID_TOOL_DISASM                  40021
@@ -234,7 +245,7 @@
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        128
 #define _APS_NEXT_COMMAND_VALUE         40073
-#define _APS_NEXT_CONTROL_VALUE         1124
+#define _APS_NEXT_CONTROL_VALUE         1129
 #define _APS_NEXT_SYMED_VALUE           108
 #endif
 #endif

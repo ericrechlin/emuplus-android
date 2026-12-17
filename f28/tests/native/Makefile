@@ -1,0 +1,42 @@
+# Host builds of the shared layer's tests (common/test/native): the debugger
+# JNI test, android-debugger.c linked against the production core engine.c,
+# disasm.c and dismem.c, and the RLE bitmap decoder test; stub Android headers.
+#   make -C tests/native            build and run (ASan + UBSan)
+#   make -C tests/native SAN=       build and run without sanitizers
+ROOT    := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
+CPP     := $(ROOT)/app/src/main/cpp
+COMMON  := $(ROOT)/common
+OUT     ?= $(ROOT)/build/native-test
+CC      ?= cc
+JAVA_HOME ?= $(abspath $(dir $(realpath $(shell command -v javac)))/..)
+SAN     ?= -fsanitize=address,undefined -fno-sanitize-recover=undefined
+CFLAGS  ?= -O1 -g
+DEFINES := -DEMUXX=28 -DNEW_WIN32_SOUND_ENGINE -DLODEPNG_NO_COMPILE_CRC -DSTG_NO_COMPILE_ENCODER
+INCLUDES := -include $(COMMON)/test/native/host-stubs/host-prelude.h -I$(COMMON)/test/native/host-stubs -I$(JAVA_HOME)/include -I$(JAVA_HOME)/include/linux \
+	-I$(CPP)/win32/case -I$(COMMON)/cpp/win32 -I$(CPP)/core -I$(CPP) -I$(COMMON)/cpp
+SOURCES := $(COMMON)/test/native/test_debugger_jni.c $(COMMON)/cpp/android-debugger.c \
+	$(CPP)/core/engine.c $(CPP)/core/disasm.c $(CPP)/core/dismem.c
+
+.PHONY: check clean
+check: $(OUT)/test_debugger_jni $(OUT)/test_bmp_rle $(OUT)/test_face_switch
+	$(OUT)/test_debugger_jni
+	$(OUT)/test_bmp_rle
+	$(OUT)/test_face_switch
+
+# Link just the face-switch path from the app's JNI bridge against a stub core.
+$(OUT)/test_face_switch: test_face_switch.c $(CPP)/emu-jni.c $(CPP)/emu.h $(CPP)/core/Emu28.h $(COMMON)/cpp/win32-layer.h
+	mkdir -p $(OUT)
+	$(CC) -std=gnu11 -w $(CFLAGS) $(SAN) $(DEFINES) $(INCLUDES) -ffunction-sections -fdata-sections \
+		test_face_switch.c $(CPP)/emu-jni.c -Wl,--gc-sections -o $@
+
+# The shared RLE bitmap decoder against exact-size buffers.
+$(OUT)/test_bmp_rle: $(COMMON)/test/native/test_bmp_rle.c $(COMMON)/cpp/bmp-rle.c $(COMMON)/cpp/bmp-rle.h
+	mkdir -p $(OUT)
+	$(CC) -std=gnu11 -w $(CFLAGS) $(SAN) $(DEFINES) $(INCLUDES) $(COMMON)/test/native/test_bmp_rle.c $(COMMON)/cpp/bmp-rle.c -o $@
+
+$(OUT)/test_debugger_jni: $(SOURCES) $(wildcard $(CPP)/*.h $(COMMON)/cpp/*.h $(CPP)/core/*.h $(CPP)/core/*.H)
+	mkdir -p $(OUT)
+	$(CC) -std=gnu11 -w $(CFLAGS) $(SAN) $(DEFINES) $(INCLUDES) $(SOURCES) -o $@ -lpthread
+
+clean:
+	rm -rf $(OUT)

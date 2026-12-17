@@ -7,6 +7,7 @@
  *
  */
 #include "pch.h"
+#include "DARKMODE.H"
 #include "resource.h"
 #include "Emu28.h"
 #include "Opcodes.h"
@@ -14,6 +15,7 @@
 #include "color.h"
 #include "disrpl.h"
 #include "debugger.h"
+#include "scalewin.h"
 
 #define MAXCODELINES     15					// number of lines in code window
 #define MAXMEMLINES       6					// number of lines in memory window
@@ -452,7 +454,7 @@ static VOID ViewMemWnd(HWND hDlg, DWORD dwAddress)
 	INT   i,j;
 	TCHAR szBuffer[16],szItem[4];
 	DWORD dwMapDataMask;
-	BYTE  cChar;
+	BYTE  cChar = 0;
 
 	szItem[2] = 0;							// end of string
 	dwAdrMem = dwAddress;					// save start address of memory window
@@ -1599,16 +1601,16 @@ static __inline BOOL OnDrawCodeWnd(LPDRAWITEMSTRUCT lpdis)
 				}
 				else
 				{
-					crBkColor   = COLOR_WHITE;
-					crTextColor = COLOR_BLACK;
+					crBkColor   = DarkModeActive() ? DARK_FIELD : COLOR_WHITE;
+					crTextColor = DarkModeActive() ? DARK_TEXT : COLOR_BLACK;
 				}
 			}
 		}
 	}
 	else									// label
 	{
-		crBkColor   = COLOR_WHITE;
-		crTextColor = COLOR_NAVY;
+		crBkColor   = DarkModeActive() ? DARK_FIELD : COLOR_WHITE;
+		crTextColor = DarkModeActive() ? RGB(155,190,255) : COLOR_NAVY;
 		hFont = (HFONT) SelectObject(lpdis->hDC,hFontBold);
 	}
 
@@ -1711,12 +1713,17 @@ VOID DisableDebugger(VOID)
 //
 // ID_TOOL_DEBUG
 //
+static UINT toolbarDpi;
+
 static __inline HWND CreateToolbar(HWND hWnd)
 {
 	HRSRC        hRes;
 	HGLOBAL      hGlobal;
 	CToolBarData *pData;
 	TBBUTTON     *ptbb;
+	const DWORD *wide;
+	UINT         count, width, height;
+	DWORD        bytes;
 	INT          i,j;
 
 	HWND hWndToolbar = NULL;				// toolbar window
@@ -1732,16 +1739,30 @@ static __inline HWND CreateToolbar(HWND hWnd)
 	if ((pData = (CToolBarData*) LockResource(hGlobal)) == NULL)
 		goto unlock;
 
-	_ASSERT(pData->wVersion == 1);			// toolbar resource version
+	// GNU windres writes DWORD fields. The Microsoft format starts with WORD version 1.
+	bytes = SizeofResource(hApp,hRes);
+	wide = (const DWORD *) pData;
+	if (bytes < 4 * sizeof(WORD)) goto unlock;
+	if (pData->wVersion == 1)
+	{
+		if (pData->wItemCount > bytes / sizeof(WORD) - 4) goto unlock;
+		wide = NULL;
+	}
+	else if (bytes < 3 * sizeof(DWORD) || bytes % sizeof(DWORD) ||
+	         wide[2] != bytes / sizeof(DWORD) - 3) goto unlock;
+	width = wide ? wide[0] : pData->wWidth;
+	height = wide ? wide[1] : pData->wHeight;
+	count = wide ? wide[2] : pData->wItemCount;
 
 	// alloc memory for TBBUTTON stucture
-	if (!(ptbb = (TBBUTTON *) malloc(pData->wItemCount*sizeof(TBBUTTON))))
+	if (!(ptbb = (TBBUTTON *) malloc(count*sizeof(TBBUTTON))))
 		goto unlock;
 
 	// fill TBBUTTON stucture with resource data
-	for (i = j = 0; i < pData->wItemCount; ++i)
+	for (i = j = 0; i < count; ++i)
 	{
-		if (pData->aItems[i])
+		UINT command = wide ? wide[3+i] : pData->aItems[i];
+		if (command)
 		{
 			ptbb[i].iBitmap = j++;
 			ptbb[i].fsStyle = TBSTYLE_BUTTON;
@@ -1751,15 +1772,15 @@ static __inline HWND CreateToolbar(HWND hWnd)
 			ptbb[i].iBitmap = 5;			// separator width
 			ptbb[i].fsStyle = TBSTYLE_SEP;
 		}
-		ptbb[i].idCommand = pData->aItems[i];
+		ptbb[i].idCommand = command;
 		ptbb[i].fsState = TBSTATE_ENABLED;
 		ptbb[i].dwData  = 0;
 		ptbb[i].iString = j;
 	}
 
 	hWndToolbar = CreateToolbarEx(hWnd,WS_CHILD | WS_VISIBLE | TBSTYLE_TOOLTIPS,
-								  IDR_DEBUG_TOOLBAR,j,hApp,IDR_DEBUG_TOOLBAR,ptbb,pData->wItemCount,
-								  pData->wWidth,pData->wHeight,pData->wWidth,pData->wHeight,
+								  IDR_DEBUG_TOOLBAR,j,hApp,IDR_DEBUG_TOOLBAR,ptbb,count,
+								  width,height,width,height,
 								  sizeof(TBBUTTON));
 	free(ptbb);
 
@@ -1767,6 +1788,85 @@ unlock:
 	FreeResource(hGlobal);
 quit:
 	return hWndToolbar;
+}
+
+#ifndef WM_DPICHANGED
+#define WM_DPICHANGED 0x02E0
+#endif
+
+static HFONT DebugLabelFont(HWND dialog)
+{
+	if (ScaleWindowDpi(dialog) == 96) return (HFONT) GetStockObject(DEFAULT_GUI_FONT);
+	return (HFONT) SendMessage(dialog,WM_GETFONT,0,0);
+}
+
+// Keep the original image list so a round trip to 96 DPI restores its exact pixels.
+typedef struct {
+	HIMAGELIST original, scaled;
+	DWORD button;
+} DpiToolbar;
+
+static void SizeToolbar(HWND bar, DpiToolbar *state, UINT dpi)
+{
+	int i, count, w, h;
+	HIMAGELIST list;
+	if (!bar) return;
+	if (!state->original)
+	{
+		state->original = (HIMAGELIST) SendMessage(bar,TB_GETIMAGELIST,0,0);
+		state->button = (DWORD) SendMessage(bar,TB_GETBUTTONSIZE,0,0);
+	}
+	if (!state->original || !ImageList_GetIconSize(state->original,&w,&h)) return;
+	list = state->original;
+	if (dpi != 96)
+	{
+		w = MulDiv(w,dpi,96);
+		h = MulDiv(h,dpi,96);
+		count = ImageList_GetImageCount(state->original);
+		list = ImageList_Create(w,h,ILC_COLOR32 | ILC_MASK,count,1);
+		if (!list) return;
+		for (i = 0; i < count; ++i)
+		{
+			HICON icon = ImageList_GetIcon(state->original,i,ILD_TRANSPARENT);
+			HICON resized = icon ? (HICON) CopyImage(icon,IMAGE_ICON,w,h,0) : NULL;
+			int added = resized ? ImageList_AddIcon(list,resized) : -1;
+			if (resized) DestroyIcon(resized);
+			if (icon) DestroyIcon(icon);
+			if (added < 0) { ImageList_Destroy(list); return; }
+		}
+	}
+	else if (!state->scaled) return;
+	SendMessage(bar,TB_SETIMAGELIST,0,(LPARAM) list);
+	if (state->scaled) ImageList_Destroy(state->scaled);
+	state->scaled = dpi == 96 ? NULL : list;
+	SendMessage(bar,TB_SETBUTTONSIZE,0,MAKELPARAM(MulDiv(LOWORD(state->button),dpi,96),
+	                                              MulDiv(HIWORD(state->button),dpi,96)));
+	SendMessage(bar,TB_AUTOSIZE,0,0);
+}
+
+static DpiToolbar debugToolbar;
+
+static void SizeDebugger(HWND dialog, UINT dpi)
+{
+	HFONT bold = CreateFont(-MulDiv(8,dpi,72),0,0,0,FW_BOLD,0,0,0,ANSI_CHARSET,
+		OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,FF_DONTCARE,_T("Arial"));
+	if (bold)
+	{
+		if (hFontBold) DeleteObject(hFontBold);
+		hFontBold = bold;
+	}
+	toolbarDpi = dpi;
+	SizeToolbar(hWndToolbar,&debugToolbar,dpi);
+}
+
+// Owner-drawn list boxes keep their item height until explicitly measured again.
+static void MeasureDebugList(HWND dialog, UINT id)
+{
+	MEASUREITEMSTRUCT item = {0};
+	item.CtlType = ODT_LISTBOX;
+	item.CtlID = id;
+	SendMessage(dialog,WM_MEASUREITEM,id,(LPARAM) &item);
+	if (item.itemHeight) SendDlgItemMessage(dialog,id,LB_SETITEMHEIGHT,0,item.itemHeight);
 }
 
 static INT_PTR CALLBACK Debugger(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
@@ -1810,6 +1910,7 @@ static INT_PTR CALLBACK Debugger(HWND hDlg, UINT message, WPARAM wParam, LPARAM 
 		}
 
 		hDbgMenu = GetMenu(hDlg);			// menu of debugger dialog
+		toolbarDpi = ScaleWindowDpi(hDlg);
 		hWndToolbar = CreateToolbar(hDlg);	// add toolbar
 
 		CheckMenuItem(hDbgMenu,ID_BREAKPOINTS_NOP3,  bDbgNOP3    ? MF_CHECKED : MF_UNCHECKED);
@@ -1841,18 +1942,15 @@ static INT_PTR CALLBACK Debugger(HWND hDlg, UINT message, WPARAM wParam, LPARAM 
 		_ASSERT(hMenuStack);
 
 		// bold font for symbol labels in code window
-		hDC = GetDC(hDlg);
-		VERIFY(hFontBold = CreateFont(-MulDiv(8,GetDeviceCaps(hDC,LOGPIXELSY),72),0,0,0,FW_BOLD,0,0,0,ANSI_CHARSET,
-									  OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,FF_DONTCARE,_T("Arial")));
-		ReleaseDC(hDlg,hDC);
+		SizeDebugger(hDlg,toolbarDpi);
 
 		// font settings
-		SendDlgItemMessage(hDlg,IDC_STATIC_CODE,     WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),MAKELPARAM(FALSE,0));
-		SendDlgItemMessage(hDlg,IDC_STATIC_REGISTERS,WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),MAKELPARAM(FALSE,0));
-		SendDlgItemMessage(hDlg,IDC_STATIC_MEMORY,   WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),MAKELPARAM(FALSE,0));
-		SendDlgItemMessage(hDlg,IDC_STATIC_STACK,    WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),MAKELPARAM(FALSE,0));
-		SendDlgItemMessage(hDlg,IDC_STATIC_MMU,      WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),MAKELPARAM(FALSE,0));
-		SendDlgItemMessage(hDlg,IDC_STATIC_MISC,     WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),MAKELPARAM(FALSE,0));
+		SendDlgItemMessage(hDlg,IDC_STATIC_CODE,     WM_SETFONT,(WPARAM)DebugLabelFont(hDlg),MAKELPARAM(FALSE,0));
+		SendDlgItemMessage(hDlg,IDC_STATIC_REGISTERS,WM_SETFONT,(WPARAM)DebugLabelFont(hDlg),MAKELPARAM(FALSE,0));
+		SendDlgItemMessage(hDlg,IDC_STATIC_MEMORY,   WM_SETFONT,(WPARAM)DebugLabelFont(hDlg),MAKELPARAM(FALSE,0));
+		SendDlgItemMessage(hDlg,IDC_STATIC_STACK,    WM_SETFONT,(WPARAM)DebugLabelFont(hDlg),MAKELPARAM(FALSE,0));
+		SendDlgItemMessage(hDlg,IDC_STATIC_MMU,      WM_SETFONT,(WPARAM)DebugLabelFont(hDlg),MAKELPARAM(FALSE,0));
+		SendDlgItemMessage(hDlg,IDC_STATIC_MISC,     WM_SETFONT,(WPARAM)DebugLabelFont(hDlg),MAKELPARAM(FALSE,0));
 
 		// init last instruction circular buffer
 		pdwInstrArray = (DWORD *) malloc(wInstrSize*sizeof(*pdwInstrArray));
@@ -1881,6 +1979,11 @@ static INT_PTR CALLBACK Debugger(HWND hDlg, UINT message, WPARAM wParam, LPARAM 
 
 		OldChipset = Chipset;				// save chipset values
 		return TRUE;
+
+	case WM_DPICHANGED:
+		SizeDebugger(hDlg,HIWORD(wParam));
+		MeasureDebugList(hDlg,IDC_DEBUG_CODE);
+		break;								// let the dialog manager scale the template and its controls
 
 	case WM_DESTROY:
 		// SetHPTime();						// update time & date
@@ -1911,7 +2014,10 @@ static INT_PTR CALLBACK Debugger(HWND hDlg, UINT message, WPARAM wParam, LPARAM 
 		WriteSettingsInt(_T("Debugger"),_T("TraceOpcode"),bTraceOpc);
 
 		RplDeleteTable();					// delete rpl symbol table
-		DeleteObject(hFontBold);			// delete bold font
+		DeleteObject(hFontBold);
+		hFontBold = NULL;
+		SizeToolbar(hWndToolbar,&debugToolbar,96);
+		ZeroMemory(&debugToolbar,sizeof(debugToolbar));
 		DestroyMenu(hMenuMainCode);
 		DestroyMenu(hMenuMainMem);
 		DestroyMenu(hMenuMainStack);
@@ -2083,7 +2189,7 @@ static INT_PTR CALLBACK Debugger(HWND hDlg, UINT message, WPARAM wParam, LPARAM 
 		hDC = GetDC(hDlg);
 
 		// GetTextMetrics from "Courier New 8" font
-		hFont = CreateFont(-MulDiv(8,GetDeviceCaps(hDC, LOGPIXELSY),72),0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,
+		hFont = CreateFont(-MulDiv(8,ScaleWindowDpi(hDlg),72),0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,
 						   OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,FF_DONTCARE,_T("Courier New"));
 
 		hFont = (HFONT) SelectObject(hDC,hFont);
@@ -2940,10 +3046,10 @@ static INT_PTR CALLBACK EditBreakpoint(HWND hDlg, UINT message, WPARAM wParam, L
 	{
 	case WM_INITDIALOG:
 		// font settings
-		SendDlgItemMessage(hDlg,IDC_STATIC_BREAKPOINT,WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),MAKELPARAM(FALSE,0));
-		SendDlgItemMessage(hDlg,IDC_BREAKEDIT_ADD,    WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),MAKELPARAM(FALSE,0));
-		SendDlgItemMessage(hDlg,IDC_BREAKEDIT_DELETE, WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),MAKELPARAM(FALSE,0));
-		SendDlgItemMessage(hDlg,IDCANCEL,             WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),MAKELPARAM(FALSE,0));
+		SendDlgItemMessage(hDlg,IDC_STATIC_BREAKPOINT,WM_SETFONT,(WPARAM)DebugLabelFont(hDlg),MAKELPARAM(FALSE,0));
+		SendDlgItemMessage(hDlg,IDC_BREAKEDIT_ADD,    WM_SETFONT,(WPARAM)DebugLabelFont(hDlg),MAKELPARAM(FALSE,0));
+		SendDlgItemMessage(hDlg,IDC_BREAKEDIT_DELETE, WM_SETFONT,(WPARAM)DebugLabelFont(hDlg),MAKELPARAM(FALSE,0));
+		SendDlgItemMessage(hDlg,IDCANCEL,             WM_SETFONT,(WPARAM)DebugLabelFont(hDlg),MAKELPARAM(FALSE,0));
 
 		hBmpCheckBox = LoadBitmap(hApp,MAKEINTRESOURCE(IDB_CHECKBOX));
 		_ASSERT(hBmpCheckBox);
@@ -2955,6 +3061,10 @@ static INT_PTR CALLBACK EditBreakpoint(HWND hDlg, UINT message, WPARAM wParam, L
 			DrawBreakpoint(hWnd,i);
 		SendMessage(hWnd,WM_SETREDRAW,TRUE,0);
 		return TRUE;
+
+	case WM_DPICHANGED:
+		MeasureDebugList(hDlg,IDC_BREAKEDIT_WND);
+		break;
 
 	case WM_DESTROY:
 		DeleteObject(hBmpCheckBox);
@@ -3058,6 +3168,7 @@ static INT_PTR CALLBACK EditBreakpoint(HWND hDlg, UINT message, WPARAM wParam, L
 			EndDialog(hDlg,IDCANCEL);
 			return TRUE;
 		}
+		break;
 
 	case WM_VKEYTOITEM:
 		if(LOWORD(wParam) == VK_SPACE)
@@ -3081,7 +3192,7 @@ static INT_PTR CALLBACK EditBreakpoint(HWND hDlg, UINT message, WPARAM wParam, L
 		hDC = GetDC(hDlg);
 
 		// GetTextMetrics from "Courier New 8" font
-		hFont = CreateFont(-MulDiv(8,GetDeviceCaps(hDC, LOGPIXELSY),72),0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,
+		hFont = CreateFont(-MulDiv(8,ScaleWindowDpi(hDlg),72),0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,
 						   OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,FF_DONTCARE,_T("Courier New"));
 
 		hFont = (HFONT) SelectObject(hDC,hFont);
@@ -3129,10 +3240,10 @@ static INT_PTR CALLBACK InfoIntr(HWND hDlg, UINT message, WPARAM wParam, LPARAM 
 	{
 	case WM_INITDIALOG:
 		// font settings
-		SendDlgItemMessage(hDlg,IDC_INSTR_TEXT,  WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),MAKELPARAM(FALSE,0));
-		SendDlgItemMessage(hDlg,IDC_INSTR_CLEAR, WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),MAKELPARAM(FALSE,0));
-		SendDlgItemMessage(hDlg,IDC_INSTR_COPY,  WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),MAKELPARAM(FALSE,0));
-		SendDlgItemMessage(hDlg,IDCANCEL,        WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),MAKELPARAM(FALSE,0));
+		SendDlgItemMessage(hDlg,IDC_INSTR_TEXT,  WM_SETFONT,(WPARAM)DebugLabelFont(hDlg),MAKELPARAM(FALSE,0));
+		SendDlgItemMessage(hDlg,IDC_INSTR_CLEAR, WM_SETFONT,(WPARAM)DebugLabelFont(hDlg),MAKELPARAM(FALSE,0));
+		SendDlgItemMessage(hDlg,IDC_INSTR_COPY,  WM_SETFONT,(WPARAM)DebugLabelFont(hDlg),MAKELPARAM(FALSE,0));
+		SendDlgItemMessage(hDlg,IDCANCEL,        WM_SETFONT,(WPARAM)DebugLabelFont(hDlg),MAKELPARAM(FALSE,0));
 
 		lIndex = 0;							// init lIndex
 		hWnd = GetDlgItem(hDlg,IDC_INSTR_CODE);

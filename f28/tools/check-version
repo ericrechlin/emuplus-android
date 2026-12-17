@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Check the Android version against the release tags.
+
+The versionCode and versionName rules mirror build.gradle:
+  code = (((MAJOR*100 + MINOR)*100 + BUILD)*100 + FACE)*1000 + (PREVIEW or 999)
+  name = MAJOR.MINOR.BUILD.FACE, followed by -previewPREVIEW for a preview
+MAJOR and MINOR come from app/src/main/cpp/core/VERSION.plus; BUILD, FACE and
+PREVIEW from gradle.properties (plusBuild, plusFace, plusPreview). Release tags
+before 1.40.0.0-preview4 used MAJOR.MINOR.BUILD.FACE-androidREVISION, with BUILD
+from the core and code ((((MAJOR*100 + MINOR)*100 + BUILD)*100 + FACE)*100 +
+REVISION); their versions are read that way.
+
+Checks:
+  * the current code is greater than the code of every earlier release tag,
+    unless HEAD is exactly that tag;
+  * when HEAD carries a release tag, the tag is plus-<versionName>;
+  * no two release tags share a versionCode (earlier tags are listed below).
+
+--development also accepts the same name and code as an ancestor tag while
+work continues between releases. Standalone and release checks stay strict.
+
+Needs full history and tags (git fetch --tags, actions/checkout fetch-depth 0).
+"""
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+# Tags published before this check existed, with the versionCode their APKs carry
+# (read with aapt2 dump badging). Betas 2 and 3 share a code; that is the defect
+# this check exists to prevent from now on.
+LEGACY = {
+    "plus-1.40.2.0-android1": 1400200,
+    "plus-1.40.3.0-android2": 1400301,
+    "plus-1.40.3.0-android3": 1400301,
+    "plus-1.40.3.0-android4": 1400302,
+}
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT, text=True)
+
+
+def version_at(rev=None):
+    def read(path):
+        if rev is None:
+            return (ROOT / path).read_text()
+        return git("show", f"{rev}:{path}")
+
+    header = read("app/src/main/cpp/core/VERSION.plus")
+    props = read("gradle.properties")
+
+    def component(name):
+        return int(re.search(rf"#define PLUS_{name} (\d+)", header).group(1))
+
+    def has(name):
+        return re.search(rf"^{name}=", props, re.M) is not None
+
+    def prop(name):
+        match = re.search(rf"^{name}=(\d+)\s*$", props, re.M)
+        if not match:
+            raise KeyError(name)
+        return int(match.group(1))
+
+    major, minor = component("MAJOR"), component("MINOR")
+    if not has("plusPreview"):   # a release tag from before 1.40.0.0-preview4
+        build, face, revision = component("BUILD"), prop("plusFace"), prop("plusAndroidRevision")
+        code = (((major * 100 + minor) * 100 + build) * 100 + face) * 100 + revision
+        return code, f"{major}.{minor}.{build}.{face}-android{revision}"
+    build, face, preview = prop("plusBuild"), prop("plusFace"), prop("plusPreview")
+    if not (minor < 100 and build < 100 and face < 100 and preview < 999):
+        raise ValueError("version component out of range")
+    code = (((major * 100 + minor) * 100 + build) * 100 + face) * 1000 + (preview or 999)
+    if code > 2100000000:
+        raise ValueError(f"versionCode {code} is above Android's limit")
+    return code, f"{major}.{minor}.{build}.{face}" + (f"-preview{preview}" if preview else "")
+
+
+def main():
+    if sys.argv[1:] not in ([], ["--development"]):
+        sys.exit("usage: check-version [--development]")
+    development = sys.argv[1:] == ["--development"]
+    code, name = version_at()
+    print(f"versionCode {code}, versionName {name}")
+    head = git("rev-parse", "HEAD").strip()
+    tags = [t for t in git("tag", "--list", "plus-*").split() if t]
+    failures = []
+    codes = {}
+    for tag in tags:
+        commit = git("rev-list", "-n1", tag).strip()
+        if tag in LEGACY:
+            tag_code = LEGACY[tag]
+        else:
+            try:
+                tag_code, tag_name = version_at(commit)
+            except (KeyError, ValueError, subprocess.CalledProcessError) as error:
+                failures.append(f"{tag}: cannot read its version ({error})")
+                continue
+            if tag != f"plus-{tag_name}":
+                failures.append(f"{tag}: the tag does not match its versionName {tag_name}")
+        if tag_code in codes and tag not in LEGACY:
+            failures.append(f"{tag}: versionCode {tag_code} already used by {codes[tag_code]}")
+        codes.setdefault(tag_code, tag)
+        if commit == head:
+            if tag not in LEGACY and tag != f"plus-{name}":
+                failures.append(f"HEAD is tagged {tag} but builds {name}")
+        elif (development and code == tag_code and tag == f"plus-{name}"
+              and subprocess.run(["git", "merge-base", "--is-ancestor", commit, head], cwd=ROOT).returncode == 0):
+            print(f"Development checkout still at {tag}; bump the version before release")
+        elif code <= tag_code:
+            failures.append(f"versionCode {code} does not exceed {tag} ({tag_code}); raise plusPreview or plusBuild")
+    for failure in failures:
+        print("FAIL", failure)
+    if failures:
+        sys.exit(1)
+    print(f"PASS against {len(tags)} release tags")
+
+
+if __name__ == "__main__":
+    main()

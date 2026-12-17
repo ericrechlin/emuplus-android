@@ -1,0 +1,10 @@
+--- a/Emu28.h
++++ b/Emu28.h
+@@ -286,6 +286,7 @@
+ 
+ // Keyboard.c
+ extern DWORD dwKeyMinDelay;
++extern BOOL  bKeyboardPc;
+ extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
+ extern VOID  KeyboardEvent(BOOL bPress, UINT out, UINT in);
+ 

@@ -8,3 +8,6 @@
 .externalNativeBuild
 /app/.cxx
 /app/release
+
+**/build/
+/dist/

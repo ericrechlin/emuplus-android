@@ -51,6 +51,8 @@ extern void win32Init();
 extern void draw();
 extern BOOL buttonDown(int x, int y);
 extern void buttonUp(int x, int y);
+extern int touchDown(int x, int y);
+extern void releaseButton(int button);
 extern void keyDown(int virtKey);
 extern void keyUp(int virtKey);
 
@@ -428,7 +430,23 @@ int serialPortClearBreak(int serialPortId) {
 }
 
 
-JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_start(JNIEnv *env, jobject thisz, jobject assetMgr, jobject activity) {
+static char bundledDirectory[MAX_PATH];
+
+/* Copy a path from Java into a fixed MAX_PATH buffer without overrunning it.
+   An overlong path is truncated, so it fails to open instead of corrupting memory. */
+static void copyPath(TCHAR *dest, size_t size, const TCHAR *src) {
+    if (_tcslen(src) >= size) LOGE("Path of %zu bytes truncated to %zu", _tcslen(src), size - 1);
+    snprintf(dest, size, "%s", src);
+}
+#define COPY_PATH(dest, src) do { \
+    _Static_assert(sizeof(dest) > sizeof(void *), #dest " must be an array"); \
+    copyPath((dest), sizeof(dest), (src)); \
+} while (0)
+
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_start(JNIEnv *env, jobject thisz, jobject assetMgr, jobject activity, jstring directory) {
+    const char *dir = (*env)->GetStringUTFChars(env, directory, NULL);
+    snprintf(bundledDirectory, sizeof bundledDirectory, "%s/", dir);
+    (*env)->ReleaseStringUTFChars(env, directory, dir);
 
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
     szChosenCurrentKml[0] = '\0';
@@ -458,8 +476,8 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_start(JNIEnv *env,
     //ReadSettings();
     //bRomWriteable = FALSE;
 
-    _tcscpy(szCurrentDirectory, "");
-    _tcscpy(szEmuDirectory, "assets/calculators/");
+    COPY_PATH(szCurrentDirectory, "");
+    COPY_PATH(szEmuDirectory, bundledDirectory);
 //    _tcscpy(szRomDirectory, "assets/calculators/");
 //    _tcscpy(szPort2Filename, "");
 
@@ -579,6 +597,12 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_buttonDown(JNI
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_buttonUp(JNIEnv *env, jobject thisz, jint x, jint y) {
     buttonUp(x, y);
 }
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_touchDown(JNIEnv *env, jobject thisz, jint x, jint y) {
+    return touchDown(x, y);
+}
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_releaseButton(JNIEnv *env, jobject thisz, jint button) {
+    releaseButton(button);
+}
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_keyDown(JNIEnv *env, jobject thisz, jint virtKey) {
     keyDown(virtKey);
 }
@@ -621,7 +645,7 @@ JNIEXPORT jstring JNICALL Java_org_emulator_calculator_NativeLib_getCurrentKml(J
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setCurrentKml(JNIEnv *env, jobject thisz, jstring currentKml) {
 	const char *currentKmlUTF8 = (*env)->GetStringUTFChars(env, currentKml, NULL);
-	_tcscpy(szCurrentKml, currentKmlUTF8);
+	COPY_PATH(szCurrentKml, currentKmlUTF8);
 	(*env)->ReleaseStringUTFChars(env, currentKml, currentKmlUTF8);
 }
 
@@ -632,7 +656,7 @@ JNIEXPORT jstring JNICALL Java_org_emulator_calculator_NativeLib_getEmuDirectory
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setEmuDirectory(JNIEnv *env, jobject thisz, jstring emuDirectory) {
 	const char *emuDirectoryUTF8 = (*env)->GetStringUTFChars(env, emuDirectory, NULL);
-	_tcscpy(szEmuDirectory, emuDirectoryUTF8);
+	COPY_PATH(szEmuDirectory, emuDirectoryUTF8);
 	//_tcscpy(szRomDirectory, emuDirectoryUTF8);
 	(*env)->ReleaseStringUTFChars(env, emuDirectory, emuDirectoryUTF8);
 }
@@ -668,7 +692,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *
 
     const char *filenameUTF8 = (*env)->GetStringUTFChars(env, kmlFilename, NULL);
     chooseCurrentKmlMode = ChooseKmlMode_FILE_NEW;
-    _tcscpy(szChosenCurrentKml, filenameUTF8);
+    COPY_PATH(szChosenCurrentKml, filenameUTF8);
     (*env)->ReleaseStringUTFChars(env, kmlFilename, filenameUTF8);
 
 	TCHAR * documentScheme = _T("document:");
@@ -676,18 +700,18 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *
     if(kmlFolder) {
 	    const char *kmlFolderUTF8 = (*env)->GetStringUTFChars(env, kmlFolder, NULL);
         // The folder URL is separated from the script filename and comes from the JSON settings in the state file.
-	    _tcscpy(szEmuDirectory, kmlFolderUTF8);
+	    COPY_PATH(szEmuDirectory, kmlFolderUTF8);
 	    //_tcscpy(szRomDirectory, kmlFolderUTF8);
 	    (*env)->ReleaseStringUTFChars(env, kmlFolder, kmlFolderUTF8);
     } else if(documentSchemeFound) {
 	    // Keep the compatibility by allowing to put the KML folder combined with the KML script filename with a document: scheme.
-	    _tcscpy(szEmuDirectory, szChosenCurrentKml + _tcslen(documentScheme) * sizeof(TCHAR));
+	    COPY_PATH(szEmuDirectory, szChosenCurrentKml + _tcslen(documentScheme) * sizeof(TCHAR));
         TCHAR * filename = _tcschr(szEmuDirectory, _T('|'));
 	    if(filename)
             *filename = _T('\0');
         //_tcscpy(szRomDirectory, szEmuDirectory);
     } else {
-        _tcscpy(szEmuDirectory, "assets/calculators/");
+        COPY_PATH(szEmuDirectory, bundledDirectory);
         //_tcscpy(szRomDirectory, "assets/calculators/");
     }
 
@@ -713,14 +737,14 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileOpen(JNIEnv 
         }
     }
     const char *stateFilenameUTF8 = (*env)->GetStringUTFChars(env, stateFilename, NULL);
-    _tcscpy(szBufferFilename, stateFilenameUTF8);
+    COPY_PATH(szBufferFilename, stateFilenameUTF8);
 	(*env)->ReleaseStringUTFChars(env, stateFilename, stateFilenameUTF8);
 
 	chooseCurrentKmlMode = ChooseKmlMode_FILE_OPEN;
 	if(kmlFolder) {
 		const char *kmlFolderUTF8 = (*env)->GetStringUTFChars(env, kmlFolder, NULL);
 		// The folder URL is separated from the script filename (not in the document: URL) and comes from the JSON settings in the state file.
-		_tcscpy(szEmuDirectory, kmlFolderUTF8);
+		COPY_PATH(szEmuDirectory, kmlFolderUTF8);
 		//_tcscpy(szRomDirectory, kmlFolderUTF8);
 		(*env)->ReleaseStringUTFChars(env, kmlFolder, kmlFolderUTF8);
 		chooseCurrentKmlMode = ChooseKmlMode_FILE_OPEN_WITH_FOLDER;
@@ -728,7 +752,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileOpen(JNIEnv 
 		// We are loading a KML script from the embedded asset folder inside the Android App.
 		// We directly set the variable "szEmuDirectory"/"szRomDirectory" and "szCurrentAssetDirectory" with the KML folder
 		// which contain the script and its dependencies like the includes, the images and the ROMs.
-		_tcscpy(szEmuDirectory, "assets/calculators/");
+		COPY_PATH(szEmuDirectory, bundledDirectory);
 		//_tcscpy(szRomDirectory, "assets/calculators/");
 	}
 
@@ -770,7 +794,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileSaveAs(JNIEn
     if (bDocumentAvail)
     {
         SwitchToState(SM_INVALID);
-        _tcscpy(szBufferFilename, newStateFilenameUTF8);
+        COPY_PATH(szBufferFilename, newStateFilenameUTF8);
         result = SaveDocumentAs(szBufferFilename);
         //SaveMapViewToFile(pbyPort2);
         SwitchToState(SM_RUN);
@@ -1082,26 +1106,15 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onViewCopy(JNIEnv 
     AndroidBitmap_unlockPixels(env, bitmapScreen);
 }
 
-JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onStackCopyVisible(JNIEnv *env, jobject thisz) {
-	TCHAR cBuffer[256];				// temp. buffer for text
-	HANDLE hClipObj;
-	DWORD dwLen;
-
-	// get text display string
-	GetLcdNumber(cBuffer);
-	dwLen = (lstrlen(cBuffer) + 1) * sizeof(cBuffer[0]);
-	// memory allocation for clipboard data
-	if ((hClipObj = GlobalAlloc(GMEM_MOVEABLE, dwLen)) != NULL)
-	{
-		LPTSTR szText = (LPTSTR) GlobalLock(hClipObj);
-		lstrcpy(szText, cBuffer);
-#if defined _UNICODE
-		SetClipboardData(CF_UNICODETEXT, hClipObj);
-#else
-		SetClipboardData(CF_TEXT, hClipObj);
-#endif
-		GlobalUnlock(hClipObj);
-	}
+JNIEXPORT jstring JNICALL Java_org_emulator_calculator_NativeLib_getVisibleLcdText(JNIEnv *env, jclass type) {
+    TCHAR content[256];
+    jchar text[256];
+    GetLcdNumber(content);
+    size_t length = strlen(content);
+    for (size_t i = 0; i < length; ++i) {
+        text[i] = (unsigned char)content[i];
+    }
+    return (*env)->NewString(env, text, (jsize)length);
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onStackCopy(JNIEnv *env, jobject thisz) {
@@ -1123,48 +1136,50 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onViewReset(JNIEnv
 
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onViewScript(JNIEnv *env, jobject thisz, jstring kmlFilename, jstring kmlFolder) {
 
-    TCHAR szKmlFile[MAX_PATH];
+    TCHAR szKmlFile[MAX_PATH], oldDirectory[MAX_PATH];
     SwitchToState(SM_INVALID);
 
-    // make a copy of the current KML script file name
-    lstrcpyn(szKmlFile,szCurrentKml,ARRAYSIZEOF(szKmlFile));
+    // Script names are relative to the folder in which they loaded.
+    COPY_PATH(szKmlFile, szCurrentKml);
+    COPY_PATH(oldDirectory, szEmuDirectory);
 
     const char * filenameUTF8 = (*env)->GetStringUTFChars(env, kmlFilename , NULL) ;
-    _tcscpy(szCurrentKml, filenameUTF8);
+    COPY_PATH(szCurrentKml, filenameUTF8);
     (*env)->ReleaseStringUTFChars(env, kmlFilename, filenameUTF8);
 
 	if(kmlFolder) {
 		const char * kmlFolderUTF8 = (*env)->GetStringUTFChars(env, kmlFolder, NULL);
 		// The folder URL is separated from the script filename and comes from the JSON settings in the state file.
-		_tcscpy(szEmuDirectory, kmlFolderUTF8);
+		COPY_PATH(szEmuDirectory, kmlFolderUTF8);
 		//_tcscpy(szRomDirectory, kmlFolderUTF8);
 		(*env)->ReleaseStringUTFChars(env, kmlFolder, kmlFolderUTF8);
 	} else {
 		// We are loading a KML script from the embedded asset folder inside the Android App.
 		// We directly set the variable "szEmuDirectory"/"szRomDirectory" and "szCurrentAssetDirectory" with the KML folder
 		// which contain the script and its dependencies like the includes, the images and the ROMs.
-		_tcscpy(szEmuDirectory, "assets/calculators/");
+		COPY_PATH(szEmuDirectory, bundledDirectory);
 		//_tcscpy(szRomDirectory, "assets/calculators/");
 	}
 
 	chooseCurrentKmlMode = ChooseKmlMode_CHANGE_KML;
 
-	BOOL bSucc = InitKML(szCurrentKml, FALSE);
+    BOOL changed = InitKML(szCurrentKml, FALSE);
+    BOOL loaded = changed;
 
-    if(!bSucc) {
-        // restore KML script file name
-        lstrcpyn(szCurrentKml,szKmlFile,ARRAYSIZEOF(szCurrentKml));
+    if (!changed) {
+        COPY_PATH(szCurrentKml, szKmlFile);
+        COPY_PATH(szEmuDirectory, oldDirectory);
 
         _tcsncpy(szKmlLogBackup, szKmlLog, sizeof(szKmlLog) / sizeof(TCHAR));
 
         // try to restore old KML script
-        bSucc = InitKML(szCurrentKml, FALSE);
+        loaded = InitKML(szCurrentKml, FALSE);
 
         _tcsncpy(szKmlLog, szKmlLogBackup, sizeof(szKmlLog) / sizeof(TCHAR));
     }
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
 
-    if(bSucc) {
+    if (loaded) {
         mainViewResizeCallback(nBackgroundW, nBackgroundH);
         draw();
         if (Chipset.wRomCrc != wRomCrc)		// ROM changed
@@ -1180,7 +1195,8 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onViewScript(JNIEn
         SetWindowTitle(NULL);
     }
 
-    return bSucc;
+    // Only a new selection should replace the embedded folder in Java.
+    return changed ? 1 : (loaded ? 0 : -1);
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupSave(JNIEnv *env, jobject thisz) {
@@ -1203,7 +1219,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupDelete(JNI
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onToolMacroNew(JNIEnv *env, jobject thisz, jstring filename) {
     const char *filenameUTF8 = (*env)->GetStringUTFChars(env, filename , NULL);
-    _tcscpy(getSaveObjectFilenameResult, filenameUTF8);
+    COPY_PATH(getSaveObjectFilenameResult, filenameUTF8);
     (*env)->ReleaseStringUTFChars(env, filename, filenameUTF8);
     currentDialogBoxMode = DialogBoxMode_SAVE_MACRO;
     OnToolMacroNew();
@@ -1213,7 +1229,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onToolMacroNew(JNI
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onToolMacroPlay(JNIEnv *env, jobject thisz, jstring filename) {
     const char *filenameUTF8 = (*env)->GetStringUTFChars(env, filename , NULL);
-    _tcscpy(getSaveObjectFilenameResult, filenameUTF8);
+    COPY_PATH(getSaveObjectFilenameResult, filenameUTF8);
     (*env)->ReleaseStringUTFChars(env, filename, filenameUTF8);
     currentDialogBoxMode = DialogBoxMode_OPEN_MACRO;
     OnToolMacroPlay();
@@ -1296,7 +1312,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getScreenWidthNati
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getScreenHeightNative(JNIEnv *env, jobject thisz) {
 	INT nxSize,nySize;
 	GetSizeLcdBitmap(&nxSize,&nySize);	// get LCD size
-	return nySize / nLcdZoom;
+	return nySize / (nLcdyZoom == (UINT)-1 ? nLcdZoom : nLcdyZoom);
 }
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getLCDBackgroundColor(JNIEnv *env, jobject thisz) {
 	if (hMainDC) {
@@ -1304,6 +1320,27 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getLCDBackgroundCo
 		return ((brushColor & 0xFF0000) >> 16) | ((brushColor & 0xFF) << 16) | (brushColor & 0xFF00);
 	}
 	return -1;
+}
+
+#include "core/FACE.H"
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getFaceOrientation(JNIEnv *env, jclass cls) {
+    if (!bDocumentAvail || !FaceAlternateSize(NULL,NULL)) return 0;
+    return nBackgroundW > nBackgroundH ? 2 : 1;
+}
+
+// A faceplate with both layouts: show the one asked for (View > Rotate Calculator, the phone's orientation)
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_orientFace(JNIEnv *env, jclass cls, jboolean landscape) {
+    if (!bDocumentAvail || !FaceAlternateSize(NULL,NULL) || ((nBackgroundW > nBackgroundH) == !!landscape)) return;
+    UINT previous = SwitchToState(SM_INVALID);
+    FaceFrame *frame = NULL;
+    EnterCriticalSection(&csGDILock);
+    BOOL changed = FaceSwitchOrientation(&frame);
+    LeaveCriticalSection(&csGDILock);
+    if (changed) {
+        mainViewResizeCallback(nBackgroundW,nBackgroundH);
+        draw();
+    }
+    SwitchToState(previous);
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_commEvent(JNIEnv *env, jclass clazz, jint commId, jint eventMask) {

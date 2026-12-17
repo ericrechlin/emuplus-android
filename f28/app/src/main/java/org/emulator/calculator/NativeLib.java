@@ -22,6 +22,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class NativeLib {
+    public static native void setExpandedKeyTargets(boolean enabled);
 
     static {
         System.loadLibrary("native-lib");
@@ -30,12 +31,14 @@ public class NativeLib {
     static final int CALLBACK_TYPE_INVALIDATE = 0;
     static final int CALLBACK_TYPE_WINDOW_RESIZE = 1;
 
-    public static native void start(AssetManager mgr, Activity activity);
+    public static native void start(AssetManager mgr, Activity activity, String directory);
     public static native void stop();
     public static native void changeBitmap(Bitmap bitmapMainScreen);
     public static native void draw();
     public static native boolean buttonDown(int x, int y);
     public static native void buttonUp(int x, int y);
+    public static native int touchDown(int x, int y);
+    public static native void releaseButton(int button);
     public static native void keyDown(int virtKey);
     public static native void keyUp(int virtKey);
 
@@ -66,7 +69,7 @@ public class NativeLib {
     public static native String[] getObjectsToSave();
     public static native int onObjectSave(String filename, boolean[] objectsToSaveItemChecked);
 	public static native void onViewCopy(Bitmap bitmapScreen);
-	public static native void onStackCopyVisible();
+	public static native String getVisibleLcdText();
     public static native void onStackCopy();
     public static native void onStackPaste();
     public static native void onViewReset();
@@ -91,6 +94,10 @@ public class NativeLib {
     public static native int getScreenWidthNative();
 	public static native int getScreenHeightNative();
 	public static native int getLCDBackgroundColor();
+    // A faceplate with both layouts (KML AlternateFace): show the landscape or the portrait one.
+    public static native void orientFace(boolean landscape);
+    // A faceplate with both layouts: 1 the portrait one is shown, 2 the landscape one; else 0.
+    public static native int getFaceOrientation();
 
 	static final int EV_RXCHAR = 0x0001;
 	static final int EV_TXEMPTY = 0x0004;

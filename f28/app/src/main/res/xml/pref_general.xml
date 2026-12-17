@@ -22,15 +22,19 @@
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/settings_category_ui_title">
-        <ListPreference
-            android:key="settings_auto_layout"
-            android:title="@string/settings_auto_layout_title"
-            android:dialogTitle="@string/settings_auto_layout_title"
-            android:summary="@string/settings_auto_layout_summary"
-            android:entries="@array/settings_auto_layout_item"
-            android:entryValues="@array/settings_auto_layout_value"
-            android:defaultValue="2"
-            />
+        <SwitchPreference
+            android:key="settings_fill_screen"
+            android:title="@string/settings_fill_screen"
+            android:defaultValue="false" />
+        <SwitchPreference
+            android:key="settings_stretch_lcd"
+            android:title="@string/settings_stretch_lcd"
+            android:dependency="settings_fill_screen"
+            android:defaultValue="false" />
+        <SwitchPreference
+            android:key="settings_expand_keys"
+            android:title="@string/settings_expand_keys"
+            android:defaultValue="true" />
         <ListPreference
             android:key="settings_rotation"
             android:title="@string/settings_rotation_title"

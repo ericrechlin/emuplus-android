@@ -12,14 +12,22 @@
 #include "io.h"
 #include "kml.h"
 #include "debugger.h"
+#include "scalewin.h"
+#include "DARKMODE.H"
 
-#define VERSION   "1.40"
-
-#ifdef _DEBUG
-LPCTSTR szNoTitle = _T("Emu28 ")_T(VERSION)_T(" Debug");
-#else
-LPCTSTR szNoTitle = _T("Emu28 ")_T(VERSION);
+#ifndef ENDSESSION_CRITICAL
+#define ENDSESSION_CRITICAL 0x40000000L  // older Windows SDKs
 #endif
+
+#include "VERSION.plus"
+
+#define PRODUCT_NAME _T("Emu28+")
+static const TCHAR szUntitledCaption[] = _T("Untitled - ") PRODUCT_NAME;
+static const TCHAR szVersion[] = PRODUCT_NAME _T(" ") _T(PLUS_VERSION)
+#ifdef _DEBUG
+                    _T(" Debug")
+#endif
+                    ;
 LPTSTR szAppName = _T("Emu28");				// application name for DDE server
 LPTSTR szTopic   = _T("Stack");				// topic for DDE server
 LPTSTR szTitle   = NULL;
@@ -99,15 +107,18 @@ VOID SetWindowTitle(LPCTSTR szString)
 	if (szTitle) free(szTitle);
 
 	_ASSERT(hWnd != NULL);
-	if (szString)
+	if (szString && *szString)
 	{
+		TCHAR caption[MAX_PATH + ARRAYSIZEOF(_T(" - ") PRODUCT_NAME)];
+		lstrcpyn(caption, szString, MAX_PATH);
+		lstrcat(caption, _T(" - ") PRODUCT_NAME);
 		szTitle = DuplicateString(szString);
-		SetWindowText(hWnd, szTitle);
+		SetWindowText(hWnd, caption);
 	}
 	else
 	{
 		szTitle = NULL;
-		SetWindowText(hWnd, szNoTitle);
+		SetWindowText(hWnd, szUntitledCaption);
 	}
 	return;
 }
@@ -175,19 +186,24 @@ static __inline VOID UpdateWindowBars(VOID)
 
 	if (dwTColor != (DWORD) -1)				// prepare background bitmap with transparency
 	{
-		if (!bTitleBar && GetMenu(hWnd) == NULL)
+		if (!IsZoomed(hWnd) && !bTitleBar && GetMenu(hWnd) == NULL)
 		{
 			if (hRgn == NULL)
 			{
 				EnterCriticalSection(&csGDILock); // solving NT GDI problems
 				{
 					// enable background bitmap transparency
-					hRgn = CreateRgnFromBitmap((HBITMAP) GetCurrentObject(hMainDC,OBJ_BITMAP),
-											   dwTColor,
-											   dwTColorTol);
+					hRgn = ScaleIsActive()			// resizable window: the region of the scaled skin
+							 ? ScaleCreateRegion()
+							 : CreateRgnFromBitmap((HBITMAP) GetCurrentObject(hMainDC,OBJ_BITMAP),
+												   dwTColor,
+												   dwTColorTol);
 					if (hRgn != NULL)		// region definition successful
 					{
-						OffsetRgn(hRgn,-(INT) nBackgroundX,-(INT) nBackgroundY);
+						if (!ScaleIsActive())	// that region is in pixels of the skin
+						{
+							OffsetRgn(hRgn,-(INT) nBackgroundX,-(INT) nBackgroundY);
+						}
 						SetWindowRgn(hWnd,hRgn,TRUE);
 					}
 					else					// region definition failed
@@ -299,6 +315,18 @@ VOID CopyItemsToClipboard(HWND hWnd)		// save selected Listbox Items to Clipboar
 //#
 //################
 
+// The scaling controls follow "Allow Scaling".
+static VOID EnableScaleSettings(HWND hDlg)
+{
+	BOOL bEnable = IsDlgButtonChecked(hDlg,IDC_ALLOWSCALING) == BST_CHECKED;
+
+	EnableWindow(GetDlgItem(hDlg,IDC_LOCKPROPORTIONS),bEnable);
+	EnableWindow(GetDlgItem(hDlg,IDC_ALLOWSCREENPIXELSTRETCHING),bEnable);
+	EnableWindow(GetDlgItem(hDlg,IDC_SCALESCREENSMOOTHLY),bEnable);
+	EnableWindow(GetDlgItem(hDlg,IDC_SNAPTOINTEGER),bEnable);
+	return;
+}
+
 static INT_PTR CALLBACK SettingsProc(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
 	TCHAR cPort[8];
@@ -320,6 +348,13 @@ static INT_PTR CALLBACK SettingsProc(HWND hDlg, UINT message, WPARAM wParam, LPA
 		CheckDlgButton(hDlg,IDC_AUTOSAVEONEXIT,bAutoSaveOnExit);
 		CheckDlgButton(hDlg,IDC_OBJECTLOADWARNING,bLoadObjectWarning);
 		CheckDlgButton(hDlg,IDC_ALWAYSDISPLOG,bAlwaysDisplayLog);
+		// Style
+		CheckDlgButton(hDlg,IDC_ALLOWSCALING,bAllowScaling);
+		CheckDlgButton(hDlg,IDC_LOCKPROPORTIONS,bLockProportions);
+		CheckDlgButton(hDlg,IDC_ALLOWSCREENPIXELSTRETCHING,bAllowScreenPixelStretching);
+		CheckDlgButton(hDlg,IDC_SCALESCREENSMOOTHLY,bScaleScreenSmoothly);
+		CheckDlgButton(hDlg,IDC_SNAPTOINTEGER,bSnapToInteger);
+		EnableScaleSettings(hDlg);
 		// set disassembler mode
 		CheckDlgButton(hDlg,(disassembler_mode == HP_MNEMONICS) ? IDC_DISASM_HP : IDC_DISASM_CLASS,BST_CHECKED);
 		// set sound slider
@@ -334,6 +369,10 @@ static INT_PTR CALLBACK SettingsProc(HWND hDlg, UINT message, WPARAM wParam, LPA
 		SetDlgItemText(hDlg,IDC_IR_PORT,cPort);
 		return TRUE;
 	case WM_COMMAND:
+		if (LOWORD(wParam) == IDC_ALLOWSCALING && HIWORD(wParam) == BN_CLICKED)
+		{
+			EnableScaleSettings(hDlg);		// the other Style settings follow it
+		}
 		switch (LOWORD(wParam))
 		{
 		case IDOK:
@@ -348,6 +387,12 @@ static INT_PTR CALLBACK SettingsProc(HWND hDlg, UINT message, WPARAM wParam, LPA
 			bAutoSaveOnExit = IsDlgButtonChecked(hDlg,IDC_AUTOSAVEONEXIT);
 			bLoadObjectWarning = IsDlgButtonChecked(hDlg,IDC_OBJECTLOADWARNING);
 			bAlwaysDisplayLog = IsDlgButtonChecked(hDlg,IDC_ALWAYSDISPLOG);
+			// Style
+			bAllowScaling = IsDlgButtonChecked(hDlg,IDC_ALLOWSCALING);
+			bLockProportions = IsDlgButtonChecked(hDlg,IDC_LOCKPROPORTIONS);
+			bAllowScreenPixelStretching = IsDlgButtonChecked(hDlg,IDC_ALLOWSCREENPIXELSTRETCHING);
+			bScaleScreenSmoothly = IsDlgButtonChecked(hDlg,IDC_SCALESCREENSMOOTHLY);
+			bSnapToInteger = IsDlgButtonChecked(hDlg,IDC_SNAPTOINTEGER);
 			SetSpeed(bRealSpeed);			// set speed
 			// set disassembler mode
 			disassembler_mode = IsDlgButtonChecked(hDlg,IDC_DISASM_HP) ? HP_MNEMONICS : CLASS_MNEMONICS;
@@ -434,10 +479,10 @@ static UINT SaveChanges(BOOL bAuto)
 			else
 				return IDCANCEL;
 		}
-		return IDNO;
+		return IDCANCEL;
 	}
 
-	SaveDocument();
+	if (!SaveDocument()) return IDCANCEL;
 	MruAdd(szCurrentFilename);
 	return IDYES;
 }
@@ -521,6 +566,24 @@ static LRESULT OnPaint(HWND hWindow)
 	UpdateWindowBars();						// update visibility of title and menu bar
 
 	hPaintDC = BeginPaint(hWindow, &Paint);
+	if (IsZoomed(hWindow) && hMainDC != NULL)
+	{
+		RECT face = ScaleClientFace();
+		int saved = SaveDC(hPaintDC);
+		ExcludeClipRect(hPaintDC,face.left,face.top,face.right,face.bottom);
+		FillRect(hPaintDC,&Paint.rcPaint,(HBRUSH)GetStockObject(BLACK_BRUSH));
+		RestoreDC(hPaintDC,saved);
+		IntersectClipRect(hPaintDC,face.left,face.top,face.right,face.bottom);
+		IntersectRect(&Paint.rcPaint,&Paint.rcPaint,&face);
+		OffsetRect(&Paint.rcPaint,-face.left,-face.top);
+		SetViewportOrgEx(hPaintDC,face.left,face.top,NULL);
+	}
+	if (ScaleIsActive())					// resizable window
+	{
+		ScalePaintRect(&Paint.rcPaint);
+		EndPaint(hWindow,&Paint);
+		return 0;
+	}
 	if (hMainDC != NULL)
 	{
 		INT nxSize,nySize;
@@ -587,6 +650,7 @@ static LRESULT OnInitMenu(HMENU hMenu)
 	EnableMenuItem(hMenu,ID_TOOL_MACRO_STOP,(bRun && nMacroState != MACRO_OFF) ? MF_ENABLED : MF_GRAYED);
 
 	MruUpdateMenu(hMenu);					// update MRU list
+	ScaleUpdateZoomMenu(hMenu);				// the Zoom submenu: the preferred zoom levels of the script
 	return 0;
 }
 
@@ -651,6 +715,27 @@ cancel:
 	bDbgAutoStateCtrl = TRUE;				// enable automatic debugger state control
 	ResumeDebugger();
 	return 0;
+}
+
+// Both menus start their View popup with Change KML Script.
+static VOID UpdateRotateItem(HMENU popup)
+{
+	TCHAR label[64];
+	const UINT commands[] = { ID_VIEW_ROTATE, ID_VIEW_LOCKORIENTATION };
+	if (GetMenuItemID(popup,0) != ID_VIEW_SCRIPT) return;
+	for (UINT i = 0; i < ARRAYSIZEOF(commands); ++i)
+	{
+		UINT command = commands[i];
+		BOOL present = GetMenuState(popup,command,MF_BYCOMMAND) != (UINT)-1;
+		if (ScaleCanRotate())
+		{
+			if (!present && LoadString(hApp,command,label,ARRAYSIZEOF(label)))
+				InsertMenu(popup,i+1,MF_BYPOSITION | MF_STRING,command,label);
+		}
+		else if (present)
+			DeleteMenu(popup,command,MF_BYCOMMAND);
+	}
+	CheckMenuItem(popup,ID_VIEW_LOCKORIENTATION,MF_BYCOMMAND | (bLockOrientation ? MF_CHECKED : MF_UNCHECKED));
 }
 
 //
@@ -771,7 +856,6 @@ static LRESULT OnFileClose(VOID)
 		if (SaveChanges(bAutoSave) != IDCANCEL)
 		{
 			ResetDocument();
-			SetWindowTitle(NULL);
 		}
 		else
 		{
@@ -784,17 +868,17 @@ static LRESULT OnFileClose(VOID)
 //
 // ID_FILE_EXIT
 //
-// WM_SYS_CLOSE
+// WM_CLOSE and SC_CLOSE
 //
 static LRESULT OnFileExit(VOID)
 {
-	SwitchToState(SM_INVALID);				// hold emulation thread
-	if (SaveChanges(bAutoSaveOnExit) == IDCANCEL)
-	{
-		SwitchToState(SM_RUN);				// on cancel restart emulation thread
-		return 0;
-	}
-	DestroyWindow(hWnd);
+	UINT previous = SwitchToState(SM_INVALID);
+	// A new document needs an explicit save or discard decision.
+	UINT reply = SaveChanges(bAutoSaveOnExit && szCurrentFilename[0] != 0);
+	if (reply == IDYES || reply == IDNO)
+		DestroyWindow(hWnd);
+	else
+		SwitchToState(previous);
 	return 0;
 }
 
@@ -940,27 +1024,53 @@ static LRESULT OnViewReset(VOID)
 //
 // ID_VIEW_SETTINGS
 //
+static LRESULT OnViewScript(BOOL recovering);
+
 static LRESULT OnViewSettings(VOID)
 {
 	if (DialogBox(hApp, MAKEINTRESOURCE(IDD_SETTINGS), hWnd, (DLGPROC)SettingsProc) == -1)
 		AbortMessage(_T("Settings Dialog Creation Error !"));
 
-	WriteSettings();						// update INI file
+	if (!ScaleSettingsChanged() && bDocumentAvail)
+	{
+		InfoMessage(_T("Your calculator session is paused. Choose another skin to continue, ")
+					_T("or cancel the chooser to save or close the session."));
+		OnViewScript(TRUE);
+	}
+	WriteSettings();
+	return 0;
+}
+
+//
+// ID_VIEW_ZOOMIN, ID_VIEW_ZOOMOUT: the next preferred zoom level
+//
+static LRESULT OnViewZoom(INT nDirection)
+{
+	ScaleZoomBy(nDirection);
+	return 0;
+}
+
+//
+// a level of the Zoom submenu of the View menu
+//
+static LRESULT OnViewZoomLevel(INT i)
+{
+	ScaleZoomTo(i);
 	return 0;
 }
 
 //
 // ID_VIEW_SCRIPT
 //
-static LRESULT OnViewScript(VOID)
+static LRESULT OnViewScript(BOOL recovering)
 {
 	TCHAR szKmlFile[MAX_PATH];
 	BOOL  bKMLChanged,bSucc;
 
-	BYTE cType = cCurrentRomType;
-	if (nState != SM_RUN)
+	BYTE cType = recovering ? Chipset.type : cCurrentRomType;
+	if (!recovering && nState != SM_RUN)
 	{
-		InfoMessage(_T("You cannot change the KML script when Emu28 is not running.\n")
+		InfoMessage(_T("You cannot change the KML script when Emu28+ is not running.\n")
 					_T("Use the File,New menu item to create a new calculator."));
 		return 0;
 	}
@@ -970,12 +1080,12 @@ static LRESULT OnViewScript(VOID)
 	_ASSERT(sizeof(szKmlFile) == sizeof(szCurrentKml));
 	lstrcpyn(szKmlFile,szCurrentKml,ARRAYSIZEOF(szKmlFile));
 
-	bKMLChanged = FALSE;					// KML script not changed
-	bSucc = TRUE;							// KML script successful loaded
+	bKMLChanged = recovering;
+	bSucc = !recovering;
 
 	do
 	{
-		if (!DisplayChooseKml(cType))		// quit with Cancel
+		if (!DisplayChooseKml(cType,szCurrentKml))		// quit with Cancel
 		{
 			if (!bKMLChanged)				// KML script not changed
 				break;						// exit loop with current loaded KML script
@@ -984,11 +1094,11 @@ static LRESULT OnViewScript(VOID)
 			lstrcpyn(szCurrentKml,szKmlFile,ARRAYSIZEOF(szCurrentKml));
 
 			// try to restore old KML script
-			if ((bSucc = InitKML(szCurrentKml,FALSE)))
+			if (!recovering && (bSucc = InitKML(szCurrentKml,FALSE)))
 				break;						// exit loop with success
 
 			// restoring failed, save document
-			if (IDCANCEL != SaveChanges(bAutoSave))
+			if (IDCANCEL != SaveChanges(recovering ? FALSE : bAutoSave))
 				break;						// exit loop with no success
 
 			_ASSERT(bSucc == FALSE);		// for continuing loop
@@ -1015,7 +1125,6 @@ static LRESULT OnViewScript(VOID)
 	else
 	{
 		ResetDocument();					// close document
-		SetWindowTitle(NULL);
 	}
 	return 0;
 }
@@ -1252,7 +1361,7 @@ static INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 	switch (message)
 	{
 	case WM_INITDIALOG:
-		SetDlgItemText(hDlg,IDC_VERSION,szNoTitle);
+		SetDlgItemText(hDlg,IDC_VERSION,szVersion);
 		SetDlgItemText(hDlg,IDC_LICENSE,szLicence);
 		return TRUE;
 	case WM_COMMAND:
@@ -1319,7 +1428,7 @@ static VOID OnContextMenu(LPARAM lParam)
 			VERIFY(ScreenToClient(hWnd,&ptc));
 
 			// in client area not over a button
-			bContextMenu = (ptc.y >= 0 && !MouseIsButton(ptc.x,ptc.y));
+			bContextMenu = (ptc.y >= 0 && !MouseIsButton(ptc.x - ScaleClientFace().left,ptc.y - ScaleClientFace().top));
 		}
 
 		if (bContextMenu)					// call the context menu
@@ -1344,6 +1453,23 @@ static VOID OnContextMenu(LPARAM lParam)
 static LRESULT OnLButtonDown(UINT nFlags, WORD x, WORD y)
 {
 	if (nMacroState == MACRO_PLAY) return 0; // playing macro
+
+	// a scaled window without title bar and menu bar is sized from the resize
+	// zone at its lower right corner: the drag of the mouse sizes the window,
+	// as Windows does not size a window without a sizing frame.  Over a key of
+	// the skin in the zone the click is the key's, pressed when the button
+	// comes up without a drag (OnLButtonUp), and a drag from there sizes the
+	// window too (OnMouseMove).  A key elsewhere is pressed at once
+	if (nFlags == MK_LBUTTON && ScaleZonePress((INT) x,(INT) y))
+	{
+		SetCapture(hWnd);
+		return 0;
+	}
+	if (nFlags == MK_LBUTTON && !MouseIsButton(x,y) && ScaleGripDown((INT) x,(INT) y))
+	{
+		SetCapture(hWnd);					// the mouse stays with the window while the drag goes on
+		return 0;
+	}
 	if (nState == SM_RUN) MouseButtonDownAt(nFlags, x,y);
 
 	bMouseButton = MouseIsButton(x,y);		// mouse is over button hit area
@@ -1359,8 +1485,28 @@ static LRESULT OnLButtonDown(UINT nFlags, WORD x, WORD y)
 
 static LRESULT OnLButtonUp(UINT nFlags, WORD x, WORD y)
 {
+	POINT ptZone;
+
+	if (ScaleGripDrag())						// the drag of the resize zone ends: no key was pressed
+	{
+		ScaleGripUp();
+		ReleaseCapture();
+		return 0;
+	}
 	if (nMacroState == MACRO_PLAY) return 0; // playing macro
-	if (nState == SM_RUN) MouseButtonUpAt(nFlags, x,y);
+	if (ScaleZoneClick(&ptZone))				// a click on a key of the skin in the resize zone: pressed and released now
+	{
+		ReleaseCapture();
+		if (nState == SM_RUN)
+		{
+			MouseButtonDownAt(MK_LBUTTON,(DWORD) ptZone.x,(DWORD) ptZone.y);
+			MouseButtonUpAt(nFlags,(DWORD) ptZone.x,(DWORD) ptZone.y);
+		}
+	}
+	else
+	{
+		if (nState == SM_RUN) MouseButtonUpAt(nFlags, x,y);
+	}
 	bMouseButton = FALSE;
 	return 0;
 }
@@ -1374,6 +1520,11 @@ static LRESULT OnMouseMove(UINT nFlags, WORD x, WORD y)
 	}
 
 	if (nMacroState == MACRO_PLAY) return 0; // playing macro
+	if (ScaleGripDrag() || ((nFlags & MK_LBUTTON) && ScaleZoneDrag((INT) x,(INT) y)))
+	{
+		ScaleGripMove();
+		return 0;
+	}
 	if (nState == SM_RUN) MouseMovesTo(nFlags, x,y);
 	return 0;
 }
@@ -1444,7 +1595,7 @@ static LRESULT OnCopyData(PCOPYDATASTRUCT psCDS)
 			// check if both file names are unequal
 			if (lstrcmpi(szBufferFilename,szActFilename) != 0)
 			{
-				UINT nCurState;
+				UINT nCurState = SM_RUN;
 
 				if (pbyRom)
 				{
@@ -1467,6 +1618,13 @@ cancel:
 	return TRUE;							// message processed
 }
 
+#ifndef WM_GETDPISCALEDSIZE
+#define WM_GETDPISCALEDSIZE 0x02E4
+#endif
+#ifndef WM_DPICHANGED
+#define WM_DPICHANGED 0x02E0
+#endif
+
 LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
 	switch (uMsg)
@@ -1474,6 +1632,18 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 	case WM_CREATE:          return OnCreate(hWindow);
 	case WM_DESTROY:         return OnDestroy(hWindow);
 	case WM_PAINT:           return OnPaint(hWindow);
+	case WM_GETMINMAXINFO:   ScaleOnGetMinMaxInfo((LPMINMAXINFO) lParam); break;
+	case WM_ENTERSIZEMOVE:   ScaleOnEnterSizeMove(); break;
+	case WM_EXITSIZEMOVE:    ScaleOnExitSizeMove(); break;
+	case WM_SIZING:          if (ScaleOnSizing((UINT) wParam,(LPRECT) lParam)) return TRUE; break;
+	case WM_SETTINGCHANGE:   DarkModeSettings(wParam, lParam); break;
+	case WM_GETDPISCALEDSIZE: if (ScaleDpiSize((UINT) wParam,(SIZE *) lParam)) return TRUE; break;
+	case WM_DPICHANGED:      if (ScaleOnDpiChanged(LOWORD(wParam),(const RECT *) lParam)) return 0; break;
+	case WM_SIZE:
+		if (wParam != SIZE_MINIMIZED)
+			ScaleClientSize(LOWORD(lParam),HIWORD(lParam),wParam == SIZE_MAXIMIZED);
+		break;
+	case WM_INITMENUPOPUP:   UpdateRotateItem((HMENU) wParam); break;
 	case WM_INITMENU:        return OnInitMenu((HMENU) wParam);
 	case WM_DROPFILES:       return OnDropFiles((HDROP) wParam);
 	case WM_ACTIVATE:
@@ -1515,7 +1685,26 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 		case ID_VIEW_COPY:           return OnViewCopy();
 		case ID_VIEW_RESET:          return OnViewReset();
 		case ID_VIEW_SETTINGS:       return OnViewSettings();
-		case ID_VIEW_SCRIPT:         return OnViewScript();
+		case ID_VIEW_SCRIPT:         return OnViewScript(FALSE);
+		case ID_VIEW_LOCKORIENTATION:
+			if (ScaleCanRotate()) bLockOrientation = !bLockOrientation;
+			return 0;
+		case ID_VIEW_ROTATE:
+			if (ScaleRotateCalculator() && !ScaleIsActive())
+			{
+				if (hRgn != NULL)
+				{
+					SetWindowRgn(hWnd,NULL,FALSE);
+					hRgn = NULL;
+					UpdateWindowBars();
+				}
+				UpdateContrast(Chipset.contrast);
+				ResizeWindow();
+			}
+			return 0;
+		case ID_VIEW_ZOOMDEFAULT:    ScaleZoomDefault(); return 0;
+		case ID_VIEW_ZOOMIN:         return OnViewZoom(1);
+		case ID_VIEW_ZOOMOUT:        return OnViewZoom(-1);
 		case ID_BACKUP_SAVE:         return OnBackupSave();
 		case ID_BACKUP_RESTORE:      return OnBackupRestore();
 		case ID_BACKUP_DELETE:       return OnBackupDelete();
@@ -1530,34 +1719,48 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 		case ID_HELP_TOPICS:         return OnTopics();
 		case ID_ABOUT:               return OnAbout();
 		}
+		// check if command ID belongs to the zoom levels of the View, Zoom submenu
+		if (   (LOWORD(wParam) >= ID_VIEW_ZOOM_LEVEL)
+			&& (LOWORD(wParam) <  ID_VIEW_ZOOM_LEVEL + SCALE_ZOOM_MENU_MAX))
+			return OnViewZoomLevel(LOWORD(wParam) - ID_VIEW_ZOOM_LEVEL);
 		// check if command ID belongs to MRU file area
 		if (   (LOWORD(wParam) >= ID_FILE_MRU_FILE1)
 			&& (LOWORD(wParam) <  ID_FILE_MRU_FILE1 + MruEntries()))
 			return OnFileMruOpen(LOWORD(wParam));
 		break;
+	case WM_CLOSE: return OnFileExit();
 	case WM_SYSCOMMAND:
 		switch (wParam & 0xFFF0)
 		{
 		case SC_CLOSE: return OnFileExit();
 		}
 		break;
-	case WM_ENDSESSION:
-		// session will end and any auto saving is enabled
-		if (wParam == TRUE && (bAutoSave || bAutoSaveOnExit))
+	case WM_QUERYENDSESSION:
+		// Only the query can be canceled. A forced shutdown must not open dialogs.
+		if (!(lParam & ENDSESSION_CRITICAL) && bDocumentAvail && !szCurrentFilename[0])
 		{
-			SwitchToState(SM_INVALID);		// hold emulation thread
-			if (szCurrentFilename[0] != 0)	// has current filename
-				SaveDocument();
-			SwitchToState(SM_RUN);			// on cancel restart emulation thread
+			UINT previous = SwitchToState(SM_INVALID);
+			UINT reply = SaveChanges(FALSE);
+			SwitchToState(previous);
+			return reply == IDYES || reply == IDNO;
+		}
+		return TRUE;
+	case WM_ENDSESSION:
+		if (wParam && bDocumentAvail && szCurrentFilename[0] && (bAutoSave || bAutoSaveOnExit))
+		{
+			UINT previous = SwitchToState(SM_INVALID);
+			SaveDocument();
+			SwitchToState(previous);
 		}
 		break;
 	case WM_CONTEXTMENU:
 		if (!bMouseButton) OnContextMenu(lParam);
 		break;
 	case WM_RBUTTONDOWN:
-	case WM_LBUTTONDOWN:  return OnLButtonDown((UINT) wParam, LOWORD(lParam), HIWORD(lParam));
-	case WM_LBUTTONUP:    return OnLButtonUp((UINT) wParam, LOWORD(lParam), HIWORD(lParam));
-	case WM_MOUSEMOVE:    return OnMouseMove((UINT) wParam, LOWORD(lParam), HIWORD(lParam));
+	case WM_LBUTTONDOWN:  return OnLButtonDown((UINT) wParam, LOWORD(lParam) - ScaleClientFace().left, HIWORD(lParam) - ScaleClientFace().top);
+	case WM_LBUTTONUP:    return OnLButtonUp((UINT) wParam, LOWORD(lParam) - ScaleClientFace().left, HIWORD(lParam) - ScaleClientFace().top);
+	case WM_CAPTURECHANGED: ScaleGripUp(); return 0;	// a drag of the grip ends with the capture
+	case WM_MOUSEMOVE:    return OnMouseMove((UINT) wParam, LOWORD(lParam) - ScaleClientFace().left, HIWORD(lParam) - ScaleClientFace().top);
 	case WM_NCMOUSEMOVE:  return OnNcMouseMove((UINT) wParam, LOWORD(lParam), HIWORD(lParam));
 	case WM_KEYUP:        return OnKeyUp((int)wParam, lParam);
 	case WM_KEYDOWN:      return OnKeyDown((int)wParam, lParam);
@@ -1589,7 +1792,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR lpCmdLine, int nC
 
 	hApp = hInst;
 	nArgc = __argc;							// no. of command line arguments
-	ppArgv = __targv;						// command line arguments
+	ppArgv = (LPCTSTR *) __targv;			// command line arguments, read only
 
 	if(!QueryPerformanceFrequency(&lFreq))	// init high resolution counter
 	{
@@ -1703,7 +1906,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR lpCmdLine, int nC
 	rectWindow.bottom = 0;
 	AdjustWindowRect(&rectWindow, STYLE_TITLE, TRUE);
 
-	hWnd = CreateWindow(MAKEINTATOM(classAtom),_T("Emu28"),
+	hWnd = CreateWindow(MAKEINTATOM(classAtom),szUntitledCaption,
 		STYLE_TITLE,
 		CW_USEDEFAULT, CW_USEDEFAULT,
 		rectWindow.right  - rectWindow.left,
@@ -1716,6 +1919,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR lpCmdLine, int nC
 		return FALSE;
 	}
 
+	DarkModeInit(hWnd);
 	VERIFY(hAccel = LoadAccelerators(hInst, MAKEINTRESOURCE(IDR_MENU)));
 
 	// initialization
@@ -1767,9 +1971,27 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR lpCmdLine, int nC
 
 	// bind Saturn CPU emulation thread to selected processor
 	// on multiprocessor machines for QueryPerformanceCounter()
-	VERIFY(SetThreadAffinityMask(hThread,(DWORD_PTR) (1 << dwProcessor)));
-	ResumeThread(hThread);					// start thread
-	while (nState!=nNextState) Sleep(0);	// wait for thread initialized
+	if (dwProcessor < sizeof(DWORD_PTR) * 8)
+		SetThreadAffinityMask(hThread,(DWORD_PTR) 1 << dwProcessor);
+	KmlTrace("Startup: starting emulation thread");
+	if (ResumeThread(hThread) == (DWORD) -1)
+	{
+		AbortMessage(_T("Could not start the emulation thread."));
+		return FALSE;
+	}
+	{
+		DWORD start = GetTickCount();
+		while (nState != nNextState)
+		{
+			if (GetTickCount() - start >= 10000 || WaitForSingleObject(hThread,1) != WAIT_TIMEOUT)
+			{
+				KmlTrace("Startup: emulation thread failed to initialize");
+				AbortMessage(_T("The emulation thread did not initialize."));
+				return FALSE;
+			}
+		}
+	}
+	KmlTrace("Startup: emulation thread initialized");
 
 	idDdeInst = 0;							// initialize DDE server
 	if (DdeInitialize(&idDdeInst,(PFNCALLBACK) &DdeCallback,
@@ -1802,13 +2024,6 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR lpCmdLine, int nC
 
 	if (szBufferFilename[0])				// given default document
 	{
-		TCHAR szTemp[MAX_PATH+8] = _T("Loading ");
-		RECT  rectClient;
-
-		_ASSERT(hWnd != NULL);
-		VERIFY(GetClientRect(hWnd,&rectClient));
-		GetCutPathName(szBufferFilename,&szTemp[8],MAX_PATH,rectClient.right/11);
-		SetWindowTitle(szTemp);
 		if (OpenDocument(szBufferFilename))
 		{
 			MruAdd(szCurrentFilename);
@@ -1817,7 +2032,6 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR lpCmdLine, int nC
 		}
 	}
 
-	SetWindowTitle(_T("New Document"));
 	ShowWindow(hWnd,nCmdShow);				// show emulator menu
 
 	// no default document, ask for new one
@@ -1869,6 +2083,7 @@ start:
 	_ASSERT(szTitle == NULL);				// freed allocated memory
 	_ASSERT(hPalette == NULL);				// freed resource memory
 
+	DarkModeExit();
 	return (int) msg.wParam;
 	UNREFERENCED_PARAMETER(lpCmdLine);
 	UNREFERENCED_PARAMETER(hPrevInst);

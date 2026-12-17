@@ -7,7 +7,7 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:9.4.1'
+        classpath 'com.android.tools.build:gradle:8.10.1'
         
 
         // NOTE: Do not place your application dependencies here; they belong
@@ -25,3 +25,15 @@ allprojects {
 task clean(type: Delete) {
     delete rootProject.buildDir
 }
+
+def version = file("app/src/main/cpp/core/VERSION.plus").text
+def component = { name -> (version =~ /#define PLUS_${name} (\d+)/)[0][1].toInteger() }
+// Keep in step with tools/check-version, which CI runs against every release tag.
+def plusBuild = project.property('plusBuild').toInteger()
+def plusFace = project.property('plusFace').toInteger()
+def plusPreview = project.property('plusPreview').toInteger()
+assert component('MINOR') < 100 && plusBuild < 100 && plusFace < 100 && plusPreview < 999
+// The last three digits are the preview, 999 for the public release, so a release follows its previews.
+ext.plusCode = (((component('MAJOR') * 100 + component('MINOR')) * 100 + plusBuild) * 100 + plusFace) * 1000 + (plusPreview ?: 999)
+ext.plusName = "${component('MAJOR')}.${component('MINOR')}.${plusBuild}.${plusFace}" + (plusPreview ? "-preview${plusPreview}" : "")
+assert ext.plusCode <= 2100000000

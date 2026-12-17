@@ -24,6 +24,7 @@ import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
 
 import static org.emulator.calculator.MainScreenView.drawPixelBorder;
@@ -53,7 +54,7 @@ public class LCDOverlappingView extends View {
 
         this.mainScreenView = mainScreenView;
 	    this.mainScreenView.setOnUpdateLayoutListener(this::updateLayout);
-	    this.mainScreenView.setOnUpdateDisplayListener(this::postInvalidate);
+	    this.mainScreenView.setOnUpdateDisplayListener(this::invalidate);
 
 	    settings = EmuApplication.getSettings();
 
@@ -66,15 +67,73 @@ public class LCDOverlappingView extends View {
 
         this.setFocusable(true);
         this.setFocusableInTouchMode(true);
+        initGestures();
     }
 
-    private float previousX0 = -1.0f, previousY0 = -1.0f, previousX1 = -1.0f, previousY1 = -1.0f;
     private float previousDownX0 = 0, previousDownY0 = 0;
 
     private float distanceBetweenTwoPoints(float fromPointX, float fromPointY, float toPointX, float toPointY) {
         float x = toPointX - fromPointX;
         float y = toPointY - fromPointY;
         return (float)Math.sqrt(x * x + y * y);
+    }
+
+    private ZoomGesture zoomGesture;
+    private float touchSlop, downRawX, downRawY;
+    private boolean dragOpen, multiTouch, lastTapStill;
+
+    private void initGestures() {
+        ViewConfiguration configuration = ViewConfiguration.get(getContext());
+        touchSlop = configuration.getScaledTouchSlop();
+        // Only the pinch, with the same distances as on the faceplate; a double tap here goes back to Auto.
+        zoomGesture = new ZoomGesture(configuration, getResources().getDisplayMetrics().density, false, new ZoomGesture.Listener() {
+            @Override
+            public boolean onKey(int pointerId) {
+                return false;
+            }
+
+            @Override
+            public void zoomStarted() {
+            }
+
+            @Override
+            public void zoom(float factor, float x, float y) {
+                scaleBy(factor);
+            }
+        });
+    }
+
+    private void scaleBy(float scaleFactor) {
+        FrameLayout.LayoutParams viewFlowLayout = (FrameLayout.LayoutParams)getLayoutParams();
+        float scaledViewWidth = (float)viewFlowLayout.width * scaleFactor;
+        float scaledViewHeight = (float)viewFlowLayout.height * scaleFactor;
+        float deltaFactor = (scaleFactor - 1.0f) / 2.0f;
+        int deltaW = (int) ((float) viewFlowLayout.width * deltaFactor);
+        int deltaH = (int) ((float) viewFlowLayout.height * deltaFactor);
+
+        viewFlowLayout.leftMargin -= deltaW;
+        viewFlowLayout.topMargin -= deltaH;
+        int newViewWidth, newViewHeight;
+        if(bitmapRatio > 0.0f) {
+            if(bitmapRatio < 1.0f) {
+                newViewWidth = (int) scaledViewWidth;
+                newViewHeight = (int) (newViewWidth * bitmapRatio);
+            } else {
+                newViewHeight = (int) scaledViewHeight;
+                newViewWidth = (int) (newViewHeight / bitmapRatio);
+            }
+        } else {
+            newViewWidth = (int) scaledViewWidth;
+            newViewHeight = (int) scaledViewHeight;
+        }
+
+        if(newViewWidth >= minViewSize && newViewWidth >= minViewSize) {
+            viewFlowLayout.width = newViewWidth;
+            viewFlowLayout.height = newViewHeight;
+        }
+
+        setLayoutParams(viewFlowLayout);
+        changeOverlappingLCDModeToManual();
     }
 
     private MotionEvent currentDownEvent;
@@ -85,9 +144,12 @@ public class LCDOverlappingView extends View {
         if (deltaTime > 300 || deltaTime < 40)
             return false;
 
-        int deltaX = (int)firstDown.getX() - (int)secondDown.getX();
-        int deltaY = (int)firstDown.getY() - (int)secondDown.getY();
-        return deltaX * deltaX + deltaY * deltaY < 100 * 100;
+        if (!lastTapStill)
+            return false;
+        float deltaX = firstDown.getX() - secondDown.getX();
+        float deltaY = firstDown.getY() - secondDown.getY();
+        float limit = 5 * touchSlop;   // both taps in nearly the same place
+        return deltaX * deltaX + deltaY * deltaY < limit * limit;
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -113,9 +175,18 @@ public class LCDOverlappingView extends View {
             Log.d(TAG, "onTouchEvent() touchCount: " + touchCount);
         }
 
+        if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN)
+            multiTouch = true;
+        zoomGesture.onTouchEvent(event);
+
         int action = event.getAction();
         switch (action) {
             case MotionEvent.ACTION_DOWN:
+                downRawX = event.getRawX();
+                downRawY = event.getRawY();
+                dragOpen = false;
+                multiTouch = false;
+                lastTapStill = false;
                 if(debug) Log.d(TAG, "onTouchEvent() touchesBegan count: " + touchCount);
 
                 previousDownX0 = currentX0;
@@ -139,69 +210,26 @@ public class LCDOverlappingView extends View {
                 //if(debug) Log.d(TAG, "touchesMoved count: " + touchCount);
 
                 if (touchCount == 1) {
+                    // A drag starts after a clear movement (32 dp), from where the finger is then.
+                    if (!dragOpen && !multiTouch && Math.hypot(event.getRawX() - downRawX, event.getRawY() - downRawY) >= 4 * touchSlop) {
+                        dragOpen = true;
+                        previousDownX0 = currentX0;
+                        previousDownY0 = currentY0;
+                    }
+                    if (!dragOpen || multiTouch)
+                        break;
                     FrameLayout.LayoutParams viewFlowLayout = (FrameLayout.LayoutParams)getLayoutParams();
                     viewFlowLayout.leftMargin += currentX0 - previousDownX0;
                     viewFlowLayout.topMargin += currentY0 - previousDownY0;
                     setLayoutParams(viewFlowLayout);
                     changeOverlappingLCDModeToManual();
-                } else if (touchCount == 2) {
-                    if(previousX0 != -1.0f) {
-                        FrameLayout.LayoutParams viewFlowLayout = (FrameLayout.LayoutParams)getLayoutParams();
-                        float scaleFactor = distanceBetweenTwoPoints(currentX0, currentY0, currentX1, currentY1) / distanceBetweenTwoPoints(previousX0, previousY0, previousX1, previousY1);
-                        float scaledViewWidth = (float)viewFlowLayout.width * scaleFactor;
-                        float scaledViewHeight = (float)viewFlowLayout.height * scaleFactor;
-
-                        float deltaFactor = (scaleFactor - 1.0f) / 2.0f;
-                        int deltaW = (int) ((float) viewFlowLayout.width * deltaFactor);
-                        int deltaH = (int) ((float) viewFlowLayout.height * deltaFactor);
-
-                        if (debug)
-                            Log.d(TAG, "onTouchEvent() scaleFactor: " + scaleFactor + ", currentWidth: " + viewFlowLayout.width + ", currentHeight: " + viewFlowLayout.height
-                                    + ", deltaW: " + deltaW + ", deltaH: " + deltaH);
-                        if (debug)
-                            Log.d(TAG, "onTouchEvent() BEFORE leftMargin: " + viewFlowLayout.leftMargin + ", topMargin: " + viewFlowLayout.topMargin
-                                    + ", width: " + viewFlowLayout.width + ", height: " + viewFlowLayout.height);
-
-                        viewFlowLayout.leftMargin -= deltaW;
-                        viewFlowLayout.topMargin -= deltaH;
-                        int newViewWidth, newViewHeight;
-                        if(bitmapRatio > 0.0f) {
-                            if(bitmapRatio < 1.0f) {
-                                newViewWidth = (int) scaledViewWidth;
-                                newViewHeight = (int) (newViewWidth * bitmapRatio);
-                            } else {
-                                newViewHeight = (int) scaledViewHeight;
-                                newViewWidth = (int) (newViewHeight / bitmapRatio);
-                            }
-                        } else {
-                            newViewWidth = (int) scaledViewWidth;
-                            newViewHeight = (int) scaledViewHeight;
-                        }
-
-                        if(newViewWidth >= minViewSize && newViewWidth >= minViewSize) {
-                            viewFlowLayout.width = newViewWidth;
-                            viewFlowLayout.height = newViewHeight;
-                        }
-
-                        if (debug)
-                            Log.d(TAG, "onTouchEvent() AFTER leftMargin: " + viewFlowLayout.leftMargin + ", topMargin: " + viewFlowLayout.topMargin
-                                    + ", width: " + viewFlowLayout.width + ", height: " + viewFlowLayout.height);
-
-                        setLayoutParams(viewFlowLayout);
-                        changeOverlappingLCDModeToManual();
-                    }
-                    previousX0 = currentX0;
-                    previousY0 = currentY0;
-                    previousX1 = currentX1;
-                    previousY1 = currentY1;
                 }
 
                 break;
             case MotionEvent.ACTION_UP:
-                previousX0 = -1.0f;
-                previousY0 = -1.0f;
-                previousX1 = -1.0f;
-                previousY1 = -1.0f;
+                lastTapStill = !multiTouch && !dragOpen
+                        && Math.hypot(event.getRawX() - downRawX, event.getRawY() - downRawY) <= 2 * touchSlop
+                        && event.getEventTime() - event.getDownTime() <= 300;
 
                 if (previousUpEvent != null)
                     previousUpEvent.recycle();

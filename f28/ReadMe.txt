@@ -1,3 +1,11 @@
+NOTE (Emu28+ for Android)
+
+This is the readme of Regis Cosnier's Emu28 for Android 2.0, kept for its
+history and change log. For Emu28+ for Android see README.md. Where they
+differ: Emu28+ needs Android 6.0 (API 23) or later, it includes a debugger and
+disassembler, and it bundles the HP-28C ROM with the Adaptive faceplates.
+
+
 DESCRIPTION
 
 This project ports the Windows application Emu28 written in C to Android.

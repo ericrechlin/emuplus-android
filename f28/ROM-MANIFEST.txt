@@ -1,0 +1,8 @@
+HP28C.ROM
+  Model          HP-28C, revision 1CC
+  Size           131072 bytes
+  SHA-256        e0429dec711d60a4f736eb80269d1b32f70bd1a05e7d3be630cadb60bc9a672f
+  Source         Emu Web 0.10, bundled-roms/emu28/HP28C.ROM
+  Original       28crom-c.zip, member 28C_1CC.ROM
+  Referenced by  real28c-adaptive.kml, real28c-adaptive-compact.kml, real28c-xl.kml
+  Patches        The HP-28C skin packages reference and contain no patch files.

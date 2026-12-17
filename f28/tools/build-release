@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK directory}"
+# Release APKs are always built from scratch, never from the build cache.
+./gradlew --no-build-cache "$@" :app:assembleRelease :photofaces:assembleRelease
+mkdir -p dist
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+bt="$ANDROID_HOME/build-tools/35.0.0"
+for module in app photofaces; do
+    name=Emu28Plus
+    if [[ $module == photofaces ]]; then name=Emu28Plus-PhotoFaceplates; fi
+    python3 tools/package.py "$module" "$work/$name.zip"
+    "$bt/zipalign" -f -P 16 4 "$work/$name.zip" "dist/$name-unsigned.apk"
+    if [[ -n ${PLUS_KEYSTORE:-} ]]; then
+        : "${PLUS_STORE_PASSWORD:?Set the signing password in the environment}"
+        "$bt/apksigner" sign --ks "$PLUS_KEYSTORE" --ks-key-alias hpplus \
+            --ks-pass env:PLUS_STORE_PASSWORD --key-pass env:PLUS_STORE_PASSWORD \
+            --v4-signing-enabled false --out "dist/$name.apk" "dist/$name-unsigned.apk"
+        "$bt/apksigner" verify "dist/$name.apk"
+    fi
+done

@@ -1,0 +1,3 @@
+Emu28+ Photo Faceplates
+
+This package holds the Photo (XL) faceplate and keyboard maps for Emu28+ for Android. It has no code of its own. Emu28+ is distributed under the GNU General Public License, version 2; its source is the source of Emu28+ for Android.

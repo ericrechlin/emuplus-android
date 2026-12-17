@@ -43,8 +43,8 @@
 #define MACRO_PLAY	2
 
 // window styles
-#define STYLE_TITLE		(WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_OVERLAPPED)
-#define STYLE_NOTITLE	(WS_POPUP|WS_SYSMENU|WS_MINIMIZEBOX|WS_CLIPSIBLINGS)
+#define STYLE_TITLE		(WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_OVERLAPPED)
+#define STYLE_NOTITLE	(WS_POPUP|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_CLIPSIBLINGS)
 
 // WM_COPYDATA identifier
 #define CDID_FILENAME	1					// send file name
@@ -149,7 +149,7 @@ extern UINT  nBackgroundW;
 extern UINT  nBackgroundH;
 extern UINT  nLcdX;
 extern UINT  nLcdY;
-extern UINT  nLcdZoom;
+extern UINT  nLcdZoom, nLcdyZoom;
 extern HDC   hLcdDC;
 extern HDC   hMainDC;
 extern HDC   hAnnunDC;
@@ -159,6 +159,7 @@ extern VOID  GetSizeLcdBitmap(INT *pnX, INT *pnY);
 extern VOID  CreateLcdBitmap(VOID);
 extern VOID  DestroyLcdBitmap(VOID);
 extern BOOL  CreateMainBitmap(LPCTSTR szFilename);
+extern VOID  SetMainBitmap(HDC hDC, HBITMAP hBitmap);
 extern VOID  DestroyMainBitmap(VOID);
 extern BOOL  CreateAnnunBitmap(LPCTSTR szFilename);
 extern BOOL  CreateAnnunBitmapFromMain(VOID);
@@ -285,6 +286,7 @@ extern VOID        Write2(DWORD d, BYTE n);
 
 // Keyboard.c
 extern DWORD dwKeyMinDelay;
+extern BOOL  bKeyboardPc;
 extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
 extern VOID  KeyboardEvent(BOOL bPress, UINT out, UINT in);
 

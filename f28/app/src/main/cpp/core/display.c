@@ -12,6 +12,9 @@
 #include "ops.h"
 #include "io.h"
 #include "kml.h"
+#include "SCALE.H"
+#include "scalewin.h"
+#include "ANNUNC.H"
 
 #define DISPLAY_FREQ	16					// display update 1/frequency (1/64) in ms
 
@@ -38,6 +41,7 @@ UINT nBackgroundH = 0;
 UINT nLcdX = 0;
 UINT nLcdY = 0;
 UINT nLcdZoom = 1;
+UINT nLcdyZoom = 1;
 HDC  hLcdDC = NULL;
 HDC  hMainDC = NULL;
 HDC  hAnnunDC = NULL;						// annunciator DC
@@ -125,7 +129,7 @@ VOID UpdateContrast(BYTE byContrast)
 				// display row enabled
 				if ((*(QWORD *) &Chipset.IORamM[dwRowTable[i]]) != 0)
 				{
-					PatBlt(hBmpBkDC, 0, i * nLcdZoom, nLcdXSize, nLcdZoom, PATCOPY);
+					PatBlt(hBmpBkDC, 0, i * nLcdyZoom, nLcdXSize, nLcdyZoom, PATCOPY);
 				}
 			}
 
@@ -178,7 +182,7 @@ VOID CreateLcdBitmap(VOID)
 	BOOL bEmpty;
 
 	// select pixel drawing routine
-	switch (nLcdZoom)
+	switch (nLcdZoom == nLcdyZoom ? nLcdZoom : 0)
 	{
 	case 1:
 		WritePixel = WritePixelZoom1;
@@ -233,7 +237,7 @@ VOID CreateLcdBitmap(VOID)
 	}
 
 	nLcdXSize = LCD_WIDTH * nLcdZoom;
-	nLcdYSize = LCD_HEIGHT * nLcdZoom;
+	nLcdYSize = LCD_HEIGHT * nLcdyZoom;
 
 	// initialize background bitmap
 	VERIFY(hBmpBkDC = CreateCompatibleDC(hWindowDC));
@@ -333,6 +337,16 @@ BOOL CreateMainBitmap(LPCTSTR szFilename)
 	return TRUE;
 }
 
+//
+// set main bitmap
+//
+VOID SetMainBitmap(HDC hDC, HBITMAP hBitmap)
+{
+	hMainDC = hDC;
+	hMainBitmap = hBitmap;
+	return;
+}
+
 VOID DestroyMainBitmap(VOID)
 {
 	if (hMainDC != NULL)
@@ -388,8 +402,8 @@ BOOL CreateAnnunBitmapFromMain(VOID)
 		// annunciator has a dimension
 		if (pAnnunciator[i].nCx * pAnnunciator[i].nCy > 0)
 		{
-			// quit for opaque annunciators
-			if (pAnnunciator[i].bOpaque == TRUE)
+			// quit for opaque and blended annunciators: they need the original bitmap
+			if (ScaleOpaqueMode(pAnnunciator[i].nOpaque,OPAQUE_DEFAULT) != SCALE_MODE_TRANSPARENT)
 				return TRUE;				// quit with success
 
 			bmi.bmiHeader.biWidth += pAnnunciator[i].nCx;
@@ -492,7 +506,8 @@ BOOL CreateAnnunBitmapFromMain(VOID)
 	for (pdwRGBPixel = pdwData, i = nPixelSize; i > 0; --i)
 	{
 		// paint white or black dependent on luminance of blue
-		*pdwRGBPixel++ = (*(LPBYTE) pdwRGBPixel >= byLuminanceMean) ? W : B;
+		*pdwRGBPixel = (*(LPBYTE) pdwRGBPixel >= byLuminanceMean) ? W : B;
+		++pdwRGBPixel;
 	}
 
 	#if defined DEBUG_WRITEBMP
@@ -608,7 +623,7 @@ static VOID WritePixelDWORD(BYTE *p, BOOL a)
 		_ASSERT(nLcdxZoom > 0);				// x-Zoom factor
 		_ASSERT((DWORD_PTR) p % sizeof(DWORD) == 0); // check alignment for ARM CPU
 
-		for (y = nLcdZoom; y > 0; --y)
+		for (y = nLcdyZoom; y > 0; --y)
 		{
 			LPDWORD pdwPixel = (LPDWORD) p;
 
@@ -633,7 +648,7 @@ static VOID WritePixelWORD(BYTE *p, BOOL a)
 		_ASSERT(nLcdxZoom > 0);				// x-Zoom factor
 		_ASSERT((DWORD_PTR) p % sizeof(WORD) == 0); // check alignment for ARM CPU
 
-		for (y = nLcdZoom; y > 0; --y)
+		for (y = nLcdyZoom; y > 0; --y)
 		{
 			LPWORD pwPixel = (LPWORD) p;
 
@@ -657,7 +672,7 @@ static VOID WritePixelBYTE(BYTE *p, BOOL a)
 
 		_ASSERT(nLcdxZoom > 0);				// x-Zoom factor
 
-		for (y = nLcdZoom; y > 0; --y)
+		for (y = nLcdyZoom; y > 0; --y)
 		{
 			LPBYTE pbyPixel = p;
 
@@ -679,7 +694,7 @@ static __inline VOID WriteDisplayCol(BYTE *p, QWORD w)
 	BOOL c;
 
 	// next memory position in LCD bitmap
-	INT nNextLine = LCD_ROW * nLcdZoom * nLcdZoom;
+	INT nNextLine = LCD_ROW * nLcdZoom * nLcdyZoom;
 
 	// build display column base on the display ROW table
 	for (i = 0; i < ARRAYSIZEOF(dwRowTable); ++i)
@@ -726,11 +741,17 @@ VOID UpdateMainDisplay(VOID)
 		// mask segment mask with background and brush
 		BitBlt(hLcdDC, 0, 0, nLcdXSize, nLcdYSize, hBmpBkDC, 0, 0, ROP_PDSPxax);
 
-		// redraw display area
-		BitBlt(hWindowDC, nLcdX, nLcdY, nLcdXSize, nLcdYSize, hLcdDC, 0, 0, SRCCOPY);
+		if (!ScaleIsActive())
+		{
+			RECT lcd;
+			BitBlt(hWindowDC, nLcdX, nLcdY, nLcdXSize, nLcdYSize, hLcdDC, 0, 0, SRCCOPY);
+			SetRect(&lcd,nLcdX,nLcdY,nLcdX + nLcdXSize,nLcdY + nLcdYSize);
+			RefreshFaceLcdButtons(&lcd);
+		}
 		GdiFlush();
 	}
 	LeaveCriticalSection(&csGDILock);
+	if (ScaleIsActive()) ScaleLcdChanged();
 	return;
 }
 
@@ -765,7 +786,7 @@ VOID UpdateAnnunciators(DWORD dwUpdateMask)
 			if (j < 0)   j = 0;
 			if (j >= 31) j = 31;
 
-			DrawAnnunciator(i+1, nCount > 0 && dwKMLColor[j] != I, dwKMLColor[j]);
+			DrawAnnunciator(i+1, nCount > 0, bAnnOn, dwKMLColor[j]);
 		}
 		dwUpdateMask >>= 1;
 	}
@@ -823,7 +844,31 @@ VOID StopDisplay(VOID)
 		LeaveCriticalSection(&csGDILock);
 	}
 	LeaveCriticalSection(&csLcdLock);
+	if (ScaleIsActive())					// resizable window: the screen is off now.  It is composed from the dots at each change, and the task that reported them is stopped: without this the window kept its last picture after the calculator turned itself off
+	{
+		ScaleLcdChanged();					// composed again, with no dot on
+		return;
+	}
 	InvalidateRect(hWnd,NULL,FALSE);
+	return;
+}
+
+// Bring the part of the LCD up to date that lies in rc, a rectangle of the
+// skin.  ANNUNC.C calls it under csGDILock.
+VOID RedrawLcdRect(const RECT *rc)
+{
+	RECT rLcd, r;
+
+	SetRect(&rLcd, nLcdX, nLcdY, nLcdX + nLcdXSize, nLcdY + nLcdYSize);
+	if (IntersectRect(&r, rc, &rLcd))
+	{
+		BitBlt(hWindowDC,
+				r.left, r.top,
+				r.right - r.left, r.bottom - r.top,
+				hLcdDC,
+				r.left - nLcdX, r.top - nLcdY,
+				SRCCOPY);
+	}
 	return;
 }
 
@@ -831,6 +876,13 @@ VOID ResizeWindow(VOID)
 {
 	if (hWnd != NULL)						// if window created
 	{
+		ScaleUpdateWindowStyle();				// resizable window: a sizing frame while a skin is scaled
+		if (ScaleRefreshMaximized()) return;
+		if (ScaleIsActive())					// the client area follows the scale of the window
+		{
+			ScaleResizeWindow();
+			return;
+		}
 		RECT rectWindow;
 		RECT rectClient;
 
@@ -839,7 +891,7 @@ VOID ResizeWindow(VOID)
 		rectWindow.right  = nBackgroundW;
 		rectWindow.bottom = nBackgroundH;
 
-		AdjustWindowRect(&rectWindow,
+		AdjustScaleWindowRect(&rectWindow,
 			(DWORD) GetWindowLongPtr(hWnd,GWL_STYLE),
 			GetMenu(hWnd) != NULL || IsRectEmpty(&rectWindow));
 		SetWindowPos(hWnd, bAlwaysOnTop ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0,
@@ -868,4 +920,84 @@ VOID ResizeWindow(VOID)
 		InvalidateRect(hWnd,NULL,TRUE);
 	}
 	return;
+}
+
+//################
+//#
+//#    The resizable window (SCALEWIN.C): the LCD as SCALE.C needs it
+//#
+//################
+
+static BYTE byRowOn[LCD_HEIGHT];				// which dot rows are driven
+
+static ScaleRect LcdRect(INT x,INT y,INT w,INT h)
+{
+	ScaleRect r;
+
+	r.x = x;
+	r.y = y;
+	r.w = w;
+	r.h = h;
+	return r;
+}
+
+// Which kind of LCD this is, where it lies in the skin, which colours it uses
+// and which dot rows are driven.  A KML colour is 0x00RRGGBB, the layout of a
+// pixel.  A dot row that is not driven has no dots and shows the skin, as in
+// the fixed window.
+VOID GetScaledLcd(ScaleLcd *pLcd)
+{
+	BOOL bOn = (Chipset.IORamM[DSPCTL] & DON) != 0;
+	BOOL bAllOn = TRUE;
+	INT i;
+
+	ZeroMemory(pLcd,sizeof(*pLcd));
+	pLcd->src = LcdRect(nLcdX,nLcdY,nLcdXSize,nLcdYSize);
+	pLcd->kind = SCALE_LCD_DOTS;
+	pLcd->cols = LCD_WIDTH;
+	pLcd->rows = LCD_HEIGHT;
+	pLcd->stride = LCD_WIDTH;
+	pLcd->zoomX = nLcdZoom;
+	pLcd->zoomY = nLcdyZoom;
+	pLcd->maxLevel = 1;
+	pLcd->hasOff = bOn && dwKMLColor[Chipset.contrast+32] != I;
+	pLcd->off = dwKMLColor[Chipset.contrast+32];
+	pLcd->on = dwKMLColor[Chipset.contrast];
+
+	for (i = 0; i < LCD_HEIGHT; ++i)			// as WriteDisplayCol() and UpdateContrast()
+	{
+		byRowOn[i] = (*(QWORD *) &Chipset.IORamM[dwRowTable[i]]) != 0;
+		bAllOn = bAllOn && byRowOn[i] != 0;
+	}
+	pLcd->rowOn = bAllOn ? NULL : byRowOn;
+	return;
+}
+
+// Which dots are on: one byte for each of the 137 x 32 dots, taken from the
+// middle of the dot in the mask bitmap as UpdateMainDisplay() has composed it
+VOID GetScaledDots(LPBYTE pbyDots,LPBYTE pbyAnn)
+{
+	BOOL bOn = (Chipset.IORamM[DSPCTL] & DON) != 0 && dwKMLColor[Chipset.contrast] != I;
+	UINT x, y;
+
+	UNREFERENCED_PARAMETER(pbyAnn);			// the annunciators of Emu28 are not in the LCD
+
+	if (nLcdZoom <= 0 || pbyMask == NULL) bOn = FALSE;
+	for (y = 0; y < LCD_HEIGHT; ++y)
+	{
+		LPBYTE pbyMaskDot = pbyMask + (y * nLcdyZoom + nLcdyZoom / 2) * LCD_ROW * nLcdZoom + nLcdZoom / 2;
+
+		for (x = 0; x < LCD_WIDTH; ++x)
+		{
+			pbyDots[x] = bOn ? pbyMaskDot[x * nLcdZoom] : 0;
+		}
+		pbyDots += LCD_WIDTH;
+	}
+	return;
+}
+
+// The composed LCD bitmap into hDC, which has the size of the LCD
+BOOL GetScaledArt(HDC hDC)
+{
+	return BitBlt(hDC,0,0,nLcdXSize,nLcdYSize,hLcdDC,0,0,SRCCOPY);
 }

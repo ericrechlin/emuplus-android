@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-	<uses-permission android:name="android.permission.VIBRATE" />
+	<queries><package android:name="org.emu28.plus.photofaces"/></queries>
+
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
 	    android:name="org.emulator.calculator.EmuApplication"
@@ -14,6 +16,7 @@
         android:fullBackupContent="@xml/backup_descriptor">
         <activity
             android:name=".MainActivity"
+            android:windowSoftInputMode="stateHidden"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:launchMode="singleTop"
             android:theme="@style/AppTheme.NoActionBar"
@@ -29,19 +32,15 @@
 
                 <data android:scheme="content"
                     android:mimeType="*/*"
-                    android:pathPattern=".*\\.e38"
+                    android:pathPattern=".*\\.e18"
                     android:host="*"/>
                 <data android:scheme="content"
                     android:mimeType="*/*"
-                    android:pathPattern=".*\\.e39"
+                    android:pathPattern=".*\\.e28"
                     android:host="*"/>
                 <data android:scheme="content"
                     android:mimeType="*/*"
-                    android:pathPattern=".*\\.e48"
-                    android:host="*"/>
-                <data android:scheme="content"
-                    android:mimeType="*/*"
-                    android:pathPattern=".*\\.e49"
+                    android:pathPattern=".*\\.e28c"
                     android:host="*"/>
             </intent-filter>
         </activity>
@@ -54,6 +53,9 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/provider_paths"/>
         </provider>
+        <receiver
+            android:name="org.emulator.calculator.FaceShortcuts"
+            android:exported="false" />
     </application>
 
 </manifest>

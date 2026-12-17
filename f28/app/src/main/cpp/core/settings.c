@@ -8,6 +8,7 @@
  */
 #include "pch.h"
 #include "Emu28.h"
+#include "scalewin.h"
 
 // #define REGISTRY							// use registry instead of *.ini file
 
@@ -191,6 +192,13 @@ VOID ReadSettings(VOID)
 	dwWaveVol           = ReadInt(_T("Emulator"),_T("WaveVolume"),dwWaveVol);
 	dwWaveTime          = ReadInt(_T("Emulator"),_T("WaveTime"),dwWaveTime);
 	bLocaleDecimalPoint = ReadInt(_T("Emulator"),_T("LocaleDecimalPoint"),bLocaleDecimalPoint);
+	// Style
+	bAllowScaling       = ReadInt(_T("Emulator"),_T("AllowScaling"),bAllowScaling);
+	bLockOrientation    = ReadInt(_T("Emulator"),_T("LockOrientation"),FALSE);
+	bLockProportions    = ReadInt(_T("Emulator"),_T("LockProportions"),bLockProportions);
+	bAllowScreenPixelStretching    = ReadInt(_T("Emulator"),_T("AllowScreenPixelStretching"),bAllowScreenPixelStretching);
+	bScaleScreenSmoothly = ReadInt(_T("Emulator"),_T("ScaleScreenSmoothly"),bScaleScreenSmoothly);
+	bSnapToInteger      = ReadInt(_T("Emulator"),_T("SnapToInteger"),bSnapToInteger);
 	// LowBat
 	bLowBatDisable = ReadInt(_T("LowBat"),_T("Disable"),bLowBatDisable);
 	// Macro
@@ -234,6 +242,13 @@ VOID WriteSettings(VOID)
 	WriteInt(_T("Emulator"),_T("WaveVolume"),dwWaveVol);
 	WriteInt(_T("Emulator"),_T("WaveTime"),dwWaveTime);
 	WriteInt(_T("Emulator"),_T("LocaleDecimalPoint"),bLocaleDecimalPoint);
+	// Style
+	WriteInt(_T("Emulator"),_T("AllowScaling"),bAllowScaling);
+	WriteInt(_T("Emulator"),_T("LockOrientation"),bLockOrientation);
+	WriteInt(_T("Emulator"),_T("LockProportions"),bLockProportions);
+	WriteInt(_T("Emulator"),_T("AllowScreenPixelStretching"),bAllowScreenPixelStretching);
+	WriteInt(_T("Emulator"),_T("ScaleScreenSmoothly"),bScaleScreenSmoothly);
+	WriteInt(_T("Emulator"),_T("SnapToInteger"),bSnapToInteger);
 	// LowBat
 	WriteInt(_T("LowBat"),_T("Disable"),bLowBatDisable);
 	// Macro

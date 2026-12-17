@@ -3,7 +3,7 @@
 
 # Sets the minimum version of CMake required to build the native library.
 
-cmake_minimum_required(VERSION 3.4.1)
+cmake_minimum_required(VERSION 3.22.1)
 
 project("org.emulator.calculator.EmuApplication")
 
@@ -27,27 +27,31 @@ add_compile_options(-DLODEPNG_NO_COMPILE_CRC)
 add_compile_options(-DSTG_NO_COMPILE_ENCODER)
 
 add_compile_options(-DEMUXX=28)
+add_compile_options(-DNP_FACE_EMBED)
 
-add_compile_options(-fpermissive)
-add_compile_options(-Wno-error=incompatible-pointer-types)
-add_compile_options(-Wno-absolute-value)
-add_compile_options(-Wno-ignored-pragmas)
-add_compile_options(-Wno-incompatible-pointer-types)
-add_compile_options(-Wno-int-conversion)
-add_compile_options(-Wno-nonportable-include-path)
-add_compile_options(-Wno-pointer-bool-conversion)
-add_compile_options(-Wno-pointer-integer-compare)
-add_compile_options(-Wno-pointer-sign)
-add_compile_options(-Wno-return-type)
-add_compile_options(-Wno-unsequenced)
+# The Windows core and the vendored face renderer stay byte-identical to
+# upstream, so their Win32-isms are silenced for them alone (see below).
+set(UPSTREAM_WARNING_FLAGS -Wno-absolute-value -Wno-ignored-pragmas
+    -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-invalid-source-encoding
+    -Wno-nonportable-include-path -Wno-pointer-bool-conversion
+    -Wno-pointer-integer-compare -Wno-pointer-sign -Wno-return-type -Wno-unsequenced
+    -Wno-tautological-constant-out-of-range-compare)
+# The Android layer owns its code: its warnings stay visible, and the
+# classes already clean there are errors.
+set(ANDROID_WARNING_FLAGS -Wno-ignored-pragmas -Wno-invalid-source-encoding
+    -Wno-error=int-conversion -Wno-error=incompatible-pointer-types
+    -Werror=return-type -Werror=unsequenced -Werror=pointer-bool-conversion)
 
 
 if(CMAKE_BUILD_TYPE STREQUAL Release)
 	message("RELEASE BUILD")
-	add_compile_options(-Ofast)
+	add_compile_options(-O2 -ffp-contract=off)
 endif()
 
-include_directories(src/main/cpp/win32)
+# win32/case: this app's case aliases of core headers; then the shared
+# Android layer (common/) and this app's own headers (common-config.h).
+include_directories(src/main/cpp/win32/case ../common/cpp/win32 src/main/cpp/core ../common/cpp)
+get_filename_component(COMMON_DIR ../common ABSOLUTE)
 
 # Creates and names a library, sets it as either STATIC
 # or SHARED, and provides the relative paths to its source code.
@@ -95,7 +99,19 @@ add_library( # Sets the name of the library.
         src/main/cpp/core/timer.c
 #        src/main/cpp/core/udp.c
 
-        src/main/cpp/win32-layer.c
+        src/main/cpp/core/scale.c
+        src/main/cpp/core/scalepix.c
+        src/main/cpp/core/annunc.c
+        src/main/cpp/core/face.c
+        src/main/cpp/core/facewin.c
+        src/main/cpp/core/face/face.c
+        src/main/cpp/core/face/face_raster.c
+        src/main/cpp/plus-platform.c
+        ../common/cpp/win32-layer.c
+        ../common/cpp/win32-socket.c
+        ../common/cpp/win32-string.c
+        ../common/cpp/bmp-rle.c
+        ../common/cpp/android-debugger.c
         src/main/cpp/android-layer.c
         src/main/cpp/android-emu.c # Emu28.c rewrite
         src/main/cpp/emu-jni.c
@@ -111,3 +127,18 @@ target_link_libraries( # Specifies the target library.
         jnigraphics
         OpenSLES
         log)
+
+target_link_options(native-lib PRIVATE "-Wl,-z,max-page-size=16384")
+target_compile_options(native-lib PRIVATE "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=app" "-ffile-prefix-map=${COMMON_DIR}=common"
+    "-fdebug-prefix-map=${CMAKE_BINARY_DIR}=native-build" -fno-strict-aliasing)
+target_include_directories(native-lib PRIVATE src/main/cpp)
+
+get_target_property(NATIVE_SOURCES native-lib SOURCES)
+foreach(source IN LISTS NATIVE_SOURCES)
+    if(source MATCHES "^src/main/cpp/core/")
+        set_source_files_properties(${source} PROPERTIES COMPILE_OPTIONS "${UPSTREAM_WARNING_FLAGS}")
+    else()
+        set_source_files_properties(${source} PROPERTIES COMPILE_OPTIONS "${ANDROID_WARNING_FLAGS}")
+    endif()
+endforeach()
+

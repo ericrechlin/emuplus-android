@@ -14,6 +14,7 @@
 
 package org.emulator.calculator;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Resources;
@@ -99,6 +100,8 @@ public class Utils {
 	}
 
 
+	// takeFlags is the subset of the two grant flags that the picker returned.
+	@SuppressLint("WrongConstant")
 	public static void makeUriPersistable(Context context, Intent data, Uri uri) {
         int takeFlags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT)
@@ -111,6 +114,7 @@ public class Utils {
 						true);
 			}
     }
+    @SuppressLint("WrongConstant")
     public static void makeUriPersistableReadOnly(Context context, Intent data, Uri uri) {
         int takeFlags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT)
@@ -134,8 +138,9 @@ public class Utils {
                     Cursor cursor = context.getContentResolver().query(uri, null, null, null, null);
                     if(cursor != null) {
                         try {
-                            if (cursor.moveToFirst())
-                                result = cursor.getString(cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME));
+                            int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                            if (column >= 0 && cursor.moveToFirst())
+                                result = cursor.getString(column);
                         } finally {
                             cursor.close();
                         }

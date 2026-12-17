@@ -1,0 +1,9 @@
+# Keep the upstream core and the distributed skin resources byte-identical.
+app/src/main/cpp/core/** -text
+app/src/main/assets/calculators/** -text
+photofaces/src/main/assets/calculators/** -text
+app/src/main/cpp/core-patches/** -text
+# The shared layer (common/) must stay byte-identical to its pin (tools/sync-common).
+common/** -text
+# Working notes are not part of the source archive.
+docs/plans/ export-ignore

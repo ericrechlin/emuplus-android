@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 echo '== cores (every vendored tree is the pinned commit plus our patches)'
 python3 tools/cores.py verify --offline
 echo '== forbidden fonts'
-if LC_ALL=C git grep -ilE 'eurostile|bookman old style' -- . ':!tools/check.sh'; then
+if LC_ALL=C git grep -ilE 'eurostile|bookman old style' -- . ':!tools/check.sh' ':!f*/tools/check.sh'; then
     echo 'A commercial font name appears in the files above.'; exit 1
 else
     [ "$?" = 1 ] || exit 1

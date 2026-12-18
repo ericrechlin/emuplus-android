@@ -8,9 +8,8 @@ static int failures;
 int main(void)
 {
     LcdHold h = {0};
-    // a blank display after one with dots waits two ticks, the third takes it
-    CHECK(!LcdHoldTake(&h, 1, 0, 0));
-    CHECK(!LcdHoldTake(&h, 1, 0, 0));
+    // a blank display after one with dots waits LCD_HOLD_TICKS - 1 ticks, the next takes it
+    for (int i = 1; i < LCD_HOLD_TICKS; i++) CHECK(!LcdHoldTake(&h, 1, 0, 0));
     CHECK(LcdHoldTake(&h, 1, 0, 0));
     // the ROM clears and writes: the blank is dropped when the dots come back on the next tick
     h = (LcdHold){0};

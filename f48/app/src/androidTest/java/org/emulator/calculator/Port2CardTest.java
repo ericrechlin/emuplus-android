@@ -21,7 +21,6 @@ import org.junit.runner.RunWith;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.InputStream;
 
 /**
@@ -68,9 +67,17 @@ public class Port2CardTest {
         SystemClock.sleep(2500);
     }
 
+    // The provider keeps its files in its own package's folder: the card is written through it, as the app reads it.
+    private void makeCard(String uri) throws Exception {
+        try (java.io.OutputStream out = instrumentation.getTargetContext().getContentResolver().openOutputStream(android.net.Uri.parse(uri))) {
+            out.write(new byte[65536]);
+        }
+    }
+
     private android.app.Activity activity;
 
-    private void launch() throws Exception {
+    private void launch(boolean forget) throws Exception {
+        if (forget) EmuApplication.getSettings().putString("lastDocument", "");
         Intent launch = new Intent().setClassName(instrumentation.getTargetContext().getPackageName(), "org.emulator.forty.eight.MainActivity");
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         activity = instrumentation.startActivitySync(launch);
@@ -82,10 +89,10 @@ public class Port2CardTest {
     }
 
     @Test public void cardIsSeen() throws Exception {
-        launch();
+        launch(true);
         File card = LocalFileProvider.file(instrumentation.getTargetContext(), "card-" + System.nanoTime() + ".bin");
-        try (FileOutputStream out = new FileOutputStream(card)) { out.write(new byte[65536]); }   // a 32 KB card, as the dialog makes it
         String cardUri = "content://" + LocalFileProvider.AUTHORITY + "/" + card.getName();
+        makeCard(cardUri);   // a 32 KB card, as the dialog makes it
 
         settings(false, "");
         boolean beforePlugged = NativeLib.getPort2Plugged();
@@ -106,10 +113,10 @@ public class Port2CardTest {
 
     /** The Port 2 choice is saved with the calculator's state file: after the activity is gone and comes back, the card is still there. */
     @Test public void cardSurvivesRestart() throws Exception {
-        launch();
+        launch(true);
         File card = LocalFileProvider.file(instrumentation.getTargetContext(), "card-" + System.nanoTime() + ".bin");
-        try (FileOutputStream out = new FileOutputStream(card)) { out.write(new byte[65536]); }
         String cardUri = "content://" + LocalFileProvider.AUTHORITY + "/" + card.getName();
+        makeCard(cardUri);
         File stateFile = LocalFileProvider.file(instrumentation.getTargetContext(), "p2-state-" + System.nanoTime() + ".e48");
         String stateUri = "content://" + LocalFileProvider.AUTHORITY + "/" + stateFile.getName();
         // the calculator has a state file, as after Save As in the app
@@ -124,7 +131,7 @@ public class Port2CardTest {
         // leaving the app saves the state file (onPause), the way the system does when it ends the process
         instrumentation.runOnMainSync(() -> activity.finish());
         SystemClock.sleep(3000);
-        launch();
+        launch(false);
         boolean after = NativeLib.getPort2Plugged(), writable = NativeLib.getPort2Writable();
         Log.i("Port2Card", "after the restart: card plugged " + after + ", writable " + writable);
         assertTrue("the card is gone after the restart", after);

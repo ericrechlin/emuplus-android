@@ -28,14 +28,23 @@ static struct { BOOL set, lit; DWORD color; } annState[ARRAYSIZEOF(pAnnunciator)
 static int viewWidth, viewHeight;
 static BOOL dirty;
 static LcdHold lcdHold;
-static BOOL lcdHoldRelease;
+static BOOL lcdStopped;                    // the call that follows comes from the stopped display task
+static BOOL lcdForce;                      // the hold ran out: take the display as it is
+static UINT lcdHoldTimer;
 
-// The calculator stopped its display task: the next display it composes is shown at once.
-VOID ScaleLcdHoldRelease(void) { lcdHoldRelease = TRUE; }
+// The calculator stopped its display task and composes the display one last time. The 10B stops and
+// starts the task around keys, so a blank display is not shown at once: ScaleLcdChanged() holds it, and
+// the timer below shows it if the task has not started again.
+VOID ScaleLcdHoldRelease(void) { lcdStopped = TRUE; }
 
 static BOOL DisplayBlank(const AndroidDisplay *d) {
-    if (d->lcd.kind != SCALE_LCD_DOTS) return FALSE;
-    for (size_t i = 0; i < sizeof(d->dots); ++i) if (d->dots[i]) return FALSE;
+    // The dot matrix calculators (Sacajawea, Lewis) show dots; the Bert (10B) a composed image of segments.
+    if (d->lcd.kind == SCALE_LCD_ART) {
+        for (size_t i = 0; i < ARRAYSIZEOF(d->segments); ++i) if (d->segments[i]) return FALSE;
+    } else {
+        if (d->lcd.kind != SCALE_LCD_DOTS) return FALSE;
+        for (size_t i = 0; i < sizeof(d->dots); ++i) if (d->dots[i]) return FALSE;
+    }
     for (size_t i = 0; i < sizeof(d->indicators); ++i) if (d->indicators[i]) return FALSE;
     return TRUE;
 }
@@ -179,6 +188,12 @@ int AndroidLcdMetric(int index) {
 VOID ScaleUpdateWindowStyle(void) {}
 VOID ScaleResizeWindow(void) {}
 VOID ScaleOnSize(int width, int height) {}
+VOID ScaleLcdChanged(void);
+static void LcdHoldExpired(UINT id, UINT msg, DWORD user, DWORD a, DWORD b) {
+    lcdForce = TRUE;
+    ScaleLcdChanged();
+    lcdForce = FALSE;
+}
 VOID ScaleLcdChanged(void) {
     // The LCD timer has finished composing this frame. The next tick clears
     // the dot mask before filling it, so the UI must paint a completed copy.
@@ -189,14 +204,21 @@ VOID ScaleLcdChanged(void) {
     if (next.lcd.segmentDigits)
         memcpy(next.segments, next.lcd.segmentDigits, sizeof(next.segments));
     BOOL changed = memcmp(&next, &display, sizeof(next)) != 0;
-    if (changed && !LcdHoldTake(&lcdHold, DisplayBlank(&next), DisplayBlank(&display), lcdHoldRelease)) changed = FALSE;
-    else if (!changed) lcdHold.blankTicks = 0;
-    lcdHoldRelease = FALSE;
+    BOOL stopped = lcdStopped, force = lcdForce;
+    lcdStopped = lcdForce = FALSE;
+    BOOL armTimer = FALSE;
+    if (changed && !LcdHoldTake(&lcdHold, DisplayBlank(&next), DisplayBlank(&display), force)) {
+        changed = FALSE;
+        armTimer = stopped;                // no tick follows when the display task stays stopped
+    } else if (!changed) {
+        lcdHold.blankTicks = 0;
+    }
     if (changed) {
         display = next;
         dirty = TRUE;
     }
     LeaveCriticalSection(&csGDILock);
+    if (armTimer) lcdHoldTimer = timeSetEvent(LCD_HOLD_MS, 0, (LPTIMECALLBACK) &LcdHoldExpired, 0, TIME_ONESHOT);
     if (changed) mainViewUpdateCallback();
 }
 VOID ScaleDrawButton(UINT id, BOOL down) {

@@ -64,5 +64,39 @@ class Manifest(unittest.TestCase):
         self.assertIn('case-sensitive', errors[0])
         self.assertEqual(len(fba.reference_errors({'A.KML': b'\tRom "HP71B.ROM"\n'})), 1)
 
+
+class MembersDir(unittest.TestCase):
+    """--members-dir: the members of an archive with no public download, each checked against its SHA-256."""
+
+    def manifest(self, dest, data):
+        import hashlib
+        member = {'install_as': 'X.BIN', 'member': 'X.BIN', 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+        return {'install_dir': str(dest), 'archives': [{'name': 'none.zip', 'url': None, 'bytes': 1, 'sha256': '0', 'members': [member]}]}
+
+    def test_verified_members_are_installed(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as work:
+            src, dest = Path(work, 'src'), Path(work, 'dest')
+            src.mkdir()
+            (src / 'X.BIN').write_bytes(b'rom image')
+            fba.install(self.manifest(dest, b'rom image'), None, str(src))
+            self.assertEqual((dest / 'X.BIN').read_bytes(), b'rom image')
+
+    def test_a_changed_member_is_refused(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as work:
+            src, dest = Path(work, 'src'), Path(work, 'dest')
+            src.mkdir()
+            (src / 'X.BIN').write_bytes(b'rom imagE')
+            with self.assertRaises(SystemExit):
+                fba.install(self.manifest(dest, b'rom image'), None, str(src))
+            self.assertFalse((dest / 'X.BIN').exists())
+
+    def test_without_the_folder_an_archive_with_no_download_stops(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as work:
+            with self.assertRaises(SystemExit):
+                fba.install(self.manifest(Path(work, 'dest'), b'x'), None, None)
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

@@ -8,6 +8,9 @@ every member (installed name, size, SHA-256). Run with `python3 -I`.
   fetch-bundled-assets.py [--archive-dir DIR]   download (or take DIR/<name>),
                                                 verify, install into
                                                 app/src/main/assets/calculators
+  fetch-bundled-assets.py --members-dir DIR     take the members of an archive with no public
+                                                download from DIR/<installed name>, each
+                                                checked against its SHA-256
   fetch-bundled-assets.py --check               verify the installed files and
                                                 that every KML/KMI reference
                                                 resolves with exact case
@@ -67,22 +70,34 @@ def fetch_archive(archive, archive_dir):
     return data
 
 
-def install(manifest, archive_dir):
+def install_member(dest, member, data, source):
+    if len(data) != member['bytes']:
+        raise SystemExit(f"{member['install_as']}: size {len(data)} != {member['bytes']}")
+    if sha256(data) != member['sha256']:
+        raise SystemExit(f"{member['install_as']}: sha256 mismatch")
+    tmp = dest / (member['install_as'] + '.tmp')
+    tmp.write_bytes(data)
+    tmp.replace(dest / member['install_as'])
+    print(f"installed {member['install_as']:14} {member['sha256']}  ({source})")
+
+
+def install(manifest, archive_dir, members_dir=None):
     dest = ROOT / manifest['install_dir']
     dest.mkdir(parents=True, exist_ok=True)
     for archive in manifest['archives']:
+        # An archive with no public download can be replaced by a folder that holds its members
+        # under their installed names. Every member is checked against its size and SHA-256 here.
+        if members_dir and all((Path(members_dir) / m['install_as']).is_file() for m in archive['members']):
+            for member in archive['members']:
+                install_member(dest, member, (Path(members_dir) / member['install_as']).read_bytes(),
+                               f"{members_dir}/{member['install_as']}")
+            continue
         with zipfile.ZipFile(io.BytesIO(fetch_archive(archive, archive_dir))) as zf:
             for member in archive['members']:
                 info = zf.getinfo(member['member'])
                 if info.file_size != member['bytes']:
                     raise SystemExit(f"{member['member']}: size {info.file_size} != {member['bytes']}")
-                data = zf.read(info)
-                if sha256(data) != member['sha256']:
-                    raise SystemExit(f"{member['member']}: sha256 mismatch")
-                tmp = dest / (member['install_as'] + '.tmp')
-                tmp.write_bytes(data)
-                tmp.replace(dest / member['install_as'])
-                print(f"installed {member['install_as']:14} {member['sha256']}  ({archive['name']}:{member['member']})")
+                install_member(dest, member, zf.read(info), f"{archive['name']}:{member['member']}")
 
 
 def reference_errors(files):
@@ -126,6 +141,7 @@ def verify_skins(files, module, roms):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--archive-dir', help='use DIR/<archive name> instead of downloading')
+    ap.add_argument('--members-dir', help='take the members of an archive from DIR/<installed name> when DIR holds all of them (for the archive that has no public download); each is checked against its SHA-256')
     ap.add_argument('--check', action='store_true')
     ap.add_argument('--verify-apk', metavar='APK')
     ap.add_argument('--list', action='store_true')
@@ -182,7 +198,7 @@ def main():
         if not errors:
             print(f"bundled ROMs and Windows skin packages verified in {manifest['install_dir']}")
         return 1 if errors else 0
-    install(manifest, a.archive_dir)
+    install(manifest, a.archive_dir, a.members_dir)
     dest = ROOT / manifest['install_dir']
     errors = reference_errors({p.name: p.read_bytes() for p in dest.iterdir() if p.is_file()})
     for err in errors:

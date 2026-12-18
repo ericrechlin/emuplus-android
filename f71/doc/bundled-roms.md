@@ -12,6 +12,7 @@ The module images of the last two sources are not committed. Before a build, ins
 
 ```sh
 python3 -I tools/fetch-bundled-assets.py --archive-dir DIR   # DIR holds 71B.ROMs.with.LIFs.zip; the rest downloads
+python3 -I tools/fetch-bundled-assets.py --members-dir DIR   # or: DIR holds the 14 module files under their installed names; each is checked against its SHA-256
 python3 -I tools/fetch-bundled-assets.py --check
 ```
 

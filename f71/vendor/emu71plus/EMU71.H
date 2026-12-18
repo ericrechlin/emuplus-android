@@ -260,7 +260,7 @@ extern VOID      ResetPortData(PPORTDATA *ppsData);
 extern VOID      ResetDocument(VOID);
 extern BOOL      EnsureTerminalHpil(VOID);
 extern BOOL      NewDocument(VOID);
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 extern BOOL      OpenDocument(LPCTSTR szFilename, HANDLE hFile);
 extern BOOL      SaveDocumentToHandle(HANDLE hFile);
 #else

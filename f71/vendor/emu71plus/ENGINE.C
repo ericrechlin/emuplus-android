@@ -11,6 +11,9 @@
 #include "Opcodes.h"
 #include "io.h"
 #include "debugger.h"
+#ifdef EMUPLUS_PORT_WEB
+#include "emu-web-beep.h"
+#endif
 
 #define SAMPLE    16384						// speed adjust sample frequency
 
@@ -505,6 +508,17 @@ loop:
 				}
 			}
 
+#ifdef EMUPLUS_PORT_WEB
+			if (emu71WebBeepOpcode(FASTPTR(Chipset.pc)))
+			{
+				EnterCriticalSection(&csSlowLock);
+				dwOldCyc = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
+				QueryPerformanceCounter(&lDummyInt);
+				dwSpeedRef = lDummyInt.LowPart;
+				LeaveCriticalSection(&csSlowLock);
+			}
+			else
+#endif
 			EvalOpcode(FASTPTR(Chipset.pc)); // execute opcode
 
 			AdjustSpeed();					// adjust emulation speed

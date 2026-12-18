@@ -1,12 +1,12 @@
 diff --git a/EMU71.H b/EMU71.H
-index c0dc7dd..78b0806 100644
+index c0dc7dd..1b5b0e4 100644
 --- a/EMU71.H
 +++ b/EMU71.H
 @@ -260,8 +260,13 @@ extern VOID      ResetPortData(PPORTDATA *ppsData);
  extern VOID      ResetDocument(VOID);
  extern BOOL      EnsureTerminalHpil(VOID);
  extern BOOL      NewDocument(VOID);
-+#ifdef __ANDROID__
++#ifdef EMUPLUS_PORT_ANDROID
 +extern BOOL      OpenDocument(LPCTSTR szFilename, HANDLE hFile);
 +extern BOOL      SaveDocumentToHandle(HANDLE hFile);
 +#else

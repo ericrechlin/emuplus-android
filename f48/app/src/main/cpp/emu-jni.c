@@ -662,11 +662,11 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_getPort1Writab
 }
 
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_getPort2Plugged(JNIEnv *env, jobject thisz) {
-    return (jboolean) ((Chipset.cards_status & PORT2_PRESENT) != 0);
+    return (jboolean) (pbyPort2 != NULL);   // the card file is mapped into the calculator's Port 2
 }
 
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_getPort2Writable(JNIEnv *env, jobject thisz) {
-    return (jboolean) ((Chipset.cards_status & PORT2_WRITE) != 0);
+    return (jboolean) (pbyPort2 != NULL && bPort2Writeable);
 }
 
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_getSoundEnabled(JNIEnv *env, jobject thisz) {

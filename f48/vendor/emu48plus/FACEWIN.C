@@ -1,3 +1,6 @@
+#ifdef EMUPLUS_PORT_WEB
+#include "FACEWIN_web.C"
+#else
 //
 //   facewin.c
 //
@@ -709,3 +712,4 @@ VOID FaceSkinStop(VOID)
 	FaceFrameFree(sFrameFace);
 	sFrameFace = NULL;
 }
+#endif

@@ -30,7 +30,7 @@ java_home=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)"
 stubs=$root/../shared/test/native/host-stubs
 read -ra cc <<< "${CC:-cc}"
 read -ra extra <<< "${EXTRA_CFLAGS:-}"
-flags=(-std=gnu11 -O1 -g -fno-strict-aliasing -D__ANDROID__ -DEMUXX=48 -DNEW_WIN32_SOUND_ENGINE -DNP_FACE_EMBED
+flags=(-std=gnu11 -O1 -g -fno-strict-aliasing -D__ANDROID__ -DEMUPLUS_PORT -DEMUPLUS_PORT_ANDROID -DEMUXX=48 -DNEW_WIN32_SOUND_ENGINE -DNP_FACE_EMBED
     -DLODEPNG_NO_COMPILE_ENCODER -DLODEPNG_NO_COMPILE_DISK -DLODEPNG_NO_COMPILE_ANCILLARY_CHUNKS
     -DLODEPNG_NO_COMPILE_ERROR_TEXT -DLODEPNG_NO_COMPILE_CPP
     -include "$stubs/host-prelude.h" -I"$stubs" -I"$root/../shared/cpp/win32" -I"$root/app/src/main/cpp/win32"

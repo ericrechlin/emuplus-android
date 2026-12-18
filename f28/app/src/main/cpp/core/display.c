@@ -101,6 +101,15 @@ static VOID WritePixelZoom1(BYTE *p, BOOL a);
 static VOID WritePixelBYTE(BYTE *p, BOOL a);
 static VOID WritePixelWORD(BYTE *p, BOOL a);
 static VOID WritePixelDWORD(BYTE *p, BOOL a);
+#ifdef EMUPLUS_PORT_WEB
+
+#endif
+#ifdef EMUPLUS_PORT_WEB
+static BOOL lcdPixelsValid;
+// Master display columns followed by the row-driver words (through 0x2DF).
+static BYTE lcdMaster[0x2E0];
+static BYTE lcdSlave[SDISP_END - SDISP_BEGIN + 1];
+#endif
 
 VOID UpdateContrast(BYTE byContrast)
 {
@@ -109,6 +118,9 @@ VOID UpdateContrast(BYTE byContrast)
 	// update palette information
 	EnterCriticalSection(&csGDILock);		// asynchronous display update!
 	{
+#ifdef EMUPLUS_PORT_WEB
+		lcdPixelsValid = FALSE;
+#endif
 		// get original background from bitmap
 		BitBlt(hBmpBkDC,
 			   0, 0, nLcdXSize, nLcdYSize,
@@ -384,6 +396,9 @@ BOOL CreateAnnunBitmap(LPCTSTR szFilename)
 //
 BOOL CreateAnnunBitmapFromMain(VOID)
 {
+#ifdef EMUPLUS_PORT_WEB
+	if (FaceSkinActive() && WebFaceAnnunciators()) return TRUE;
+#endif
 	BITMAPINFO bmi;
 	LPDWORD pdwData, pdwRGBPixel;
 	BYTE    byLuminanceMin, byLuminanceMax, byLuminanceMean;
@@ -700,7 +715,17 @@ static __inline VOID WriteDisplayCol(BYTE *p, QWORD w)
 	for (i = 0; i < ARRAYSIZEOF(dwRowTable); ++i)
 	{
 		// set pixel state
+#ifdef EMUPLUS_PORT_WEB
+		QWORD row;
+#ifdef EMUPLUS_PORT_WEB
+		CopyMemory(&row,lcdMaster + dwRowTable[i],sizeof(row));
+#else
+		CopyMemory(&row,Chipset.IORamM + dwRowTable[i],sizeof(row));
+#endif
+		c = (w & row) != 0;
+#else
 		c = (w & *(QWORD *) &Chipset.IORamM[dwRowTable[i]]) != 0;
+#endif
 		WritePixel(p,c);					// write pixel zoom independent
 		p += nNextLine;						// next memory position in LCD bitmap
 	}
@@ -711,6 +736,12 @@ VOID UpdateMainDisplay(VOID)
 {
 	DWORD d;
 	BYTE  *p;
+#ifdef EMUPLUS_PORT_WEB
+	EnterCriticalSection(&csGDILock);
+	CopyMemory(lcdMaster,Chipset.IORamM,sizeof(lcdMaster));
+	CopyMemory(lcdSlave,Chipset.IORamS + SDISP_BEGIN,sizeof(lcdSlave));
+	lcdPixelsValid = TRUE;
+#endif
 
 	ZeroMemory(pbyMask, bmiLcd.Lcd_bmih.biWidth * -bmiLcd.Lcd_bmih.biHeight);
 
@@ -721,14 +752,34 @@ VOID UpdateMainDisplay(VOID)
 		// scan complete display area of slave
 		for (d = SDISP_BEGIN; d <= SDISP_END; d += ARRAYSIZEOF(dwRowTable) / 4)
 		{
+#ifdef EMUPLUS_PORT_WEB
+			QWORD column;
+#ifdef EMUPLUS_PORT_WEB
+			CopyMemory(&column,lcdSlave + d - SDISP_BEGIN,sizeof(column));
+#else
+			CopyMemory(&column,Chipset.IORamS + d,sizeof(column));
+#endif
+			WriteDisplayCol(p,column);
+#else
 			WriteDisplayCol(p, *(QWORD *) &Chipset.IORamS[d]);
+#endif
 			p += nLcdZoom;
 		}
 
 		// scan complete display area of master
 		for (d = MDISP_BEGIN; d <= MDISP_END; d += ARRAYSIZEOF(dwRowTable) / 4)
 		{
+#ifdef EMUPLUS_PORT_WEB
+			QWORD column;
+#ifdef EMUPLUS_PORT_WEB
+			CopyMemory(&column,lcdMaster + d - MDISP_BEGIN,sizeof(column));
+#else
+			CopyMemory(&column,Chipset.IORamM + d,sizeof(column));
+#endif
+			WriteDisplayCol(p,column);
+#else
 			WriteDisplayCol(p, *(QWORD *) &Chipset.IORamM[d]);
+#endif
 			p += nLcdZoom;
 		}
 	}
@@ -751,6 +802,9 @@ VOID UpdateMainDisplay(VOID)
 		GdiFlush();
 	}
 	LeaveCriticalSection(&csGDILock);
+#ifdef EMUPLUS_PORT_WEB
+	LeaveCriticalSection(&csGDILock);
+#endif
 	if (ScaleIsActive()) ScaleLcdChanged();
 	return;
 }
@@ -800,7 +854,17 @@ static VOID CALLBACK LcdProc(UINT uEventId, UINT uMsg, DWORD dwUser, DWORD dw1, 
 	{
 		if (uLcdTimerId)					// display update task still active
 		{
+#ifdef EMUPLUS_PORT_WEB
+			EnterCriticalSection(&csGDILock);
+			const BYTE *master = Chipset.IORamM;
+			const BYTE *slave = Chipset.IORamS + SDISP_BEGIN;
+			BOOL changed = !lcdPixelsValid || memcmp(master,lcdMaster,sizeof(lcdMaster)) ||
+				memcmp(slave,lcdSlave,sizeof(lcdSlave));
+			if (changed) UpdateMainDisplay();
+			LeaveCriticalSection(&csGDILock);
+#else
 			UpdateMainDisplay();
+#endif
 		}
 	}
 	LeaveCriticalSection(&csLcdLock);
@@ -819,6 +883,11 @@ VOID StartDisplay(VOID)
 
 	if (Chipset.IORamM[DSPCTL]&DON)			// display on?
 	{
+#ifdef EMUPLUS_PORT_WEB
+		EnterCriticalSection(&csGDILock);
+		lcdPixelsValid = FALSE;
+		LeaveCriticalSection(&csGDILock);
+#endif
 		UpdateAnnunciators(0x7F);			// switch on annunciators
 		VERIFY(uLcdTimerId = timeSetEvent(DISPLAY_FREQ,0,(LPTIMECALLBACK)&LcdProc,0,TIME_PERIODIC));
 	}

@@ -1,12 +1,12 @@
 diff --git a/KEYBOARD.C b/KEYBOARD.C
-index 2dd0684..66ee14e 100644
+index 2dd0684..67217a2 100644
 --- a/KEYBOARD.C
 +++ b/KEYBOARD.C
 @@ -12,6 +12,13 @@
  
  DWORD dwKeyMinDelay = 50;					// minimum time for key hold in ms
  
-+#ifdef __ANDROID__
++#ifdef EMUPLUS_PORT_ANDROID
 +// Android: the text typed with the keyboard of the phone (IME) is sent key by key
 +__thread BOOL bSyntheticKeyTap=FALSE;
 +__thread BOOL bSyntheticKeyFailed=FALSE;
@@ -20,7 +20,7 @@ index 2dd0684..66ee14e 100644
  	KeyboardWatch(out,in);
  	ScanKeyboard(FALSE,FALSE);				// update Chipset.in register by 1ms keyboard poll
  	KeyboardHold(bPress);					// hold key state for a definite time
-+#ifdef __ANDROID__
++#ifdef EMUPLUS_PORT_ANDROID
 +	if (bSyntheticKeyTap && !(in & 0x8000)) {
 +		// HP-71 IDS KEYSCN stores the scanned matrix at KEYSAV. Let ROM
 +		// finish debounce before the next IME edge; physical input is unchanged.

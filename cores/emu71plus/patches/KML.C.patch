@@ -1,12 +1,12 @@
 diff --git a/KML.C b/KML.C
-index f258c22..e63de27 100644
+index beb12ae..8041c3e 100644
 --- a/KML.C
 +++ b/KML.C
-@@ -2779,11 +2779,20 @@ static VOID ResizeMainBitmap(INT nMul, INT nDiv)
+@@ -2787,11 +2787,20 @@ static VOID ResizeMainBitmap(INT nMul, INT nDiv)
  		nBackgroundH = MulDiv(nBackgroundH,nMul,nDiv);
  		nLcdX = MulDiv(nLcdX,nMul,nDiv);
  		nLcdY = MulDiv(nLcdY,nMul,nDiv);
-+#ifdef __ANDROID__
++#ifdef EMUPLUS_PORT_ANDROID
 +		// A zoom factor never reaches 0: the LCD bitmap would be empty (and the size queries divide by it)
 +		nLcdZoom = max(1,MulDiv(nLcdZoom,nMul,nDiv));
 +		if (nLcdyZoom != (UINT) -1)			// initialized

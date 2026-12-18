@@ -1,20 +1,8 @@
 diff --git a/ANNUNC.C b/ANNUNC.C
-index 400f05c..3e55104 100644
+index b98b97d..cf695b0 100644
 --- a/ANNUNC.C
 +++ b/ANNUNC.C
-@@ -31,6 +31,11 @@
- #include "scalewin.h"
- #include "ANNUNC.H"
- 
-+#ifdef __ANDROID__
-+#include "win32-layer.h"
-+extern BOOL FaceSkinActive(void);
-+#endif
-+
- #define ROP_PSDPxax 0x00B8074A				// ternary ROP
- 
- // The annunciators as the display code last reported them
-@@ -221,6 +226,8 @@ static VOID PaintAnnunciator(UINT i)
+@@ -235,6 +235,8 @@ static VOID PaintAnnunciator(UINT i)
  	UINT nOx = pAnnunciator[i].nOx, nOy = pAnnunciator[i].nOy;
  	UINT nCx = pAnnunciator[i].nCx, nCy = pAnnunciator[i].nCy;
  
@@ -23,59 +11,11 @@ index 400f05c..3e55104 100644
  	switch (ModeOf(i))
  	{
  	case SCALE_MODE_TRANSPARENT:				// draw annunciator with transparent background
-@@ -272,6 +279,28 @@ static VOID PaintAnnunciator(UINT i)
- 	return;
- }
+@@ -466,6 +468,18 @@ VOID DrawAnnunciatorFixed(UINT nId,BOOL bSet,BOOL bLit,DWORD dwColor)
+ 	}
+ #endif
  
-+#ifdef __ANDROID__
-+extern void draw(void);
-+extern void mainViewUpdateCallback(void);
-+extern DWORD AndroidAnnunciatorInk(UINT i, DWORD ink);	// android-terminal.c: the ink of the Large Screen
-+
-+/* Fixed Adaptive faces have their annunciator coverage in the main face atlas.
-+   Paint them on the same context as the LCD, before the pressed keys. */
-+BOOL AndroidPaintFaceAnnunciators(HDC target)
-+{
-+    if (!FaceSkinActive()) return FALSE;
-+    HDC atlas = hAnnunDC != NULL ? hAnnunDC : hMainDC;
-+    for (UINT i = 0; i < ARRAYSIZEOF(pAnnunciator); ++i)
-+    {
-+        if (!IsShown(i)) continue;
-+        const KmlAnnunciator *indicator = &pAnnunciator[i];
-+        AndroidBlendFaceMask(target,atlas,indicator->nOx,indicator->nOy,
-+                             indicator->nCx,indicator->nCy,indicator->nDx,indicator->nDy,AndroidAnnunciatorInk(i,dwAnnInk[i]));
-+    }
-+    return TRUE;
-+}
-+#endif
-+
- // Grow rc to hold whole the rectangles of the annunciators that are shown in
- // it, and of those that are shown in what it grows to: an annunciator is
- // painted whole, over the artwork under all of it, and so is everything that
-@@ -357,12 +386,18 @@ static VOID RedrawRect(const RECT *rc)
- VOID DrawAnnunciatorFixed(UINT nId,BOOL bSet,BOOL bLit,DWORD dwColor)
- {
- 	RECT rc;
-+#ifdef __ANDROID__
-+    BOOL different;
-+#endif
- 
- 	if (nId >= ARRAYSIZEOF(pAnnunciator)) return;
- 
- 	// the display task reports while the window may be being drawn
- 	EnterCriticalSection(&csGDILock);
- 	{
-+#ifdef __ANDROID__
-+        different = bAnnSet[nId] != bSet || bAnnLit[nId] != bLit || dwAnnInk[nId] != dwColor;
-+#endif
- 		bAnnSet[nId] = bSet;
- 		bAnnLit[nId] = bLit;
- 		dwAnnInk[nId] = dwColor;
-@@ -371,6 +406,18 @@ VOID DrawAnnunciatorFixed(UINT nId,BOOL bSet,BOOL bLit,DWORD dwColor)
- 
- 	if (pAnnunciator[nId].nCx == 0 || pAnnunciator[nId].nCy == 0) return;	// not defined
- 
-+#ifdef __ANDROID__
++#ifdef EMUPLUS_PORT_ANDROID
 +    if (FaceSkinActive())
 +    {
 +        if (different)

@@ -155,6 +155,6 @@ with tempfile.TemporaryDirectory() as tmp:
     source = Path(tmp) / 'test.c'
     exe = Path(tmp) / 'test'
     source.write_text(shim + reader + reset + save + delete + callbacks + checks)
-    subprocess.run(['cc', '-std=c11', '-g', '-O1', '-fsanitize=address,undefined', '-D__ANDROID__',
+    subprocess.run(['cc', '-std=c11', '-g', '-O1', '-fsanitize=address,undefined', '-D__ANDROID__','-DEMUPLUS_PORT','-DEMUPLUS_PORT_ANDROID',
                     '-I', cpp, source, cpp / 'lif71.c', '-o', exe], check=True)
     subprocess.run([exe], check=True, timeout=10)

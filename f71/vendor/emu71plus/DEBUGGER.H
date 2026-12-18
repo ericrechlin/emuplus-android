@@ -33,7 +33,7 @@ extern VOID    NotifyDebugger(INT nType);
 extern VOID    DisableDebugger(VOID);
 extern LRESULT OnToolDebug(VOID);
 extern VOID    LoadBreakpointList(HANDLE hFile);
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 extern BOOL    SaveBreakpointList(HANDLE hFile);	// FALSE: a write failed
 #else
 extern VOID    SaveBreakpointList(HANDLE hFile);

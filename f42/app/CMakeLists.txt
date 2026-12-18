@@ -20,7 +20,7 @@ project("org.emulator.calculator.EmuApplication")
 #add_compile_options(-DDEBUG_ANDROID_THREAD)
 #add_compile_options(-DDEBUG_ANDROID_FILE)
 
-add_compile_options(-DNEW_WIN32_SOUND_ENGINE -DNP_FACE_EMBED -ffp-contract=off
+add_compile_options(-DNEW_WIN32_SOUND_ENGINE -DNP_FACE_EMBED -DEMUPLUS_PORT -DEMUPLUS_PORT_ANDROID -ffp-contract=off
     "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=." "-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=.")
 # Windows sources use several spellings for the same header.
 set(core "${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp/core")

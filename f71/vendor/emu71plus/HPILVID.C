@@ -7,7 +7,13 @@
 #include "ilvideo/video.h"
 
 static IlVideo *video;
+#ifdef EMUPLUS_PORT_WEB
+typedef PVOID PINIT_ONCE;
+static BOOL videoReady;						// the first caller initializes the device
+#define InitOnceExecuteOnce(once,init,param,context) (videoReady ? (void) 0 : (void) (videoReady = TRUE, init(NULL,NULL,NULL)))
+#else
 static INIT_ONCE initVideo = INIT_ONCE_STATIC_INIT;
+#endif
 static CRITICAL_SECTION videoLock;
 static volatile LONG videoPosted, videoOrder, videoReset;
 static HANDLE videoTrace, frameTrace;
@@ -54,6 +60,9 @@ void HpilVideoDetach(void)
 	HpilVideoUnlock();
 }
 
+#ifdef EMUPLUS_PORT_WEB
+BOOL HpilVideoPending(void) { return InterlockedCompareExchange(&videoPosted,0,0) != 0; }
+#endif
 void HpilVideoLock(void) { EnterCriticalSection(&videoLock); }
 void HpilVideoUnlock(void) { LeaveCriticalSection(&videoLock); }
 const Terminal *HpilVideoScreen(void) { return IlVideoScreen(video); }
@@ -106,8 +115,12 @@ void HpilVideoShowInternalScreen(BOOL on)
 
 static void VideoChanged(void)
 {
+#ifdef EMUPLUS_PORT_WEB
+	InterlockedCompareExchange(&videoPosted,1,0);	// the page asks HpilVideoPending() every frame and calls HpilVideoMessage()
+#else
 	if (InterlockedCompareExchange(&videoPosted,1,0) == 0)
 		if (!PostMessage(hWnd,WM_SCALE_VIDEO,0,0)) InterlockedExchange(&videoPosted,0);
+#endif
 }
 
 // The screen in a saved calculator (FILES.C): its size (0 without the video

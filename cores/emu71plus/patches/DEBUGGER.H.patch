@@ -1,12 +1,12 @@
 diff --git a/DEBUGGER.H b/DEBUGGER.H
-index 762724a..b87082b 100644
+index 762724a..876539e 100644
 --- a/DEBUGGER.H
 +++ b/DEBUGGER.H
 @@ -33,6 +33,10 @@ extern VOID    NotifyDebugger(INT nType);
  extern VOID    DisableDebugger(VOID);
  extern LRESULT OnToolDebug(VOID);
  extern VOID    LoadBreakpointList(HANDLE hFile);
-+#ifdef __ANDROID__
++#ifdef EMUPLUS_PORT_ANDROID
 +extern BOOL    SaveBreakpointList(HANDLE hFile);	// FALSE: a write failed
 +#else
  extern VOID    SaveBreakpointList(HANDLE hFile);

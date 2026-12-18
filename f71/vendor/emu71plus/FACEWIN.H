@@ -59,6 +59,9 @@ BOOL FaceTerminalSize(INT *pnCols, INT *pnRows);
 // (*pnScaleMul, *pnScaleDiv): the picture is that size already
 BOOL FaceApplyKML(LPCTSTR filename, KmlButton *pButton, UINT *pnButtons, INT *pnScaleMul, INT *pnScaleDiv);
 // The fixed window repaints the artwork cover while hit-testing the key box.
+#ifdef EMUPLUS_PORT_WEB
+BOOL FacePreparePressedKey(UINT id);
+#endif
 BOOL FaceFixedKeyBounds(UINT nId, RECT *bounds);
 // KillKML()
 VOID FaceFree(VOID);

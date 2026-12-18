@@ -8,6 +8,9 @@
  *
  */
 #include "pch.h"
+#ifdef EMUPLUS_PORT_WEB
+#include "emscripten/web-cache.h"
+#endif
 #include "HPILDISK.H"
 #include "HPILVID.H"
 #include "Emu71.h"
@@ -63,7 +66,7 @@ static CONST BYTE bySignature[] = "Emu71 Document\xFE";
 static CONST BYTE byScreenTag[] = "Emu71+ Screen\x01";
 static HANDLE hCurrentFile = NULL;
 
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 // Android: the document is saved into a file of a document provider, and a write
 // that fails (or is short), or a seek or a cut that fails, must fail the save: the
 // app then keeps the file it had. All writes, seeks and cuts of this file go through these.
@@ -241,7 +244,7 @@ BOOL MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize)
 
 	// get file size
 	dwFileSize = GetFileSize(hFile, NULL);
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 	// A failed read may also arrive as (DWORD)-1 from the file shim, and a file of a
 	// document provider can be cut short: every read is checked
 	if (dwFileSize == INVALID_FILE_SIZE || dwFileSize < sizeof(qwData) ||
@@ -288,7 +291,7 @@ BOOL MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize)
 		*((QWORD *)(*ppbyData)) = qwData;	// save first 8 bytes
 
 		// load rest of file content
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 		if (dwFileSize > sizeof(qwData) &&
 			(!ReadFile(hFile,&(*ppbyData)[sizeof(qwData)],dwFileSize - sizeof(qwData),&dwRead,NULL) ||
 			 dwRead != dwFileSize - sizeof(qwData)))
@@ -306,6 +309,9 @@ BOOL MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize)
 
 		if (*pdwFileSize != dwFileSize)		// packed ROM image
 		{
+#ifdef EMUPLUS_PORT_WEB
+			emuUnpackRom(*ppbyData,dwFileSize);
+#else
 			// source start address
 			LPBYTE pbySrc = (*ppbyData) + dwFileSize;
 			// destination start address
@@ -317,6 +323,7 @@ BOOL MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize)
 				*(--pbyDest) = byValue & 0xF;
 			}
 			_ASSERT(pbySrc == *ppbyData);
+#endif
 		}
 	}
 	CloseHandle(hFile);
@@ -760,7 +767,11 @@ BOOL EnsureTerminalHpil(VOID)
 	if (nPort == ARRAYSIZEOF(psExtPortData))
 	{
 		InfoMessage(_T("The Large Screen needs the HP-IL interface, and Ports 1 to 5 are full. ")
+#ifdef EMUPLUS_PORT_WEB
+					_T("Make room with the Ports dialog, then add the HP-IL interface there."));
+#else
 					_T("Make room with the Edit,Port Configuration menu item, then add the HP-IL interface there."));
+#endif
 		return FALSE;
 	}
 	DismountPorts();
@@ -836,7 +847,7 @@ static VOID LoadScreenState(HANDLE hFile)
 	return;
 }
 
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 // Android: the app has opened the document (a file descriptor of the document
 // provider) and passes it in; the core does not keep it (hCurrentFile stays NULL)
 BOOL OpenDocument(LPCTSTR szFilename, HANDLE hFile)
@@ -846,7 +857,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 {
 	#define CHECKAREA(s,e) (offsetof(CHIPSET,e)-offsetof(CHIPSET,s)+sizeof(((CHIPSET *)NULL)->e))
 
-#ifndef __ANDROID__
+#ifndef EMUPLUS_PORT_ANDROID
 	HANDLE hFile = INVALID_HANDLE_VALUE;
 #endif
 	DWORD  lBytesRead,lSizeofChipset,dwLength;
@@ -863,7 +874,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	SaveBackup();
 	ResetDocument();
 
-#ifndef __ANDROID__
+#ifndef EMUPLUS_PORT_ANDROID
 	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)
 	{
@@ -1221,7 +1232,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	LoadScreenState(hFile);					// what the Large Screen showed
 
 	lstrcpy(szCurrentFilename, szFilename);
-#ifndef __ANDROID__
+#ifndef EMUPLUS_PORT_ANDROID
 	_ASSERT(hCurrentFile == NULL);
 	hCurrentFile = hFile;
 #endif
@@ -1236,7 +1247,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 read_err:
 	AbortMessage(_T("This file must be truncated, and cannot be loaded."));
 restore:
-#ifndef __ANDROID__
+#ifndef EMUPLUS_PORT_ANDROID
 	if (INVALID_HANDLE_VALUE != hFile)		// close if valid handle
 		CloseHandle(hFile);
 #endif
@@ -1253,7 +1264,7 @@ restore:
 	#undef CHECKAREA
 }
 
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 // Android: the app saves into the file descriptor it opened for the document
 // (the parameter shadows the file the Windows program keeps open)
 BOOL SaveDocumentToHandle(HANDLE hCurrentFile)
@@ -1278,7 +1289,7 @@ BOOL SaveDocument(VOID)
 	Chipset.nPosX = (SWORD) wndpl.rcNormalPosition.left;
 	Chipset.nPosY = (SWORD) wndpl.rcNormalPosition.top;
 
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 	bWriteFailed = FALSE;
 	if (SetFilePointer(hCurrentFile,0,NULL,FILE_BEGIN) == INVALID_SET_FILE_POINTER) return FALSE;
 #else
@@ -1343,7 +1354,7 @@ BOOL SaveDocument(VOID)
 
 		// allocate the module type buffer
 		pbyPlugData = (LPBYTE) malloc(dwModules);
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 		if (pbyPlugData == NULL) return FALSE;
 #endif
 
@@ -1457,21 +1468,21 @@ BOOL SaveDocument(VOID)
 	}
 
 	dwBreakpoints = SetFilePointer(hCurrentFile,0,NULL,FILE_CURRENT);
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 	if (!SaveBreakpointList(hCurrentFile)) bWriteFailed = TRUE; // save debugger breakpoint list
 #else
 	SaveBreakpointList(hCurrentFile);		// save debugger breakpoint list
 #endif
 	SaveScreenState(hCurrentFile,dwBreakpoints); // what the Large Screen shows
 	SetEndOfFile(hCurrentFile);				// cut the rest
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 	return !bWriteFailed;
 #else
 	return TRUE;
 #endif
 }
 
-#ifndef __ANDROID__
+#ifndef EMUPLUS_PORT_ANDROID
 BOOL SaveDocumentAs(LPCTSTR szFilename)
 {
 	HANDLE hFile;
@@ -1623,7 +1634,7 @@ BOOL RestoreBackup(VOID)
 	}
 	lstrcpy(szCurrentKml, szBackupKml);
 	lstrcpy(szCurrentFilename, szBackupFilename);
-#ifndef __ANDROID__
+#ifndef EMUPLUS_PORT_ANDROID
 	if (szCurrentFilename[0])
 	{
 		hCurrentFile = CreateFile(szCurrentFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
@@ -2510,6 +2521,7 @@ quit:
 	return hBitmap;
 }
 
+#ifndef EMUPLUS_PORT_WEB_LITE
 static HBITMAP DecodePng(LPBMPFILE pBmp,BOOL bPalette)
 {
 	// this implementation use the PNG image file decoder
@@ -2587,6 +2599,7 @@ quit:
 	free(pbyImage);							// free allocated PNG image data
 	return hBitmap;
 }
+#endif
 
 HBITMAP LoadBitmapFile(LPCTSTR szFilename,BOOL bPalette)
 {
@@ -2631,12 +2644,14 @@ HBITMAP LoadBitmapFile(LPCTSTR szFilename,BOOL bPalette)
 			break;
 		}
 
+#ifndef EMUPLUS_PORT_WEB_LITE
 		// check for PNG file header
 		if (Bmp.dwFileSize >= 8 && memcmp(Bmp.pbyFile,"\x89PNG\r\n\x1a\n",8) == 0)
 		{
 			hBitmap = DecodePng(&Bmp,bPalette);
 			break;
 		}
+#endif
 
 		// unknown file type
 		hBitmap = NULL;

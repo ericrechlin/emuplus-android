@@ -17,7 +17,7 @@ snapshot=jni[jni.index('JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_
              jni.index('JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_canSaveStateAs')]
 debug=(root/'../shared/cpp/android-debugger.c').read_text()
 checked=files[files.index('static BOOL bWriteFailed'):files.index('#define SetEndOfFile SetEndOfFileChecked')+len('#define SetEndOfFile SetEndOfFileChecked\n')]
-body=files[files.index('#ifdef __ANDROID__\n// Android: the app saves into the file descriptor'):files.index('#ifndef __ANDROID__\nBOOL SaveDocumentAs')]
+body=files[files.index('#ifdef EMUPLUS_PORT_ANDROID\n// Android: the app saves into the file descriptor'):files.index('#ifndef EMUPLUS_PORT_ANDROID\nBOOL SaveDocumentAs')]
 screen=files[files.index('static VOID SaveScreenState('):files.index('static VOID LoadScreenState(HANDLE hFile)')]
 # CMake links the shared Android debugger, including the Emu71 status return.
 bp_type=debug[debug.index('typedef struct {\n\tint32_t  bEnable;'):debug.index('#define MAXBREAKPOINTS')].replace('#endif\n','')
@@ -146,7 +146,7 @@ int main(void){
 '''
 def build(source, exe, text):
     Path(source).write_text(text,encoding="latin-1")
-    subprocess.run(['cc','-std=gnu11','-pthread','-g','-O1','-fsanitize=address,undefined','-D__ANDROID__',str(source),'-o',str(exe)],check=True)
+    subprocess.run(['cc','-std=gnu11','-pthread','-g','-O1','-fsanitize=address,undefined','-D__ANDROID__','-DEMUPLUS_PORT','-DEMUPLUS_PORT_ANDROID',str(source),'-o',str(exe)],check=True)
 
 with tempfile.TemporaryDirectory(prefix='emu71-save-test-') as td:
     td=Path(td)

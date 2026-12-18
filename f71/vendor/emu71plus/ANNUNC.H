@@ -20,6 +20,13 @@
 VOID ResetAnnunciators(VOID);					// KillKML: none of them is shown
 VOID DrawAnnunciatorFixed(UINT nId,BOOL bSet,BOOL bLit,DWORD dwColor);	// instead of DrawAnnunciator()
 
+#ifdef EMUPLUS_PORT_WEB
+BOOL WebFaceAnnunciators(VOID);
+VOID PaintWebFaceAnnunciators(VOID);
+#endif
+#ifdef EMUPLUS_PORT_WEB
+
+#endif
 // the fixed window, the LCD compositor of Emu42, and SCALEWIN.C
 VOID MultiplySprite(HDC hDC,INT x,INT y,INT w,INT h,HDC hSprite,INT sx,INT sy);
 BOOL AnnunMask(HDC hDC,INT x,INT y,INT w,INT h,LPBYTE pbyMask);	// which pixels of a rectangle take the ink of a transparent one

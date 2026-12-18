@@ -4,7 +4,7 @@
 
 ## ANNUNC.C
 
-All changes are inside `#ifdef __ANDROID__`, so they don't affect the Windows build.
+All changes are inside `#ifdef EMUPLUS_PORT_ANDROID`, so they don't affect the Windows build.
 
 - **Includes:** `win32-layer.h` and a declaration of `FaceSkinActive()`.
 - **`AndroidPaintFaceAnnunciators(HDC)`:** a new function. Fixed Adaptive faces keep their annunciator coverage in the face atlas. Android paints the lit annunciators into the same context as the LCD, after the LCD and before the pressed keys, using `AndroidBlendFaceMask`.

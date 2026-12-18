@@ -27,4 +27,11 @@ BOOL AnnunMask(HDC hDC,INT x,INT y,INT w,INT h,LPBYTE pbyMask);	// which pixels 
 // DISPLAY.C
 VOID RedrawLcdRect(const RECT *rc);				// the part of the LCD inside rc, a rectangle of the skin, in the window
 
+#ifdef EMUPLUS_PORT_WEB
+extern BOOL WebFaceAnnunciators(VOID);
+extern VOID PaintWebFaceAnnunciators(VOID);
+#endif
+#ifdef EMUPLUS_PORT_WEB
+
+#endif
 #endif

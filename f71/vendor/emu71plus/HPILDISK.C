@@ -19,7 +19,11 @@
  */
 
 #include "pch.h"
+#ifndef EMUPLUS_PORT_WEB
 #include <shlobj.h>
+#else
+#include "emu-web-hpildisk.h"
+#endif
 #include "resource.h"
 #include "Emu71.h"
 #include "LIF.H"
@@ -160,6 +164,10 @@ BOOL HpilDiskDataPath(LPCTSTR szName,TCHAR szPath[MAX_PATH])
 	static CONST TCHAR szSubdir[] = _T("\\") _T(HPIL_DATA_FOLDER);
 	DWORD dwAttrs;
 
+#ifdef EMUPLUS_PORT_WEB
+	// the web page keeps its images under /persist/hpil, in its IndexedDB (emu-web-hpildisk.h)
+	return HpilDiskWebDataPath(szName,szPath);
+#else
 	if (FAILED(SHGetFolderPath(NULL,CSIDL_LOCAL_APPDATA | CSIDL_FLAG_CREATE,NULL,SHGFP_TYPE_CURRENT,szPath)))
 		return FALSE;
 	// Leave space for both the filename and its terminator.
@@ -175,6 +183,7 @@ BOOL HpilDiskDataPath(LPCTSTR szName,TCHAR szPath[MAX_PATH])
 	lstrcat(szPath,_T("\\"));
 	lstrcat(szPath,szName);
 	return TRUE;
+#endif
 }
 
 VOID HpilDiskSetDefaults(VOID)
@@ -882,7 +891,7 @@ WORD HpilDiskFrame2(WORD wFrame)
 	return DiskFrame(1,wFrame);
 }
 
-#ifndef __ANDROID__							// the dialog of the Windows program: Android has its own UI
+#ifndef EMUPLUS_PORT
 //################
 //#
 //#    HP-IL Drives Dialog
@@ -1117,4 +1126,4 @@ LRESULT OnEditHpilDrives(VOID)
 	if (bDocumentAvail) SwitchToState(nOldState);
 	return 0;
 }
-#endif // __ANDROID__
+#endif

@@ -6,6 +6,9 @@
  *   Copyright (C) 2002 Christoph Gießelink
  *
  */
+#ifdef EMUPLUS_PORT_WEB
+#include "emscripten/web-cache.h"
+#endif
 #include "pch.h"
 #include "Emu28.h"
 #include "ops.h"
@@ -436,6 +439,9 @@ static enum ROMVER RomType(VOID)
 
 static __inline VOID UnpackRom(DWORD dwSrcOff, DWORD dwDestOff)
 {
+#ifdef EMUPLUS_PORT_WEB
+	emuUnpackRom(pbyRom,dwSrcOff);
+#else
 	LPBYTE pbySrc = pbyRom + dwSrcOff;		// source start address
 	LPBYTE pbyDest = pbyRom + dwDestOff;	// destination start address
 	while (pbySrc != pbyDest)				// unpack source
@@ -444,6 +450,7 @@ static __inline VOID UnpackRom(DWORD dwSrcOff, DWORD dwDestOff)
 		*(--pbyDest) = byValue >> 4;
 		*(--pbyDest) = byValue & 0xF;
 	}
+#endif
 	return;
 }
 
@@ -501,6 +508,7 @@ BOOL MapRom(LPCTSTR szFilename)
 	return TRUE;
 }
 
+#ifndef EMUPLUS_PORT_WEB_LITE
 BOOL MapRomBmp(HBITMAP hBmp)
 {
 	BOOL bBitmapROM;
@@ -543,6 +551,9 @@ BOOL MapRomBmp(HBITMAP hBmp)
 	}
 	return bBitmapROM;
 }
+#else
+BOOL MapRomBmp(HBITMAP hBmp) { return FALSE; }
+#endif
 
 VOID UnmapRom(VOID)
 {
@@ -1544,6 +1555,7 @@ quit:
 	return hBitmap;
 }
 
+#ifndef EMUPLUS_PORT_WEB_LITE
 static HBITMAP DecodePng(LPBMPFILE pBmp,BOOL bPalette)
 {
 	// this implementation use the PNG image file decoder
@@ -1621,6 +1633,7 @@ quit:
 	free(pbyImage);							// free allocated PNG image data
 	return hBitmap;
 }
+#endif
 
 HBITMAP LoadBitmapFile(LPCTSTR szFilename,BOOL bPalette)
 {
@@ -1665,12 +1678,14 @@ HBITMAP LoadBitmapFile(LPCTSTR szFilename,BOOL bPalette)
 			break;
 		}
 
+#ifndef EMUPLUS_PORT_WEB_LITE
 		// check for PNG file header
 		if (Bmp.dwFileSize >= 8 && memcmp(Bmp.pbyFile,"\x89PNG\r\n\x1a\n",8) == 0)
 		{
 			hBitmap = DecodePng(&Bmp,bPalette);
 			break;
 		}
+#endif
 
 		// unknown file type
 		hBitmap = NULL;

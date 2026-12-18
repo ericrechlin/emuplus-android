@@ -2196,7 +2196,15 @@ static VOID DrawButton(UINT nId)
 			if (FaceFixedKeyBounds(nId,&cover))
 			{
 				INT sx = cover.left, sy = cover.top;
+#ifdef EMUPLUS_PORT_WEB
+				if (pButton[nId].bDown
+#ifdef EMUPLUS_PORT_WEB
+				    && FacePreparePressedKey(nId)
+#endif
+				)
+#else
 				if (pButton[nId].bDown)
+#endif
 				{
 					sx += (INT) pButton[nId].nDx - (INT) x0;
 					sy += (INT) pButton[nId].nDy - (INT) y0;
@@ -2982,7 +2990,11 @@ BOOL InitKML(LPCTSTR szFilename, BOOL bNoLog)
 	}
 
 	KmlTrace("Load: applying skin geometry and painting");
+#ifdef EMUPLUS_PORT_WEB
+	if (!FaceApplyKML(szPath,pButton,&nButtons,&nScaleMul,&nScaleDiv)) goto quit;
+#else
 	if (!FaceApplyKML(szFilename,pButton,&nButtons,&nScaleMul,&nScaleDiv)) goto quit;
+#endif
 	if (FaceSkinActive())
 	{
 		UINT i;

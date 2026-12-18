@@ -26,6 +26,12 @@ static volatile BOOL bStarted = FALSE;
 static volatile DWORD dwTimerRun = 0;		// current timer run, TimeProc() gets it as dwUser
 
 static WORD  wCnt = 0;						// cycle counter for timing
+#ifdef EMUPLUS_PORT_WEB_COOP
+#include "emu-web-timer.h"
+#endif
+#ifdef EMUPLUS_PORT_WEB
+
+#endif
 static DWORD dwRefTime = 0;					// timestamp of 0 reference
 
 VOID SetHPTime(VOID)						// set date and time
@@ -106,6 +112,10 @@ static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_
 
 	if (uEventId == 0) return;				// illegal EventId
 
+#ifdef EMUPLUS_PORT_WEB_COOP
+	if (!Chipset.Shutdn || !WebTimerStep(TRUE,&bSReq,&bWke))
+		goto reschedule;
+#else
 	bSReq = FALSE;							// no service request
 
 	// initialize decrement register belonging to the 1LF3 chips
@@ -171,6 +181,10 @@ static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_
 		}
 	}
 
+#endif
+#ifdef EMUPLUS_PORT_WEB
+
+#endif
 	ChangeBit(&Chipset.SREQ,0x01,bSReq);	// update service request of timer
 
 	// cpu sleeping and T -> Wake Up
@@ -181,6 +195,10 @@ static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_
 	}
 
 	// calculate the delay for the next loop (timer frequency is 512Hz)
+#ifdef EMUPLUS_PORT_WEB_COOP
+reschedule:
+	uDelay = 4;							// elapsed ticks are applied in a batch
+#else
 	dwTime = timeGetTime();					// the actual time stamp
 	if (wCnt++ == 0)						// new reference time
 	{
@@ -200,6 +218,7 @@ static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_
 			uDelay = 1;						// 1 ms minimum delay
 		}
 	}
+#endif
 	VERIFY(timeSetEvent(uDelay,0,(LPTIMECALLBACK)&TimeProc,dwUser,TIME_ONESHOT));
 	return;
 	UNREFERENCED_PARAMETER(uMsg);
@@ -217,6 +236,9 @@ VOID StartTimers(VOID)
 		VERIFY(hEvent = CreateEvent(NULL,FALSE,FALSE,NULL));
 	}
 
+#ifdef EMUPLUS_PORT_WEB_COOP
+	WebTimerStart();
+#endif
 	wCnt = 0;								// create new reference time
 	++dwTimerRun;							// new run, before the timer is flagged running
 	bStarted = TRUE;						// flag timer running

@@ -4,7 +4,7 @@
 
 #include "TERMINAL.H"
 
-#if defined _WIN32 || defined __ANDROID__
+#if defined _WIN32 || defined EMUPLUS_PORT
 enum { HPIL_VIDEO_OFF, HPIL_VIDEO_FIRST, HPIL_VIDEO_LAST };
 void HpilVideoInit(void);
 void HpilVideoDetach(void);

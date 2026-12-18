@@ -29,7 +29,17 @@
 #include "kml.h"
 #include "SCALE.H"
 #include "scalewin.h"
+#ifdef EMUPLUS_PORT_WEB
+#include "annunc.h"
+
+#else
 #include "ANNUNC.H"
+#endif
+#ifdef EMUPLUS_PORT_WEB
+#include "emscripten/face-annunciator.h"
+extern jobject bitmapMainScreen;
+extern AndroidBitmapInfo androidBitmapInfo;
+#endif
 
 #define ROP_PSDPxax 0x00B8074A				// ternary ROP
 
@@ -351,24 +361,69 @@ static VOID RedrawRect(const RECT *rc)
 //#
 //################
 
+#ifdef EMUPLUS_PORT_WEB
+BOOL WebFaceAnnunciators(VOID)
+{
+	if (!Chipset.bSlave) return FALSE;
+	for (UINT i = 0; i < ARRAYSIZEOF(pAnnunciator); ++i)
+		if (pAnnunciator[i].nCx && ModeOf(i) != SCALE_MODE_TRANSPARENT) return FALSE;
+	return TRUE;
+}
+
+VOID PaintWebFaceAnnunciators(VOID)
+{
+	BITMAP atlas;
+	void *pixels;
+	HDC source = hAnnunDC != NULL ? hAnnunDC : hMainDC;
+	if (!GetObject(GetCurrentObject(source,OBJ_BITMAP),sizeof(atlas),&atlas) ||
+	    atlas.bmBitsPixel != 32 ||
+	    AndroidBitmap_lockPixels(NULL,bitmapMainScreen,&pixels) < 0) return;
+	for (UINT i = 0; i < ARRAYSIZEOF(pAnnunciator); ++i)
+		if (IsShown(i))
+			emuBlendFaceAnnunciator(pixels,&androidBitmapInfo,&atlas,&pAnnunciator[i],dwAnnInk[i],
+			                         nBackgroundX,nBackgroundY,!FaceSkinActive());
+	AndroidBitmap_unlockPixels(NULL,bitmapMainScreen);
+}
+#endif
+#ifdef EMUPLUS_PORT_WEB
+
+#endif
 // The display code reports annunciator nId: bSet says that the calculator
 // has set it, bLit that the display shows something, and dwColor is the ink
 // of a transparent one.  Its rectangle is brought up to date.
 VOID DrawAnnunciatorFixed(UINT nId,BOOL bSet,BOOL bLit,DWORD dwColor)
 {
 	RECT rc;
+#ifdef EMUPLUS_PORT_WEB
+	BOOL bChanged;
+#endif
 
 	if (nId >= ARRAYSIZEOF(pAnnunciator)) return;
 
 	// the display task reports while the window may be being drawn
 	EnterCriticalSection(&csGDILock);
 	{
+#ifdef EMUPLUS_PORT_WEB
+		const BOOL bWasShown = IsShown(nId);
+		const DWORD dwWasInk = dwAnnInk[nId];
+#endif
 		bAnnSet[nId] = bSet;
 		bAnnLit[nId] = bLit;
 		dwAnnInk[nId] = dwColor;
+#ifdef EMUPLUS_PORT_WEB
+		bChanged = IsShown(nId) != bWasShown || (bWasShown && dwColor != dwWasInk);
+#endif
 	}
 	LeaveCriticalSection(&csGDILock);
 
+#ifdef EMUPLUS_PORT_WEB
+	if (WebFaceAnnunciators())
+	{
+		// Nothing is drawn here: the next frame paints the whole face.
+		if (bChanged) emuInvalidateScreen();
+		return;
+	}
+#endif
 	if (pAnnunciator[nId].nCx == 0 || pAnnunciator[nId].nCy == 0) return;	// not defined
 
 	SetRect(&rc,

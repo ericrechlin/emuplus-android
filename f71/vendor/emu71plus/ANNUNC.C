@@ -29,13 +29,22 @@
 #include "kml.h"
 #include "SCALE.H"
 #include "scalewin.h"
-#include "ANNUNC.H"
+#ifdef EMUPLUS_PORT_WEB
+#include "annunc.h"
 
-#ifdef __ANDROID__
+#else
+#include "ANNUNC.H"
+#endif
+#ifdef EMUPLUS_PORT_WEB
+#include "emscripten/face-annunciator.h"
+extern jobject bitmapMainScreen;
+extern AndroidBitmapInfo androidBitmapInfo;
+#endif
+
+#ifdef EMUPLUS_PORT_ANDROID
 #include "win32-layer.h"
 extern BOOL FaceSkinActive(void);
 #endif
-
 #define ROP_PSDPxax 0x00B8074A				// ternary ROP
 
 // The annunciators as the display code last reported them
@@ -279,28 +288,26 @@ static VOID PaintAnnunciator(UINT i)
 	return;
 }
 
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 extern void draw(void);
 extern void mainViewUpdateCallback(void);
-extern DWORD AndroidAnnunciatorInk(UINT i, DWORD ink);	// android-terminal.c: the ink of the Large Screen
 
 /* Fixed Adaptive faces have their annunciator coverage in the main face atlas.
    Paint them on the same context as the LCD, before the pressed keys. */
 BOOL AndroidPaintFaceAnnunciators(HDC target)
 {
-    if (!FaceSkinActive()) return FALSE;
-    HDC atlas = hAnnunDC != NULL ? hAnnunDC : hMainDC;
-    for (UINT i = 0; i < ARRAYSIZEOF(pAnnunciator); ++i)
-    {
-        if (!IsShown(i)) continue;
-        const KmlAnnunciator *indicator = &pAnnunciator[i];
-        AndroidBlendFaceMask(target,atlas,indicator->nOx,indicator->nOy,
-                             indicator->nCx,indicator->nCy,indicator->nDx,indicator->nDy,AndroidAnnunciatorInk(i,dwAnnInk[i]));
-    }
-    return TRUE;
+	if (!FaceSkinActive()) return FALSE;
+	HDC atlas = hAnnunDC != NULL ? hAnnunDC : hMainDC;
+	for (UINT i = 0; i < ARRAYSIZEOF(pAnnunciator); ++i)
+	{
+		if (!IsShown(i)) continue;
+		const KmlAnnunciator *indicator = &pAnnunciator[i];
+		AndroidBlendFaceMask(target,atlas,indicator->nOx,indicator->nOy,
+		                     indicator->nCx,indicator->nCy,indicator->nDx,indicator->nDy,dwAnnInk[i]);
+	}
+	return TRUE;
 }
 #endif
-
 // Grow rc to hold whole the rectangles of the annunciators that are shown in
 // it, and of those that are shown in what it grows to: an annunciator is
 // painted whole, over the artwork under all of it, and so is everything that
@@ -380,14 +387,43 @@ static VOID RedrawRect(const RECT *rc)
 //#
 //################
 
+#ifdef EMUPLUS_PORT_WEB
+BOOL WebFaceAnnunciators(VOID)
+{
+	if (!FaceSkinActive()) return FALSE;
+	for (UINT i = 0; i < ARRAYSIZEOF(pAnnunciator); ++i)
+		if (pAnnunciator[i].nCx && ModeOf(i) != SCALE_MODE_TRANSPARENT) return FALSE;
+	return TRUE;
+}
+
+// The face atlas stores the grayscale glyph coverage used by the browser frame.
+VOID PaintWebFaceAnnunciators(VOID)
+{
+	BITMAP atlas;
+	void *pixels;
+	if (!GetObject(GetCurrentObject(hMainDC,OBJ_BITMAP),sizeof(atlas),&atlas) ||
+	    atlas.bmBitsPixel != 32 ||
+	    AndroidBitmap_lockPixels(NULL,bitmapMainScreen,&pixels) < 0) return;
+	for (UINT i = 0; i < ARRAYSIZEOF(pAnnunciator); ++i)
+		if (IsShown(i))
+			emuBlendFaceAnnunciator(pixels,&androidBitmapInfo,&atlas,&pAnnunciator[i],dwAnnInk[i],0,0,FALSE);
+	AndroidBitmap_unlockPixels(NULL,bitmapMainScreen);
+}
+#endif
+#ifdef EMUPLUS_PORT_WEB
+
+#endif
 // The display code reports annunciator nId: bSet says that the calculator
 // has set it, bLit that the display shows something, and dwColor is the ink
 // of a transparent one.  Its rectangle is brought up to date.
 VOID DrawAnnunciatorFixed(UINT nId,BOOL bSet,BOOL bLit,DWORD dwColor)
 {
 	RECT rc;
-#ifdef __ANDROID__
-    BOOL different;
+#ifdef EMUPLUS_PORT_WEB
+	BOOL bChanged;
+#endif
+#ifdef EMUPLUS_PORT_ANDROID
+	BOOL different;
 #endif
 
 	if (nId >= ARRAYSIZEOF(pAnnunciator)) return;
@@ -395,18 +431,44 @@ VOID DrawAnnunciatorFixed(UINT nId,BOOL bSet,BOOL bLit,DWORD dwColor)
 	// the display task reports while the window may be being drawn
 	EnterCriticalSection(&csGDILock);
 	{
-#ifdef __ANDROID__
-        different = bAnnSet[nId] != bSet || bAnnLit[nId] != bLit || dwAnnInk[nId] != dwColor;
+#ifdef EMUPLUS_PORT_WEB
+		const BOOL bWasShown = IsShown(nId);
+		const DWORD dwWasInk = dwAnnInk[nId];
+#endif
+#ifdef EMUPLUS_PORT_ANDROID
+		different = bAnnSet[nId] != bSet || bAnnLit[nId] != bLit || dwAnnInk[nId] != dwColor;
 #endif
 		bAnnSet[nId] = bSet;
 		bAnnLit[nId] = bLit;
 		dwAnnInk[nId] = dwColor;
+#ifdef EMUPLUS_PORT_WEB
+		bChanged = IsShown(nId) != bWasShown || (bWasShown && dwColor != dwWasInk);
+#endif
 	}
 	LeaveCriticalSection(&csGDILock);
 
+#ifdef EMUPLUS_PORT_WEB
+	if (WebFaceAnnunciators())
+	{
+		// Nothing is drawn here: the next frame paints the whole face.
+		if (bChanged) emuInvalidateScreen();
+		return;
+	}
+#endif
 	if (pAnnunciator[nId].nCx == 0 || pAnnunciator[nId].nCy == 0) return;	// not defined
+#ifdef EMUPLUS_PORT_ANDROID
+	if (FaceSkinActive())
+	{
+		if (different)
+		{
+			draw();
+			mainViewUpdateCallback();
+		}
+		return;
+	}
+#endif
 
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
     if (FaceSkinActive())
     {
         if (different)

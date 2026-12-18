@@ -275,7 +275,7 @@ VOID WriteLastDocument(LPCTSTR szFilename)
 	return;
 }
 
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 // The settings of the Windows program that the Android app keeps in memory
 // (android-loadprog.c): the HP-IL drives of the Large Screen, which the Java
 // side seeds and saves
@@ -285,7 +285,7 @@ extern VOID AndroidSettingPut(LPCTSTR section, LPCTSTR key, LPCTSTR value);
 
 VOID ReadSettingsString(LPCTSTR lpszSection, LPCTSTR lpszEntry, LPCTSTR lpDefault, LPTSTR lpData, DWORD dwSize)
 {
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 	AndroidSettingGet(lpszSection,lpszEntry,lpDefault,lpData,dwSize);
 #else
 	ReadString(lpszSection,lpszEntry,lpDefault,lpData,dwSize);
@@ -295,7 +295,7 @@ VOID ReadSettingsString(LPCTSTR lpszSection, LPCTSTR lpszEntry, LPCTSTR lpDefaul
 
 VOID WriteSettingsString(LPCTSTR lpszSection, LPCTSTR lpszEntry, LPTSTR lpData)
 {
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 	AndroidSettingPut(lpszSection,lpszEntry,lpData);
 #else
 	WriteString(lpszSection,lpszEntry,lpData);
@@ -305,7 +305,7 @@ VOID WriteSettingsString(LPCTSTR lpszSection, LPCTSTR lpszEntry, LPTSTR lpData)
 
 INT ReadSettingsInt(LPCTSTR lpszSection, LPCTSTR lpszEntry, INT nDefault)
 {
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 	TCHAR sz[32], def[32];
 
 	sprintf(def,"%d",nDefault);
@@ -318,7 +318,7 @@ INT ReadSettingsInt(LPCTSTR lpszSection, LPCTSTR lpszEntry, INT nDefault)
 
 VOID WriteSettingsInt(LPCTSTR lpszSection, LPCTSTR lpszEntry, INT nValue)
 {
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 	TCHAR sz[32];
 
 	sprintf(sz,"%d",nValue);

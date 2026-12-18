@@ -1,12 +1,12 @@
 diff --git a/HPIL.C b/HPIL.C
-index 724baae..27d9e82 100644
+index ecf5f8f..45b5876 100644
 --- a/HPIL.C
 +++ b/HPIL.C
 @@ -15,6 +15,9 @@
  #include "hpil.h"
  #include "HPILVID.H"
  #include "HPILDISK.H"
-+#ifdef __ANDROID__
++#ifdef EMUPLUS_PORT_ANDROID
 +#include "android-hpil.h"
 +#endif
  
@@ -16,7 +16,7 @@ index 724baae..27d9e82 100644
  	bDisplayDevice = bDisplayGivenUp = FALSE;	// the calculator starts with its own display device
  	HpilVideoInit();						// the video device of the loop inside Emu71+ (HPILVID.C)
  	HpilDiskInit();							// internal HP-IL disc drives (HPILDISK.C)
-+#ifdef __ANDROID__
++#ifdef EMUPLUS_PORT_ANDROID
 +	HpilDoslinkInit();						// DOSLINK on the loop (android-doslink.cpp)
 +#endif
  	InitializeCriticalSection(&pMem->csLock);
@@ -26,7 +26,7 @@ index 724baae..27d9e82 100644
  	SetEvent(pMem->hOutGetEvent);
  	TcpCloseSvr(&pMem->sTcp);				// close TCP/IP server
  	HpilDiskShutdown();						// commit drive journals and close images (HPILDISK.C)
-+#ifdef __ANDROID__
++#ifdef EMUPLUS_PORT_ANDROID
 +	HpilDoslinkShutdown();					// close the streams of DOSLINK
 +#endif
  	if (pMem->hIoEvent)

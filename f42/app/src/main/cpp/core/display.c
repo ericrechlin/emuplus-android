@@ -148,6 +148,53 @@ static VOID UpdateDisplayClamshell(VOID);
 static VOID UpdateDisplayPioneer(VOID);
 static VOID UpdateDisplaySacajawea(VOID);
 static VOID UpdateDisplayBert(VOID);
+#ifdef EMUPLUS_PORT_WEB
+
+#endif
+#ifdef EMUPLUS_PORT_WEB
+// The LCD callback can run much faster than the emulated display changes.
+static BOOL sacaDisplayValid;
+static BYTE sacaDisplayRam[PROW_END + 1];
+static BYTE sacaDisplayControl, sacaDisplayContrast;
+
+typedef struct {
+	BYTE master[MDISP_END - MDISP_BEGIN + 1];
+	BYTE slave[SDISP_END - SDISP_BEGIN + 1];
+	BYTE control, contrast, syncError;
+} ClamshellDisplay;
+
+static BOOL clamshellDisplayValid;
+static ClamshellDisplay clamshellDisplay;
+
+static BOOL ReadClamshellDisplay(VOID)
+{
+	ClamshellDisplay next;
+	CopyMemory(next.master,Chipset.IORam + MDISP_BEGIN,sizeof(next.master));
+	CopyMemory(next.slave,ChipsetS.IORam + SDISP_BEGIN,sizeof(next.slave));
+	next.control = Chipset.IORam[DSPCTL] & (DON | CONT4);
+	next.contrast = Chipset.IORam[CONTRAST];
+	next.syncError = ChipsetS.bLcdSyncErr != 0;
+	if (clamshellDisplayValid && !memcmp(&next,&clamshellDisplay,sizeof(next))) return FALSE;
+	clamshellDisplay = next;
+	clamshellDisplayValid = TRUE;
+	return TRUE;
+}
+
+static BOOL ReadSacaDisplay(VOID)
+{
+	BYTE ram[sizeof(sacaDisplayRam)];
+	BYTE control = Chipset.IORam[DSPCTL] & DON;
+	BYTE contrast = Chipset.IORam[CONTRAST];
+	CopyMemory(ram, Chipset.IORam, sizeof(ram));
+	if (sacaDisplayValid && control == sacaDisplayControl && contrast == sacaDisplayContrast &&
+		!memcmp(ram, sacaDisplayRam, sizeof(ram))) return FALSE;
+	CopyMemory(sacaDisplayRam, ram, sizeof(ram));
+	sacaDisplayControl = control;
+	sacaDisplayContrast = contrast;
+	sacaDisplayValid = TRUE;
+	return TRUE;
+}
+#endif
 
 //
 // calculate size of Bert LCD bitmap from KML script settings
@@ -250,6 +297,9 @@ static VOID SetBkBitmap(VOID)
 
 	EnterCriticalSection(&csGDILock);
 	{
+#ifdef EMUPLUS_PORT_WEB
+		sacaDisplayValid = FALSE;
+#endif
 		// get original background from bitmap
 		BitBlt(hBmpBkDC, 0, 0, nLcdXSize, nLcdYSize, hMainDC, nLcdX, nLcdY, SRCCOPY);
 
@@ -356,6 +406,9 @@ static VOID UpdateContrastLewis(VOID)
 	// update palette information
 	EnterCriticalSection(&csGDILock);		// asynchronous display update!
 	{
+#ifdef EMUPLUS_PORT_WEB
+		clamshellDisplayValid = FALSE;
+#endif
 		// display on and background contrast defined?
 		if (bOn && dwKMLColor[byContrast+32] != I)
 		{
@@ -828,6 +881,9 @@ BOOL CreateAnnunBitmap(LPCTSTR szFilename)
 //
 BOOL CreateAnnunBitmapFromMain(VOID)
 {
+#ifdef EMUPLUS_PORT_WEB
+	if (FaceSkinActive() && WebFaceAnnunciators()) return TRUE;
+#endif
 	BITMAPINFO bmi;
 	LPDWORD pdwData, pdwRGBPixel;
 	BYTE    byLuminanceMin, byLuminanceMax, byLuminanceMean;
@@ -1213,16 +1269,41 @@ static VOID UpdateDisplayClamshell(VOID)
 	INT   x0,y0;
 	BYTE  *p,byContrast;
 
+#ifdef EMUPLUS_PORT_WEB
+#ifdef EMUPLUS_PORT_WEB
+	BYTE control = clamshellDisplay.control;
+	BYTE contrast = clamshellDisplay.contrast;
+	const BYTE *master = clamshellDisplay.master;
+	const BYTE *slave = clamshellDisplay.slave;
+	BOOL syncError = clamshellDisplay.syncError;
+#else
+	BYTE control = Chipset.IORam[DSPCTL];
+	BYTE contrast = Chipset.IORam[CONTRAST];
+	const BYTE *master = Chipset.IORam + MDISP_BEGIN;
+	const BYTE *slave = ChipsetS.IORam + SDISP_BEGIN;
+	BOOL syncError = ChipsetS.bLcdSyncErr;
+#endif
+	BOOL bOn = (control & DON) != 0;
+#else
 	BOOL bOn = (Chipset.IORam[DSPCTL] & DON) != 0;
+#endif
 
 	// when display is on fetch contrast value
+#ifdef EMUPLUS_PORT_WEB
+	byContrast = bOn ? ((control & CONT4) << 3) | contrast : 0;
+#else
 	byContrast = (bOn)
 			   ? ((Chipset.IORam[DSPCTL] & CONT4) << 3) | Chipset.IORam[CONTRAST]
 			   : 0;
+#endif
 
 	ZeroMemory(pbyMask, bmiLcd.Lcd_bmih.biWidth * -bmiLcd.Lcd_bmih.biHeight);
 
+#ifdef EMUPLUS_PORT_WEB
+	if (bOn && dwKMLColor[byContrast] != I)
+#else
 	if ((Chipset.IORam[DSPCTL]&DON) != 0 && dwKMLColor[byContrast] != I)
+#endif
 	{
 		// scan complete display area of master
 		for (d = MDISP_BEGIN; d <= MDISP_END; ++d)
@@ -1235,7 +1316,11 @@ static VOID UpdateDisplayClamshell(VOID)
 			p = pbyMask + (y0*LCD_ROW*nLcdyZoom + x0)*nLcdZoom;
 
 			// write pixel zoom independent
+#ifdef EMUPLUS_PORT_WEB
+			WritePixel(p,master[d-MDISP_BEGIN]);
+#else
 			WritePixel(p,Chipset.IORam[d]);
+#endif
 		}
 
 		// scan complete display area of slave
@@ -1249,7 +1334,11 @@ static VOID UpdateDisplayClamshell(VOID)
 			p = pbyMask + (y0*LCD_ROW*nLcdyZoom + x0)*nLcdZoom;
 
 			// write pixel zoom independent
+#ifdef EMUPLUS_PORT_WEB
+			WritePixel(p,(BYTE)(syncError ? 0xF : slave[d-SDISP_BEGIN]));
+#else
 			WritePixel(p,(BYTE)(ChipsetS.bLcdSyncErr ? 0xF : ChipsetS.IORam[d]));
+#endif
 		}
 	}
 
@@ -1322,7 +1411,20 @@ static VOID UpdateDisplaySacajawea(VOID)
 		// set mask bitmap to background
 		VERIFY(PatBlt(hLcdDC, 0, 0, nLcdXSize, nLcdYSize, WHITENESS));
 
+#ifdef EMUPLUS_PORT_WEB
+#ifdef EMUPLUS_PORT_WEB
+		const BYTE *ram = sacaDisplayRam;
+		BOOL on = sacaDisplayControl != 0;
+		BYTE contrast = sacaDisplayContrast;
+#else
+		const BYTE *ram = Chipset.IORam;
+		BOOL on = (ram[DSPCTL] & DON) != 0;
+		BYTE contrast = ram[CONTRAST];
+#endif
+		if (on && dwKMLColor[contrast] != I)
+#else
 		if ((Chipset.IORam[DSPCTL]&DON) != 0 && dwKMLColor[Chipset.IORam[CONTRAST]] != I)
+#endif
 		{
 			DWORD d;
 
@@ -1335,13 +1437,24 @@ static VOID UpdateDisplaySacajawea(VOID)
 				const UINT nByteNo = d >> 1;
 
 				// get column content
+#ifdef EMUPLUS_PORT_WEB
+				WORD w;
+				CopyMemory(&w, ram + d, sizeof(w));
+#else
 				const WORD w = *(WORD *) &Chipset.IORam[d];
+#endif
 
 				// translate pixel column over row driver table
 				for (nValue = 0, i = PROW_END - 1; i >= PROW_START; i -= 2)
 				{
+#ifdef EMUPLUS_PORT_WEB
+					WORD c;
+					CopyMemory(&c, ram + i, sizeof(c));
+					nValue = (nValue << 1) | (!!(w & c));
+#else
 					const WORD c = (w & *(WORD *) &Chipset.IORam[i]);
 					nValue = (nValue << 1) | (!!c);
+#endif
 				}
 
 				// column pixel
@@ -1471,7 +1584,22 @@ static VOID UpdateDisplayBert(VOID)
 VOID UpdateMainDisplay(VOID)
 {
 	_ASSERT(UpdateDisplayMem);				// function not initialized
+#ifdef EMUPLUS_PORT_WEB
+	if (UpdateDisplayMem == UpdateDisplaySacajawea || UpdateDisplayMem == UpdateDisplayClamshell)
+	{
+		EnterCriticalSection(&csGDILock);
+		BOOL changed = UpdateDisplayMem == UpdateDisplaySacajawea ? ReadSacaDisplay() : ReadClamshellDisplay();
+		if (changed) UpdateDisplayMem();
+		LeaveCriticalSection(&csGDILock);
+		if (!changed) return;
+	}
+	else
+#endif
+#ifdef EMUPLUS_PORT_WEB
+		UpdateDisplayMem();					// update display memory
+#else
 	UpdateDisplayMem();						// update display memory
+#endif
 
 	if (ScaleIsActive())					// resizable window
 	{
@@ -1552,6 +1680,9 @@ VOID StopDisplay(VOID)
 	{
 		EnterCriticalSection(&csGDILock);	// solving NT GDI problems
 		{
+#ifdef EMUPLUS_PORT_WEB
+			clamshellDisplayValid = FALSE;
+#endif
 			if (nCurrentHardware == HDW_BERT) ZeroMemory(wBertDigits,sizeof(wBertDigits));
 			// get original background from bitmap
 			BitBlt(hLcdDC, 0, 0, nLcdXSize, nLcdYSize, hMainDC, nLcdX, nLcdY, SRCCOPY);

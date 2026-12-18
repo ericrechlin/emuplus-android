@@ -1,5 +1,5 @@
 diff --git a/SCALEWIN.H b/SCALEWIN.H
-index 0b59c69..35836f2 100644
+index 0b59c69..d92c868 100644
 --- a/SCALEWIN.H
 +++ b/SCALEWIN.H
 @@ -29,7 +29,7 @@ BOOL ScaleLcdShown(void);						// FALSE: the window shows the HP-IL video device
@@ -7,7 +7,7 @@ index 0b59c69..35836f2 100644
  // (FACE.C) from the copy SCALEWIN.C keeps
  #define WM_SCALE_VIDEO	(WM_APP + 48)		// HPILVID.C posts it: the screen changed
 -#ifdef _WIN32
-+#if defined _WIN32 || defined __ANDROID__
++#if defined _WIN32 || defined EMUPLUS_PORT_ANDROID
  void ScaleTerminalMenu(HMENU menu);
  BOOL ScaleTerminalCommand(UINT id);
  BOOL ScaleTerminalDosKeyboard(void);

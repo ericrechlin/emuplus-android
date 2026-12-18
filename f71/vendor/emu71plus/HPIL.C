@@ -15,7 +15,7 @@
 #include "hpil.h"
 #include "HPILVID.H"
 #include "HPILDISK.H"
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 #include "android-hpil.h"
 #endif
 
@@ -121,7 +121,7 @@ static VOID CreateHpilThread(PHPILMEM pMem)
 	bDisplayDevice = bDisplayGivenUp = FALSE;	// the calculator starts with its own display device
 	HpilVideoInit();						// the video device of the loop inside Emu71+ (HPILVID.C)
 	HpilDiskInit();							// internal HP-IL disc drives (HPILDISK.C)
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 	HpilDoslinkInit();						// DOSLINK on the loop (android-doslink.cpp)
 #endif
 	InitializeCriticalSection(&pMem->csLock);
@@ -194,7 +194,7 @@ static VOID DestroyHpilThread(PHPILMEM pMem)
 	SetEvent(pMem->hOutGetEvent);
 	TcpCloseSvr(&pMem->sTcp);				// close TCP/IP server
 	HpilDiskShutdown();						// commit drive journals and close images (HPILDISK.C)
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 	HpilDoslinkShutdown();					// close the streams of DOSLINK
 #endif
 	if (pMem->hIoEvent)
@@ -564,6 +564,15 @@ static VOID WriteIOHpilMem(HANDLE h,BYTE *a,DWORD d,LPDWORD ps)
 	LeaveCriticalSection(&((PHPILMEM) h)->csLock);
 
 	_ASSERT(((PHPILMEM) h)->hIoEvent != NULL);
+#ifdef EMUPLUS_PORT_WEB
+	if (((PHPILMEM) h)->hIoThread != NULL)
+	{
+		ResetEvent(((PHPILMEM) h)->hAckEvent);
+		SetEvent(((PHPILMEM) h)->hIoEvent);		// wake up I/O processor thread
+		VERIFY(WaitForSingleObject(((PHPILMEM) h)->hAckEvent,INFINITE) == WAIT_OBJECT_0);
+		return;
+	}
+#endif
 	SetEvent(((PHPILMEM) h)->hIoEvent);		// wake up I/O processor thread
 	return;
 }

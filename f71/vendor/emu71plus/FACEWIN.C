@@ -18,6 +18,9 @@
 //   (at your option) any later version.  It comes without any warranty.
 //
 
+#ifdef EMUPLUS_PORT_WEB
+#include "emscripten/web-cache.h"
+#endif
 #include "pch.h"
 #include "resource.h"
 #include "scaleemu.h"
@@ -56,6 +59,12 @@ typedef struct {
 	KmlAnnunciator ann[ARRAYSIZEOF(pAnnunciator)];
 	INT keyOf[256];
 	RECT cover[256];
+#ifdef EMUPLUS_PORT_WEB
+	np_face_layout layout;
+	ScalePixel *pixels;
+	INT atlasHeight;
+	BOOL pressedTile[256];
+#endif
 } FaceSkin;
 
 static FaceSkin skins[2], *shown = &skins[0], *other = &skins[1];
@@ -74,6 +83,11 @@ static TerminalStyle terminalStyle;
 static UINT terminalCrop[3], terminalBottomRim, terminalTopCrop;
 static INT nTermCols, nTermRows;				// the cells of the screen it shows
 static TCHAR orientationKey[16];
+#ifdef EMUPLUS_PORT_WEB
+static TCHAR faceScript[MAX_PATH];
+static INT faceScaleMul, faceScaleDiv;
+static BOOL alternateReady;
+#endif
 
 //################
 //#
@@ -450,6 +464,9 @@ VOID FaceFree(VOID)
 	sFrameFace = NULL;
 	for (int i = 0; i < 2; ++i)
 	{
+#ifdef EMUPLUS_PORT_WEB
+		np_face_layout_free(&skins[i].layout);
+#endif
 		np_face_free(skins[i].face);
 		if (skins[i].bitmap) DeleteObject(skins[i].bitmap);
 	}
@@ -464,6 +481,9 @@ VOID FaceFree(VOID)
 	shown = &skins[0];
 	other = &skins[1];
 	liveButtons = NULL;
+#ifdef EMUPLUS_PORT_WEB
+	alternateReady = FALSE;
+#endif
 	bFaceFailed = bFacePixelsInvalid = compact = terminal = FALSE;
 	sPixelRatio.mul = sPixelRatio.div = 0;
 	return;
@@ -481,7 +501,11 @@ static VOID FaceFormat(char *szText, INT nSize, const char *szFormat, ...)
 	return;
 }
 
+#ifdef EMUPLUS_PORT_WEB
+static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, INT scaleMul, INT scaleDiv, LPCTSTR filename, BOOL raster)
+#else
 static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, INT scaleMul, INT scaleDiv)
+#endif
 {
 	KmlButton *pButton = skin->button;
 	FaceTile aKey[256], aAnn[ARRAYSIZEOF(pAnnunciator)];
@@ -494,7 +518,11 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
 	UINT nOut, i, n;
 	INT nKeys, k, code, cols, rows, y, g;
 	INT nMul = 1, nDiv = 1;
+#ifdef EMUPLUS_PORT_WEB
+	INT nPicW, nPicH, nFaceH, nZoomX, nZoomY, designW, designH, renderLevel = 1;
+#else
 	INT nPicW, nPicH, nFaceH, nZoomX, nZoomY, designW, designH;
+#endif
 	INT nX = 0, nY, nRow, nTile = 1;
 	bool bDown;
 	HBITMAP hBitmap;
@@ -532,8 +560,17 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
 			return FALSE;
 		}
 		// Use one artwork scale, large enough for the new matrix on both axes.
+#ifdef EMUPLUS_PORT_WEB
+		if (sPixelRatio.mul == 1 && sPixelRatio.div == 1)
+			renderLevel = max(nZoomX,nZoomY);
+#endif
+#ifdef EMUPLUS_PORT_WEB
+		scaleX = ScaleRatioMake(renderLevel * sPixelRatio.mul,nZoomX);
+		scaleY = ScaleRatioMake(renderLevel * sPixelRatio.div,nZoomY);
+#else
 		scaleX = ScaleRatioMake(sPixelRatio.mul,nZoomX);
 		scaleY = ScaleRatioMake(sPixelRatio.div,nZoomY);
+#endif
 		artScale = ScaleRatioCmp(scaleX,scaleY) > 0 ? scaleX : scaleY;
 	}
 
@@ -577,7 +614,11 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
 	if (sPixelRatio.mul)
 	{
 		// The fixed-window DIB also uses whole dots at the selected aspect.
+#ifdef EMUPLUS_PORT_WEB
+		INT level = ScaleMulDiv(renderLevel,nMul,nDiv);
+#else
 		INT level = ScaleMulDiv(1,nMul,nDiv);
+#endif
 		INT fitX = nZoomX / sPixelRatio.mul;
 		INT fitY = nZoomY / sPixelRatio.div;
 
@@ -703,15 +744,57 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
 		goto fail;
 	}
 
+#ifdef EMUPLUS_PORT_WEB
+	// The alternate's geometry is enough to offer rotation on the web.
+	if (!raster)
+	{
+		skin->count = nButtons;
+		np_face_layout_free(&layout);
+		return TRUE;
+	}
+
+#endif
+#ifdef EMUPLUS_PORT_WEB
+	{
+		ZeroMemory(&bmi,sizeof(bmi));
+		bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+		bmi.bmiHeader.biWidth = nPicW;
+		bmi.bmiHeader.biHeight = nPicH;
+		bmi.bmiHeader.biPlanes = 1;
+		bmi.bmiHeader.biBitCount = 32;
+		bmi.bmiHeader.biCompression = BI_RGB;
+		hBitmap = CreateDIBSection(hWindowDC,&bmi,DIB_RGB_COLORS,&pvBits,NULL,0);
+		if (hBitmap == NULL || pvBits == NULL)
+		{
+			if (hBitmap != NULL) DeleteObject(hBitmap);
+			KmlLog(_T("Cannot make the picture of the face."));
+			goto fail;
+		}
+		if (emuLoadFacePixels(filename,skin == &skins[1],nPicW,nPicH,pvBits))
+		{
+			skin->bitmap = hBitmap;
+			skin->count = nButtons;
+			skin->layout = layout;
+			skin->pixels = pvBits;
+			skin->atlasHeight = nPicH;
+			return TRUE;
+		}
+	}
+#endif
 	// The picture: the face, then the strip
 	n = (UINT) nPicW * nPicH;
+#ifdef EMUPLUS_PORT_WEB
+	pix = (ScalePixel *) calloc(n, sizeof(*pix));
+#else
 	pix = (ScalePixel *) malloc((size_t) n * sizeof(*pix));
+#endif
 	tile = (ScalePixel *) malloc((size_t) nTile * sizeof(*tile));
 	if (pix == NULL || tile == NULL || !np_face_paint(skin->face,&layout,(uint32_t *) pix))
 	{
 		KmlLog(_T("Not enough memory for the picture of the face."));
 		goto oom;
 	}
+#ifndef EMUPLUS_PORT_WEB
 	for (i = 0; i < nButtons; ++i)
 	{
 		k = skin->keyOf[i];
@@ -723,9 +806,14 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
 			goto oom;
 		}
 		if (!bDown)								// no artwork of its own: half the brightness, as Nonpareil presses a key
+#ifdef EMUPLUS_PORT_WEB
+			for (n = 0; n < (UINT) box.w * box.h; ++n) tile[n] = (tile[n] & 0xff000000u) | ((tile[n] & 0xfefefeu) >> 1);
+#else
 			for (n = 0; n < (UINT) box.w * box.h; ++n) tile[n] = (tile[n] & 0xfefefe) >> 1;
+#endif
 		CopyTile(pix,nPicW,tile,box.w,box.h,aKey[i].x,aKey[i].y);
 	}
+#endif
 	for (i = 0; i < ARRAYSIZEOF(pAnnunciator); ++i)
 	{
 		if (skin->ann[i].nCx == 0) continue;
@@ -738,13 +826,22 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
 		for (n = 0; n < (UINT) skin->ann[i].nCx * skin->ann[i].nCy; ++n)
 		{
 			g = 255 - (INT) (tile[n] >> 24);
+#ifdef EMUPLUS_PORT_WEB
+			tile[n] = 0xff000000u | (ScalePixel) (g * 0x010101);
+#else
 			tile[n] = (ScalePixel) (g * 0x010101);
+#endif
 		}
 		CopyTile(pix,nPicW,tile,(INT) skin->ann[i].nCx,(INT) skin->ann[i].nCy,aAnn[i].x,aAnn[i].y);
 	}
+#ifdef EMUPLUS_PORT_WEB
+	for (n = 0; n < (UINT) nPicW * nPicH; ++n) pix[n] = (pix[n] & 0xff00ff00u) | ((pix[n] & 0xffu) << 16) | ((pix[n] >> 16) & 0xffu);	// premultiplied RGBA, as the canvas takes it
+#else
 	for (n = 0; n < (UINT) nPicW * nPicH; ++n) pix[n] &= 0xFFFFFF;	// opaque, as a pixel of a DIB
+#endif
 
 	// A 32 bit DIB section, bottom up, as the main bitmap of the script
+#ifndef EMUPLUS_PORT_WEB
 	ZeroMemory(&bmi,sizeof(bmi));
 	bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
 	bmi.bmiHeader.biWidth = nPicW;
@@ -759,14 +856,24 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
 		KmlLog(_T("Cannot make the picture of the face."));
 		goto oom;
 	}
+#endif
 	for (y = 0; y < nPicH; ++y)					// the last line of a bottom up DIB is the top one
 		CopyMemory((LPBYTE) pvBits + (size_t) (nPicH - 1 - y) * nPicW * sizeof(ScalePixel),
 				   pix + (size_t) y * nPicW,(size_t) nPicW * sizeof(ScalePixel));
+#ifdef EMUPLUS_PORT_WEB
+	emuRememberFacePixels(filename,skin == &skins[1],nPicW,nPicH,pvBits);
+#endif
 	skin->bitmap = hBitmap;
 
 	free(pix);
 	free(tile);
+	#ifdef EMUPLUS_PORT_WEB
+	skin->layout = layout;
+	skin->pixels = pvBits;
+	skin->atlasHeight = nPicH;
+#else
 	np_face_layout_free(&layout);
+#endif
 	skin->count = nButtons;
 	return TRUE;
 
@@ -821,21 +928,51 @@ BOOL FaceApplyKML(LPCTSTR filename, KmlButton *buttons, UINT *count, INT *mul, I
 	char error[512];
 
 	if (!shown->face) return !bFaceFailed;
+#ifdef EMUPLUS_PORT_WEB
+	if (bFacePixelsInvalid) return FALSE;
+	// The authored raster establishes the LCD's integer dot pitch and the
+	// positions of the annunciators. The web viewport scales the result.
+	if (!BuildSkin(shown,buttons,*count,*mul,*div,filename,TRUE)) return FALSE;
+#ifdef EMUPLUS_PORT_WEB
+	_tcscpy(faceScript,filename);
+	faceScaleMul = *mul;
+	faceScaleDiv = *div;
+	const BOOL rasterAlternate = FALSE;
+#else
+	const BOOL rasterAlternate = TRUE;
+#endif
+#else
 	if (bFacePixelsInvalid || !BuildSkin(shown,buttons,*count,*mul,*div)) return FALSE;
+#endif
 	if (other->face)
 	{
 		np_face_set_compact(other->face,compact);
 		if (!np_face_compatible(shown->face,other->face,error,sizeof(error)))
 			FaceText(error);
 		else if ((!compact || np_face_has_compact(other->face)) &&
+#ifdef EMUPLUS_PORT_WEB
+		         BuildSkin(other,shown->button,shown->count,*mul,*div,filename,rasterAlternate) &&
+#else
 		         BuildSkin(other,shown->button,shown->count,*mul,*div) &&
+#endif
 		         ((shown->width > shown->height && other->width < other->height) ||
 		          (shown->width < shown->height && other->width > other->height)) &&
 		         shown->zoomX == other->zoomX && shown->zoomY == other->zoomY)
 		{
 			ScaleSkinSettingsKey(filename,orientationKey);
 			ReadSettingsString(_T("Orientation"),orientationKey,_T(""),preference,ARRAYSIZEOF(preference));
+#ifdef EMUPLUS_PORT_WEB
+			alternateReady = TRUE;
+#endif
+#ifdef EMUPLUS_PORT_WEB
+			if (preference[0] == (other->width > other->height ? _T('L') : _T('P')))
+			{
+				if (rasterAlternate || BuildSkin(other,shown->button,shown->count,*mul,*div,filename,TRUE))
+					SwapSkins();
+			}
+#else
 			if (preference[0] == (other->width > other->height ? _T('L') : _T('P'))) SwapSkins();
+#endif
 		}
 		else
 		{
@@ -863,6 +1000,43 @@ BOOL FaceApplyKML(LPCTSTR filename, KmlButton *buttons, UINT *count, INT *mul, I
 	if (!bAllowScaling) *mul = *div = 0;
 	return TRUE;
 }
+#ifdef EMUPLUS_PORT_WEB
+
+#endif
+#ifdef EMUPLUS_PORT_WEB
+BOOL FacePreparePressedKey(UINT id)
+{
+	if (id >= shown->count || !shown->pixels) return FALSE;
+	if (shown->pressedTile[id]) return TRUE;
+	np_face_box box = KeyCover(&shown->layout,shown->keyOf[id]);
+	INT code;
+	bool authored;
+	np_face_key(shown->face,shown->keyOf[id],&code,&authored);
+	ScalePixel *tile = malloc((size_t)box.w * box.h * sizeof(*tile));
+	if (!tile) return FALSE;
+	BOOL ok = np_face_paint_key(shown->face,&shown->layout,code,box,(uint32_t *) tile);
+	if (ok)
+	{
+		// BuildSkin laid out this slot in the bottom-up DIB.
+		const KmlButton *button = &shown->button[id];
+		INT x0 = box.x + (INT)button->nDx - (INT)button->nOx;
+		INT y0 = box.y + (INT)button->nDy - (INT)button->nOy;
+		for (INT y = 0; y < box.h; ++y)
+		{
+			ScalePixel *dst = shown->pixels + (size_t)(shown->atlasHeight - 1 - y0 - y) * shown->width + x0;
+			for (INT x = 0; x < box.w; ++x)
+			{
+				ScalePixel pixel = tile[(size_t)y * box.w + x];
+				if (!authored) pixel = (pixel & 0xff000000u) | ((pixel & 0xfefefeu) >> 1);
+				dst[x] = (pixel & 0xff00ff00u) | ((pixel & 0xffu) << 16) | ((pixel >> 16) & 0xffu);
+			}
+		}
+		shown->pressedTile[id] = TRUE;
+	}
+	free(tile);
+	return ok;
+}
+#endif
 
 BOOL FaceFixedKeyBounds(UINT nId, RECT *bounds)
 {
@@ -878,7 +1052,11 @@ BOOL FaceSkinActive(VOID)
 
 BOOL FaceAlternateSize(INT *width, INT *height)
 {
+	#ifdef EMUPLUS_PORT_WEB
+	if (!liveButtons || !alternateReady) return FALSE;
+#else
 	if (!liveButtons || !other->bitmap) return FALSE;
+#endif
 	if (width) *width = other->width;
 	if (height) *height = other->height;
 	return TRUE;
@@ -906,6 +1084,10 @@ BOOL FaceSwitchOrientation(FaceFrame **frame)
 	FaceFrame *next = NULL;
 	HBITMAP previous;
 	if (!FaceAlternateSize(NULL,NULL)) return FALSE;
+#ifdef EMUPLUS_PORT_WEB
+	if (!other->bitmap && !BuildSkin(other,shown->button,shown->count,faceScaleMul,faceScaleDiv,faceScript,TRUE))
+		return FALSE;
+#endif
 	if (*frame && !(next = NewFrame(other))) return FALSE;
 	previous = (HBITMAP) SelectObject(hMainDC,other->bitmap);
 	if (!previous)

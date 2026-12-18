@@ -6,6 +6,9 @@
  *   Copyright (C) 1995 Sebastien Carlier
  *
  */
+#ifdef EMUPLUS_PORT_WEB
+#include "emscripten/web-cache.h"
+#endif
 #include "pch.h"
 #include "Emu48.h"
 #include "ops.h"
@@ -15,6 +18,9 @@
 #include "debugger.h"
 #include "STATEIO.H"
 #include "lodepng.h"
+#ifdef EMUPLUS_PORT_WEB
+extern BOOL emuRomDigest(const BYTE *, DWORD, BYTE *);
+#else
 #include <wincrypt.h>
 
 // Older SDKs can still request SHA-256 from a provider on the host.
@@ -23,6 +29,7 @@
 #endif
 #ifndef CALG_SHA_256
 #define CALG_SHA_256 (ALG_CLASS_HASH | ALG_TYPE_ANY | 12)
+#endif
 #endif
 
 #pragma intrinsic(abs,labs)
@@ -386,6 +393,9 @@ VOID UpdatePatches(BOOL bPatch)
 // unpacked copies of the same firmware share an identity.
 static BOOL RomSha256(BYTE digest[32])
 {
+#ifdef EMUPLUS_PORT_WEB
+	return emuRomDigest(pbyRom, dwRomSize, digest);
+#else
 	HCRYPTPROV provider;
 	HCRYPTHASH hash;
 	DWORD length = 32;
@@ -401,6 +411,7 @@ static BOOL RomSha256(BYTE digest[32])
 	}
 	CryptReleaseContext(provider, 0);
 	return ok;
+#endif
 }
 
 static PATCHRESULT GuardedPatch(char *buf)
@@ -701,6 +712,9 @@ BOOL MapRom(LPCTSTR szFilename)
 
 	if (bRomPacked)							// packed ROM image
 	{
+#ifdef EMUPLUS_PORT_WEB
+		emuUnpackRom(pbyRom,dwFileSize);
+#else
 		LPBYTE pbySrc = pbyRom+dwFileSize;	// source start address
 		LPBYTE pbyDest = pbyRom+dwRomSize;	// destination start address
 		while (pbySrc != pbyDest)			// unpack source
@@ -709,6 +723,7 @@ BOOL MapRom(LPCTSTR szFilename)
 			*(--pbyDest) = byValue >> 4;
 			*(--pbyDest) = byValue & 0xF;
 		}
+#endif
 	}
 	return TRUE;
 }
@@ -2562,6 +2577,7 @@ quit:
 	return hBitmap;
 }
 
+#ifndef EMUPLUS_PORT_WEB_LITE
 static HBITMAP DecodePng(LPBMPFILE pBmp,BOOL bPalette)
 {
 	// this implementation use the PNG image file decoder
@@ -2642,6 +2658,7 @@ quit:
 	}
 	return hBitmap;
 }
+#endif
 
 HBITMAP LoadBitmapFile(LPCTSTR szFilename,BOOL bPalette)
 {
@@ -2686,12 +2703,14 @@ HBITMAP LoadBitmapFile(LPCTSTR szFilename,BOOL bPalette)
 			break;
 		}
 
+#ifndef EMUPLUS_PORT_WEB_LITE
 		// check for PNG file header
 		if (Bmp.dwFileSize >= 8 && memcmp(Bmp.pbyFile,"\x89PNG\r\n\x1a\n",8) == 0)
 		{
 			hBitmap = DecodePng(&Bmp,bPalette);
 			break;
 		}
+#endif
 
 		// unknown file type
 		hBitmap = NULL;

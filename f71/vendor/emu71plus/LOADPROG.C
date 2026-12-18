@@ -20,6 +20,9 @@
 #include "debugger.h"						// DBG_OFF
 #include "HP71FILE.H"
 #include "LOADPROG.H"
+#ifdef EMUPLUS_PORT_WEB
+#include "emu-web-loadprog.h"
+#endif
 
 //################
 //#
@@ -67,9 +70,23 @@ static const BYTE aLexbf[10]  = { 0xA,0xF,0x2,0x1,0x0,0xC,0xD,0x1,0x2,0x0 };
 #define LOAD_TIMEOUT	15000				// ms the calculator may work on a key
 
 // How the messages name the menu items, as EMU71.C names File,New
+#ifdef EMUPLUS_PORT_WEB
+#ifdef EMUPLUS_PORT_WEB
+#define MENU_OPEN		"Stack/Files tab"			// the page has no menus: its tabs and dialogs do
+#define MENU_PORTCFG	"Ports dialog"
+#define MENU_DRIVES		"HP-IL tab"
+#define UI_ITEM		""
+#else
 #define MENU_OPEN		"File,Open"
 #define MENU_PORTCFG	"Edit,Port Configuration"
 #define MENU_DRIVES		"Edit,HP-IL Drives"
+#define UI_ITEM		" menu item"
+#endif
+#else
+#define MENU_OPEN		"File,Open"
+#define MENU_PORTCFG	"Edit,Port Configuration"
+#define MENU_DRIVES		"Edit,HP-IL Drives"
+#endif
 #define MENU_LOADPROG	"File,Load Program"
 #define T_MENU_NEW		_T("File,New")
 #define T_MENU_OPEN		_T("File,Open")
@@ -91,7 +108,7 @@ typedef struct
 
 static BOOL bLoading = FALSE;				// a load is on its way: no second one
 static BOOL bCancelLoad = FALSE;			// Cancel in the dialog of a text: stop behind the line on its way
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 // the Cancel of the dialog of a text on its way (Java side): the line on its way still goes in
 VOID AndroidLoadCancel(VOID)
 {
@@ -296,7 +313,12 @@ static BOOL MainFiles(RAMFILE *aRam,UINT nMax,UINT *pnRam)
 	DWORD addr = Read5(A_MAINST), end = Read5(A_MAINEN), ramEnd = Read5(A_RAMEND), total;
 	UINT n = 0;
 
+#ifdef EMUPLUS_PORT_WEB
+	// MAIN can extend into port RAM. The firmware supplies the actual upper limit.
+	if (addr <= A_RAMEND || addr + 2 > end || end > ramEnd) return FALSE;
+#else
 	if (addr <= A_RAMEND || addr + 2 > end || end > ramEnd || ramEnd > 0x40000) return FALSE;
+#endif
 	while (Read2(addr) != 0)
 	{
 		BYTE aNib[HP71_HEADER];
@@ -352,6 +374,9 @@ static const RAMFILE *FindRam(const RAMFILE *aRam,UINT nRam,LPCSTR szName)
 // no key and no click
 static VOID PumpProgress(VOID)
 {
+#ifdef EMUPLUS_PORT_WEB
+	return;								// the page takes Cancel with emuLoadCancel()
+#else
 	MSG msg;
 
 	if (hProgress == NULL) return;
@@ -362,8 +387,10 @@ static VOID PumpProgress(VOID)
 		DispatchMessage(&msg);
 	}
 	return;
+#endif
 }
 
+#ifndef EMUPLUS_PORT_WEB
 static INT_PTR CALLBACK ProgressProc(HWND hDlg,UINT uMsg,WPARAM wParam,LPARAM lParam)
 {
 	(void) lParam;
@@ -387,15 +414,20 @@ static INT_PTR CALLBACK ProgressProc(HWND hDlg,UINT uMsg,WPARAM wParam,LPARAM lP
 	}
 	return FALSE;
 }
+#endif
 
 static VOID ProgressStep(UINT nLine)
 {
 	CHAR szText[HP71_NAME + 64];
 
 	if (hProgress == NULL) return;
+#ifdef EMUPLUS_PORT_WEB
+	LoadHostStep(nLine);
+#else
 	sprintf(szText,"%s goes into the HP-71B.\nLine %lu of %lu.",szProgressName,
 			(unsigned long) nLine,(unsigned long) nProgressLines);
 	SetDlgItemTextA(hProgress,IDC_LOADPROGRAM_TEXT,szText);
+#endif
 	return;
 }
 
@@ -405,20 +437,30 @@ static VOID ProgressBegin(LPCSTR szName,UINT nLines)
 	bCancelLoad = FALSE;
 	strcpy(szProgressName,szName);
 	nProgressLines = nLines;
+#ifdef EMUPLUS_PORT_WEB
+	hProgress = (HWND) 1;						// the dialog of the page
+	LoadHostBegin(szName,nLines);
+#else
 	hProgress = CreateDialog(hApp,MAKEINTRESOURCE(IDD_LOADPROGRAM),hWnd,ProgressProc);
 	if (hProgress == NULL) return;			// without the dialog the lines go in all the same
 	EnableWindow(hWnd,FALSE);				// the calculator takes no key of the PC meanwhile
 	ProgressStep(0);
 	ShowWindow(hProgress,SW_SHOW);
+#endif
 	return;
 }
 
 static VOID ProgressEnd(VOID)
 {
 	if (hProgress == NULL) return;
+#ifdef EMUPLUS_PORT_WEB
+	hProgress = NULL;
+	LoadHostEnd();
+#else
 	EnableWindow(hWnd,TRUE);
 	DestroyWindow(hProgress);
 	hProgress = NULL;
+#endif
 	return;
 }
 
@@ -430,8 +472,12 @@ static BOOL Ask(LPCSTR szQuestion)
 	BOOL bAsleep = nState == SM_SLEEP, bYes;
 
 	if (bAsleep) CpuRun();
+#ifdef EMUPLUS_PORT_WEB
+	bYes = LoadHostAsk(szQuestion);			// the page asks; No until it says Yes
+#else
 	TextFromAnsi(szQuestion,szText,ARRAYSIZEOF(szText));
 	bYes = AppMessageBox(hWnd,szText,szTitle,MB_APPLMODAL|MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION|MB_SETFOREGROUND) == IDYES;
+#endif
 	if (bAsleep) (VOID) CpuSleep();
 	return bYes;
 }
@@ -1069,7 +1115,11 @@ static VOID MountVolume(LPCTSTR szFile,const HP71FILE *pFile,LPCSTR szBase)
 		Report("%s is a LIF disk with %lu file%s. A disk must go into a drive on the HP-IL loop, "
 			   "and this calculator has no HP-IL interface.\n"
 			   "Choose a skin with the HP-IL interface, or add the interface with the " MENU_PORTCFG
+#ifdef EMUPLUS_PORT_WEB
+			   UI_ITEM ", "
+#else
 			   " menu item, "
+#endif
 			   "then load the disk again.\n",szBase,(unsigned long) pFile->files,Plural(pFile->files));
 		bFault = TRUE;
 		return;
@@ -1090,7 +1140,11 @@ static VOID MountVolume(LPCTSTR szFile,const HP71FILE *pFile,LPCSTR szBase)
 		if (!Ask(szAsk))
 		{
 			Report("%s was not loaded: both drives on the HP-IL loop have a disk. Take one out with the "
+#ifdef EMUPLUS_PORT_WEB
+				   MENU_DRIVES UI_ITEM ", then load it again.\n",szBase);
+#else
 				   MENU_DRIVES " menu item, then load it again.\n",szBase);
+#endif
 			bFault = TRUE;
 			return;
 		}
@@ -1108,7 +1162,11 @@ static VOID MountVolume(LPCTSTR szFile,const HP71FILE *pFile,LPCSTR szBase)
 		   "    CAT %s          shows its files\n"
 		   "    COPY name%s    copies a file into main memory\n"
 		   "    RUN name%s     runs a program from the disk\n\n"
+#ifdef EMUPLUS_PORT_WEB
+		   "The " MENU_DRIVES UI_ITEM " removes the disk, or makes it writable.\n",
+#else
 		   "The " MENU_DRIVES " menu item removes the disk, or makes it writable.\n",
+#endif
 		   szBase,(unsigned long) pFile->files,Plural(pFile->files),aszDrive[nDrive],aszDrive[nDrive],aszDrive[nDrive],aszDrive[nDrive]);
 	sprintf(szTrace,"LoadProgram: %s, LIF disk with %lu files, in %s%s",szBase,(unsigned long) pFile->files,
 			aszDrive[nDrive],bAgain ? " again" : "");
@@ -1234,6 +1292,12 @@ static uint8_t *ReadFileBytes(LPCTSTR szFile,size_t *pnSize,LPSTR szWhy,UINT nWh
 	return pbData;
 }
 
+#ifdef EMUPLUS_PORT_WEB
+VOID LoadProgramCancel(VOID) { bCancelLoad = TRUE; }
+#endif
+#ifdef EMUPLUS_PORT_WEB
+
+#endif
 // What became of the files, in one message box
 static VOID ShowReport(VOID)
 {
@@ -1241,11 +1305,15 @@ static VOID ShowReport(VOID)
 	UINT n;
 
 	if (szReport[0] == 0) return;
+#ifdef EMUPLUS_PORT_WEB
+	LoadHostReport(szReport,nTaken,bFault);
+#else
 	szText[0] = 0;
 	if (nTaken != 0) TextFromAnsi("In the HP-71B now:\n\n",szText,ARRAYSIZEOF(szText));
 	n = (UINT) lstrlen(szText);
 	TextFromAnsi(szReport,szText + n,ARRAYSIZEOF(szText) - n);
 	(void) AppMessageBox(hWnd,szText,szTitle,MB_APPLMODAL|MB_OK|(bFault ? MB_ICONEXCLAMATION : MB_ICONINFORMATION)|MB_SETFOREGROUND);
+#endif
 	return;
 }
 
@@ -1281,12 +1349,20 @@ UINT LoadProgramFiles(const LPCTSTR *apszFile,UINT nFiles)
 		case HP71_MODULE:
 			// a plug-in module: J-F Garnier's module images have the extension .BIN
 			Report("%s is the image of a plug-in module, %lu KB. That file cannot be loaded into main memory.\n"
+#ifdef EMUPLUS_PORT_WEB
+				   "To plug it into the calculator, use the " MENU_PORTCFG UI_ITEM ".\n",szBase,(unsigned long) nSize / 1024);
+#else
 				   "To plug it into the calculator, use the " MENU_PORTCFG " menu item.\n",szBase,(unsigned long) nSize / 1024);
+#endif
 			bFault = TRUE;
 			bToMemory = FALSE;
 			break;
 		case HP71_DOCUMENT:
+#ifdef EMUPLUS_PORT_WEB
+			Report("%s is a calculator file saved by Emu71+. Open it with the " MENU_OPEN UI_ITEM ".\n",szBase);
+#else
 			Report("%s is a calculator file saved by Emu71+. Open it with the " MENU_OPEN " menu item.\n",szBase);
+#endif
 			bFault = TRUE;
 			bToMemory = FALSE;
 			break;
@@ -1332,6 +1408,7 @@ UINT LoadProgramFiles(const LPCTSTR *apszFile,UINT nFiles)
 	return nTaken;
 }
 
+#ifndef EMUPLUS_PORT_WEB
 // The files of the dialog as their whole paths: one file is its path, several
 // are a directory and then the names in it, each ended by a 0
 static VOID LoadDialogFiles(LPCTSTR szList)
@@ -1420,7 +1497,7 @@ LRESULT OnDropFiles(HDROP hDrop)
 	return 0;
 }
 
-#ifndef __ANDROID__							// the Export LIF dialog of the Windows program: Android has its own (android-lif.c)
+#ifndef EMUPLUS_PORT_ANDROID							// the Export LIF dialog of the Windows program: Android has its own
 //################
 //#
 //#    File, Export LIF
@@ -1750,4 +1827,5 @@ LRESULT OnFileExportLif(VOID)
 	ExportClear();
 	return 0;
 }
-#endif // __ANDROID__
+#endif // EMUPLUS_PORT_ANDROID
+#endif

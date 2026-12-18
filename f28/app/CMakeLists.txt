@@ -27,7 +27,7 @@ add_compile_options(-DLODEPNG_NO_COMPILE_CRC)
 add_compile_options(-DSTG_NO_COMPILE_ENCODER)
 
 add_compile_options(-DEMUXX=28)
-add_compile_options(-DNP_FACE_EMBED)
+add_compile_options(-DNP_FACE_EMBED -DEMUPLUS_PORT -DEMUPLUS_PORT_ANDROID)
 
 # The Windows core and the vendored face renderer stay byte-identical to
 # upstream, so their Win32-isms are silenced for them alone (see below).

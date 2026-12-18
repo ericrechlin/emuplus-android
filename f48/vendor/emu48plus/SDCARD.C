@@ -25,6 +25,9 @@
 #include "OPS.H"
 #include "Opcodes.h"
 #include "FAT16.H"
+#ifdef EMUPLUS_PORT_WEB
+#include "emu-web-cards.h"
+#endif
 
 #define w Chipset
 
@@ -138,10 +141,19 @@ static VOID CardEnd(VOID)
 {
 	if (hWrite != INVALID_HANDLE_VALUE)
 	{
+#ifndef EMUPLUS_PORT_WEB
 		BOOL flushed = FlushFileBuffers(hWrite);
+#else
+		BOOL flushed = TRUE;
+#endif
 		CloseHandle(hWrite);
 		hWrite = INVALID_HANDLE_VALUE;
 		bCardMounted = bCardMounted && flushed && GetFileTime(hRead,NULL,NULL,&ftCard);
+#ifdef EMUPLUS_PORT_WEB
+		// The browser queues IndexedDB writes from JavaScript. Calling fsync
+		// on an IDBFS file here would suspend the cooperative CPU fiber.
+		WebSdCardWritten();
+#endif
 	}
 	if (hRead != INVALID_HANDLE_VALUE)
 	{
@@ -184,6 +196,10 @@ BOOL SdCardOpen(VOID)
 	SdCardClose();
 	if (szSdFilename[0] == 0)
 		return TRUE;
+#ifdef EMUPLUS_PORT_WEB
+	if (!WebSdCardPathAllowed(szSdFilename))
+		return FALSE;
+#endif
 	lstrcpyn(szCard,szSdFilename,ARRAYSIZEOF(szCard));
 	CardBegin();
 	if (hRead == INVALID_HANDLE_VALUE)
@@ -197,7 +213,16 @@ BOOL SdCardOpen(VOID)
 		CloseHandle(h);
 	// 16 MB to 2 GB, whole megabytes, and a volume in it
 	bOK = CardSize(hRead,&size) && size.HighPart == 0 && size.LowPart >= (16UL << 20)
+#ifdef EMUPLUS_PORT_WEB
+#ifdef EMUPLUS_PORT_WEB
+		  && size.LowPart <= (64UL << 20)
+#else
+		  && size.LowPart <= (2048UL << 20)
+#endif
+		  && (size.LowPart & 0xFFFFF) == 0 && CardMount();
+#else
 		  && size.LowPart <= (2048UL << 20) && (size.LowPart & 0xFFFFF) == 0 && CardMount();
+#endif
 	CardEnd();
 	if (!bOK)
 		szCard[0] = 0;

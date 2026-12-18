@@ -12,7 +12,7 @@
 #include "hpil.h"
 #include "HPILVID.H"
 #include "HPILDISK.H"
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 #include "android-hpil.h"
 #endif
 
@@ -38,7 +38,7 @@ static __inline VOID SetNonBlockedIO(SOCKET s, unsigned long flag)
 	return;
 }
 
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 /* Writable readiness also reports a failed asynchronous connect on POSIX.
  * Check the pending socket error before treating the connection as usable. */
 static BOOL TcpConnected(SOCKET socket)
@@ -76,7 +76,7 @@ static BOOL TcpConnect(PTCPIP p, const struct sockaddr *address, int length, BOO
 		FD_SET(p->sClient,&failed);
 		if (select(0,NULL,&ready,&failed,&timeout) <= 0 || !FD_ISSET(p->sClient,&ready))
 			return FALSE;
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 		if (!TcpConnected(p->sClient)) return FALSE;
 #endif
 	}
@@ -182,7 +182,7 @@ static BOOL TcpSendFrame(PTCPIP p, WORD wFrame)
 
 	wFrame = htons(wFrame);					// change frame to network (big-endian) byte order
 
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 	if (p->sClient != INVALID_SOCKET)
 	{
 		/* The controller's return-frame timeout starts only after sending.
@@ -212,7 +212,7 @@ static BOOL TcpSendFrame(PTCPIP p, WORD wFrame)
 		while (nActTransmitLength > 0)
 		{
 			// transmit
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 			/* Winsock has no SIGPIPE. Android must suppress it per send;
 			 * do not change the process-wide signal disposition. */
 			nRet = send(p->sClient, &((const char *) &wFrame)[nIndex], nActTransmitLength, MSG_NOSIGNAL);
@@ -625,7 +625,7 @@ static const InternalHpilDevice internalDevices[] = {
 	{ HpilVideoFrame, HpilVideoGetOrder },
 	{ HpilDiskFrame1, Hdrive1Position },
 	{ HpilDiskFrame2, Hdrive2Position },
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 	{ HpilDoslinkFrame, HpilDoslinkPosition },
 #endif
 };
@@ -651,7 +651,7 @@ WORD HpilController(PTCPIP p, WORD wFrame)
 		ResetEvent(p->hSvrEvent);
 		p->bOriginClient = TRUE;
 		sent = (TcpSendFrame(p,wFrame) == FALSE);
-#ifdef __ANDROID__
+#ifdef EMUPLUS_PORT_ANDROID
 		if (!sent) p->bOriginClient = FALSE;		// including a failed send
 #endif
 	}

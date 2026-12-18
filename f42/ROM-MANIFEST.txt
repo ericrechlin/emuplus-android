@@ -1,5 +1,5 @@
 # ROM images bundled in Emu42+ for Android: SHA-256, file, source.
-# The ROM images are copyright by HP.
+# The ROM images are copyright by HP, and HP has allowed their distribution for decades.
 77f23d820a3ba96e3b84da5c7ac2d4e4b14f7d2f808e2f3d38d0501aa9531a44  HP10B.ROM  hpcalc.org ROM collection
 5b2f2964abf98fec01559b9949aee65f7c5d778a25dd611244e7b24f1735ebb5  HP14B.ROM  hpcalc.org ROM collection
 41a9cbc39b642626feb4ba91679ec8a8796c04e3e2af10a0a8076a9e2add0cab  HP17B.ROM  hpcalc.org ROM collection

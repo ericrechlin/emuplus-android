@@ -1,7 +1,7 @@
 # KML `Zoomxy x y` on Android
 
 The Emu71 1.19 desktop patch (kml-editor `contrib/emu71-zoomxy`)
-and asked for the same in Emu71Android. The port
+is ported to Emu71Android. The port
 applies that patch's code through this project's own parser, lifecycle and LCD
 pipeline: the four core files receive the identical hunks (token, lexer entry,
 `InitLcd()` case, `KillKML()` reset, `ResizeMainBitmap()` scale guard, pixel

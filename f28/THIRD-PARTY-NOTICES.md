@@ -9,6 +9,6 @@
 | stb_truetype by Sean Barrett | `app/src/main/cpp/core/third_party/stb` | MIT or public domain (see its README.md) |
 | Nonpareil Heros 28C fonts, subset and renamed from TeX Gyre Heros 2.004 by B. Jackowski and J. M. Nowacki | `app/src/main/assets/calculators/*.ttf` | GUST Font License (`GUST-FONT-LICENSE.txt`, `LPPL-1.3c.txt`) |
 | AndroidX and Material Components | Maven dependencies in `app/build.gradle` | Apache License 2.0 |
-| HP-28C ROM 1CC | `app/src/main/assets/calculators/HP28C.ROM` | copyright by HP; see [ROM-MANIFEST.txt](ROM-MANIFEST.txt) |
+| HP-28C ROM 1CC | `app/src/main/assets/calculators/HP28C.ROM` | The ROM images are copyright by HP, and HP has allowed their distribution for decades; see [ROM-MANIFEST.txt](ROM-MANIFEST.txt) |
 
 The app as a whole is distributed under the GNU GPL version 2 or (at your option) any later version.

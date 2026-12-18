@@ -13,6 +13,6 @@ Emu42+ for Android is distributed under the GNU General Public License, version 
 | TeX Gyre Heros (faceplate fonts are derived from it) | `app/src/main/assets/calculators/*.ttf` | B. Jackowski, J. M. Nowacki | GUST Font License (`GUST-FONT-LICENSE.txt`) |
 | AndroidX, Material Components | Gradle dependencies | The Android Open Source Project | Apache-2.0 (`app/src/main/assets/LICENSE-Apache-2.0.txt`) |
 | Real Calcs faceplate artwork and photographs | `app/src/main/assets/calculators`, `photofaces/` | Eric Rechlin | Distributed with this application by the author |
-| HP calculator ROM images | `app/src/main/assets/calculators/*.ROM` | Hewlett-Packard | Copyright by HP; see `ROM-MANIFEST.txt` |
+| HP calculator ROM images | `app/src/main/assets/calculators/*.ROM` | Hewlett-Packard | The ROM images are copyright by HP, and HP has allowed their distribution for decades; see `ROM-MANIFEST.txt` |
 
 The same notices are shown in the application's About screen.

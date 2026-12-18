@@ -3,8 +3,8 @@ EMU71+ FOR ANDROID
 Emu71+ emulates the HP-71B. It opens a working calculator on the first
 launch: the HP-71B system ROM and Eric Rechlin's Adaptive faceplates are
 included, and the FORTH, HRDFORTH, HP-IL and Math module ROMs are available
-in Port Configuration. The optional Emu71+ Photo Faceplates app adds the reviewer's
-photographic HP-71B to the faceplate chooser.
+in Port Configuration. The optional Emu71+ Photo Faceplates app adds
+Eric Rechlin's photographs of the HP-71B to the faceplate chooser.
 
 The emulator core is Emu71+, which is based on Christoph Giesselink's Emu71
 for Windows. It reads and writes the same state files (.e71).
@@ -40,7 +40,7 @@ CREDITS
 
 - Emu71: Christoph Giesselink.
 - Emu71 for Android: Regis Cosnier.
-- Faceplates: Eric Rechlin's Real faceplates.
+- Faceplates by Eric Rechlin.
 - HP-IL disc drive and HP-IL video code adapted from ILPer and ILVideo80
   by J-F Garnier and Christoph Giesselink.
 

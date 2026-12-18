@@ -82,5 +82,5 @@ CREDITS
   (https://www.hpcalc.org/details/6523)
 - Emu48 for Android 3.2, the Android window and input layer:
   Régis Cosnier (https://github.com/dgis/emu48android)
-- Faceplates: Eric Rechlin's Real faceplates and the KML authors named in each script
+- Faceplates: Eric Rechlin and the credited KML authors named in each script
 - SHA-256: Brad Conte (public domain)

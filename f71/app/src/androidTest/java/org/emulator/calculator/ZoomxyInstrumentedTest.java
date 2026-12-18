@@ -20,7 +20,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * the Zoomxy port on a real emulator: KMLs with square and non-square
+ * The Zoomxy port on a real emulator: KMLs with square and non-square
  * LCD zoom load through the real parser (kml.c) and the real JNI, and the
  * LCD geometry the app sees follows the KML:
  * - square Zoom 3 (unchanged skin shape): 396x24 bitmap, 132x8 native grid;

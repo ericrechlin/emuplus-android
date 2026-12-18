@@ -27,7 +27,7 @@ public class AboutTextTest {
                 Files.readAllBytes(new File(ASSETS, "COPYING.txt").toPath()));
         // The ROM provenance is in ROMS-NOTICE.txt, which the About text names.
         assertTrue(about.contains("ROMS-NOTICE.txt"));
-        assertTrue(read("ROMS-NOTICE.txt").contains("copyright by HP"));
+        assertTrue(read("ROMS-NOTICE.txt").contains("The ROM images are copyright by HP, and HP has allowed their distribution"));
         for (String name : new String[]{"COPYING.txt", "ROMS-NOTICE.txt",
                 "calculators/README-TeX-Gyre-Heros.txt", "calculators/GUST-FONT-LICENSE.txt",
                 "calculators/LPPL-1.3c.txt", "calculators/OFL-Inconsolata.txt",

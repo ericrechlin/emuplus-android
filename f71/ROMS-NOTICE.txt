@@ -23,7 +23,6 @@ lists by name (Modules):
   Scott Adams and are not Public Domain. They may be freely downloaded and
   enjoyed though."
 
-The HP
-images remain HP's copyright, the third-party images their authors'.
+The HP images remain HP's copyright, the third-party images their authors'.
 
 File hashes appear in tools/bundled-assets.json.

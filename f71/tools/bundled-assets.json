@@ -2,7 +2,7 @@
   "schema": 1,
   "install_dir": "app/src/main/assets/calculators",
   "provenance": {
-    "statement": "The ROM images are copyright by HP.",
+    "statement": "The ROM images are copyright by HP, and HP has allowed their distribution for decades.",
     "status": "This statement is recorded as given; this project has not independently verified it. No HP license or permission text was found inside rom71.zip or skn71b.zip (neither archive has a comment or a license member).",
     "notice": "ROMS-NOTICE.txt (repository root; also packaged in the APK as assets/ROMS-NOTICE.txt)",
     "modules": "The HP-71B module images beyond rom71.zip are from Sylvain Côté's HP-71 Compendium (71B.ROMs.with.LIFs.zip) and from J-F Garnier's site (jpcromf.zip, symbolix.zip, pirate71.zip, public downloads offered as module images for Emu71). They are not committed (\"committed\": false): tools/fetch-bundled-assets.py installs them before a build."

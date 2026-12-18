@@ -5,6 +5,7 @@ All notable changes to Emu71+ for Android. The format follows
 
 ## [Unreleased]
 
+- The ROM notices say that the ROM images are copyright by HP and that HP has allowed their distribution for decades.
 ### Changed
 - The ON legend has one style on every Adaptive faceplate: bold, and the same size relative to its key.
 

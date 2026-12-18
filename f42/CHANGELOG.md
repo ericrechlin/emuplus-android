@@ -4,6 +4,7 @@ All notable changes to Emu42+ for Android. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+- The ROM notices say that the ROM images are copyright by HP and that HP has allowed their distribution for decades.
 ### Changed
 - The legends of the Adaptive HP 10B are lighter, like those of the other business models, and the number keys of the HP 14B, 17B and 17BII are a little larger.
 - The ON legend has one style on every Adaptive faceplate: bold, and the same size relative to its key.

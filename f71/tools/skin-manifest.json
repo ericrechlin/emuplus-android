@@ -93,7 +93,7 @@
       "epoch": 1796839114
     },
     "real71b-adaptive-full.face": {
-      "sha256": "c7484793f934548ce70f8782445c9ffe37db66336c6027cfeb69dfb73d0b7abe",
+      "sha256": "4b8eb43c378c6e5ffb3928ca0d884d97ab84eb96743778bf0c508d034590b1a7",
       "epoch": 1796144854
     },
     "real71b-adaptive-global.kmi": {
@@ -117,7 +117,7 @@
       "epoch": 1796839114
     },
     "real71b-adaptive-portrait.face": {
-      "sha256": "c9eb3ca6702c72a6b8772f68f86961715a6ab7348fd06aa1321647f19bf85fc7",
+      "sha256": "ea1e5ba99d6989eed5e1f7a332d4ac003c40d18440c404e3ac8d8586fc9a1e18",
       "epoch": 1796144854
     },
     "real71b-adaptive-portrait.kml": {
@@ -125,7 +125,7 @@
       "epoch": 1796839114
     },
     "real71b-adaptive.face": {
-      "sha256": "2012ec56a1d3d52e3b7b5f06ed88fc4d3ce459c638af8f5bd29ef25cff3c44a6",
+      "sha256": "ce0b1061ed2fe916da91580ddec76617a2730c846b9b8073b54bb28bd19348d3",
       "epoch": 1796144854
     },
     "real71b-adaptive.kml": {
@@ -133,23 +133,23 @@
       "epoch": 1796839114
     },
     "real71b-terminal-side-40x25.face": {
-      "sha256": "b7f4bf1b1623d0c3653d41d64ab9dddb0b84366b7e9c3226dd8ce0b0f4fcc0be",
+      "sha256": "d1453db4b6092b0e473cf7fa4ce974b82aed5723207ed61285769a0849ab2c1c",
       "epoch": 1796681104
     },
     "real71b-terminal-side-80x25.face": {
-      "sha256": "e369735730b2bf2cd66a5f6b35473d9da0509b30e07ced14e44df5d6c501efb6",
+      "sha256": "d5991c2ae412156fc97595c349bc28b33b7a159e852f286d360febdae0125629",
       "epoch": 1796681104
     },
     "real71b-terminal-side-80x43.face": {
-      "sha256": "78ae48aa9d030ece0906c8eef8317803539540261b3b895379b32feb4416d816",
+      "sha256": "a6a6854d24c8a0e64d4ac74a2b1c875ef9df3fa44a902d42c068e911c5ad7959",
       "epoch": 1796681104
     },
     "real71b-terminal-side-80x50.face": {
-      "sha256": "fd57ae6f0b5a777477fcfed12f70bef8dcbf67470d82c478e2e8e68ec90b4938",
+      "sha256": "ba71bbcf678bb1a553c2ae1d4112858fdd5a104a82352de85c8406c2ae9207a1",
       "epoch": 1796681104
     },
     "real71b-terminal-side-80x60.face": {
-      "sha256": "109c1411bd9d48512d63039a36679507ecbc716d74c4da0e254800610aeb5efe",
+      "sha256": "c24ae820f223dbeff9efe2b653a12a84af56c19623c6b10e5ad2f26e37272c64",
       "epoch": 1796681104
     },
     "real71b-terminal-tall.face": {

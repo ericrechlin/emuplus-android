@@ -2,8 +2,9 @@
 
 All notable changes to Emu48+ for Android. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are `MAJOR.MINOR.BUILD.FACE`, followed by `-previewN` for a preview (see README); releases before 1.68.1.0-preview5 were `MAJOR.MINOR.BUILD.FACE-androidN`.
 
-## Unreleased
+## [Unreleased]
 
+- The ROM notices say that the ROM images are copyright by HP and that HP has allowed their distribution for decades.
 ### Changed
 - HP 49G, 49g+, 48gII and 50g: typing # on a keyboard presses Left Shift and 3.
 - The Adaptive HP 38G has a triangle on top of its case, like the HP 48 models.

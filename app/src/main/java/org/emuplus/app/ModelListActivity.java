@@ -43,6 +43,12 @@ public class ModelListActivity extends Activity {
             Toast.makeText(this, e.toString(), Toast.LENGTH_LONG).show();
         }
         ListView list = new ListView(this);
+        // The window draws under the status and navigation bars: keep the list out from under them.
+        list.setClipToPadding(false);
+        list.setOnApplyWindowInsetsListener((v, insets) -> {
+            v.setPadding(0, insets.getSystemWindowInsetTop(), 0, insets.getSystemWindowInsetBottom());
+            return insets;
+        });
         list.setAdapter(new ArrayAdapter<Row>(this, android.R.layout.simple_list_item_1, rows) {
             @Override
             public View getView(int position, View convertView, ViewGroup parent) {

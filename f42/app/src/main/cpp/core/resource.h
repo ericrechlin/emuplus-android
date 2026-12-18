@@ -51,7 +51,6 @@
 #define IDC_KMLLOG                      1016
 #define IDC_VERSION                     1017
 #define IDC_LICENSE                     1018
-#define IDC_OPEN_NOTICES                1900
 #define IDC_DISASM_WIN                  1019
 #define IDC_DISASM_HP                   1020
 #define IDC_DISASM_CLASS                1021

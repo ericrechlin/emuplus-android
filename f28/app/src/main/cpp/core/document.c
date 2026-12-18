@@ -372,6 +372,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
 {
 	HANDLE hFile;
 
+#ifndef EMUPLUS_PORT_WEB
 	// The open file denies other writers, including a second handle of our own.
 	if (hCurrentFile)
 	{
@@ -381,6 +382,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
 			(n && n < ARRAYSIZEOF(path) && lstrcmpi(path,szFilename) == 0))
 			return SaveDocument();
 	}
+#endif
 
 	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)

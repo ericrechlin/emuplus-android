@@ -61,7 +61,11 @@ static DWORD WINAPI SoundWndProc(LPVOID pParam)
 			free(pwh);						// free wavefom header
 
 			_ASSERT(uHeaders > 0);
+#ifdef EMUPLUS_PORT_WEB
+			__sync_sub_and_fetch(&uHeaders,1); // finished header, both threads count
+#else
 			--uHeaders;						// finished header
+#endif
 
 			FlushSample();					// check for new sample
 
@@ -304,7 +308,11 @@ static VOID FlushSample(VOID)
 			pwh->dwFlags = 0;
 			pwh->dwLoops = 0;
 
+#ifdef EMUPLUS_PORT_WEB
+			__sync_add_and_fetch(&uHeaders,1); // add header, both threads count
+#else
 			++uHeaders;						// add header
+#endif
 
 			// prepare sample
 			VERIFY(waveOutPrepareHeader(hWaveDevice,pwh,sizeof(*pwh)) == MMSYSERR_NOERROR);
@@ -529,7 +537,16 @@ VOID SoundOut(CHIPSET_M* w, WORD wOut)
 	EnterCriticalSection(&csSlowLock);
 	{
 		InitAdjustSpeed();					// init variables if necessary
+#ifdef EMUPLUS_PORT_WEB
+		// Only a buffer in transmission switches slow down on again. The sound
+		// thread can finish the last one between a test of uHeaders and a store:
+		// store first, then look again
+		bEnableSlow = GetSoundBufSize() > 1;
+		__sync_synchronize();
+		if (uHeaders == 0) bEnableSlow = TRUE;
+#else
 		bEnableSlow = (GetSoundBufSize() > 1);
+#endif
 	}
 	LeaveCriticalSection(&csSlowLock);
 

@@ -1407,9 +1407,13 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
 {
 	HANDLE hFile;
 
-	// Keep the current document open until its replacement has been written.
+	// Keep the current document open until its replacement has been written. (not in the browser: the
+	// page writes its saves to a temporary file it removes again, so a save to the same
+	// name starts the file anew)
+#ifndef EMUPLUS_PORT_WEB
 	if (hCurrentFile && lstrcmpi(szCurrentFilename,szFilename) == 0)
 		return SaveDocument();
+#endif
 	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)
 	{

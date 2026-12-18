@@ -363,6 +363,10 @@ extern BOOL  bKeyboardPc;
 extern DWORD dwKeyboardPcRun;
 extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
 extern VOID  KeyboardEvent(BOOL bPress, UINT out, UINT in);
+extern BOOL  PcKeyOrder(BYTE nId, BOOL bPress);
+extern VOID  KeyboardSettle(VOID);
+extern BOOL  KmlReleasePresses(BYTE nId);					// KML.C: would releasing this PC key press a calculator key
+extern VOID  KmlRunRelease(BYTE nId);						// KML.C: release this PC key now
 
 // Keymacro.c
 extern INT     nMacroState;

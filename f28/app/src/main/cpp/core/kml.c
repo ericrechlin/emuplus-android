@@ -1819,6 +1819,14 @@ static KmlLine* If(KmlLine* pLine, BOOL bCondition)
 	return pLine;
 }
 
+// Plus: a dry run of a PC key's script. Nothing is pressed, released or
+// changed; the Press commands (and a Map of a pressed key) are counted, to tell whether
+// the script would press a calculator key.
+static BOOL bDryRun = FALSE;
+static BOOL bPcScript = FALSE;		// a PC key's script is running
+static BOOL bSettled = FALSE;		// and the calculator has caught up with the keys before
+static UINT uDryPress = 0;
+
 static KmlLine* RunLine(KmlLine* pLine)
 {
 	BYTE byVal;
@@ -1826,30 +1834,42 @@ static KmlLine* RunLine(KmlLine* pLine)
 	switch (pLine->eCommand)
 	{
 	case TOK_MAP:
+		if (bDryRun)
+		{
+			if (byVKeyMap[pLine->nParam[0]&0xFF]&1) ++uDryPress;
+			break;
+		}
 		if (byVKeyMap[pLine->nParam[0]&0xFF]&1)
 			PressButtonById((UINT) pLine->nParam[1]);
 		else
 			ReleaseButtonById((UINT) pLine->nParam[1]);
 		break;
 	case TOK_PRESS:
+		if (bDryRun) { ++uDryPress; break; }
 		PressButtonById((UINT) pLine->nParam[0]);
 		break;
 	case TOK_RELEASE:
+		if (bDryRun) break;
 		ReleaseButtonById((UINT) pLine->nParam[0]);
 		break;
 	case TOK_MENUITEM:
+		if (bDryRun) break;
 		PostMessage(hWnd, WM_COMMAND, 0x19C40+(pLine->nParam[0]&0xFF), 0);
 		break;
 	case TOK_SYSITEM:
+		if (bDryRun) break;
 		PostMessage(hWnd, WM_SYSCOMMAND, pLine->nParam[0], 0);
 		break;
 	case TOK_SETFLAG:
+		if (bDryRun) break;
 		nKMLFlags |= 1<<(pLine->nParam[0]&0x1F);
 		break;
 	case TOK_RESETFLAG:
+		if (bDryRun) break;
 		nKMLFlags &= ~(1<<(pLine->nParam[0]&0x1F));
 		break;
 	case TOK_NOTFLAG:
+		if (bDryRun) break;
 		nKMLFlags ^= 1<<(pLine->nParam[0]&0x1F);
 		break;
 	case TOK_IFPRESSED:
@@ -1857,6 +1877,11 @@ static KmlLine* RunLine(KmlLine* pLine)
 	case TOK_IFFLAG:
 		return If(pLine,(nKMLFlags>>(pLine->nParam[0]&0x1F))&1);
 	case TOK_IFMEM:
+		if (bPcScript && !bDryRun && !bSettled)
+		{
+			bSettled = TRUE;			// once for a script: its own keys come after
+			KeyboardSettle();
+		}
 		Npeek(&byVal,(DWORD) pLine->nParam[0],1);
 		return If(pLine,(byVal & pLine->nParam[1]) == pLine->nParam[2]);
 	default:
@@ -2730,16 +2755,49 @@ BOOL IsKeyMapped(BYTE nId)
 	return pVKey[nId] != NULL;
 }
 
+// The script of a PC key as it goes down or comes up.
+static VOID RunKeyScript(BYTE nId, BOOL bPressed)
+{
+	KmlLine* pLine = pVKey[nId]->pFirstLine;
+	BOOL bPc = bKeyboardPc;
+	byVKeyMap[nId] = (BYTE) bPressed;
+	bKeyboardPc = TRUE;			// these keys come from the PC keyboard
+	bPcScript = TRUE;
+	bSettled = FALSE;
+	while (pLine) pLine = RunLine(pLine);
+	bPcScript = FALSE;
+	bKeyboardPc = bPc;
+}
+
+// Would releasing this PC key now press a calculator key? (The second key of a letter
+// of the business models.) A dry run: nothing is pressed or changed.
+BOOL KmlReleasePresses(BYTE nId)
+{
+	KmlLine* pLine;
+	BYTE byDown;
+
+	if (!pVKey[nId]) return FALSE;
+	byDown = byVKeyMap[nId];
+	byVKeyMap[nId] = 0;
+	bDryRun = TRUE;
+	uDryPress = 0;
+	for (pLine = pVKey[nId]->pFirstLine; pLine; ) pLine = RunLine(pLine);
+	bDryRun = FALSE;
+	byVKeyMap[nId] = byDown;
+	return uDryPress != 0;
+}
+
+// Release this PC key now, ahead of its real release (see PcKeyOrder in KEYBOARD.C).
+VOID KmlRunRelease(BYTE nId)
+{
+	if (pVKey[nId]) RunKeyScript(nId,FALSE);
+}
+
 VOID RunKey(BYTE nId, BOOL bPressed)
 {
 	if (pVKey[nId])
 	{
-		KmlLine* pLine = pVKey[nId]->pFirstLine;
-		BOOL bPc = bKeyboardPc;
-		byVKeyMap[nId] = (BYTE) bPressed;
-		bKeyboardPc = TRUE;					// these keys come from the PC keyboard
-		while (pLine) pLine = RunLine(pLine);
-		bKeyboardPc = bPc;
+		if (PcKeyOrder(nId,bPressed)) RunKeyScript(nId,bPressed);	// FALSE: released already, when the next key went down
 	}
 	else
 	{
@@ -3147,4 +3205,7 @@ quit:
 	KmlTrace("Load: calculator window ready");
 	ClearLog();
 	return bOk;
+	bPcScript = TRUE;
+	bSettled = FALSE;
+	bPcScript = FALSE;
 }

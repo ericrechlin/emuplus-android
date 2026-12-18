@@ -64,7 +64,6 @@
 #define IDC_KMLLOG                      1027
 #define IDC_VERSION                     1028
 #define IDC_LICENSE                     1029
-#define IDC_OPEN_NOTICES                1900
 #define IDC_DISASM_WIN                  1030
 #define IDC_DISASM_MODE_TEXT            1031
 #define IDC_DISASM_MODE                 1032

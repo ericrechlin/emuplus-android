@@ -29,14 +29,28 @@ __thread DWORD dwSyntheticKeyStarted;
 // ms for one going up, and is not made while the calculator sleeps (SHUTDN)
 // for a key going up, as nothing reads then.
 #define KeyWaitPress	500
+#ifdef EMUPLUS_PORT_WEB
+// The browser build: the key is held until the ROM has read it, not for a time
+// fixed beforehand, and a key going up, which the ROM often never looks at, is
+// kept 150 ms at most (measured on the HP 17BII: 60 ms loses keys, 100 ms
+// sometimes, 150 ms did not in 24 runs of fast typing).
+#define KeyWaitRelease	150
+// Not shorter than the plain hold: right after the ON key (ATTN) the ROM reads a key's row and
+// throws what it read away, and a key let go 24 ms after that read was lost (ATTN, then MEM
+// on the HP-71B).
+#define KeyHoldMin		dwKeyMinDelay
+#else
 #define KeyWaitRelease	250
+#define KeyHoldMin		dwKeyMinDelay
+#endif
 #define KeyReadSettle	24			// the key stays so long after the first read, for the ROM's debounce
 #define KeyDeafMs		2000		// after a wait ran out, the ROM is not looking: do not wait for this long
 static HANDLE hKeyRead = NULL;				// a read of the watched row
 static volatile LONG lWatchRows = 0;		// the rows watched, one bit each; 0: none
 static volatile DWORD dwReadTick = 0;		// when the watched row was first read
 static volatile BOOL bReadSeen = FALSE;		// it has been read since the key changed
-static DWORD dwDeafUntil = 0;				// no waiting before this tick (the ROM did not read for a whole wait)
+static BOOL bDeaf = FALSE;					// a wait ran out: no waiting until dwDeafUntil (tested only while set,
+static DWORD dwDeafUntil = 0;				// as a tick of 2^31 or more, 24.8 days after a boot, is negative as an int)
 
 // A key has just changed: watch its row. Call before ScanKeyboard() lets the calculator see it.
 static VOID KeyboardWatch(UINT out, UINT in)
@@ -59,18 +73,18 @@ static VOID KeyboardWatch(UINT out, UINT in)
 	return;
 }
 
-// Hold the key at least dwKeyMinDelay, and until its row was read.
+// Hold the key at least KeyHoldMin (dwKeyMinDelay), and until its row was read.
 static VOID KeyboardHold(BOOL bPress)
 {
 	DWORD dwStart = GetTickCount();
 	DWORD dwMax = bPress ? KeyWaitPress : KeyWaitRelease;
 	DWORD dwUsed;
 
-	Sleep(dwKeyMinDelay);
+	Sleep(KeyHoldMin);
 	if (lWatchRows != 0 && nState == SM_RUN && (bPress || !Chipset.Shutdn))
 	{
 		dwUsed = GetTickCount() - dwStart;
-		if (dwUsed < dwMax && (int) (GetTickCount() - dwDeafUntil) >= 0)
+		if (dwUsed < dwMax && (!bDeaf || (int) (GetTickCount() - dwDeafUntil) >= 0))
 		{
 			if (WaitForSingleObject(hKeyRead,dwMax - dwUsed) == WAIT_OBJECT_0)
 			{
@@ -81,6 +95,7 @@ static VOID KeyboardHold(BOOL bPress)
 			else if (bPress)
 			{
 				// a press the ROM never looked at: it is busy or off, do not hold the window for the next keys
+				bDeaf = TRUE;
 				dwDeafUntil = GetTickCount() + KeyDeafMs;
 			}
 		}
@@ -234,4 +249,74 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
 	}
 #endif
 	return;
+}
+
+// Plus: one PC key can be two calculator keys. A letter of the
+// business models is two menu keys: T is F5 when the PC key goes down and F3
+// when it comes up. Typed fast, keys overlap (T down, O down, T up, O up) and
+// the calculator got F5 F4 F3 F2: "TO" came out as "UK". So when a PC key goes
+// down, every other PC key still down whose release would press a calculator
+// key has that release done first, and its own release later is ignored. The
+// keys then reach the calculator in the order they were typed, whatever the
+// speed of the typing or of the calculator. KML.C tells what a release does.
+static BYTE byPcDown[256];					// PC keys that went down and are not yet up
+static BYTE byPcDone[256];					// their release has been done early
+
+// Called by RunKey for a PC key that has a script. FALSE: its release was already done, do nothing.
+BOOL PcKeyOrder(BYTE nId, BOOL bPress)
+{
+	UINT i;
+
+	if (bPress)
+	{
+		for (i = 0; i < ARRAYSIZEOF(byPcDown); ++i)
+		{
+			if (i != nId && byPcDown[i] && !byPcDone[i] && KmlReleasePresses((BYTE) i))
+			{
+				byPcDone[i] = TRUE;			// its second key goes now, before this key's first
+				KmlRunRelease((BYTE) i);
+			}
+		}
+		byPcDown[nId] = TRUE;
+		byPcDone[nId] = FALSE;
+		return TRUE;
+	}
+	byPcDown[nId] = FALSE;
+	if (byPcDone[nId])
+	{
+		byPcDone[nId] = FALSE;
+		return FALSE;
+	}
+	return TRUE;
+}
+
+// Plus: the script of a PC key can look into the calculator's memory (IfMem: is it in
+// alpha mode? shifted?) to choose the keys it presses. With Authentic Calculator Speed
+// the calculator is slow, and the key typed before has been read but not yet taken: the
+// mode is still the old one, and the script chose the wrong keys (a semicolon came out
+// as a comma). So before a script looks, wait until the calculator has finished with the
+// keys it was given: it is asleep (SHUTDN) again, as it is when it has nothing to do.
+// This runs on the window thread, so it is bounded: at most KeySettleMax ms, and a wait
+// that ran out (a program is running and the calculator never sleeps) is not repeated for
+// KeySettleDeaf ms, so a burst of typed keys costs one wait, not one for each key.
+#define KeySettleMax	600
+#define KeySettleDeaf	2000
+static BOOL bSettleDeaf = FALSE;			// a wait ran out: no waiting until dwSettleDeaf (tested only while set)
+static DWORD dwSettleDeaf = 0;
+
+VOID KeyboardSettle(VOID)
+{
+	DWORD dwStart = GetTickCount();
+
+	if (bSettleDeaf && (int) (dwStart - dwSettleDeaf) < 0) return;
+	while (nState == SM_RUN && !Chipset.Shutdn)
+	{
+		if (GetTickCount() - dwStart >= KeySettleMax)
+		{
+			bSettleDeaf = TRUE;
+			dwSettleDeaf = GetTickCount() + KeySettleDeaf;
+			break;
+		}
+		Sleep(2);
+	}
 }

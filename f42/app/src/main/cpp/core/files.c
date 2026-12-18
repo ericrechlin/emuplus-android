@@ -1221,7 +1221,9 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
 {
 	HANDLE hFile;
 
+#ifndef EMUPLUS_PORT_WEB
 	if (hCurrentFile && lstrcmpi(szCurrentFilename,szFilename) == 0) return SaveDocument();
+#endif
 
 	// Keep the current name and handle until the new document is complete.
 	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);

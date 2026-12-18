@@ -1,5 +1,5 @@
 diff --git a/KEYBOARD.C b/KEYBOARD.C
-index 2dd0684..67217a2 100644
+index 6fa59dc..fe0b9c1 100644
 --- a/KEYBOARD.C
 +++ b/KEYBOARD.C
 @@ -12,6 +12,13 @@
@@ -16,7 +16,7 @@ index 2dd0684..67217a2 100644
  // Plus: with Authentic Calculator Speed the calculator is slow, and a
  // key held a fixed time can come and go between two reads of its keyboard:
  // letters were lost, and a key typed twice ran together into one. So a key
-@@ -206,5 +213,25 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
+@@ -221,6 +228,26 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
  	KeyboardWatch(out,in);
  	ScanKeyboard(FALSE,FALSE);				// update Chipset.in register by 1ms keyboard poll
  	KeyboardHold(bPress);					// hold key state for a definite time
@@ -42,3 +42,4 @@ index 2dd0684..67217a2 100644
 +#endif
  	return;
  }
+ 

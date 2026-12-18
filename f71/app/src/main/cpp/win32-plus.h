@@ -72,3 +72,7 @@ extern BOOL IntersectRect(RECT *out, const RECT *a, const RECT *b);
 #define SetWindowLongPtr(w,i,v) ((LONG_PTR)0)
 #define lstrlenA lstrlen
 extern DWORD GetModuleFileName(HINSTANCE module, LPTSTR path, DWORD n);
+
+#ifndef MoveMemory
+#define MoveMemory(d,s,n) memmove((d),(s),(n))
+#endif

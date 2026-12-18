@@ -31,6 +31,7 @@ face/face_raster.h	face/face_raster.h
 face/face_raster_sse2.c	face/face_raster_sse2.c
 face/face_sse2.c	face/face_sse2.c
 face/nonpareil-revision	face/nonpareil-revision
+face/strict_assert.h	face/strict_assert.h
 face/vendor.sh	face/vendor.sh
 facewin.c	FACEWIN.C
 fetch.c	FETCH.C

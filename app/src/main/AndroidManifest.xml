@@ -1,12 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- The faceplate packs of the four calculator families, if installed. -->
+    <!-- The one photo faceplate pack for all four calculators, if installed. -->
     <queries>
-        <package android:name="org.emu28.plus.photofaces"/>
-        <package android:name="org.emu42.plus.photofaces"/>
-        <package android:name="org.emu48.plus.photofaces"/>
-        <package android:name="org.emu71.plus.photofaces"/>
+        <package android:name="org.emuplus.photos"/>
     </queries>
     <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
 

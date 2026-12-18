@@ -1691,6 +1691,9 @@ VOID StopDisplay(VOID)
 		LeaveCriticalSection(&csGDILock);
 	}
 	LeaveCriticalSection(&csLcdLock);
+#ifdef EMUPLUS_PORT_ANDROID
+	ScaleLcdHoldRelease();					// no further tick: the blank display is shown at once
+#endif
 	if (ScaleIsActive())					// resizable window: the screen is off now.  It is composed from the dots at each change, and the task that reported them is stopped: without this the window kept its last picture after the calculator turned itself off
 	{
 		ScaleLcdChanged();					// composed again, with no dot on

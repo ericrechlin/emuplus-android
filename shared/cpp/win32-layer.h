@@ -1490,6 +1490,9 @@ void AndroidBlendFaceMask(HDC target, HDC atlas, int x, int y, int width, int he
 #ifndef CREATE_NEW
 #define CREATE_NEW 1
 #endif
+#ifndef OPEN_ALWAYS
+#define OPEN_ALWAYS 4
+#endif
 #ifndef NOTSRCCOPY
 #define NOTSRCCOPY 0x00330008
 #endif

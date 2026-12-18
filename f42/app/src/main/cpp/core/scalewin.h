@@ -37,6 +37,9 @@ UINT GetKmlButtons(ScaleButton *pDst,UINT nMax);	// the buttons as the script ha
 UINT GetKmlAnnunciators(ScaleAnnunciator *pDst,UINT nMax);	// the annunciators
 
 // DISPLAY.C
+#ifdef EMUPLUS_PORT_ANDROID
+VOID ScaleLcdHoldRelease(VOID);				// Android: the next display composed is shown at once
+#endif
 VOID ScaleLcdChanged(void);						// the LCD bitmap has been composed
 VOID ScaleLcdChangedRect(const RECT *lprc);		// or the part of it in lprc, a rectangle in the pixels of the skin
 VOID ScaleResizeWindow(void);					// instead of sizing the window to the skin

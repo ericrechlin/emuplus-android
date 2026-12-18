@@ -5,6 +5,7 @@
 
 package org.emulator.calculator;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
@@ -928,6 +929,10 @@ public class GestureTraceTest {
             }
             Log.i("GestureFrames", String.format(Locale.ROOT, "SUMMARY scenario=%s phases=%d badFrames=%d stalePictures=%d openFailures=%d",
                     scenario, phases, badFrames, stalePictures, openFailures));
+            // A blank display, a wrong corner or a stale picture in any phase is a failure of the test.
+            assertEquals("bad frames (blank display, wrong corner)", 0, badFrames);
+            assertEquals("stale pictures", 0, stalePictures);
+            assertEquals("faces that did not open", 0, openFailures);
         } finally {
             try { ua.setRotation(android.app.UiAutomation.ROTATION_FREEZE_0); } catch (Throwable ignored) { }
             instrumentation.runOnMainSync(activity::finish);

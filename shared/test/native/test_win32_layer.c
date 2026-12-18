@@ -6,6 +6,12 @@
 int jniDetachCurrentThread(void) { return 0; }
 int closeFileFromContentResolver(int fd) { return close(fd); }
 int closeSerialPort(int id) { abort(); }
+BOOL securityExceptionOccured;
+enum ChooseKmlMode chooseCurrentKmlMode;
+int openSerialPort(const TCHAR *port) { return -1; }
+TCHAR szEmuDirectory[MAX_PATH];
+int openFileFromContentResolver(const TCHAR *url, int access) { return -1; }
+int openFileInFolderFromContentResolver(const TCHAR *name, const TCHAR *folder, int access) { return -1; }
 
 static void test_events(void) {
 	HANDLE automatic = CreateEvent(NULL, FALSE, TRUE, NULL);
@@ -198,7 +204,31 @@ static void test_rle_bitmap(void) {
 	fclose(temp);
 }
 
+static void test_open_always(void) {
+	win32Init();
+	char name[] = "/tmp/win32-open-always-XXXXXX";
+	int fd = mkstemp(name);
+	assert(fd >= 0);
+	close(fd);
+	unlink(name);
+	// OPEN_ALWAYS makes a missing file (Save As to a new name) and keeps what an existing one holds
+	HANDLE file = CreateFile(name, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);
+	assert(file != INVALID_HANDLE_VALUE);
+	DWORD written;
+	assert(WriteFile(file, "abc", 3, &written, NULL) && written == 3);
+	CloseHandle(file);
+	file = CreateFile(name, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);
+	assert(file != INVALID_HANDLE_VALUE);
+	assert(GetFileSize(file, NULL) == 3);
+	CloseHandle(file);
+	// OPEN_EXISTING still fails for a missing file
+	unlink(name);
+	file = CreateFile(name, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	assert(file == INVALID_HANDLE_VALUE);
+}
+
 int main(void) {
+	test_open_always();
 	test_rle_bitmap();
 	test_transfers();
 	test_indexed_pixels();

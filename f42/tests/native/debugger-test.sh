@@ -32,4 +32,5 @@ PY
 make -s -C "$out" -f "$root/tests/native/Makefile" -j"${HPSLOT_J:-2}" ROOT="$root" JAVA_HOME="$java_home"
 "$out/test_app_jni"
 "$out/test_bmp_rle"
+"$out/test_lcd_hold"
 "$out/test_debugger_jni"

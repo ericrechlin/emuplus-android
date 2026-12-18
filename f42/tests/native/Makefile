@@ -11,17 +11,18 @@ flags := -std=gnu11 -g -O1 -w -UNDEBUG -DEMUXX=42 $(sanitize) -fno-sanitize-reco
          -I"$(common)/cpp/win32" -I"$(common)/cpp" -I"$(app)"
 
 .PHONY: all
-all: test_app_jni test_bmp_rle test_debugger_jni
+all: test_app_jni test_bmp_rle test_debugger_jni test_lcd_hold
 
 test_debugger_jni: test_debugger_jni.o android-debugger.o engine.o disasm.o dismem.o
 test_bmp_rle: test_bmp_rle.o bmp-rle.o
+test_lcd_hold: test_lcd_hold.o
 
 # Keep only the app entry points under test. The rest need the Android runtime.
 test_app_jni.o: flags += -ffunction-sections -fdata-sections
 test_app_jni: test_app_jni.o
 test_app_jni: link_flags := -Wl,--gc-sections
 
-test_app_jni test_bmp_rle test_debugger_jni:
+test_app_jni test_bmp_rle test_debugger_jni test_lcd_hold:
 	$(CC) $(sanitize) $(link_flags) -o $@ $^
 
 %.o: %.c toolchain $(ROOT)/tests/native/Makefile

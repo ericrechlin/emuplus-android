@@ -59,23 +59,18 @@ public class Port2CardTest {
     private void settings(boolean plugged, String card) throws Exception {
         Settings settings = EmuApplication.getSettings();
         instrumentation.runOnMainSync(() -> {
-            try {
-                settings.putBoolean("settings_port2en", plugged);
-                settings.putBoolean("settings_port2wr", true);
-                settings.putString("settings_port2load", card);
-                java.lang.reflect.Method m = activity.getClass().getDeclaredMethod("updateFromPreferences", String.class, boolean.class);
-                m.setAccessible(true);
-                m.invoke(activity, "settings_port2", true);
-            } catch (ReflectiveOperationException e) {
-                throw new AssertionError(e);
-            }
+            settings.putBoolean("settings_port2en", plugged);
+            settings.putBoolean("settings_port2wr", true);
+            settings.putString("settings_port2load", card);
+            // what the app does when these settings change
+            NativeLib.setConfiguration("settings_port2", 1, plugged ? 1 : 0, 1, card);
         });
         SystemClock.sleep(2500);
     }
 
     private android.app.Activity activity;
 
-    @Test public void cardIsSeen() throws Exception {
+    private void launch() throws Exception {
         Intent launch = new Intent().setClassName(instrumentation.getTargetContext().getPackageName(), "org.emulator.forty.eight.MainActivity");
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         activity = instrumentation.startActivitySync(launch);
@@ -84,6 +79,10 @@ public class Port2CardTest {
         assertTrue(NativeLib.isDocumentAvailable());
         SystemClock.sleep(2500);
 
+    }
+
+    @Test public void cardIsSeen() throws Exception {
+        launch();
         File card = LocalFileProvider.file(instrumentation.getTargetContext(), "card-" + System.nanoTime() + ".bin");
         try (FileOutputStream out = new FileOutputStream(card)) { out.write(new byte[65536]); }   // a 32 KB card, as the dialog makes it
         String cardUri = "content://" + LocalFileProvider.AUTHORITY + "/" + card.getName();
@@ -96,12 +95,40 @@ public class Port2CardTest {
         byte[] with = state("p2-with-" + System.nanoTime());
         settings(false, "");
         boolean after = NativeLib.getPort2Plugged();
-        Log.i("Port2Card", "Port 2 plugged: before " + beforePlugged + ", with the card " + plugged + " (writable " + writable
+        Log.i("Port2Card", "ports possible " + NativeLib.isPortExtensionPossible() + "; Port 2 plugged: before " + beforePlugged + ", with the card " + plugged + " (writable " + writable
                 + "), after unplugging " + after + "; the saved state is " + without.length + " and " + with.length + " bytes");
         assertTrue("no card in Port 2 to start with", !beforePlugged);
         assertTrue("the calculator does not see the card", plugged);
         assertTrue("the card is not writable", writable);
         assertTrue("the card is still there after unplugging", !after);
         Log.i("Port2Card", "RESULT PASS");
+    }
+
+    /** The Port 2 choice is saved with the calculator's state file: after the activity is gone and comes back, the card is still there. */
+    @Test public void cardSurvivesRestart() throws Exception {
+        launch();
+        File card = LocalFileProvider.file(instrumentation.getTargetContext(), "card-" + System.nanoTime() + ".bin");
+        try (FileOutputStream out = new FileOutputStream(card)) { out.write(new byte[65536]); }
+        String cardUri = "content://" + LocalFileProvider.AUTHORITY + "/" + card.getName();
+        File stateFile = LocalFileProvider.file(instrumentation.getTargetContext(), "p2-state-" + System.nanoTime() + ".e48");
+        String stateUri = "content://" + LocalFileProvider.AUTHORITY + "/" + stateFile.getName();
+        // the calculator has a state file, as after Save As in the app
+        final int[] result = new int[1];
+        instrumentation.runOnMainSync(() -> {
+            result[0] = NativeLib.onFileSaveAs(stateUri);
+            EmuApplication.getSettings().putString("lastDocument", stateUri);
+        });
+        assertEquals(1, result[0]);
+        settings(true, cardUri);
+        assertTrue("the card is not plugged", NativeLib.getPort2Plugged());
+        // leaving the app saves the state file (onPause), the way the system does when it ends the process
+        instrumentation.runOnMainSync(() -> activity.finish());
+        SystemClock.sleep(3000);
+        launch();
+        boolean after = NativeLib.getPort2Plugged(), writable = NativeLib.getPort2Writable();
+        Log.i("Port2Card", "after the restart: card plugged " + after + ", writable " + writable);
+        assertTrue("the card is gone after the restart", after);
+        assertTrue("the card is not writable after the restart", writable);
+        Log.i("Port2Card", "RESULT PASS restart");
     }
 }

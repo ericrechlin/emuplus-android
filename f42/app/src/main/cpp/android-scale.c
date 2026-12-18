@@ -7,6 +7,7 @@
 #include "core/kml.h"
 #include <sys/stat.h>
 #include <math.h>
+#include "lcd-hold.h"
 
 BOOL bAllowScaling, bLockOrientation, bLockProportions, bScaleScreenSmoothly;
 BOOL bSnapToInteger, bAllowScreenPixelStretching, bAllowDigitSpacingStretching;
@@ -26,6 +27,18 @@ static AndroidDisplay display;
 static struct { BOOL set, lit; DWORD color; } annState[ARRAYSIZEOF(pAnnunciator)];
 static int viewWidth, viewHeight;
 static BOOL dirty;
+static LcdHold lcdHold;
+static BOOL lcdHoldRelease;
+
+// The calculator stopped its display task: the next display it composes is shown at once.
+VOID ScaleLcdHoldRelease(void) { lcdHoldRelease = TRUE; }
+
+static BOOL DisplayBlank(const AndroidDisplay *d) {
+    if (d->lcd.kind != SCALE_LCD_DOTS) return FALSE;
+    for (size_t i = 0; i < sizeof(d->dots); ++i) if (d->dots[i]) return FALSE;
+    for (size_t i = 0; i < sizeof(d->indicators); ++i) if (d->indicators[i]) return FALSE;
+    return TRUE;
+}
 
 BOOL ScaleIsActive(void) { return frame.face != NULL; }
 
@@ -176,6 +189,9 @@ VOID ScaleLcdChanged(void) {
     if (next.lcd.segmentDigits)
         memcpy(next.segments, next.lcd.segmentDigits, sizeof(next.segments));
     BOOL changed = memcmp(&next, &display, sizeof(next)) != 0;
+    if (changed && !LcdHoldTake(&lcdHold, DisplayBlank(&next), DisplayBlank(&display), lcdHoldRelease)) changed = FALSE;
+    else if (!changed) lcdHold.blankTicks = 0;
+    lcdHoldRelease = FALSE;
     if (changed) {
         display = next;
         dirty = TRUE;

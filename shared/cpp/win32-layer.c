@@ -317,6 +317,8 @@ HANDLE CreateFile(LPCTSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMode,
 			// Win32: CREATE_ALWAYS truncates an existing file; CREATE_NEW fails if it exists.
 			if (CREATE_ALWAYS == dwCreationDisposition) flags |= O_CREAT | O_TRUNC;
 			if (CREATE_NEW == dwCreationDisposition) flags |= O_CREAT | O_EXCL;
+			// OPEN_ALWAYS opens the file, or makes it when it is missing (Save As to a new name)
+			if (OPEN_ALWAYS == dwCreationDisposition) flags |= O_CREAT;
 		}
 
 		if (foundDocumentScheme) {

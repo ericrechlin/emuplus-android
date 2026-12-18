@@ -1,5 +1,5 @@
 diff --git a/FILES.C b/FILES.C
-index b557d5b..ca38e40 100644
+index bf4433e..9252389 100644
 --- a/FILES.C
 +++ b/FILES.C
 @@ -63,6 +63,39 @@ static CONST BYTE bySignature[] = "Emu71 Document\xFE";
@@ -129,7 +129,7 @@ index b557d5b..ca38e40 100644
  
  	// Read and Compare Emu71 1.0 format signature
  	ReadFile(hFile, byFileSignature, sizeof(byFileSignature), &lBytesRead, NULL);
-@@ -1141,8 +1213,10 @@ BOOL OpenDocument(LPCTSTR szFilename)
+@@ -1149,8 +1221,10 @@ BOOL OpenDocument(LPCTSTR szFilename)
  	LoadScreenState(hFile);					// what the Large Screen showed
  
  	lstrcpy(szCurrentFilename, szFilename);
@@ -140,7 +140,7 @@ index b557d5b..ca38e40 100644
  	#if defined _USRDLL						// DLL version
  		// notify main proc about current document file
  		if (pEmuDocumentNotify) pEmuDocumentNotify(szCurrentFilename);
-@@ -1154,8 +1228,10 @@ BOOL OpenDocument(LPCTSTR szFilename)
+@@ -1162,8 +1236,10 @@ BOOL OpenDocument(LPCTSTR szFilename)
  read_err:
  	AbortMessage(_T("This file must be truncated, and cannot be loaded."));
  restore:
@@ -151,7 +151,7 @@ index b557d5b..ca38e40 100644
  
  	// reset external port data
  	for (i = 0; i < ARRAYSIZEOF(psExtPortData); ++i)
-@@ -1169,7 +1245,13 @@ restore:
+@@ -1177,7 +1253,13 @@ restore:
  	#undef CHECKAREA
  }
  
@@ -165,7 +165,7 @@ index b557d5b..ca38e40 100644
  {
  	PORTPLUG        sExtPlugInfo;			// port plugged info
  	PPORTDATA       psData;
-@@ -1188,7 +1270,12 @@ BOOL SaveDocument(VOID)
+@@ -1196,7 +1278,12 @@ BOOL SaveDocument(VOID)
  	Chipset.nPosX = (SWORD) wndpl.rcNormalPosition.left;
  	Chipset.nPosY = (SWORD) wndpl.rcNormalPosition.top;
  
@@ -178,7 +178,7 @@ index b557d5b..ca38e40 100644
  
  	if (!WriteFile(hCurrentFile, bySignature, sizeof(bySignature), &lBytesWritten, NULL))
  	{
-@@ -1248,6 +1335,9 @@ BOOL SaveDocument(VOID)
+@@ -1256,6 +1343,9 @@ BOOL SaveDocument(VOID)
  
  		// allocate the module type buffer
  		pbyPlugData = (LPBYTE) malloc(dwModules);
@@ -188,7 +188,7 @@ index b557d5b..ca38e40 100644
  
  		// build port plug info structure body
  		for (nLength = 0, i = 0; i < ARRAYSIZEOF(psExtPortData); ++i)
-@@ -1359,12 +1449,21 @@ BOOL SaveDocument(VOID)
+@@ -1367,12 +1457,21 @@ BOOL SaveDocument(VOID)
  	}
  
  	dwBreakpoints = SetFilePointer(hCurrentFile,0,NULL,FILE_CURRENT);
@@ -210,7 +210,7 @@ index b557d5b..ca38e40 100644
  BOOL SaveDocumentAs(LPCTSTR szFilename)
  {
  	HANDLE hFile;
-@@ -1389,6 +1488,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
+@@ -1397,6 +1496,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
  	SetWindowPathTitle(szCurrentFilename);	// update window title line
  	return SaveDocument();					// save current content
  }
@@ -218,7 +218,7 @@ index b557d5b..ca38e40 100644
  
  
  
-@@ -1515,6 +1615,7 @@ BOOL RestoreBackup(VOID)
+@@ -1523,6 +1623,7 @@ BOOL RestoreBackup(VOID)
  	}
  	lstrcpy(szCurrentKml, szBackupKml);
  	lstrcpy(szCurrentFilename, szBackupFilename);
@@ -226,7 +226,7 @@ index b557d5b..ca38e40 100644
  	if (szCurrentFilename[0])
  	{
  		hCurrentFile = CreateFile(szCurrentFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-@@ -1524,6 +1625,7 @@ BOOL RestoreBackup(VOID)
+@@ -1532,6 +1633,7 @@ BOOL RestoreBackup(VOID)
  			szCurrentFilename[0] = 0;
  		}
  	}

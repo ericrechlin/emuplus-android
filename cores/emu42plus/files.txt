@@ -29,10 +29,6 @@ face/face_raster.h	face/face_raster.h
 face/face_raster_sse2.c	face/face_raster_sse2.c
 face/face_sse2.c	face/face_sse2.c
 face/nonpareil-revision	face/nonpareil-revision
-face/patches/model-defaults.patch	face/patches/model-defaults.patch
-face/patches/saturn.patch	face/patches/saturn.patch
-face/patches/series	face/patches/series
-face/saturn_defaults.h	face/saturn_defaults.h
 face/vendor.sh	face/vendor.sh
 facewin.c	FACEWIN.C
 facewin.h	FACEWIN.H

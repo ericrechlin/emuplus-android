@@ -4,7 +4,7 @@
  *   This file is part of Emu71
  *
  *   Copyright (C) 2010 Christoph Gieﬂelink
- *   Modified for Emu71+ in 2026 (see CHANGES-PLUS.md)
+ *   Modified for Emu71+ in 2026 (see CHANGELOG.md)
  *
  */
 #include "pch.h"
@@ -912,6 +912,14 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	#endif
 	if (dwLength != lBytesRead) goto read_err;
 	szCurrentKml[dwLength] = 0;
+	{	// a saved calculator may name the skin folder by its old name
+		LPTSTR p = _tcsstr(szCurrentKml,_T("real71b-xl\\"));
+		if (p && lstrlen(szCurrentKml) + 6 < ARRAYSIZEOF(szCurrentKml))
+		{
+			MoveMemory(p+16,p+10,(lstrlen(p+10) + 1) * sizeof(TCHAR));
+			CopyMemory(p,_T("real71b-adaptive"),16 * sizeof(TCHAR));
+		}
+	}
 
 	// read chipset size inside file
 	ReadFile(hFile, &lSizeofChipset, sizeof(lSizeofChipset), &lBytesRead, NULL);

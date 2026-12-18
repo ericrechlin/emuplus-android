@@ -3305,9 +3305,13 @@ static void stbtt__fill_active_edges_new(float *scanline, float *scanline_fill, 
                // goal is to measure the area covered by '.' in each pixel
 
                // if x2 is right at the right edge of x1, y_crossing can blow up, github #1057
-               // @TODO: maybe test against sy1 rather than y_bottom?
-               if (y_crossing > y_bottom)
-                  y_crossing = y_bottom;
+               // Nonpareil: clamped to sy1, the segment's own end in this scanline (upstream's
+               // "@TODO: maybe test against sy1 rather than y_bottom?"). Both crossings lie on
+               // the segment, between sy0 and sy1, but a nearly vertical edge that ends on a pixel
+               // boundary puts them past sy1: x0's float error times dy (thousands) is more than
+               // the 0.01 the check below allows.
+               if (y_crossing > sy1)
+                  y_crossing = sy1;
 
                sign = e->direction;
 
@@ -3318,9 +3322,10 @@ static void stbtt__fill_active_edges_new(float *scanline, float *scanline_fill, 
                scanline[x1] += stbtt__sized_triangle_area(area, x1+1 - x_top);
 
                // check if final y_crossing is blown up; no test case for this
-               if (y_final > y_bottom) {
+               // (Nonpareil: against sy1, as above)
+               if (y_final > sy1) {
                   int denom = (x2 - (x1+1));
-                  y_final = y_bottom;
+                  y_final = sy1;
                   if (denom != 0)
                      dy = (y_final - y_crossing ) / denom; // if denom=0, y_final = y_crossing, so y_final <= y_bottom
                }

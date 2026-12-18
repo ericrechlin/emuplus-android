@@ -9,38 +9,59 @@
  * annunciators and the pressed artwork ("when key") of a dot matrix face,
  * and "compact". */
 #include "face.h"
+/* A host whose paths need converting (UTF-8 on Windows) names a header that
+ * declares face_fopen. */
+#ifdef NP_FACE_PLATFORM_HEADER
+#include NP_FACE_PLATFORM_HEADER
+#else
+#define face_fopen fopen
+#endif
 #include "face_raster.h"
 #ifndef NP_FACE_EMBED
+#include "keymap.h"
+#include "paper_render.h"
 #include "overlay.h"
 #include "app.h"
 #include "segment_coverage.h"
+#include "path_raster.h"
+#include "panamatik.h"
 #endif
 #include <ctype.h>
+#include <errno.h>
+#include <stdatomic.h>
 #include <float.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
+/* the other orientation's faceplate painted ahead on a thread (np_paint_ahead). */
+#if (defined __ANDROID__ || defined __linux__) && !defined __EMSCRIPTEN__
+#define NP_FACE_AHEAD 1
+#include <pthread.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 
-#define FACE_MAX_FILE (1u << 20)
+#define FACE_MAX_FILE (4u << 20)
 #define FACE_MAX_ITEMS 4096
 #define FACE_MAX_COLORS 128
 #define FACE_MAX_TOKENS 128   /* per line: a segment of 60 points (the HP-19C roundel) is 122 */
 #define FACE_MAX_DESIGN 4096.0
 #define FACE_MAX_FONT (4u << 20)
 #define FACE_MAX_COMPACT_GROUPS 64
-#define FACE_MAX_KEY_CODE 999999
+#define FACE_MAX_KEY_CODE 999999   /* KML scripts number buttons into the hundreds */
 
 #ifndef NP_FACE_EMBED
 _Static_assert(NP_FACE_MAX_SWITCHES == KML_MAX_SWITCH &&
                    NP_FACE_MAX_POSITIONS == KML_MAX_SWITCH_POSITION,
                "face switches map one to one onto kml_t switches");
-_Static_assert(NP_FACE_MAX_ANN <= KML_MAX_ANNUNCIATOR,
-               "a face annunciator is a kml_t annunciator");
+_Static_assert(NP_FACE_MAX_ANN >= KML_MAX_ANNUNCIATOR,
+               "a face holds every kml_t annunciator");
 #endif
 
-#include "saturn_defaults.h"
 
 typedef struct {
   bool active, destination_x;
@@ -48,7 +69,17 @@ typedef struct {
 } stretch_anchor;
 
 typedef struct {
-  int kind;
+  double x, y;
+  bool use_x, use_y;
+} point_anchor;
+
+typedef struct {
+  point_anchor anchor;
+  int start, end;
+} path_anchor_span;
+
+typedef struct {
+  int kind, source_line;
   double x, y, w, h, radius, width;
   uint32_t fill, fill2, stroke;
   bool gradient;
@@ -66,8 +97,12 @@ typedef struct {
   stretch_anchor stretch;
   bool uniform;                      /* "uniform AX AY": scaled by s about */
   double ux, uy;                     /* the anchor, which follows the layout */
+  bool line_anchored;
+  point_anchor line_anchor[2];
   np_face_path_vertex *path;         /* "path": its commands */
   int path_count, path_cap;
+  path_anchor_span *path_anchors;
+  int path_anchor_count, path_anchor_cap;
 } face_item;
 
 typedef struct {
@@ -80,9 +115,10 @@ typedef struct {
 typedef struct { double start, length; int line; } compact_band;
 
 struct np_face {
-  bool dense_grain;                    /* resolves and paints at binary64 precision on Win32 */
-  bool exact_stretch, precise_layout;
+  bool exact_stretch, stretch_controls;
+  bool artwork;                      /* loaded as artwork only: the background keeps its alpha */
   double w, h, amin, amax;
+  double overlay_scale;               /* .nov design pixels to face units */
   uint32_t background;
   char *font[NP_FACE_WEIGHTS];        /* regular, bold, medium */
   unsigned char *font_data[NP_FACE_WEIGHTS];
@@ -97,18 +133,27 @@ struct np_face {
   int source_width, source_height;  /* rounded KML FacePixels canvas for uniform zoom */
   int keys;
   int key_code[NP_FACE_MAX_KEYS];
+  stretch_anchor key_stretch[NP_FACE_MAX_KEYS];
   double key_cover[NP_FACE_MAX_KEYS][4];
-  double key_travel[NP_FACE_MAX_KEYS]; /* Saturn: signed vertical press travel */
+  struct { double dx, dy; } key_travel[NP_FACE_MAX_KEYS];
   double kx[NP_FACE_MAX_KEYS], ky[NP_FACE_MAX_KEYS], kw[NP_FACE_MAX_KEYS],
       kh[NP_FACE_MAX_KEYS];
   bool key_down[NP_FACE_MAX_KEYS];   /* Saturn: "when key CODE 1" items draw the key pressed */
   bool has_display;
-  bool has_paper;
+  bool has_paper, paper_after_print;
   double px, py, pw, ph;                /* "paper X Y W H" */
-  bool has_paper_button;                /* "paperbutton X Y W H" */
+  struct {
+    bool open, present;
+    size_t first, end;
+    double ax, ay, x, y, w, h, travel, ink;
+  } head;
+  bool has_paper_button;
+  int paper_button_key;                /* key index + 1 for optional pressed artwork */
   double pbx, pby, pbw, pbh;
   double dx, dy, dw, dh;
   double magnify_left, magnify_right, magnify_top, magnify_bottom;
+  stretch_anchor magnify_stretch;    /* a display in a stretch-anchor group: its magnification
+                                      * bounds keep their shape about the anchor */
   uint32_t lcd_bg, lcd_fg;
   int digits;
   double gx, gy, cw, ch;
@@ -128,6 +173,8 @@ struct np_face {
       ah[NP_FACE_MAX_ANN], asz[NP_FACE_MAX_ANN], ayscale[NP_FACE_MAX_ANN];
   char *atext[NP_FACE_MAX_ANN];
   bool abold[NP_FACE_MAX_ANN];       /* Saturn: "annunciator N ... bold": its text is in the bold font */
+  int aweight[NP_FACE_MAX_ANN];      /* its weight: regular unless named (bold, medium or book) */
+  int sign_segment;                  /* "sign LETTER": 1 + the letter's bit; 0 none */
   int switches;                      /* "switch N X Y W H POSITIONS DEFAULT" */
   int sw_number[NP_FACE_MAX_SWITCHES], sw_positions[NP_FACE_MAX_SWITCHES],
       sw_default[NP_FACE_MAX_SWITCHES];
@@ -135,6 +182,7 @@ struct np_face {
       swh[NP_FACE_MAX_SWITCHES];
   double sax[NP_FACE_MAX_SWITCHES], say[NP_FACE_MAX_SWITCHES], saw[NP_FACE_MAX_SWITCHES],
       sah[NP_FACE_MAX_SWITCHES];          /* the area repainted per position */
+  stretch_anchor switch_stretch[NP_FACE_MAX_SWITCHES];
   /* "switchlabel N P X Y W H": the printed name of switch
    * N's position P, a tap target selecting P. Parsed in file order into this
    * flat list (the switch may follow its labels), and distributed to the
@@ -146,11 +194,13 @@ struct np_face {
       lbl_y[NP_FACE_MAX_SWITCHES * NP_FACE_MAX_POSITIONS],
       lbl_w[NP_FACE_MAX_SWITCHES * NP_FACE_MAX_POSITIONS],
       lbl_h[NP_FACE_MAX_SWITCHES * NP_FACE_MAX_POSITIONS];
+  stretch_anchor label_stretch[NP_FACE_MAX_SWITCHES * NP_FACE_MAX_POSITIONS];
   bool swl[NP_FACE_MAX_SWITCHES][NP_FACE_MAX_POSITIONS];
   double swlx[NP_FACE_MAX_SWITCHES][NP_FACE_MAX_POSITIONS],
       swly[NP_FACE_MAX_SWITCHES][NP_FACE_MAX_POSITIONS],
       swlw[NP_FACE_MAX_SWITCHES][NP_FACE_MAX_POSITIONS],
       swlh[NP_FACE_MAX_SWITCHES][NP_FACE_MAX_POSITIONS];
+  stretch_anchor switch_label_stretch[NP_FACE_MAX_SWITCHES][NP_FACE_MAX_POSITIONS];
 };
 
 /* ---- parsing ---------------------------------------------------------- */
@@ -158,7 +208,7 @@ struct np_face {
 /* "regular", "bold" or "medium" as NP_FACE_REGULAR.., or -1. */
 static int weight(const char *name) {
   return !strcmp(name, "regular") ? NP_FACE_REGULAR : !strcmp(name, "bold") ? NP_FACE_BOLD
-         : !strcmp(name, "medium") ? NP_FACE_MEDIUM : -1;
+         : !strcmp(name, "medium") ? NP_FACE_MEDIUM : !strcmp(name, "book") ? NP_FACE_BOOK : -1;
 }
 
 typedef struct {
@@ -252,7 +302,7 @@ static bool color(np_face *f, const char *s, uint32_t *out) {
   return false;
 }
 
-static char *dup(const char *s) {
+static char *dup_text(const char *s) {
   size_t n = strlen(s) + 1;
   char *d = malloc(n);
   if (d)
@@ -290,6 +340,8 @@ static face_item *add_item(np_face *f) {
   face_item *it = &f->items[f->item_count++];
   memset(it, 0, sizeof *it);
   it->tag = f->cur_tag;
+  if ((it->tag == NP_FACE_TAG_KEY_LEGEND || it->tag == NP_FACE_TAG_KEY_FRONT) && f->keys)   /* the key it is printed on (no "when key": key_state unused) */
+    it->key = f->key_code[f->keys - 1];
   it->compact_group = f->current_group;
   it->stretch = f->current_stretch;
   return it;
@@ -342,7 +394,7 @@ static bool light_grid(parse_ctx *c, np_face_texture *texture, char **t, int n, 
   return true;
 }
 
-static bool texture_clause(parse_ctx *c, np_face *f, np_face_texture *texture,
+static bool texture_clause(parse_ctx *c, np_face_texture *texture,
                            char **t, int n, int *i) {
   if (texture->kind || *i + 1 >= n)
     return fail(c, "expected one texture modifier");
@@ -404,14 +456,7 @@ static bool texture_clause(parse_ctx *c, np_face *f, np_face_texture *texture,
     if (++j >= n || (strcmp(t[j], "item") && strcmp(t[j], "shared")))
       return fail(c, "texture phase must be item or shared");
     texture->item_phase = !strcmp(t[j++], "item");
-  } else {
-    texture->item_phase = metal && FACE_ITEM_PHASE && !texture->signed_sheen;
   }
-  if (explicit_phase || texture->signed_sheen ||
-      (FACE_SHEEN_SSE2 && texture->kind == NP_FACE_TEXTURE_SHEEN))
-    f->precise_layout = f->dense_grain = true;
-  if (texture->density && FACE_GRAIN_LAYOUT_SSE2)
-    f->precise_layout = f->dense_grain = true;
   *i = j;
   return true;
 }
@@ -427,17 +472,17 @@ static bool paint_clauses(parse_ctx *c, np_face *f, face_item *it, char **t,
   while (i < n) {
     if (allow_radius && !strcmp(t[i], "radius") && i + 1 < n) {
       if (!number(t[i + 1], 0, FACE_MAX_DESIGN, &it->radius))
-        return fail(c, "bad radius");
+        return fail(c, "Enter a nonnegative corner radius within the face format’s limits.");
       i += 2;
     } else if (!strcmp(t[i], "fill") && i + 1 < n) {
       if (!color(f, t[i + 1], &it->fill))
-        return fail(c, "unknown fill colour");
+        return fail(c, "The fill color must be a defined palette name or a hex color.");
       has_fill = true;
       it->gradient = false;
       i += 2;
     } else if (!strcmp(t[i], "gradient") && i + 2 < n) {
       if (!color(f, t[i + 1], &it->fill) || !color(f, t[i + 2], &it->fill2))
-        return fail(c, "unknown gradient colour");
+        return fail(c, "Each gradient stop needs a defined palette name or a hex color.");
       has_fill = true;
       it->gradient = true;
       i += 3;
@@ -447,26 +492,26 @@ static bool paint_clauses(parse_ctx *c, np_face *f, face_item *it, char **t,
         i++;
       }
     } else if (!strcmp(t[i], "texture")) {
-      if (!texture_clause(c, f, &it->texture, t, n, &i))
+      if (!texture_clause(c, &it->texture, t, n, &i))
         return false;
     } else if (!strcmp(t[i], "uniform") && i + 2 < n && !it->uniform) {
       if (!number(t[i + 1], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &it->ux) ||
           !number(t[i + 2], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &it->uy))
-        return fail(c, "bad uniform anchor");
+        return fail(c, "Enter two valid coordinates for the uniform-scaling anchor.");
       it->uniform = true;
       i += 3;
     } else if (!strcmp(t[i], "stroke") && i + 2 < n) {
       if (!color(f, t[i + 1], &it->stroke) ||
           !number(t[i + 2], 0, FACE_MAX_DESIGN, &it->width))
-        return fail(c, "bad stroke");
+        return fail(c, "The stroke needs a defined color and a valid width.");
       i += 3;
     } else
-      return fail(c, "unknown clause");
+      return fail(c, "This shape has an unsupported paint or geometry option.");
   }
   if (it->texture.kind && !has_fill)
-    return fail(c, "texture needs a fill or gradient");
+    return fail(c, "Texture needs a fill or gradient.");
   if (!it->fill && !it->gradient && !it->stroke && !it->texture.kind)
-    return fail(c, "shape needs fill, gradient or stroke");
+    return fail(c, "Give the shape a fill, gradient, or stroke.");
   return true;
 }
 
@@ -474,6 +519,14 @@ static bool box4(char **t, double *x, double *y, double *w, double *h) {
   return number(t[0], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, x) &&
          number(t[1], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, y) &&
          number(t[2], 0, FACE_MAX_DESIGN, w) && number(t[3], 0, FACE_MAX_DESIGN, h);
+}
+
+static bool parse_point_anchor(char **t, const bool *quoted, point_anchor *anchor) {
+  anchor->use_x = strcmp(t[0], "-") != 0;
+  anchor->use_y = strcmp(t[1], "-") != 0;
+  return !quoted[0] && !quoted[1] &&
+         (!anchor->use_x || number(t[0], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &anchor->x)) &&
+         (!anchor->use_y || number(t[1], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &anchor->y));
 }
 
 /* The switch declared as number n, or -1. */
@@ -493,8 +546,8 @@ static int key_index(const np_face *f, int code) {
 }
 
 /* "M X Y", "L X Y", "Q CX CY X Y" and "C C1X C1Y C2X C2Y X Y" commands from
- * t[i..n) onto path it (traced lettering, filled; the cubic is for SVG
- * paths). The first must be M. */
+ * t[i..n) onto path it (traced lettering, filled; the cubic
+ * is for SVG paths). The first must be M. */
 #define FACE_MAX_PATH 65536
 static bool path_commands(parse_ctx *c, face_item *it, char **t, int i, int n) {
   while (i < n) {
@@ -502,14 +555,14 @@ static bool path_commands(parse_ctx *c, face_item *it, char **t, int i, int n) {
              : !strcmp(t[i], "Q") ? NP_FACE_PATH_QUAD : !strcmp(t[i], "C") ? NP_FACE_PATH_CUBIC : 0;
     int need = type == NP_FACE_PATH_CUBIC ? 6 : type == NP_FACE_PATH_QUAD ? 4 : 2;
     if (!type || i + need >= n)
-      return fail(c, "path takes M X Y, L X Y, Q CX CY X Y and C C1X C1Y C2X C2Y X Y");
+      return fail(c, "Use Move to, Line to, Quadratic curve, or Cubic curve with its required points.");
     if (!it->path_count && type != NP_FACE_PATH_MOVE)
-      return fail(c, "a path starts with M");
+      return fail(c, "A path must begin with a Move to segment.");
     if (it->path_count == it->path_cap) {
       int cap = it->path_cap ? it->path_cap * 2 : 64;
       np_face_path_vertex *p;
       if (cap > FACE_MAX_PATH || !(p = realloc(it->path, (size_t)cap * sizeof *p)))
-        return fail(c, "path too long");
+        return fail(c, "This path exceeds the maximum number of points.");
       it->path = p;
       it->path_cap = cap;
     }
@@ -517,7 +570,7 @@ static bool path_commands(parse_ctx *c, face_item *it, char **t, int i, int n) {
     double a[6];
     for (int k = 0; k < need; k++)
       if (!number(t[i + 1 + k], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &a[k]))
-        return fail(c, "bad path coordinate");
+        return fail(c, "Enter a path coordinate within the face format’s limits.");
     v->type = type;
     v->cx = v->cy = v->cx1 = v->cy1 = 0;
     if (type == NP_FACE_PATH_CUBIC) {
@@ -533,6 +586,29 @@ static bool path_commands(parse_ctx *c, face_item *it, char **t, int i, int n) {
   return true;
 }
 
+/* An anchor applies to the commands on one source line. */
+static bool anchored_path_commands(parse_ctx *c, face_item *it, char **t, bool *q, int i, int n) {
+  if (i == n || strcmp(t[i], "anchor"))
+    return path_commands(c, it, t, i, n);
+  point_anchor anchor = {0};
+  if (i + 3 >= n || q[i] || it->uniform || it->stretch.active || it->when_key || it->when ||
+      !parse_point_anchor(t + i + 1, q + i + 1, &anchor) || (!anchor.use_x && !anchor.use_y))
+    return fail(c, "expected anchor AX AY COMMANDS on a per-axis path");
+  int start = it->path_count;
+  if (!path_commands(c, it, t, i + 3, n))
+    return false;
+  if (it->path_anchor_count == it->path_anchor_cap) {
+    int cap = it->path_anchor_cap ? it->path_anchor_cap * 2 : 8;
+    path_anchor_span *spans = realloc(it->path_anchors, (size_t)cap * sizeof *spans);
+    if (!spans)
+      return fail(c, "too many path anchors");
+    it->path_anchors = spans;
+    it->path_anchor_cap = cap;
+  }
+  it->path_anchors[it->path_anchor_count++] = (path_anchor_span){anchor, start, it->path_count};
+  return true;
+}
+
 static int group_index(const np_face *f, const char *name) {
   for (int i = 1; i <= f->group_count; i++)
     if (!strcmp(f->groups[i].name, name))
@@ -543,21 +619,21 @@ static int group_index(const np_face *f, const char *name) {
 static bool compact_directive(parse_ctx *c, np_face *f, char **t, bool *q, int n) {
   for (int i = 1; i < n; i++)
     if (q[i])
-      return fail(c, "compact directive fields must be unquoted");
+      return fail(c, "Enter Compact options without quotation marks.");
   if (!strcmp(t[0], "compact-group") && n == 2) {
     if (!strcmp(t[1], "none")) {
       f->current_group = 0;
       return true;
     }
     if (!*t[1] || strlen(t[1]) >= sizeof f->groups[0].name)
-      return fail(c, "bad compact group name");
+      return fail(c, "Use a shorter Compact group name with letters, digits, hyphens, or underscores.");
     for (const unsigned char *p = (const unsigned char *)t[1]; *p; p++)
       if (!isalnum(*p) && *p != '-' && *p != '_')
-        return fail(c, "bad compact group name");
+        return fail(c, "Use a shorter Compact group name with letters, digits, hyphens, or underscores.");
     int i = group_index(f, t[1]);
     if (!i) {
       if (f->group_count == FACE_MAX_COMPACT_GROUPS)
-        return fail(c, "too many compact groups");
+        return fail(c, "This face exceeds the maximum number of Compact groups.");
       i = ++f->group_count;
       strcpy(f->groups[i].name, t[1]);
     }
@@ -570,7 +646,7 @@ static bool compact_directive(parse_ctx *c, np_face *f, char **t, bool *q, int n
     if (axis < 0 || f->collapse[axis].line ||
         !number(t[2], 0, FACE_MAX_DESIGN, &start) ||
         !number(t[3], 0.01, FACE_MAX_DESIGN, &length))
-      return fail(c, "compact-collapse x|y START LENGTH (once per axis)");
+      return fail(c, "Give each Compact axis at most one removed band, with a valid start and length.");
     f->collapse[axis] = (compact_band){start, length, c->line};
     return true;
   }
@@ -578,18 +654,18 @@ static bool compact_directive(parse_ctx *c, np_face *f, char **t, bool *q, int n
   if ((hide && n == 2) || (!strcmp(t[0], "compact-move") && n == 4)) {
     int i = group_index(f, t[1]);
     if (!i)
-      return fail(c, "unknown compact group '%s'", t[1]);
+      return fail(c, "Declare a Compact group named '%s' before applying this instruction.", t[1]);
     compact_group *g = &f->groups[i];
     if (g->action_line)
-      return fail(c, "duplicate compact action for '%s'", t[1]);
+      return fail(c, "The Compact group '%s' already has a hide or move instruction.", t[1]);
     if (!hide && (!number(t[2], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &g->dx) ||
                   !number(t[3], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &g->dy)))
-      return fail(c, "compact-move NAME DX DY");
+      return fail(c, "Choose a Compact group and give it a valid horizontal and vertical offset.");
     g->hide = hide;
     g->action_line = c->line;
     return true;
   }
-  return fail(c, "unknown compact directive or wrong number of fields");
+  return fail(c, "Check the Compact instruction and its required fields.");
 }
 
 /* Decimal coordinates are stored as doubles. Two sums at the same design
@@ -602,11 +678,11 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
                       bool *have_version, bool *have_size) {
   const char *k = t[0];
   if (q[0])
-    return fail(c, "statement keyword expected");
+    return fail(c, "Start the line with an unquoted statement type.");
   if (f->current_group && (!strcmp(k, "switch") || !strcmp(k, "switchlabel") ||
       !strcmp(k, "paper") || !strcmp(k, "paperbutton") ||
       (!strcmp(k, "when") && n >= 2 && strcmp(t[1], "key"))))
-    return fail(c, "this statement cannot belong to a compact group");
+    return fail(c, "End the Compact group before defining this object.");
   if (*have_size && !strcmp(k, "switch") && (n == 8 || n == 13)) {
     double num, positions, def;
     int i = f->switches;
@@ -615,22 +691,24 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
         f->sww[i] < 2 || f->swh[i] < 2 || !number(t[6], 2, NP_FACE_MAX_POSITIONS, &positions) ||
         positions != floor(positions) || !number(t[7], 0, positions - 1, &def) || def != floor(def) ||
         (n == 13 && (strcmp(t[8], "area") || !box4(t + 9, &f->sax[i], &f->say[i], &f->saw[i], &f->sah[i]))))
-      return fail(c, "switch N X Y W H POSITIONS DEFAULT [area X Y W H]");
+      return fail(c, "Enter a switch ID, hit area, position count and default position. The redraw area is optional.");
     if (n == 8) {                       /* the area is the box */
       f->sax[i] = f->swx[i]; f->say[i] = f->swy[i]; f->saw[i] = f->sww[i]; f->sah[i] = f->swh[i];
     }
     if (switch_index(f, (int)num) >= 0)
-      return fail(c, "duplicate switch");
+      return fail(c, "A switch already uses this ID. Choose a different ID.");
     if (f->swx[i] < 0 || f->swy[i] < 0 || edge_exceeds(f->swx[i] + f->sww[i], f->w) ||
         edge_exceeds(f->swy[i] + f->swh[i], f->h) || f->sax[i] < 0 || f->say[i] < 0 ||
         edge_exceeds(f->sax[i] + f->saw[i], f->w) || edge_exceeds(f->say[i] + f->sah[i], f->h))
-      return fail(c, "switch outside the face");
+      return fail(c, "Keep the switch and its redraw area inside the face.");
     if (f->sax[i] > f->swx[i] || f->say[i] > f->swy[i] || edge_exceeds(f->swx[i] + f->sww[i], f->sax[i] + f->saw[i]) ||
         edge_exceeds(f->swy[i] + f->swh[i], f->say[i] + f->sah[i]))
-      return fail(c, "a switch's area must hold its box");
+      return fail(c, "The switch’s redraw area must contain its hit area. Enlarge the redraw area in Layout mode.");
     f->sw_number[i] = (int)num;
     f->sw_positions[i] = (int)positions;
     f->sw_default[i] = (int)def;
+    if (f->stretch_controls)
+      f->switch_stretch[i] = f->current_stretch;
     f->switches++;
     return true;
   }
@@ -638,18 +716,20 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     double num, pos;
     int at = f->labels;
     if (at == NP_FACE_MAX_SWITCHES * NP_FACE_MAX_POSITIONS)
-      return fail(c, "too many switchlabel statements");
+      return fail(c, "This face exceeds the maximum number of switch labels.");
     if (!number(t[1], 0, NP_FACE_MAX_SWITCHES - 1, &num) || num != floor(num) ||
         !number(t[2], 0, NP_FACE_MAX_POSITIONS - 1, &pos) || pos != floor(pos))
-      return fail(c, "switchlabel N P X Y W H");
+      return fail(c, "A switch label needs a switch ID, a position and a valid label area.");
     if (!box4(t + 3, &f->lbl_x[at], &f->lbl_y[at], &f->lbl_w[at], &f->lbl_h[at]) ||
         f->lbl_w[at] < 1 || f->lbl_h[at] < 1)
-      return fail(c, "switchlabel N P X Y W H");
+      return fail(c, "A switch label needs a switch ID, a position and a valid label area.");
     if (f->lbl_x[at] < 0 || f->lbl_y[at] < 0 ||
         f->lbl_x[at] + f->lbl_w[at] > f->w || f->lbl_y[at] + f->lbl_h[at] > f->h)
-      return fail(c, "switchlabel outside the face");
+      return fail(c, "Keep the switch label inside the face.");
     f->lbl_n[at] = (int)num;
     f->lbl_p[at] = (int)pos;
+    if (f->stretch_controls)
+      f->label_stretch[at] = f->current_stretch;
     f->labels++;
     return true;
   }
@@ -662,23 +742,27 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     int i = number(t[2], -FACE_MAX_KEY_CODE, FACE_MAX_KEY_CODE, &code) && code == floor(code)
                 ? key_index(f, (int)code) : -1;
     if (i < 0)
-      return fail(c, "when key CODE STATE: key CODE must be declared first");
+      return fail(c, "This artwork refers to a key. Declare the key before its artwork.");
     if (!number(t[3], 0, 1, &pos) || pos != floor(pos))
-      return fail(c, "when key CODE STATE: STATE is 0 (up) or 1 (down)");
+      return fail(c, "Use state 0 for an unpressed key or 1 for a pressed key.");
     if (q[4] || (strcmp(t[4], "rect") && strcmp(t[4], "ellipse") && strcmp(t[4], "line") &&
                  strcmp(t[4], "text") && strcmp(t[4], "path")))
-      return fail(c, "when key takes a rect, ellipse, line, text or path");
+      return fail(c, "Key artwork must be a rectangle, ellipse, line, text, or path.");
     if (!f->key_cover[i][2])
-      return fail(c, "a key with a when key item needs cover X Y W H");
+      return fail(c, "Give the key a redraw area to hold its state-specific artwork.");
     size_t before = f->item_count;
     if (!statement(c, f, t + 4, q + 4, n - 4, have_version, have_size))
       return false;
     if (f->item_count != before + 1)
-      return fail(c, "when key takes one drawing statement");
+      return fail(c, "Give the key state one drawing statement on this line.");
     face_item *it = &f->items[before];
+    if (it->line_anchored || it->path_anchor_count)
+      return fail(c, "point anchors require unconditional artwork");
     if (it->compact_group && it->compact_group != f->key_group[i])
-      return fail(c, "when key artwork must use its key's compact group");
+      return fail(c, "Put the key and its artwork in the same Compact group so they move together.");
     it->compact_group = f->key_group[i];
+    if (f->key_stretch[i].active)
+      it->stretch = f->key_stretch[i];
     it->when_key = true;
     it->key = (int)code;
     it->key_state = (int)pos;
@@ -692,45 +776,54 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     int i = number(t[1], 0, NP_FACE_MAX_SWITCHES - 1, &num) && num == floor(num)
                 ? switch_index(f, (int)num) : -1;
     if (i < 0)
-      return fail(c, "when N P: switch N must be declared first");
+      return fail(c, "This artwork refers to a switch. Declare the switch before its artwork.");
     if (!number(t[2], 0, f->sw_positions[i] - 1, &pos) || pos != floor(pos))
-      return fail(c, "when N P: no such position");
+      return fail(c, "The switch does not have this position. Use one of the switch’s declared positions.");
     if (q[3] || (strcmp(t[3], "rect") && strcmp(t[3], "ellipse") && strcmp(t[3], "line")))
-      return fail(c, "when N P takes a rect, ellipse or line");
+      return fail(c, "This switch can show a rectangle, ellipse, or line. Use one of those drawing types.");
     size_t before = f->item_count;
     if (!statement(c, f, t + 3, q + 3, n - 3, have_version, have_size))
       return false;
     if (f->item_count != before + 1)
-      return fail(c, "when N P takes one drawing statement");
+      return fail(c, "Give the switch position one drawing statement on this line.");
     face_item *it = &f->items[before];
+    if (it->line_anchored)
+      return fail(c, "line anchors require an unconditional line");
     /* Only the switch's area is repainted when it moves: the item must lie in it. */
     double x0 = it->w < 0 ? it->x + it->w : it->x, x1 = it->w < 0 ? it->x : it->x + it->w;
     double y0 = it->h < 0 ? it->y + it->h : it->y, y1 = it->h < 0 ? it->y : it->y + it->h;
     double pad = it->kind == NP_FACE_LINE ? it->width / 2 : 0;
     if (x0 - pad < f->sax[i] || y0 - pad < f->say[i] || x1 + pad > f->sax[i] + f->saw[i] ||
         y1 + pad > f->say[i] + f->sah[i])
-      return fail(c, "a when item must lie inside its switch's area");
+      return fail(c, "This drawing is part of a switch state and must stay inside the switch’s redraw area. Move the switch in Layout mode to carry its artwork.");
     it->when = (int)num + 1;
     it->when_position = (int)pos;
+    if (f->switch_stretch[i].active)
+      it->stretch = f->switch_stretch[i];
     return true;
   }
   if (!*have_version) {
     if (strcmp(k, "face") || n != 2 || strcmp(t[1], "1"))
-      return fail(c, "first statement must be: face 1");
+      return fail(c, "Start the file with a face statement that specifies format version 1.");
     *have_version = true;
     return true;
   }
   if (!strcmp(k, "size") && n == 3) {
     if (*have_size || !number(t[1], 16, FACE_MAX_DESIGN, &f->w) ||
         !number(t[2], 16, FACE_MAX_DESIGN, &f->h))
-      return fail(c, "bad or duplicate size");
+      return fail(c, "Give the face one valid width and height.");
     *have_size = true;
     return true;
   }
   if (!*have_size)
-    return fail(c, "size must follow face 1");
+    return fail(c, "Declare the face size immediately after the format version.");
   if (!strncmp(k, "compact-", 8))
     return compact_directive(c, f, t, q, n);
+  if (!strcmp(k, "overlay-scale") && n == 2) {
+    if (f->overlay_scale || !number(t[1], 0.1, 10, &f->overlay_scale))
+      return fail(c, "bad or duplicate overlay scale");
+    return true;
+  }
   if (!strcmp(k, "aspect")) {
     if (n == 2 && !strcmp(t[1], "free")) {
       f->amin = 0;
@@ -738,25 +831,25 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
       return true;
     }
     if (n != 3)
-      return fail(c, "aspect MIN MAX or aspect free");
+      return fail(c, "Enter minimum and maximum aspect ratios, or enter free to allow unrestricted stretching.");
     if (!number(t[1], 0.1, 10, &f->amin) || !number(t[2], f->amin, 10, &f->amax) ||
         f->amin > 1 || f->amax < 1)
-      return fail(c, "aspect must be MIN <= 1 <= MAX");
+      return fail(c, "The minimum aspect ratio must be at most 1 and the maximum at least 1.");
     return true;
   }
   if (!strcmp(k, "color") && n == 3) {
     if (f->colors == FACE_MAX_COLORS || strlen(t[1]) >= 32 || t[1][0] == '#')
-      return fail(c, "bad colour name or too many colours");
+      return fail(c, "Use a valid palette name and stay within the palette size limit.");
     for (int i = 0; i < f->colors; i++)
       if (!strcmp(f->color_name[i], t[1]))
-        return fail(c, "duplicate colour name");
+        return fail(c, "This palette name is already in use. Choose a unique name.");
     if (!hex_color(t[2], &f->color_value[f->colors]))
-      return fail(c, "colour must be #RRGGBB or #RRGGBBAA");
+      return fail(c, "Use six hex digits for RGB or eight for RGBA.");
     strcpy(f->color_name[f->colors++], t[1]);
     return true;
   }
   if (!strcmp(k, "background") && n == 2)
-    return color(f, t[1], &f->background) ? true : fail(c, "unknown colour");
+    return color(f, t[1], &f->background) ? true : fail(c, "Choose a color from the face palette or enter a hex color.");
   if (!strcmp(k, "matrix") && n == 3) {
     /* Saturn: the display is a dot matrix of COLS x ROWS dots that fills the
      * display rectangle; a dot takes W / COLS x H / ROWS design pixels, whole
@@ -764,9 +857,9 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     double cols, rows;
     if (f->cols || !f->has_display || !number(t[1], 1, 1024, &cols) || cols != floor(cols) ||
         !number(t[2], 1, 1024, &rows) || rows != floor(rows))
-      return fail(c, "matrix COLS ROWS (once, after display)");
+      return fail(c, "Declare one matrix after the display, with valid whole numbers for columns and rows.");
     if (fmod(f->dw, cols) != 0 || fmod(f->dh, rows) != 0 || f->dw / cols < 1 || f->dh / rows < 1)
-      return fail(c, "matrix COLS ROWS must divide the display into whole pixels");
+      return fail(c, "The display width must divide evenly by the column count, and its height by the row count.");
     f->cols = (int)cols;
     f->rows = (int)rows;
     return true;
@@ -775,26 +868,30 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     /* Saturn: the view without the bezel: this rectangle, the display and the
      * keyboard. np_face_set_compact() resolves it in place of the whole face. */
     if (f->has_compact || !box4(t + 1, &f->cx, &f->cy, &f->cw2, &f->ch2) || f->cw2 < 16 || f->ch2 < 16)
-      return fail(c, "compact X Y W H (once)");
+      return fail(c, "Give the Compact view one valid crop rectangle.");
     if (f->cx < 0 || f->cy < 0 || f->cx + f->cw2 > f->w || f->cy + f->ch2 > f->h)
-      return fail(c, "compact outside the face");
+      return fail(c, "Keep the Compact crop inside the face.");
     f->has_compact = true;
     return true;
   }
   if (!strcmp(k, "font") && n == 3 && q[2]) {
     int w = weight(t[1]);
     if (w < 0)
-      return fail(c, "font must be regular, bold or medium");
+      return fail(c, "font must be regular, bold, medium or book");
     if (f->font[w])
-      return fail(c, "duplicate font");
+      return fail(c, "The face already declares a font for this weight.");
     if (!(f->font[w] = sibling(c->path, t[2])))
-      return fail(c, "font must be a plain file name beside the face");
+      return fail(c, "Use the name of a font file stored beside the face.");
     return true;
   }
   if (!strcmp(k, "stretch-rounding")) {
     if (n != 2 || q[1] || (strcmp(t[1], "natural") && strcmp(t[1], "exact")))
       return fail(c, "stretch-rounding natural or exact");
     f->exact_stretch = !strcmp(t[1], "exact");
+    return true;
+  }
+  if (!strcmp(k, "stretch-controls") && n == 1) {
+    f->stretch_controls = true;
     return true;
   }
   if (!strcmp(k, "stretch-anchor")) {
@@ -806,7 +903,7 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     if (n < 3 || q[1] || q[2] ||
         !number(t[1], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &anchor->x) ||
         !number(t[2], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &anchor->y))
-      return fail(c, "expected stretch-anchor X Y or stretch-anchor none");
+      return fail(c, "stretch-anchor X Y [compact-x X] or stretch-anchor none");
     anchor->active = true;
     anchor->compact_x = anchor->x;
     anchor->compact_y = anchor->y;
@@ -816,94 +913,111 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
       anchor->destination_x = true;
     } else if (n != 6 || q[3] || strcmp(t[3], "compact") || q[5] ||
                !number(t[5], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &anchor->compact_y)) {
-      return fail(c, "expected stretch-anchor X Y [compact X Y or compact-x X]");
+      return fail(c, "expected compact X Y after stretch-anchor X Y");
     }
     if (q[4] || !number(t[4], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &anchor->compact_x))
       return fail(c, "expected a compact coordinate after stretch-anchor X Y");
     return true;
   }
   if (!strcmp(k, "tag") && n == 2) {
-    static const char *const names[] = {"none", "frame", "panel", "legend", "display-frame", "overlay-up", "overlay-down"};
+    static const char *const names[] = {"none", "frame", "panel", "legend", "display-frame", "overlay-up",
+                                        "overlay-down", "key-legend", "wordmark", "key-front"};
     for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
       if (!strcmp(t[1], names[i])) {
         f->cur_tag = i;
         return true;
       }
-    return fail(c, "unknown face tag");
+    return fail(c, "Choose a supported artwork tag.");
   }
   if ((!strcmp(k, "rect") || !strcmp(k, "ellipse")) && n >= 5) {
     face_item *it = add_item(f);
+    if (it) it->source_line = c->line;
     if (!it)
-      return fail(c, "too many items");
+      return fail(c, "The face exceeds the maximum number of drawing statements.");
     it->kind = k[0] == 'r' ? NP_FACE_RECT : NP_FACE_ELLIPSE;
     if (!box4(t + 1, &it->x, &it->y, &it->w, &it->h))
-      return fail(c, "bad rectangle");
+      return fail(c, "Enter valid X and Y coordinates and a nonnegative width and height.");
     return paint_clauses(c, f, it, t, n, 5, it->kind == NP_FACE_RECT);
   }
   /* "path COLOUR [texture ...] [uniform AX AY] CMD...", continued by "path+ CMD..." lines
    * (a line holds 64 tokens): a filled outline, nonzero winding. */
   if (!strcmp(k, "path") && n >= 2) {
     face_item *it = add_item(f);
+    if (it) it->source_line = c->line;
     if (!it)
-      return fail(c, "too many items");
+      return fail(c, "The face exceeds the maximum number of drawing statements.");
     it->kind = NP_FACE_PATH;
+#ifdef NP_FACE_ALPHA_SURROUND
+    /* The HP-01 draws its silhouette by masking its rectangular stock. */
+    if (!strcmp(t[1], "letterbox"))
+      it->fill = NP_FACE_CUTOUT;
+    else
+#endif
     if (!color(f, t[1], &it->fill))
-      return fail(c, "unknown path colour");
+      return fail(c, "Choose a color from the face palette or enter a hex color for the path.");
     int i = 2;
-    if (i < n && !strcmp(t[i], "texture") && !texture_clause(c, f, &it->texture, t, n, &i))
+    if (i < n && !strcmp(t[i], "texture") && !texture_clause(c, &it->texture, t, n, &i))
       return false;
     if (i < n && !strcmp(t[i], "uniform")) {
       if (i + 2 >= n || !number(t[i + 1], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &it->ux) ||
           !number(t[i + 2], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &it->uy))
-        return fail(c, "bad uniform anchor");
+        return fail(c, "Enter two valid coordinates for the uniform-scaling anchor.");
       it->uniform = true;
       i += 3;
     }
-    return path_commands(c, it, t, i, n);
+    return anchored_path_commands(c, it, t, q, i, n);
   }
   if (!strcmp(k, "path+") && n >= 2) {
     face_item *it = f->item_count ? &f->items[f->item_count - 1] : NULL;
     if (!it || it->kind != NP_FACE_PATH)
-      return fail(c, "path+ continues a path");
+      return fail(c, "A path continuation needs a preceding path.");
     if (f->current_group && f->current_group != it->compact_group)
-      return fail(c, "path+ must use the path's compact group");
-    return path_commands(c, it, t, 1, n);
+      return fail(c, "Keep the continuation in the same Compact group as its path.");
+    return anchored_path_commands(c, it, t, q, 1, n);
   }
-  if (!strcmp(k, "line") && (n == 7 || n == 10)) {
+  if (!strcmp(k, "line") && (n == 7 || n == 10 || n == 12)) {
     face_item *it = add_item(f);
+    if (it) it->source_line = c->line;
     double x1, y1, x2, y2;
     if (!it)
-      return fail(c, "too many items");
+      return fail(c, "The face exceeds the maximum number of drawing statements.");
     it->kind = NP_FACE_LINE;
     if (!number(t[1], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &x1) ||
         !number(t[2], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &y1) ||
         !number(t[3], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &x2) ||
         !number(t[4], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &y2) ||
         !number(t[5], 0.01, 256, &it->width) || !color(f, t[6], &it->fill))
-      return fail(c, "line X1 Y1 X2 Y2 WIDTH COLOUR [uniform AX AY]");
+      return fail(c, "A line needs two endpoints, a stroke width, and a color. A uniform-scaling anchor is optional.");
     it->x = x1; it->y = y1; it->w = x2 - x1; it->h = y2 - y1;
     if (n == 10) {      /* traced script keeps its shape */
       if (strcmp(t[7], "uniform") ||
           !number(t[8], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &it->ux) ||
           !number(t[9], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &it->uy))
-        return fail(c, "line X1 Y1 X2 Y2 WIDTH COLOUR [uniform AX AY]");
+        return fail(c, "A line needs two endpoints, a stroke width, and a color. A uniform-scaling anchor is optional.");
       it->uniform = true;
+    } else if (n == 12) {
+      if (q[7] || strcmp(t[7], "anchors") || it->stretch.active ||
+          !parse_point_anchor(t + 8, q + 8, &it->line_anchor[0]) ||
+          !parse_point_anchor(t + 10, q + 10, &it->line_anchor[1]))
+        return fail(c, "expected line X1 Y1 X2 Y2 WIDTH COLOUR anchors AX1 AY1 AX2 AY2");
+      it->line_anchored = true;
     }
     return true;
   }
   if (!strcmp(k, "text") && n >= 7 && n <= 13 && q[n - 1]) {
     face_item *it = add_item(f);
+    if (it) it->source_line = c->line;
     if (!it)
-      return fail(c, "too many items");
+      return fail(c, "The face exceeds the maximum number of drawing statements.");
     it->kind = NP_FACE_TEXT;
     if (!number(t[1], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &it->x) ||
         !number(t[2], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &it->y) ||
         !number(t[3], 1, 512, &it->size) || !color(f, t[4], &it->fill))
-      return fail(c, "text X Y SIZE COLOUR ALIGN [bold|medium] [yscale FACTOR] [uniform AX AY] \"TEXT\"");
+      return fail(c, "Text needs a valid position, size, color, alignment, and quoted label.");
     if (!strcmp(t[5], "left")) it->align = NP_FACE_ALIGN_LEFT;
     else if (!strcmp(t[5], "center")) it->align = NP_FACE_ALIGN_CENTER;
     else if (!strcmp(t[5], "right")) it->align = NP_FACE_ALIGN_RIGHT;
-    else return fail(c, "align must be left, center or right");
+    else return fail(c, "Choose left, center, or right text alignment.");
     int i = 6;
     it->bold = NP_FACE_REGULAR;
     if (i < n - 1 && weight(t[i]) >= 1)
@@ -911,7 +1025,7 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     it->yscale = 1;
     if (i < n - 1 && !strcmp(t[i], "yscale")) {
       if (i + 1 >= n - 1 || !number(t[i + 1], 0.25, 4, &it->yscale))
-        return fail(c, "bad text yscale (expected 0.25 to 4)");
+        return fail(c, "Enter a text height scale between 0.25 and 4.");
       i += 2;
     }
     if (i < n - 1 && !strcmp(t[i], "uniform")) {
@@ -920,54 +1034,85 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
        * spacing at any stretch. */
       if (i + 2 >= n - 1 || !number(t[i + 1], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &it->ux) ||
           !number(t[i + 2], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &it->uy))
-        return fail(c, "bad uniform anchor");
+        return fail(c, "Enter two valid coordinates for the uniform-scaling anchor.");
       it->uniform = true;
       i += 3;
     }
     if (i != n - 1)
-      return fail(c, "expected optional weight, yscale, and uniform clauses in that order");
-    if (!*t[n - 1] || strlen(t[n - 1]) > 256 || !(it->text = dup(t[n - 1])))
-      return fail(c, "text must be 1-256 bytes");
+      return fail(c, "Put optional text settings in order: font weight, height scale, then uniform-scaling anchor.");
+    if (!*t[n - 1] || strlen(t[n - 1]) > 256 || !(it->text = dup_text(t[n - 1])))
+      return fail(c, "Enter text between 1 and 256 UTF-8 bytes long.");
     return true;
   }
   if (!strcmp(k, "key")) {
     double code;
     if (f->keys == NP_FACE_MAX_KEYS)
-      return fail(c, "too many keys");
+      return fail(c, "This face exceeds the maximum number of keys.");
     int i = f->keys;
     double *shade = f->key_cover[i];
-    f->key_travel[i] = -5; /* A pressed cap moves up by default. */
-    if ((n != 6 && n != 11 && n != 13) ||
+    f->key_travel[i].dy = -5; /* A pressed cap moves up by default. */
+    if ((n != 6 && n != 11 && n != 13 && n != 14) ||
         !number(t[1], -FACE_MAX_KEY_CODE, FACE_MAX_KEY_CODE, &code) || code != floor(code) ||
         !box4(t + 2, &f->kx[i], &f->ky[i], &f->kw[i], &f->kh[i]) ||
         f->kw[i] < 1 || f->kh[i] < 1 ||
         (n >= 11 && (strcmp(t[6], "cover") ||
                      !box4(t + 7, shade, shade + 1, shade + 2, shade + 3) ||
                      shade[2] < 1 || shade[3] < 1)) ||
-        (n == 13 && (strcmp(t[11], "travel") ||
-                     !number(t[12], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &f->key_travel[i]))))
-      return fail(c, "key CODE X Y W H [cover X Y W H [travel DY]]");
+        (n >= 13 && (strcmp(t[11], "travel") ||
+                     !number(t[n - 1], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &f->key_travel[i].dy))) ||
+        (n == 14 && !number(t[12], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &f->key_travel[i].dx)))
+      return fail(c, "A key needs a valid code and hit area. The redraw area and press travel are optional.");
     for (int j = 0; j < i; j++)
       if (f->key_code[j] == (int)code)
-        return fail(c, "duplicate key code");
+        return fail(c, "A key already uses this code. Choose a different code.");
     f->key_group[i] = f->current_group;
+    if (f->stretch_controls)
+      f->key_stretch[i] = f->current_stretch;
     f->key_code[i] = (int)code;
     f->keys++;
     return true;
   }
-  if (!strcmp(k, "paper") && n == 5) {
-    if (f->has_paper || !box4(t + 1, &f->px, &f->py, &f->pw, &f->ph) || f->pw < 8 || f->ph < 8)
-      return fail(c, "paper X Y W H (once)");
+  if (!strcmp(k, "paper") && (n == 5 || n == 6)) {
+    if (f->has_paper || !box4(t + 1, &f->px, &f->py, &f->pw, &f->ph) ||
+        f->pw < 8 || f->ph < 8 || (n == 6 && strcmp(t[5], "after-print")))
+      return fail(c, "Give the printer one valid paper area, optionally followed by after-print.");
     f->has_paper = true;
+    f->paper_after_print = n == 6;
     return true;
   }
-  if (!strcmp(k, "paperbutton") && n == 5) {
-    /* The printer's own button (the Topcats', right of the printer), which
-     * clears the paper: hit-tested like a key, but it sends no key code
-     *. */
-    if (f->has_paper_button || !box4(t + 1, &f->pbx, &f->pby, &f->pbw, &f->pbh) ||
-        f->pbw < 2 || f->pbh < 2)
-      return fail(c, "paperbutton X Y W H (once)");
+  if (!strcmp(k, "printhead")) {
+    if (n == 2 && !strcmp(t[1], "end") && f->head.open && f->head.first < f->item_count) {
+      f->head.open = false;
+      f->head.end = f->item_count;
+      return true;
+    }
+    if (n != 9 || f->head.present ||
+        !number(t[1], 0, FACE_MAX_DESIGN, &f->head.ax) ||
+        !number(t[2], 0, FACE_MAX_DESIGN, &f->head.ay) ||
+        !box4(t + 3, &f->head.x, &f->head.y, &f->head.w, &f->head.h) ||
+        !number(t[7], 1, FACE_MAX_DESIGN, &f->head.travel) ||
+        !number(t[8], 0, FACE_MAX_DESIGN, &f->head.ink))
+      return fail(c, "printhead AX AY X Y W H TRAVEL INK_BOTTOM ... printhead end (once)");
+    f->head.present = f->head.open = true;
+    f->head.first = f->item_count;
+    return true;
+  }
+  if (!strcmp(k, "paperbutton")) {
+    if (f->has_paper_button)
+      return fail(c, "duplicate paperbutton");
+    if (n == 3 && !strcmp(t[1], "key")) {
+      double code;
+      int i = number(t[2], -FACE_MAX_KEY_CODE, FACE_MAX_KEY_CODE, &code) && code == floor(code)
+                ? key_index(f, (int)code) : -1;
+      if (q[1] || q[2] || i < 0 || f->key_group[i])
+        return fail(c, "paperbutton key CODE requires a declared key outside compact groups");
+      f->paper_button_key = i + 1;
+      f->pbx = f->kx[i]; f->pby = f->ky[i];
+      f->pbw = f->kw[i]; f->pbh = f->kh[i];
+    } else if (n != 5 || !box4(t + 1, &f->pbx, &f->pby, &f->pbw, &f->pbh) ||
+               f->pbw < 2 || f->pbh < 2) {
+      return fail(c, "paperbutton X Y W H or paperbutton key CODE");
+    }
     f->has_paper_button = true;
     return true;
   }
@@ -975,18 +1120,19 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     if (f->has_display || !box4(t + 1, &f->dx, &f->dy, &f->dw, &f->dh) ||
         f->dw < 8 || f->dh < 8 || !color(f, t[5], &f->lcd_bg) ||
         !color(f, t[6], &f->lcd_fg))
-      return fail(c, "display X Y W H BG FG (once)");
+      return fail(c, "Declare one display with a valid rectangle, glass color, and ink color.");
     f->magnify_left = f->dx;
     f->magnify_right = f->dx + f->dw;
     if (n >= 9 &&
         (!number(t[7], 0, FACE_MAX_DESIGN, &f->magnify_top) ||
          !number(t[8], 1, FACE_MAX_DESIGN, &f->magnify_bottom)))
-      return fail(c, "display magnification bounds: TOP BOTTOM");
+      return fail(c, "Enter valid top and bottom magnifier limits.");
     if (n == 11 &&
         (!number(t[9], 0, FACE_MAX_DESIGN, &f->magnify_left) ||
          !number(t[10], 1, FACE_MAX_DESIGN, &f->magnify_right)))
-      return fail(c, "display magnification bounds: TOP BOTTOM LEFT RIGHT");
+      return fail(c, "Enter valid top, bottom, left, and right magnifier limits.");
     f->display_group = f->current_group;
+    f->magnify_stretch = f->current_stretch;
     f->has_display = true;
     return true;
   }
@@ -996,40 +1142,49 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
         !number(t[2], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &f->gx) ||
         !number(t[3], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &f->gy) ||
         !number(t[4], 2, 512, &f->cw) || !number(t[5], 2, 512, &f->ch))
-      return fail(c, "digits COUNT X Y CELLW CELLH (once)");
+      return fail(c, "Give the display one digit block with a valid count, origin, and cell size.");
     f->digits = (int)count;
     return true;
   }
   if (!strcmp(k, "segment") && n >= 8 && (n - 2) % 2 == 0) {
     if (strlen(t[1]) != 1 || t[1][0] < 'a' || t[1][0] >= 'a' + NP_FACE_MAX_SEGMENTS)
-      return fail(c, "segment letter a-q");
+      return fail(c, "Use a segment ID from a through q.");
     int bit = t[1][0] - 'a';
     np_face_polygon *p = &f->seg[bit];
     if (f->has_seg[bit] || (n - 2) / 2 > NP_FACE_MAX_POINTS)
-      return fail(c, "duplicate segment or too many points");
+      return fail(c, "Use a unique segment ID and stay within the point limit.");
     p->count = (n - 2) / 2;
     for (int i = 0; i < p->count; i++)
       if (!number(t[2 + 2 * i], -512, 512, &p->x[i]) ||
           !number(t[3 + 2 * i], -512, 512, &p->y[i]))
-        return fail(c, "bad segment point");
+        return fail(c, "Enter segment coordinates within the digit cell coordinate limits.");
     f->has_seg[bit] = true;
+    return true;
+  }
+  /* "sign LETTER": the leftmost digit cell draws its segment g as the segment
+   * LETTER, declared before it: the Voyagers' minus sign, a shape of its own, there only. */
+  if (!strcmp(k, "sign") && n == 2) {
+    if (f->sign_segment || strlen(t[1]) != 1 || t[1][0] < 'a' || t[1][0] >= 'a' + NP_FACE_MAX_SEGMENTS ||
+        t[1][0] == 'g' || !f->has_seg[t[1][0] - 'a'])
+      return fail(c, "sign LETTER (once, a segment other than g, after its segment line)");
+    f->sign_segment = t[1][0] - 'a' + 1;
     return true;
   }
   /* "hole LETTER x y ...": a ring cut from the segment LETTER (after its "segment" line), filled
    * even-odd with the outline (the HP-19C roundel's counters). Old faces have none. */
   if (!strcmp(k, "hole") && n >= 8 && (n - 2) % 2 == 0) {
     if (strlen(t[1]) != 1 || t[1][0] < 'a' || t[1][0] >= 'a' + NP_FACE_MAX_SEGMENTS)
-      return fail(c, "hole letter a-q");
+      return fail(c, "Use an existing segment ID from a through q for this hole.");
     int bit = t[1][0] - 'a';
     np_face_polygon *p = &f->seg[bit];
     if (!f->has_seg[bit] || p->holes == NP_FACE_MAX_HOLES || (n - 2) / 2 > NP_FACE_MAX_POINTS)
-      return fail(c, "hole needs its segment first, at most NP_FACE_MAX_HOLES holes, and too many points");
+      return fail(c, "Declare the segment before its holes and stay within the hole and point limits.");
     int h = p->holes, m = (n - 2) / 2;
     p->hole_count[h] = m;
     for (int i = 0; i < m; i++)
       if (!number(t[2 + 2 * i], -512, 512, &p->hole_x[h][i]) ||
           !number(t[3 + 2 * i], -512, 512, &p->hole_y[h][i]))
-        return fail(c, "bad hole point");
+        return fail(c, "Enter hole coordinates within the digit cell coordinate limits.");
     p->holes++;
     return true;
   }
@@ -1044,30 +1199,34 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
         index != floor(index) ||
         !box4(t + 2, &f->ax[i], &f->ay[i], &f->aw[i], &f->ah[i]) ||
         !number(t[6], 1, 256, &f->asz[i]))
-      return fail(c, "annunciator N X Y W H SIZE [bold|medium] [yscale FACTOR] \"TEXT\"");
+      return fail(c, "annunciator N X Y W H SIZE [bold|medium|book] [yscale FACTOR] \"TEXT\"");
     int field = 7;
-    f->abold[i] = field < n - 1 && weight(t[field]) >= 0;
-    if (f->abold[i])
+    /* A weight before the text: Saturn's bold; the Voyagers' book. */
+    f->aweight[i] = field < n - 1 ? weight(t[field]) : -1;
+    if (f->aweight[i] >= 0)
       field++;
+    else
+      f->aweight[i] = NP_FACE_REGULAR;
+    f->abold[i] = f->aweight[i] == NP_FACE_BOLD;
     f->ayscale[i] = 1;
     if (field < n - 1 && !strcmp(t[field], "yscale")) {
       if (field + 1 >= n - 1 || !number(t[field + 1], 0.25, 4, &f->ayscale[i]))
-        return fail(c, "bad annunciator yscale (expected 0.25 to 4)");
+        return fail(c, "Enter an annunciator height scale between 0.25 and 4.");
       field += 2;
     }
     if (field != n - 1)
-      return fail(c, "annunciator N X Y W H SIZE [bold|medium] [yscale FACTOR] \"TEXT\"");
+      return fail(c, "annunciator N X Y W H SIZE [bold|medium|book] [yscale FACTOR] \"TEXT\"");
     for (int j = 0; j < i; j++)
       if (f->ann_index[j] == (int)index)
-        return fail(c, "duplicate annunciator");
-    if (!*t[n - 1] || strlen(t[n - 1]) > 32 || !(f->atext[i] = dup(t[n - 1])))
-      return fail(c, "annunciator text must be 1-32 bytes");
+        return fail(c, "An annunciator already uses this ID. Choose a different ID.");
+    if (!*t[n - 1] || strlen(t[n - 1]) > 32 || !(f->atext[i] = dup_text(t[n - 1])))
+      return fail(c, "Give the annunciator a label between 1 and 32 UTF-8 bytes long.");
     f->ann_group[i] = f->current_group;
     f->ann_index[i] = (int)index;
     f->anns++;
     return true;
   }
-  return fail(c, "unknown statement or wrong number of fields");
+  return fail(c, "Check the statement type and its required fields.");
 }
 
 /* Saturn: an item's bounds in design units: its box, a line's grown by half
@@ -1111,15 +1270,15 @@ static bool compact_box(parse_ctx *c, const np_face *f, int group, const char *e
   if (g->action_line)
     c->line = g->action_line;
   if (g->hide)
-    return fail(c, "compact-hide cannot hide %s", element);
+    return fail(c, "Compact mode must keep this object visible (%s).", element);
   if (must_fit && (x < f->cx || y < f->cy || x + w > f->cx + f->cw2 || y + h > f->cy + f->ch2))
-    return fail(c, "%s lies outside the compact rectangle", element);
+    return fail(c, "Keep this object inside the Compact crop (%s).", element);
   const double starts[] = {x, y}, ends[] = {x + w, y + h};
   for (int axis = 0; axis < 2; axis++) {
     const compact_band *b = &f->collapse[axis];
     if (b->line && starts[axis] < b->start + b->length && ends[axis] > b->start) {
       c->line = b->line;
-      return fail(c, "compact-collapse intersects %s", element);
+      return fail(c, "Move this object or adjust the Compact band so the removed area does not cross it (%s).", element);
     }
   }
   return true;
@@ -1128,7 +1287,7 @@ static bool compact_box(parse_ctx *c, const np_face *f, int group, const char *e
 static bool validate_compact(parse_ctx *c, const np_face *f) {
   int end_line = c->line;
   if (!f->has_compact && (f->group_count || f->collapse[0].line || f->collapse[1].line))
-    return fail(c, "compact directives require compact X Y W H");
+    return fail(c, "Define a crop rectangle before using Compact instructions.");
   if (!f->has_compact)
     return true;
   const double start[] = {f->cx, f->cy}, length[] = {f->cw2, f->ch2};
@@ -1137,7 +1296,7 @@ static bool validate_compact(parse_ctx *c, const np_face *f) {
     if (b->line && (b->start < start[axis] || b->start + b->length > start[axis] + length[axis] ||
                    length[axis] - b->length < NP_FACE_MIN_SIZE)) {
       c->line = b->line;
-      return fail(c, "compact-collapse must lie inside the crop and leave at least %d pixels", NP_FACE_MIN_SIZE);
+      return fail(c, "Keep the removed band inside the Compact crop and leave at least %d pixels.", NP_FACE_MIN_SIZE);
     }
   }
   #define BOX(group, name, x, y, w, h, fit) \
@@ -1155,7 +1314,7 @@ static bool validate_compact(parse_ctx *c, const np_face *f) {
   for (int i = 0; i < f->anns; i++) {
     if (f->digits && f->ann_group[i]) {
       c->line = end_line;
-      return fail(c, "digit-display annunciators follow the display's compact group");
+      return fail(c, "Put the annunciators in the same Compact group as the digit display.");
     }
     int group = f->digits ? f->display_group : f->ann_group[i];
     BOX(group, "an annunciator", f->ax[i], f->ay[i], f->aw[i], f->ah[i], false);
@@ -1176,14 +1335,56 @@ static bool validate_compact(parse_ctx *c, const np_face *f) {
   return true;
 }
 
+/* A whole file of at most max bytes, NUL-terminated; NULL with *too_large set when it is longer.
+   The buffer is the file's size, not the limit's: a read of the limit (1 MB for a face, 4 MB for
+   each of its fonts) cost Windows, and Wine far more, the whole buffer each time, and Choose
+   Calculator reads every face. */
+static unsigned char *read_whole(FILE *in, size_t max, size_t *size, bool *too_large) {
+  *size = 0;
+  *too_large = false;
+  long length = -1;
+  if (fseek(in, 0, SEEK_END) == 0) {
+    length = ftell(in);
+    if (fseek(in, 0, SEEK_SET) != 0)
+      return NULL;
+  }
+  if (length >= 0 && (unsigned long)length > max) {
+    *too_large = true;
+    return NULL;
+  }
+  size_t cap = (length >= 0 ? (size_t)length : max) + 1;
+  unsigned char *buf = malloc(cap);
+  if (!buf)
+    return NULL;
+  size_t n = fread(buf, 1, cap, in);
+  if (n == cap && cap <= max) { /* it grew since: the rest, to the limit */
+    unsigned char *more = realloc(buf, max + 1);
+    if (!more) {
+      free(buf);
+      return NULL;
+    }
+    buf = more;
+    n += fread(buf + n, 1, max + 1 - n, in);
+  }
+  if (n > max) {
+    free(buf);
+    *too_large = true;
+    return NULL;
+  }
+  buf[n] = 0;
+  *size = n;
+  return buf;
+}
+
 static bool read_font(const char *path, unsigned char **data, size_t *size) {
-  FILE *in = fopen(path, "rb");
+  FILE *in = face_fopen(path, "rb");
   if (!in)
     return false;
-  unsigned char *buf = malloc(FACE_MAX_FONT + 1);
-  size_t n = buf ? fread(buf, 1, FACE_MAX_FONT + 1, in) : 0;
+  size_t n;
+  bool too_large;
+  unsigned char *buf = read_whole(in, FACE_MAX_FONT, &n, &too_large);
   fclose(in);
-  if (!buf || n < 12 || n > FACE_MAX_FONT) {
+  if (!buf || n < 12) {
     free(buf);
     return false;
   }
@@ -1192,35 +1393,39 @@ static bool read_font(const char *path, unsigned char **data, size_t *size) {
   return true;
 }
 
-np_face *np_face_load(const char *path, char *error, size_t error_size) {
+np_face *np_face_load_bytes(const char *path, const char *bytes, size_t size,
+                            char *error, size_t error_size) {
+  return np_face_load_checked(path, bytes, size, error, error_size, NULL);
+}
+
+static np_face *load_face(const char *path, const char *bytes, size_t size,
+                          char *error, size_t error_size, int *bad_statement, bool artwork) {
+  if (bad_statement) *bad_statement = 0;
   parse_ctx c = {path ? path : "(null)", 0, error, error_size};
   if (error && error_size)
     error[0] = 0;
-  if (!path) {
-    fail(&c, "no path");
+  if (!path || size > FACE_MAX_FILE || memchr(bytes, 0, size)) {
+    fail(&c, "invalid path, file too large or embedded NUL");
     return NULL;
   }
-  FILE *in = fopen(path, "rb");
-  if (!in) {
-    fail(&c, "cannot open face");
-    return NULL;
-  }
-  char *text = malloc(FACE_MAX_FILE + 1);
-  size_t size = text ? fread(text, 1, FACE_MAX_FILE + 1, in) : 0;
-  fclose(in);
+  char *text = malloc(size + 1);
   np_face *f = text ? calloc(1, sizeof *f) : NULL;
-  if (!f || size > FACE_MAX_FILE) {
+  if (!f) {
     free(text);
-    free(f);
-    fail(&c, size > FACE_MAX_FILE ? "face file too large" : "out of memory");
+    fail(&c, "out of memory");
     return NULL;
   }
+  memcpy(text, bytes, size);
   text[size] = 0;
-  f->exact_stretch = FACE_EXACT_STRETCH;
   f->amin = f->amax = 1;
+  f->artwork = artwork;
+#ifdef NP_FACE_BACKGROUND_ALPHA
+  f->artwork = true;      /* a web view shows its page behind any face */
+#endif
+  if (f->artwork) f->background = 0xff000000u;   /* unless it declares one, alpha and all */
   bool have_version = false, have_size = false, ok = true;
   char *line = text;
-  while (ok && line && *line) {
+  while (ok && line) {
     char *next = strchr(line, '\n');
     if (next)
       *next++ = 0;
@@ -1228,78 +1433,110 @@ np_face *np_face_load(const char *path, char *error, size_t error_size) {
     char *tok[FACE_MAX_TOKENS];
     bool quoted[FACE_MAX_TOKENS];
     int n = tokenize(line, tok, quoted);
-    if (n < 0)
-      ok = fail(&c, "unterminated string or too many fields");
-    else if (n)
+    if (n < 0) {
+      ok = fail(&c, "Close any quoted text and check the number of fields on this line.");
+      if (have_version && have_size && bad_statement) *bad_statement = c.line;
+    } else if (n) {
       ok = statement(&c, f, tok, quoted, n, &have_version, &have_size);
+      if (!ok && have_version && have_size && bad_statement)
+        *bad_statement = c.line;
+    }
     line = next;
   }
   free(text);
   if (ok && !have_size)
-    ok = fail(&c, "missing face 1 / size");
-  if (ok && (!f->has_display || !(f->digits || f->cols) || !f->keys))
-    ok = fail(&c, "a face needs display, digits and at least one key");
+    ok = fail(&c, "Declare the face format version and canvas size.");
+  /* A dot matrix face may have no keys: the HP-75C's Large Screen, collapsed, whose
+     keyboard is the computer's, typed straight to the calculator (np_key_identity). */
+  if (ok && !artwork && (!f->has_display || !(f->digits || f->cols) || (!f->keys && !f->cols)))
+    ok = fail(&c, "A face needs a display with a digit block or matrix, and at least one key.");
   if (ok && f->cols && f->digits)
-    ok = fail(&c, "a face has a dot matrix or digits, not both");
+    ok = fail(&c, "Choose either a dot matrix or a digit block for the display.");
   /* Saturn: the annunciators of a dot matrix face are numbered as the KML's
    * "Annunciator N" blocks are, from 1; a face with digits keeps 0..NP_FACE_MAX_ANN - 1. */
   for (int i = 0; ok && i < f->anns; i++)
     if (f->ann_index[i] < (f->cols ? 1 : 0) || f->ann_index[i] > NP_FACE_MAX_ANN - (f->cols ? 0 : 1))
       ok = fail(&c, f->cols ? "the annunciators of a dot matrix face are numbered as a KML's are, from 1"
                              : "annunciator N X Y W H SIZE \"TEXT\": N is 0..63");
-  if (ok && !f->font[0])
-    ok = fail(&c, "a face needs a regular font");
+  if (ok && !artwork && !f->font[0])
+    ok = fail(&c, "Declare a regular font stored beside the face.");
   for (int i = 0; ok && i < f->keys; i++) {
     if (f->kx[i] < 0 || f->ky[i] < 0 || f->kx[i] + f->kw[i] > f->w ||
         f->ky[i] + f->kh[i] > f->h)
-      ok = fail(&c, "key outside the face");
+      ok = fail(&c, "Keep the key hit area inside the face.");
     const double *shade = f->key_cover[i];
     if (shade[0] < 0 || shade[1] < 0 || shade[0] + shade[2] > f->w || shade[1] + shade[3] > f->h)
-      ok = fail(&c, "key cover outside the face");
+      ok = fail(&c, "Keep the key’s redraw area inside the face.");
   }
   if (ok && (f->dx < 0 || f->dy < 0 || f->dx + f->dw > f->w || f->dy + f->dh > f->h))
-    ok = fail(&c, "display outside the face");
+    ok = fail(&c, "Keep the display inside the face.");
   if (ok)
     ok = validate_compact(&c, f);
   if (ok && f->magnify_bottom &&
       (f->magnify_left > f->dx || f->magnify_right < f->dx + f->dw ||
        f->magnify_right > f->w || f->magnify_top > f->dy ||
        f->magnify_bottom < f->dy + f->dh || f->magnify_bottom > f->h || f->anns))
-    ok = fail(&c, "magnification bounds must contain the display and require no annunciators");
+    ok = fail(&c, "Magnifier limits must contain the display. Remove any annunciators before adding magnifier limits.");
   if (ok && f->has_paper && (f->px < 0 || f->py < 0 || f->px + f->pw > f->w || f->py + f->ph > f->h))
-    ok = fail(&c, "paper outside the face");
+    ok = fail(&c, "Keep the printer paper area inside the face.");
+  if (ok && f->head.present) {
+    /* a printing face may have a compact crop, which moves the
+     * head with the paper, but no compact groups or bands, which could part
+     * them. */
+    if (f->head.open || !f->has_paper ||
+        (f->has_compact && (f->group_count || f->collapse[0].line || f->collapse[1].line)) ||
+        f->head.w < 2 || f->head.h < 2 || f->head.x < 0 || f->head.y < 0 ||
+        f->head.x + f->head.w + f->head.travel > f->w ||
+        f->head.y + f->head.h > f->h ||
+        f->head.ax < f->head.x || f->head.ax > f->head.x + f->head.w ||
+        f->head.ay < f->head.y || f->head.ay > f->head.y + f->head.h ||
+        f->head.ax < f->px || f->head.ax + f->head.travel > f->px + f->pw ||
+        f->head.ink <= f->py + f->ph || f->head.ink > f->head.y + f->head.h)
+      ok = fail(&c, "printhead requires a closed group, a cover inside the face, and paper above the ink");
+    for (size_t i = f->head.first; ok && i < f->head.end; i++) {
+      const face_item *item = &f->items[i];
+      if ((item->kind != NP_FACE_RECT && item->kind != NP_FACE_ELLIPSE) ||
+          item->when || item->when_key || item->uniform ||
+          !item->stretch.active || item->stretch.x != f->head.ax || item->stretch.y != f->head.ay ||
+          item->x < f->head.x + 1 || item->y < f->head.y + 1 ||
+          item->x + item->w > f->head.x + f->head.w - 1 ||
+          item->y + item->h > f->head.y + f->head.h - 1)
+        ok = fail(&c, "printhead needs static shapes within the cover that share its stretch-anchor");
+    }
+  }
   if (ok && f->has_paper_button &&
            (f->pbx < 0 || f->pby < 0 || f->pbx + f->pbw > f->w || f->pby + f->pbh > f->h))
-    ok = fail(&c, "paperbutton outside the face");
+    ok = fail(&c, "Keep the printer’s clear button inside the face.");
   /* The labels, once every switch and key is known: each belongs to a
    * declared switch, selects one of its positions, may not repeat, and may
    * not take the knob's, another switch's or a key's click. */
   for (int l = 0; ok && l < f->labels; l++) {
     int i = switch_index(f, f->lbl_n[l]);
     if (i < 0)
-      ok = fail(&c, "switchlabel N P: no such switch");
+      ok = fail(&c, "This label points to a switch that does not exist.");
     else if (f->lbl_p[l] >= f->sw_positions[i])
-      ok = fail(&c, "switchlabel N P: no such position");
+      ok = fail(&c, "This label points to a position the switch does not have.");
     else if (f->swl[i][f->lbl_p[l]])
-      ok = fail(&c, "switchlabel N P: duplicate");
+      ok = fail(&c, "This switch position already has a label.");
     else {
       f->swl[i][f->lbl_p[l]] = true;
       f->swlx[i][f->lbl_p[l]] = f->lbl_x[l];
       f->swly[i][f->lbl_p[l]] = f->lbl_y[l];
       f->swlw[i][f->lbl_p[l]] = f->lbl_w[l];
       f->swlh[i][f->lbl_p[l]] = f->lbl_h[l];
+      f->switch_label_stretch[i][f->lbl_p[l]] = f->label_stretch[l];
       double lx = f->lbl_x[l], ly = f->lbl_y[l], lw = f->lbl_w[l], lh = f->lbl_h[l];
       if (lx < f->swx[i] + f->sww[i] && f->swx[i] < lx + lw &&
           ly < f->swy[i] + f->swh[i] && f->swy[i] < ly + lh)
-        ok = fail(&c, "switchlabel overlaps the switch");
+        ok = fail(&c, "Keep the label’s hit area clear of the switch.");
       for (int j = 0; j < f->keys; j++)
         if (lx < f->kx[j] + f->kw[j] && f->kx[j] < lx + lw &&
             ly < f->ky[j] + f->kh[j] && f->ky[j] < ly + lh)
-          ok = fail(&c, "switchlabel overlaps a key");
+          ok = fail(&c, "Keep the label’s hit area clear of the key.");
       for (int j = 0; j < f->switches; j++)
         if (j != i && lx < f->swx[j] + f->sww[j] && f->swx[j] < lx + lw &&
             ly < f->swy[j] + f->swh[j] && f->swy[j] < ly + lh)
-          ok = fail(&c, "switchlabel overlaps another switch");
+          ok = fail(&c, "Keep the label’s hit area clear of the other switch.");
     }
   }
   /* Every label target must select exactly one position. */
@@ -1309,18 +1546,37 @@ np_face *np_face_load(const char *path, char *error, size_t error_size) {
           f->lbl_x[b] < f->lbl_x[a] + f->lbl_w[a] &&
           f->lbl_y[a] < f->lbl_y[b] + f->lbl_h[b] &&
           f->lbl_y[b] < f->lbl_y[a] + f->lbl_h[a])
-        ok = fail(&c, "switch labels overlap");
+        ok = fail(&c, "Give each switch label a separate hit area.");
   if (ok && f->digits &&
            (f->gx < f->dx || f->gy < f->dy || edge_exceeds(f->gx + f->digits * f->cw, f->dx + f->dw) ||
             edge_exceeds(f->gy + f->ch, f->dy + f->dh)))
-    ok = fail(&c, "digits outside the display");
+    ok = fail(&c, "Fit all digit cells inside the display. Move the digit block or enlarge the display in Layout mode.");
+  if (ok && artwork && f->font[0] && !f->has_display && !f->keys) {
+    bool has_text = false;
+    for (size_t i = 0; i < f->item_count; i++)
+      has_text |= f->items[i].kind == NP_FACE_TEXT;
+    if (!has_text) ok = fail(&c, "A calculator face needs a display.");
+  }
+  if (ok && artwork && !f->font[0]) {
+    for (int i = 1; ok && i < NP_FACE_WEIGHTS; i++)
+      if (f->font[i])
+        ok = fail(&c, "Declare a regular font stored beside the face, or use outlined lettering.");
+    for (size_t i = 0; ok && i < f->item_count; i++)
+      if (f->items[i].kind == NP_FACE_TEXT)
+        ok = fail(&c, "Text requires a font beside the face. Declare one, or use outlined lettering.");
+  }
   for (int i = 0; ok && i < NP_FACE_WEIGHTS; i++)
-    if (f->font[i] && !read_font(f->font[i], &f->font_data[i], &f->font_size[i]))
-      ok = fail(&c, "cannot read font file");
-  if (ok && !np_face_fonts_valid(f, error, error_size))
+    if (f->font[i] && !read_font(f->font[i], &f->font_data[i], &f->font_size[i])) {
+      const char *font = strrchr(f->font[i], '/');
+      const char *backslash = strrchr(f->font[i], '\\');
+      if (backslash && (!font || backslash > font)) font = backslash;
+      char message[320];
+      snprintf(message, sizeof message, "cannot read font file: %.260s", font ? font+1 : f->font[i]);
+      ok = fail(&c, "%s", message);
+    }
+  if (ok && f->font[0] && !np_face_fonts_valid(f, error, error_size))
     ok = false;
-  /* Saturn: a "when key" item lies inside its key's cover, the rectangle
-   * that is repainted while the key is pressed. */
+  /* The repaint cover holds the artwork in both key states, including travel. */
   for (size_t i = 0; ok && i < f->item_count; i++) {
     const face_item *it = &f->items[i];
     double x0, y0, x1, y1;
@@ -1330,12 +1586,14 @@ np_face *np_face_load(const char *path, char *error, size_t error_size) {
     int k = key_index(f, it->key);
     const double *cover = f->key_cover[k];
     if (it->key_state) {
-      y0 += f->key_travel[k];
-      y1 += f->key_travel[k];
+      x0 += f->key_travel[k].dx;
+      x1 += f->key_travel[k].dx;
+      y0 += f->key_travel[k].dy;
+      y1 += f->key_travel[k].dy;
     }
     if (x0 < cover[0] || y0 < cover[1] || x1 > cover[0] + cover[2] || y1 > cover[1] + cover[3]) {
       c.line = it->line;
-      ok = fail(&c, "when key item of key %d lies outside its cover (%.0f %.0f %.0f %.0f within %.0f %.0f %.0f %.0f)",
+      ok = fail(&c, "This artwork belongs to key %d and must stay inside the key’s redraw area. Move the key in Layout mode to carry its artwork. Artwork bounds (%.0f, %.0f) to (%.0f, %.0f). Key area (%.0f, %.0f) to (%.0f, %.0f).",
                 it->key, x0, y0, x1, y1, cover[0], cover[1], cover[0] + cover[2], cover[1] + cover[3]);
     }
   }
@@ -1346,12 +1604,36 @@ np_face *np_face_load(const char *path, char *error, size_t error_size) {
   return f;
 }
 
+np_face *np_face_load_checked(const char *path, const char *bytes, size_t size,
+                              char *error, size_t error_size, int *bad_statement) {
+  return load_face(path, bytes, size, error, error_size, bad_statement, false);
+}
+
+np_face *np_face_load_artwork(const char *path, const char *bytes, size_t size,
+                              char *error, size_t error_size) {
+  return load_face(path, bytes, size, error, error_size, NULL, true);
+}
+
+np_face *np_face_load(const char *path, char *error, size_t error_size) {
+  FILE *in = path ? face_fopen(path, "rb") : NULL;
+  size_t size;
+  bool too_large;
+  unsigned char *bytes = in ? read_whole(in, FACE_MAX_FILE, &size, &too_large) : NULL;
+  if (in) fclose(in);
+  np_face *face = bytes ? np_face_load_bytes(path, (const char *)bytes, size, error, error_size) : NULL;
+  if (!bytes && error && error_size)
+    snprintf(error, error_size, "Cannot read face file");
+  free(bytes);
+  return face;
+}
+
 void np_face_free(np_face *f) {
   if (!f)
     return;
   for (size_t i = 0; i < f->item_count; i++) {
     free(f->items[i].text);
     free(f->items[i].path);
+    free(f->items[i].path_anchors);
     free(f->items[i].texture.light);
   }
   free(f->items);
@@ -1366,8 +1648,10 @@ void np_face_free(np_face *f) {
 
 int np_face_design_width(const np_face *f) { return f ? (int)lround(f->compact ? f->cw2 - f->collapse[0].length : f->w) : 0; }
 int np_face_design_height(const np_face *f) { return f ? (int)lround(f->compact ? f->ch2 - f->collapse[1].length : f->h) : 0; }
-/* A weight the face has no font for falls back to regular (medium:
- *  the Voyagers' shift legends). */
+int np_face_whole_width(const np_face *f) { return f ? (int)lround(f->w) : 0; }
+int np_face_whole_height(const np_face *f) { return f ? (int)lround(f->h) : 0; }
+/* A weight the face has no font for falls back to regular (medium: the
+ * Voyagers' shift legends). */
 static int font_slot(const np_face *f, int w) {
   return f && w > 0 && w < NP_FACE_WEIGHTS && f->font[w] ? w : NP_FACE_REGULAR;
 }
@@ -1455,6 +1739,10 @@ bool np_face_compatible(const np_face *a, const np_face *b, char *error, size_t 
     why = "one face has paper and the other not";
   else if (a->has_paper_button != b->has_paper_button)
     why = "one face has a paper button and the other not";
+  else if (!!a->paper_button_key != !!b->paper_button_key ||
+           (a->paper_button_key &&
+            a->key_code[a->paper_button_key - 1] != b->key_code[b->paper_button_key - 1]))
+    why = "the faces have different paper button keys";
   for (int i = 0; !why && i < a->keys; i++) {
     bool found = false;
     for (int j = 0; j < b->keys && !found; j++)
@@ -1472,6 +1760,8 @@ bool np_face_compatible(const np_face *a, const np_face *b, char *error, size_t 
   for (int bit = 0; !why && bit < NP_FACE_MAX_SEGMENTS; bit++)
     if (a->has_seg[bit] != b->has_seg[bit])
       why = "the faces have different segments";
+  if (!why && a->sign_segment != b->sign_segment)
+    why = "the faces have different signs";
   if (!why && a->switches != b->switches)
     why = "the faces have different numbers of switches";
   for (int i = 0; !why && i < a->switches; i++) {
@@ -1515,15 +1805,59 @@ static np_face_box stretched(const xform *t, double x, double y, double w, doubl
 /* A single zoom can round the two viewport dimensions in opposite directions.
  * The intervals [(width-.5)/w, (width+.5)/w] and the analogous height
  * interval must overlap for a uniform zoom of this source to be possible. */
-static bool rounded_uniform_size(double w, double h, int width, int height) {
+static bool rounded_uniform_size(double w, double h, double width, double height) {
   return w > 0 && h > 0 && 2 * fabs(width * h - height * w) <= w + h;
+}
+
+static bool glyph_design_box(const np_face *f, double box[4]) {
+  double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (int b = 0; b < NP_FACE_MAX_SEGMENTS; b++)
+    if (f->has_seg[b])
+      for (int i = 0; i < f->seg[b].count; i++) {
+        x0 = fmin(x0, f->seg[b].x[i]);
+        x1 = fmax(x1, f->seg[b].x[i]);
+        y0 = fmin(y0, f->seg[b].y[i]);
+        y1 = fmax(y1, f->seg[b].y[i]);
+      }
+  if (x1 <= x0 || y1 <= y0)
+    return false;
+  box[0] = x0; box[1] = y0; box[2] = x1; box[3] = y1;
+  return true;
+}
+
+/* Register the signed LCD's artwork as one group. The design already fits
+ * its opening. When the face stretches, preserve the scan's side margins
+ * and share the remaining vertical clearance between the two edges. */
+static xform lcd_xform(const np_face *f, const xform *display) {
+  double ink[4];
+  if (!f->anns || !glyph_design_box(f, ink))
+    return *display;
+  double top = f->gy + ink[1], bottom = f->gy + ink[3];
+  /* Allow for the deepest descender below the centre of a label box. */
+  for (int i = 0; i < f->anns; i++)
+    bottom = fmax(bottom, f->ay[i] + f->ah[i] / 2 + 0.6 * f->asz[i]);
+  double ink_height = bottom - top;
+  double height = f->dh * display->sy;
+  double width_scale = display->sx;
+  double height_scale = 0.8 * height / ink_height;
+  double fitted = fmin(width_scale, height_scale);
+  double slack = f->dh - ink_height;
+  double above = fitted == width_scale && slack > 0
+                 ? (top - f->dy) / slack : 0.5;
+  return (xform){
+    .sx = fitted, .sy = fitted, .s = fitted,
+    .ox = X(display, f->dx + f->dw / 2) - (f->dx + f->dw / 2) * fitted,
+    .oy = Y(display, f->dy) + above * (height - ink_height * fitted) - top * fitted,
+  };
 }
 
 /* The design mapped onto a raster: each axis stretches to the raster within
  * the face's aspect limits, and the face is centred in what is left. */
-static bool resolve_xform(const np_face *f, int width, int height, xform *t) {
-  if (!f || width < NP_FACE_MIN_SIZE || height < NP_FACE_MIN_SIZE ||
-      width > NP_FACE_MAX_SIZE || height > NP_FACE_MAX_SIZE)
+static bool resolve_xform(const np_face *f, double width, double height, xform *t, bool preview) {
+  int limit = preview ? 1 << 24 : NP_FACE_MAX_SIZE;
+  int minimum = preview ? 0 : NP_FACE_MIN_SIZE;
+  if (!f || !(width > 0 && height > 0) || width < minimum || height < minimum ||
+      width > limit || height > limit)
     return false;
   /* Saturn: the compact rectangle takes the place of the whole face */
   double x0 = f->compact ? f->cx : 0, y0 = f->compact ? f->cy : 0;
@@ -1561,6 +1895,53 @@ static np_face_box resolved_box(const np_face *f, const xform *base, int group,
                                 double x, double y, double w, double h) {
   xform t = compact_xform(f, base, group, x, y);
   return stretched(&t, x, y, w, h);
+}
+
+/* Move the anchor with the case, then use the smaller scale around it. */
+static xform control_xform(const np_face *f, const xform *base, int group,
+                           const stretch_anchor *anchor, double x, double y) {
+  xform t = compact_xform(f, base, group, x, y);
+  if (t.stretched && anchor->active) {
+    x = anchor->x;
+    y = anchor->y;
+    if (f->compact) {
+      x = anchor->compact_x - (anchor->destination_x ? f->groups[group].dx : 0);
+      y = anchor->compact_y;
+    }
+    t.ox = X(&t, x) - x * t.s;
+    t.oy = Y(&t, y) - y * t.s;
+    t.sx = t.sy = t.s;
+  }
+  return t;
+}
+
+/* Offset from the ordinary per-axis position, in target pixels. */
+static double anchor_delta(double p, double anchor, double axis_scale, double s) {
+  return (anchor - p) * (axis_scale - s);
+}
+
+static void anchor_path_point(const xform *t, const point_anchor *anchor, double *x, double *y) {
+  if (anchor->use_x)
+    *x += anchor_delta(*x, anchor->x, t->sx, t->s) / t->sx;
+  if (anchor->use_y)
+    *y += anchor_delta(*y, anchor->y, t->sy, t->s) / t->sy;
+}
+
+/* Keep the path's raster transform and shared texture phase. Adjust only the
+ * vertices that follow rigid neighbors. */
+static void anchor_path(const face_item *it, const xform *t, np_face_path_vertex *vertices) {
+  memcpy(vertices, it->path, (size_t)it->path_count * sizeof *vertices);
+  for (int i = 0; i < it->path_anchor_count; i++) {
+    const path_anchor_span *span = &it->path_anchors[i];
+    for (int j = span->start; j < span->end; j++) {
+      np_face_path_vertex *v = &vertices[j];
+      anchor_path_point(t, &span->anchor, &v->x, &v->y);
+      if (v->type >= NP_FACE_PATH_QUAD)
+        anchor_path_point(t, &span->anchor, &v->cx, &v->cy);
+      if (v->type == NP_FACE_PATH_CUBIC)
+        anchor_path_point(t, &span->anchor, &v->cx1, &v->cy1);
+    }
+  }
 }
 
 /* Each annunciator box holds its text's ink (the PRGM and USER of the 41,
@@ -1603,7 +1984,7 @@ static void hold_annunciator_ink(const np_face *f, np_face_layout *L) {
  * text, and the boxes with it, grow by one common factor about their centres,
  * as those of a digit face do; then each box grows to hold its text's ink, as
  * hold_annunciator_ink() has it. */
-static void resolve_matrix_annunciators(const np_face *f, const xform *base, np_face_layout *L) {
+static void resolve_matrix_annunciators(const np_face *f, const xform *base, np_face_layout *L, bool preview) {
   double smallest = 1e9, grow = 1;
   int grow_y = 0;
   for (int i = 0; i < f->anns; i++)
@@ -1619,12 +2000,14 @@ static void resolve_matrix_annunciators(const np_face *f, const xform *base, np_
     int w = (int)lround(b.w * grow), h = (int)lround(b.h * grow);
     L->ann_index[i] = f->ann_index[i];
     L->ann_bold[i] = f->abold[i];
+    L->ann_weight[i] = f->aweight[i];
     L->ann[i] = (np_face_box){(int)lround(cx) - w / 2 - L->display.x,
                               (int)lround(cy) - h / 2 - L->display.y, w, h};
     L->ann_size[i] = f->asz[i] * t->s * grow;
     L->ann_yscale[i] = f->ayscale[i];
     L->ann_text[i] = f->atext[i];
   }
+  if (preview) return;
   for (int i = 0; i < f->anns; i++) {
     np_face_box ink;
     if (!np_face_annunciator_ink_around(f, L, i, &ink) || ink.w == 0)
@@ -1645,24 +2028,20 @@ static void resolve_matrix_annunciators(const np_face *f, const xform *base, np_
   }
 }
 
-bool np_face_resolve(const np_face *f, int width, int height, np_face_layout *L) {
-#ifdef NP_FACE_WIN32_DISPATCH
-  extern __typeof__(np_face_resolve) np_face_resolve_sse2;
-  if (f && f->precise_layout && __builtin_cpu_supports("sse2"))
-    return np_face_resolve_sse2(f, width, height, L);
-#endif
+static bool resolve(const np_face *f, double width, double height, np_face_layout *L, bool preview) {
   if (!L)
     return false;
   memset(L, 0, sizeof *L);
   xform t;
-  if (!resolve_xform(f, width, height, &t))
+  if (!resolve_xform(f, width, height, &t, preview))
     return false;
-  L->width = width;
+  L->width = (int)ceil(width);
   L->compact = f->compact;
-  L->dense_grain = f->dense_grain;
-  L->height = height;
+  L->height = (int)ceil(height);
   L->sx = t.sx; L->sy = t.sy; L->s = t.s; L->ox = t.ox; L->oy = t.oy;
-  L->background = f->background ? f->background : 0xff000000u;
+  L->overlay_scale = t.s * (f->overlay_scale ? f->overlay_scale : 1);
+  L->artwork = f->artwork;
+  L->background = f->artwork || f->background ? f->background : 0xff000000u;
   if (f->compact) {
     L->compact_clip = stretched(&t, f->cx, f->cy,
                                 f->cw2 - f->collapse[0].length, f->ch2 - f->collapse[1].length);
@@ -1674,13 +2053,21 @@ bool np_face_resolve(const np_face *f, int width, int height, np_face_layout *L)
   L->key_count = f->keys;
   for (int i = 0; i < f->keys; i++) {
     L->key_code[i] = f->key_code[i];
-    L->key[i] = resolved_box(f, &t, f->key_group[i], f->kx[i], f->ky[i], f->kw[i], f->kh[i]);
+    int group = f->key_group[i];
+    const stretch_anchor *anchor = &f->key_stretch[i];
+    xform key = control_xform(f, &t, group, anchor, f->kx[i], f->ky[i]);
+    L->key[i] = stretched(&key, f->kx[i], f->ky[i], f->kw[i], f->kh[i]);
     const double *shade = f->key_cover[i];
     if (shade[2]) {
-      xform box = compact_xform(f, &t, f->key_group[i], shade[0], shade[1]);
+      xform box = control_xform(f, &t, group, anchor, shade[0], shade[1]);
       /* Rounded artwork still covers fractions of the edge pixels. */
       int x0 = (int)floor(X(&box, shade[0])), y0 = (int)floor(Y(&box, shade[1]));
       int x1 = (int)ceil(X(&box, shade[0] + shade[2])), y1 = (int)ceil(Y(&box, shade[1] + shade[3]));
+      /* The classic painter shades a one-pixel margin around the whole well. */
+      if (x0 > 0) --x0;
+      if (y0 > 0) --y0;
+      if (x1 < width) ++x1;
+      if (y1 < height) ++y1;
       L->key_cover[i] = (np_face_box){x0, y0, x1 - x0, y1 - y0};
     }
   }
@@ -1694,15 +2081,55 @@ bool np_face_resolve(const np_face *f, int width, int height, np_face_layout *L)
     L->dm_matrix = (np_face_box){L->display.x + (L->display.w - w) / 2,
                                 L->display.y + (L->display.h - h) / 2, w, h};
   }
-  if (f->magnify_bottom)
+  if (f->magnify_bottom && f->magnify_stretch.active && t.stretched) {
+    double ax = f->magnify_stretch.x, ay = f->magnify_stretch.y;
+    int x0 = (int)lround(X(&display, ax) + (f->magnify_left - ax) * t.s);
+    int y0 = (int)lround(Y(&display, ay) + (f->magnify_top - ay) * t.s);
+    L->magnified_glass = (np_face_box){x0, y0,
+        (int)lround(X(&display, ax) + (f->magnify_right - ax) * t.s) - x0,
+        (int)lround(Y(&display, ay) + (f->magnify_bottom - ay) * t.s) - y0};
+  } else if (f->magnify_bottom)
     L->magnified_glass = resolved_box(f, &t, f->display_group, f->magnify_left, f->magnify_top,
                                    f->magnify_right - f->magnify_left,
                                    f->magnify_bottom - f->magnify_top);
   L->has_paper = f->has_paper;
-  if (f->has_paper)
+  L->paper_after_print = f->paper_after_print;
+  if (f->has_paper) {
     L->paper = resolved_box(f, &t, 0, f->px, f->py, f->pw, f->ph);
+    /* Compact may crop the top of the paper (a Topcat's). The paper is the part that shows:
+       it keeps its bottom, the print line, and the printer and the paper renderer stay in view. */
+    if (f->compact) {
+      np_face_box v = L->compact_clip;
+      int x0 = L->paper.x > v.x ? L->paper.x : v.x, y0 = L->paper.y > v.y ? L->paper.y : v.y;
+      int x1 = L->paper.x + L->paper.w < v.x + v.w ? L->paper.x + L->paper.w : v.x + v.w;
+      int y1 = L->paper.y + L->paper.h < v.y + v.h ? L->paper.y + L->paper.h : v.y + v.h;
+      L->paper = (np_face_box){x0, y0, x1 > x0 ? x1 - x0 : 0, y1 > y0 ? y1 - y0 : 0};
+    }
+  }
+  if (f->head.present) {
+    double ax = X(&t, f->head.ax), ay = Y(&t, f->head.ay);
+    int left = (int)floor(ax + (f->head.x - f->head.ax) * t.s);
+    int top = (int)floor(ay + (f->head.y - f->head.ay) * t.s);
+    int right = (int)ceil(ax + (f->head.x + f->head.w - f->head.ax) * t.s);
+    int bottom = (int)ceil(ay + (f->head.y + f->head.h - f->head.ay) * t.s);
+    int ink_x = (int)lround(ax);
+    int travel = (int)lround(X(&t, f->head.ax + f->head.travel)) - ink_x;
+    double ink = ay + (f->head.ink - f->head.ay) * t.s;
+    L->printhead = (np_face_printhead){
+      .tile = {left, top, right - left, bottom - top},
+      .ink_x = ink_x, .travel = travel, .ink_bottom = ink, .pitch = f->head.travel * t.s / 168.0,
+      .first = f->head.first, .end = f->head.end,
+    };
+    int x = left < L->paper.x ? left : L->paper.x;
+    int r = right + travel > L->paper.x + L->paper.w ? right + travel : L->paper.x + L->paper.w;
+    int b = bottom > ink ? bottom : (int)ceil(ink);
+    L->printhead.cover = (np_face_box){x, L->paper.y, r - x, b - L->paper.y};
+  }
   L->has_paper_button = f->has_paper_button;
-  if (f->has_paper_button)
+  L->paper_button_key = f->paper_button_key;
+  if (L->paper_button_key)
+    L->paper_button = L->key[L->paper_button_key - 1];
+  else if (f->has_paper_button)
     L->paper_button = resolved_box(f, &t, 0, f->pbx, f->pby, f->pbw, f->pbh);
   L->lcd_bg = f->lcd_bg;
   L->lcd_fg = f->lcd_fg;
@@ -1713,14 +2140,36 @@ bool np_face_resolve(const np_face *f, int width, int height, np_face_layout *L)
   L->cell_h = f->ch;
   /* Round cells down so the block never outgrows the stretched glass. */
   int cw = (int)floor(f->cw * t.s + 1e-9), ch = (int)floor(f->ch * t.s + 1e-9);
-  if (f->digits && (cw < 2 || ch < 2))
+  if (!preview && f->digits && (cw < 2 || ch < 2))
     return false;
   double cx = X(&display, f->gx + f->digits * f->cw / 2), cy = Y(&display, f->gy + f->ch / 2);
   int gx = (int)lround(cx - f->digits * cw / 2.0), gy = (int)lround(cy - ch / 2.0);
   if (gx < L->display.x) gx = L->display.x;
   if (gy < L->display.y) gy = L->display.y;
+  double ann_x = gx, ann_y = gy, lcd_scale = t.s;
+  int span = (f->digits - 1) * cw;
+  if (f->sign_segment && f->digits > 1) {
+    /* Round the advance across the full row, then spread the quantization
+     * between cells. The chart's pixel bounds leave the ink at its exact
+     * uniform scale, and the labels use the same fractional origin. */
+    xform lcd = lcd_xform(f, &display);
+    lcd_scale = lcd.s;
+    double pitch = f->cw * lcd_scale, cell_height = f->ch * lcd_scale;
+    ann_x = X(&lcd, f->gx);
+    ann_y = Y(&lcd, f->gy);
+    gx = (int)floor(ann_x);
+    gy = (int)floor(ann_y);
+    cw = (int)ceil(ann_x + pitch) - gx;
+    ch = (int)ceil(ann_y + cell_height) - gy;
+    L->cell_w = cw / lcd_scale;
+    L->cell_h = ch / lcd_scale;
+    L->cell_x0 = (gx - ann_x) / lcd_scale;
+    L->cell_y0 = (gy - ann_y) / lcd_scale;
+    span = L->digit_span = (int)lround((f->digits - 1) * pitch);
+    L->digit_pitch = span / (f->digits - 1);
+  }
   L->digits = (np_face_box){gx, gy, cw, ch};
-  if (f->digits && (gx + f->digits * cw > L->display.x + L->display.w ||
+  if (!preview && f->digits && (gx + span + cw > L->display.x + L->display.w ||
                     gy + ch > L->display.y + L->display.h))
     return false;
   /* Annunciators keep their place relative to the digits. Below
@@ -1762,14 +2211,14 @@ bool np_face_resolve(const np_face *f, int width, int height, np_face_layout *L)
       }
 #undef SAME_LINE
   if (f->anns) {
-    double want = smallest * t.s < NP_FACE_ANN_MIN_PX ? NP_FACE_ANN_MIN_PX / (smallest * t.s) : 1;
+    double want = smallest * lcd_scale < NP_FACE_ANN_MIN_PX ? NP_FACE_ANN_MIN_PX / (smallest * lcd_scale) : 1;
     grow = fmax(1, fmin(grow, want));
   }
   for (int i = 0; i < f->anns; i++) {
-    double size = f->asz[i] * t.s;
-    double w = f->aw[i] * t.s * grow, h = f->ah[i] * t.s * grow;
-    double ax = gx + (centre[i] - f->gx + (f->ax[i] - centre[i]) * grow) * t.s;
-    double ay = gy + (f->ay[i] + f->ah[i] / 2 - f->gy) * t.s - h / 2;
+    double size = f->asz[i] * lcd_scale;
+    double w = f->aw[i] * lcd_scale * grow, h = f->ah[i] * lcd_scale * grow;
+    double ax = ann_x + (centre[i] - f->gx + (f->ax[i] - centre[i]) * grow) * lcd_scale;
+    double ay = ann_y + (f->ay[i] + f->ah[i] / 2 - f->gy) * lcd_scale - h / 2;
     if (ay + h > L->display.y + L->display.h)
       ay = L->display.y + L->display.h - h;
     if (ax < L->display.x)
@@ -1780,31 +2229,39 @@ bool np_face_resolve(const np_face *f, int width, int height, np_face_layout *L)
     int x1 = (int)lround(ax + w), y1 = (int)lround(ay + h);
     L->ann_index[i] = f->ann_index[i];
     L->ann_bold[i] = f->abold[i];
+    L->ann_weight[i] = f->aweight[i];
     L->ann[i] = (np_face_box){x0 - L->display.x, y0 - L->display.y, x1 - x0, y1 - y0};
     L->ann_size[i] = size * grow;
     L->ann_yscale[i] = f->ayscale[i];
     L->ann_text[i] = f->atext[i];
   }
   /* Each box holds its text's ink: hold_annunciator_ink. */
-  hold_annunciator_ink(f, L);
+  if (!preview) hold_annunciator_ink(f, L);
   /* Saturn: a dot matrix face has no digit block. Its annunciators are placed like
    * keys, where the face has them, beside or in the glass, in place of the above. */
   if (!f->digits)
-    resolve_matrix_annunciators(f, &t, L);
+    resolve_matrix_annunciators(f, &t, L, preview);
   for (int b = 0; b < NP_FACE_MAX_SEGMENTS; b++)
     L->segment[b] = f->has_seg[b] ? &f->seg[b] : NULL;
+  L->sign_segment = f->sign_segment;
   L->switch_count = f->switches;
   for (int i = 0; i < f->switches; i++) {
     L->switch_number[i] = f->sw_number[i];
-    L->switch_box[i] = resolved_box(f, &t, 0, f->swx[i], f->swy[i], f->sww[i], f->swh[i]);
-    L->switch_area[i] = resolved_box(f, &t, 0, f->sax[i], f->say[i], f->saw[i], f->sah[i]);
+    const stretch_anchor *anchor = &f->switch_stretch[i];
+    xform control = control_xform(f, &t, 0, anchor, f->swx[i], f->swy[i]);
+    xform area = control_xform(f, &t, 0, anchor, f->sax[i], f->say[i]);
+    L->switch_box[i] = stretched(&control, f->swx[i], f->swy[i], f->sww[i], f->swh[i]);
+    L->switch_area[i] = stretched(&area, f->sax[i], f->say[i], f->saw[i], f->sah[i]);
     L->switch_positions[i] = f->sw_positions[i];
     L->switch_default[i] = f->sw_default[i];
     for (int p = 0; p < NP_FACE_MAX_POSITIONS; p++) {
       L->switch_has_label[i][p] = f->swl[i][p];
-      if (f->swl[i][p])
-        L->switch_label[i][p] = resolved_box(f, &t, 0, f->swlx[i][p], f->swly[i][p],
-                                          f->swlw[i][p], f->swlh[i][p]);
+      if (f->swl[i][p]) {
+        xform label = control_xform(f, &t, 0, &f->switch_label_stretch[i][p],
+                                    f->swlx[i][p], f->swly[i][p]);
+        L->switch_label[i][p] = stretched(&label, f->swlx[i][p], f->swly[i][p],
+                                        f->swlw[i][p], f->swlh[i][p]);
+      }
     }
     L->position[f->sw_number[i]] = f->sw_default[i];
   }
@@ -1812,6 +2269,20 @@ bool np_face_resolve(const np_face *f, int width, int height, np_face_layout *L)
   if (f->item_count && !L->draw) {
     memset(L, 0, sizeof *L);
     return false;
+  }
+  size_t path_vertices = 0;
+  if (t.stretched)
+    for (size_t i = 0; i < f->item_count; i++)
+      if (f->items[i].path_anchor_count)
+        path_vertices += f->items[i].path_count;
+  np_face_path_vertex *vertices = NULL;
+  if (path_vertices) {
+    vertices = calloc(path_vertices, sizeof *vertices);
+    if (!vertices) {
+      np_face_layout_free(L);
+      return false;
+    }
+    L->stretch_path_memory = vertices;
   }
   for (size_t i = 0; i < f->item_count; i++) {
     const face_item *it = &f->items[i];
@@ -1822,14 +2293,20 @@ bool np_face_resolve(const np_face *f, int width, int height, np_face_layout *L)
     xform item = t;
     item.ox += g->dx * t.sx;
     item.oy += g->dy * t.sy;
-    double dy = it->when_key && it->key_state ? f->key_travel[key_index(f, it->key)] * t.sy : 0;
+    double dx = 0, dy = 0;
+    if (it->when_key && it->key_state) {
+      int k = key_index(f, it->key);
+      bool anchored = t.stretched && f->key_stretch[k].active;
+      dx = f->key_travel[k].dx * (anchored ? t.s : t.sx);
+      dy = f->key_travel[k].dy * (anchored ? t.s : t.sy);
+    }
     d->kind = it->kind;
+    d->source_line = it->source_line;
     d->gradient = it->gradient;
     d->horizontal = it->horizontal;
     d->texture = it->texture;
     if (d->texture.item_phase)
       d->texture.seed ^= ((uint32_t)i + 1u) * 0x9e3779b1u;
-    if (it->texture.density) L->dense_grain = true;
     if (d->texture.adaptive_height || d->texture.fade_height) {
       np_face_box bounds = f->compact ? L->compact_clip : stretched(&t, 0, 0, f->w, f->h);
       if (d->texture.adaptive_height)
@@ -1859,31 +2336,49 @@ bool np_face_resolve(const np_face *f, int width, int height, np_face_layout *L)
       uy = it->stretch.compact_y;
     }
     d->uniform = uniform;
+    d->legend_anchor = it->kind == NP_FACE_TEXT && it->uniform;
+    d->anchor_x = d->legend_anchor ? it->ux : 0;
+    d->anchor_y = d->legend_anchor ? it->uy : 0;
     d->tag = it->tag;
     d->when_key = it->when_key; d->key = it->key; d->key_state = it->key_state;
     if (it->kind == NP_FACE_PATH) {   /* its vertices map as the clause says */
       d->path = it->path;
+      if (t.stretched && it->path_anchor_count) {
+        anchor_path(it, &item, vertices);
+        d->path = vertices;
+        vertices += it->path_count;
+      }
       d->path_count = it->path_count;
       d->psx = uniform ? t.s : t.sx;
       d->psy = uniform ? t.s : t.sy;
-      d->px = uniform ? X(&item, ux) - ux * t.s : item.ox;
+      d->px = (uniform ? X(&item, ux) - ux * t.s : item.ox) + dx;
       d->py = (uniform ? Y(&item, uy) - uy * t.s : item.oy) + dy;
     } else if (it->kind == NP_FACE_TEXT) {
-      d->x = uniform ? X(&item, ux) + (it->x - ux) * t.s
-                         : X(&item, it->x);  /* anchor follows the layout */
+      d->x = (uniform ? X(&item, ux) + (it->x - ux) * t.s : X(&item, it->x)) + dx;
       d->y = (uniform ? Y(&item, uy) + (it->y - uy) * t.s : Y(&item, it->y)) + dy;
       d->size = it->size * t.s;
       d->yscale = it->yscale;
     } else if (uniform) {       /* about its anchor, like text */
-      d->x = X(&item, ux) + (it->x - ux) * t.s;
+      d->x = X(&item, ux) + (it->x - ux) * t.s + dx;
       d->y = Y(&item, uy) + (it->y - uy) * t.s + dy;
       d->w = it->w * t.s;
       d->h = it->h * t.s;
     } else {                        /* shapes and lines stretch per axis */
-      d->x = X(&item, it->x);
+      d->x = X(&item, it->x) + dx;
       d->y = Y(&item, it->y) + dy;
       d->w = it->w * t.sx;
       d->h = it->h * t.sy;
+      if (t.stretched && it->line_anchored) {
+        const point_anchor *a = it->line_anchor;
+        double ax = a[0].use_x ? anchor_delta(it->x, a[0].x, t.sx, t.s) : 0;
+        double ay = a[0].use_y ? anchor_delta(it->y, a[0].y, t.sy, t.s) : 0;
+        double bx = a[1].use_x ? anchor_delta(it->x + it->w, a[1].x, t.sx, t.s) : 0;
+        double by = a[1].use_y ? anchor_delta(it->y + it->h, a[1].y, t.sy, t.s) : 0;
+        d->x += ax;
+        d->y += ay;
+        d->w += bx - ax;
+        d->h += by - ay;
+      }
     }
   }
   return true;
@@ -1895,11 +2390,866 @@ bool np_face_colour(const np_face *face, const char *name, uint32_t *out) {
     if (!strcmp(face->color_name[i], name)) { *out = face->color_value[i]; return true; }
   return false;
 }
+/* A Win32 build (x87) has a second, SSE2 compilation of the resolver and the
+ * painter, so that its pixels are those of every other build. */
+bool np_face_resolve(const np_face *f, int width, int height, np_face_layout *L) {
+#ifdef NP_FACE_WIN32_DISPATCH
+  extern __typeof__(np_face_resolve) np_face_resolve_sse2;
+  if (__builtin_cpu_supports("sse2"))
+    return np_face_resolve_sse2(f, width, height, L);
+#endif
+  return resolve(f, width, height, L, false);
+}
+
+bool np_face_resolve_preview(const np_face *f, double width, double height, np_face_layout *L) {
+  return resolve(f, width, height, L, true);
+}
+
+/* ---- Panamatik guise (np_face_apply_guise) ----------------------------- */
+
+/* An item's extent in resolved pixels; a text's is its anchor. */
+static void item_extent(const np_face_draw *d, double box[4]) {
+  box[0] = box[1] = DBL_MAX;
+  box[2] = box[3] = -DBL_MAX;
+#define GUISE_POINT(px_, py_) do { double x_ = (px_), y_ = (py_); \
+    box[0] = fmin(box[0], x_); box[1] = fmin(box[1], y_); box[2] = fmax(box[2], x_); box[3] = fmax(box[3], y_); } while (0)
+  switch (d->kind) {
+  case NP_FACE_RECT:
+  case NP_FACE_ELLIPSE:
+  case NP_FACE_LINE:
+    GUISE_POINT(d->x, d->y);
+    GUISE_POINT(d->x + d->w, d->y + d->h);
+    break;
+  case NP_FACE_PATH:
+    for (int i = 0; i < d->path_count; i++) {
+      const np_face_path_vertex *v = &d->path[i];
+      GUISE_POINT(d->px + v->x * d->psx, d->py + v->y * d->psy);
+      if (v->type == NP_FACE_PATH_QUAD || v->type == NP_FACE_PATH_CUBIC)
+        GUISE_POINT(d->px + v->cx * d->psx, d->py + v->cy * d->psy);
+      if (v->type == NP_FACE_PATH_CUBIC)
+        GUISE_POINT(d->px + v->cx1 * d->psx, d->py + v->cy1 * d->psy);
+    }
+    break;
+  default:
+    GUISE_POINT(d->x, d->y);
+  }
+#undef GUISE_POINT
+}
+
+static bool extent_inside(const double e[4], np_face_box b, double slack) {
+  return e[0] >= b.x - slack && e[1] >= b.y - slack && e[2] <= b.x + b.w + slack && e[3] <= b.y + b.h + slack;
+}
+
+static np_face_box key_area(const np_face_layout *L, int i) {
+  return L->key_cover[i].w > 0 && L->key_cover[i].h > 0 ? L->key_cover[i] : L->key[i];
+}
+
+/* The keyboard: every key's cover. */
+/* An item's extent with a text's ink (item_extent has its cap-height centre only): from its
+   ascenders and superscripts to its descenders, about half an em either way. */
+static void ink_extent(const np_face_draw *d, double e[4]) {
+  item_extent(d, e);
+  if (d->kind == NP_FACE_TEXT) {
+    e[1] -= 0.5 * d->size;
+    e[3] += 0.5 * d->size;
+  }
+}
+
+/* A row-shifted guest's legend under a key (the HP-67's, between the covers): the key whose cover
+   ends just above the text, the nearest across (the gold half of a pair can start left of its
+   key's cover); -1 for none. A legend is a text, or a path drawn as one: anchored like a text
+   ("uniform"), as the HP-67's arrows and its blue f are. */
+static int legend_under(const np_face_layout *G, const np_face_draw *d) {
+  if ((d->kind != NP_FACE_TEXT && !(d->kind == NP_FACE_PATH && d->uniform)) || d->tag == NP_FACE_TAG_FRAME ||
+      d->when || d->when_key)
+    return -1;
+  double e[4];
+  item_extent(d, e);
+  double cx = (e[0] + e[2]) / 2;
+  int best = -1;
+  double nearest = DBL_MAX;
+  for (int i = 0; i < G->key_count; i++) {
+    np_face_box b = key_area(G, i);
+    double below = e[1] - (b.y + b.h);
+    double across = cx < b.x ? b.x - cx : cx > b.x + b.w ? cx - (b.x + b.w) : 0;
+    if (below < -2 || below > 0.25 * b.h || e[3] - e[1] > 0.35 * b.h || across > 0.5 * b.w)
+      continue;
+    if (below + across < nearest) {
+      nearest = below + across;
+      best = i;
+    }
+  }
+  return best;
+}
+
+static np_face_box keyboard(const np_face_layout *L) {
+  double x0 = DBL_MAX, y0 = DBL_MAX, x1 = -DBL_MAX, y1 = -DBL_MAX;
+  for (int i = 0; i < L->key_count; i++) {
+    np_face_box b = key_area(L, i);
+    x0 = fmin(x0, b.x);
+    y0 = fmin(y0, b.y);
+    x1 = fmax(x1, b.x + b.w);
+    y1 = fmax(y1, b.y + b.h);
+  }
+  return (np_face_box){(int)x0, (int)y0, (int)(x1 - x0), (int)(y1 - y0)};
+}
+
+/* The cover (by layout key index) an item lies in; KEYBOARD_LEGEND for a legend across keys
+   (the CLEAR bracket): low, in the keyboard, on no cover; -1 for anything else. */
+enum { KEYBOARD_LEGEND = NP_FACE_MAX_KEYS };
+/* On a slide switch: its box, the area it repaints, or a position's printed label. */
+static bool on_switch(const np_face_layout *L, const double e[4]) {
+  for (int k = 0; k < L->switch_count; k++) {
+    int number = L->switch_number[k];
+    if (extent_inside(e, L->switch_box[k], 2) || extent_inside(e, L->switch_area[k], 2))
+      return true;
+    for (int p = 0; number >= 0 && number < NP_FACE_MAX_SWITCHES && p < NP_FACE_MAX_POSITIONS; p++)
+      if (L->switch_has_label[number][p] && extent_inside(e, L->switch_label[number][p], 2))
+        return true;
+  }
+  return false;
+}
+
+static int item_key(const np_face_layout *L, np_face_box board, const np_face_draw *d) {
+  double e[4];
+  /* Shapes get a pixel and a half for rounding at a cover's edge. A text goes by its ink, which
+     is all inside its key's cover: a legend between two keys has its cap-height centre inside the
+     next cover on a small window, whose covers round outwards (the 67's b and d, 4 design units
+     over its second row). */
+  ink_extent(d, e);
+  for (int i = 0; i < L->key_count; i++)
+    if (extent_inside(e, key_area(L, i), d->kind == NP_FACE_TEXT ? 0.5 : 1.5))
+      return i;
+  item_extent(d, e);
+  if (on_switch(L, e))   /* a landscape keyboard reaches up to the switches: theirs stay */
+    return -1;
+  if ((d->tag == NP_FACE_TAG_NONE || d->tag == NP_FACE_TAG_LEGEND) && extent_inside(e, board, 1) &&
+      e[3] - e[1] < 0.35 * key_area(L, 0).h)
+    return KEYBOARD_LEGEND;
+  return -1;
+}
+
+/* item_key for item k of L, with a legend's runs together: a run on no key and
+   not in the keyboard (the 1 of the 37E's 1/x, the superscript x of its y^x, raised above the
+   others, past the top row's covers on a large window) goes where another run of its legend,
+   sharing its "uniform" anchor, goes: on its key, else with the keyboard's legends. */
+static int legend_key(const np_face_layout *L, np_face_box board, size_t k) {
+  const np_face_draw *d = &L->draw[k];
+  int key = item_key(L, board, d);
+  if (key >= 0 || !d->legend_anchor)
+    return key;
+  for (size_t m = 0; m < L->draw_count; m++) {
+    const np_face_draw *o = &L->draw[m];
+    if (m == k || !o->legend_anchor || o->anchor_x != d->anchor_x || o->anchor_y != d->anchor_y ||
+        o->when != d->when || o->when_position != d->when_position || o->when_key != d->when_key ||
+        o->key != d->key || o->key_state != d->key_state)
+      continue;
+    int other = item_key(L, board, o);
+    if (other >= 0 && (key < 0 || other != KEYBOARD_LEGEND))
+      key = other;
+    if (key >= 0 && key != KEYBOARD_LEGEND)
+      break;
+  }
+  return key;
+}
+
+/* An untagged item right of the display frame and within its height, on no key or switch. */
+static bool beside_display(const np_face_layout *L, np_face_box board, const np_face_draw *d, const double frame[4]) {
+  double e[4];
+  item_extent(d, e);
+  return d->tag == NP_FACE_TAG_NONE && e[1] >= frame[1] - 2 && e[3] <= frame[3] + 2 && e[0] >= frame[2] - 1 &&
+         item_key(L, board, d) < 0;
+}
+
+static int compare_span(const void *a, const void *b) {
+  double x = ((const double *)a)[0], y = ((const double *)b)[0];
+  return (x > y) - (x < y);
+}
+
+/* A guest item moved from its key (from) to the host's (to): positions per axis, sizes by the
+ * smaller scale, so a legend keeps its proportions. */
+static np_face_draw fit_item(np_face_draw d, np_face_box from, np_face_box to) {
+  double sx = (double)to.w / from.w, sy = (double)to.h / from.h, s = fmin(sx, sy);
+  double ox = to.x - from.x * sx, oy = to.y - from.y * sy;
+  if (d.kind == NP_FACE_TEXT) {
+    d.x = ox + d.x * sx;
+    d.y = oy + d.y * sy;
+    d.size *= s;
+  } else if (d.kind == NP_FACE_PATH) {
+    d.px = ox + d.px * sx;
+    d.py = oy + d.py * sy;
+    d.psx *= sx;
+    d.psy *= sy;
+  } else {
+    d.x = ox + d.x * sx;
+    d.y = oy + d.y * sy;
+    d.w *= sx;
+    d.h *= sy;
+    d.radius *= s;
+  }
+  d.width *= s;
+  return d;
+}
+
+/* The label under the keys: its em size, and its least distance from the legends above it, as
+   parts of the room between the covers and the nameplate. */
+#define LABEL_SIZE 0.34
+#define LABEL_GAP 0.04
+bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
+  if (!g || !L || L->key_count < 1)
+    return false;
+  /* Under the keys: from the bottom of the lowest cover to the nameplate (the first frame item
+     below the keys), across the keyboard. */
+  double keys_bottom = 0, left = DBL_MAX, right = -DBL_MAX;
+  for (int i = 0; i < L->key_count; i++) {
+    np_face_box b = key_area(L, i);
+    keys_bottom = fmax(keys_bottom, b.y + b.h);
+    left = fmin(left, b.x);
+    right = fmax(right, b.x + b.w);
+  }
+  double plate = DBL_MAX, caps = 0;
+  for (size_t i = 0; i < L->draw_count; i++) {
+    double e[4];
+    item_extent(&L->draw[i], e);
+    if (L->draw[i].tag == NP_FACE_TAG_FRAME && e[1] >= keys_bottom - 1)
+      plate = fmin(plate, e[1]);
+  }
+  bool nameplate = plate < DBL_MAX;   /* the Woodstock faces tag theirs; the Spice faces have no room */
+  if (!nameplate)
+    plate = keys_bottom;
+  for (int i = 0; i < L->key_count; i++)
+    caps = fmax(caps, L->key[i].y + L->key[i].h);
+  const char *label = g->label && *g->label && g->label_font ? g->label : NULL;
+  bool under = nameplate && plate - keys_bottom >= 0.03 * L->height;
+  /* Below the bottom row's caps (an emblem may reach up beside their legends), on no cover. */
+  np_face_box band = {(int)floor(left), (int)ceil(caps), (int)ceil(right - left), (int)floor(plate - caps)};
+  np_face_box board = keyboard(L), guest_board = {0};
+  double emblem_top = DBL_MAX, emblem_bottom = -DBL_MAX;
+  /* Beside the display, when there is no room under the keys (the landscape Woodstock faces): the
+     column between the display frame and the badge, where the 25C and 29C have their Continuous
+     Memory script. The untagged items there, in clusters along x: the last is the badge, any
+     before it the script. */
+  double frame[4] = {DBL_MAX, DBL_MAX, -DBL_MAX, -DBL_MAX};
+  for (size_t i = 0; i < L->draw_count; i++)
+    if (L->draw[i].tag == NP_FACE_TAG_DISPLAY_FRAME) {
+      double e[4];
+      item_extent(&L->draw[i], e);
+      frame[0] = fmin(frame[0], e[0]);
+      frame[1] = fmin(frame[1], e[1]);
+      frame[2] = fmax(frame[2], e[2]);
+      frame[3] = fmax(frame[3], e[3]);
+    }
+  if (L->display.w > 0 && L->display.h > 0)   /* the glass and its bezel, where no tag says so: */
+    for (size_t i = 0; i < L->draw_count; i++) {   /* what holds the display, about its height */
+      double e[4];
+      item_extent(&L->draw[i], e);
+      if (L->draw[i].kind == NP_FACE_TEXT || e[0] > L->display.x + 1 || e[1] > L->display.y + 1 ||
+          e[2] < L->display.x + L->display.w - 1 || e[3] < L->display.y + L->display.h - 1 ||
+          e[3] - e[1] > 2 * L->display.h || e[2] - e[0] > 0.9 * L->width)
+        continue;
+      frame[0] = fmin(frame[0], e[0]);
+      frame[1] = fmin(frame[1], e[1]);
+      frame[2] = fmax(frame[2], e[2]);
+      frame[3] = fmax(frame[3], e[3]);
+    }
+  bool column = false;
+  double script_from = DBL_MAX, script_to = -DBL_MAX, badge = L->width;
+  if (label && !under && frame[0] <= frame[2]) {
+    double (*span)[2] = L->draw_count ? malloc(L->draw_count * sizeof *span) : NULL;
+    size_t spans = 0;
+    for (size_t i = 0; span && i < L->draw_count; i++) {
+      double e[4];
+      item_extent(&L->draw[i], e);
+      if (beside_display(L, board, &L->draw[i], frame))
+        span[spans][0] = e[0], span[spans++][1] = e[2];
+    }
+    if (spans)
+      qsort(span, spans, sizeof *span, compare_span);
+    double from = DBL_MAX, to = -DBL_MAX, gap = 0.012 * L->width;
+    for (size_t i = 0; i <= spans; i++) {
+      if (i < spans && from != DBL_MAX && span[i][0] <= to + gap) {
+        to = fmax(to, span[i][1]);
+        continue;
+      }
+      if (i < spans && from != DBL_MAX) {   /* a cluster with another after it: the script */
+        script_from = fmin(script_from, from);
+        script_to = fmax(script_to, to);
+      }
+      if (i < spans) {
+        from = span[i][0];
+        to = span[i][1];
+      }
+    }
+    free(span);
+    if (from != DBL_MAX)
+      badge = from;
+    column = badge - frame[2] >= 0.1 * L->width;
+  }
+
+  np_face_layout G = {0};
+  int guest_key[NP_FACE_MAX_KEYS];
+  for (int i = 0; i < L->key_count; i++)
+    guest_key[i] = -1;
+  if (g->guest) {
+    int w = (int)lround(np_face_design_width(g->guest) * L->s), h = (int)lround(np_face_design_height(g->guest) * L->s);
+    if (w < NP_FACE_MIN_SIZE || h < NP_FACE_MIN_SIZE) {
+      w = np_face_design_width(g->guest);
+      h = np_face_design_height(g->guest);
+    }
+    if (!np_face_resolve(g->guest, w, h, &G))
+      return false;
+    for (int i = 0; i < L->key_count; i++)
+      for (int j = 0; j < G.key_count; j++)
+        if (G.key_code[j] == L->key_code[i] + 10 * g->row_shift && G.key[j].w > 0 && G.key[j].h > 0)
+          guest_key[i] = j;
+    guest_board = keyboard(&G);
+    if (g->row_shift) {               /* the guest's keyboard is the rows the host's keys take */
+      double x0 = DBL_MAX, y0 = DBL_MAX, x1 = -DBL_MAX, y1 = -DBL_MAX;
+      for (int i = 0; i < L->key_count; i++)
+        if (guest_key[i] >= 0) {
+          np_face_box b = key_area(&G, guest_key[i]);
+          x0 = fmin(x0, b.x);
+          y0 = fmin(y0, b.y);
+          x1 = fmax(x1, b.x + b.w);
+          y1 = fmax(y1, b.y + b.h);
+        }
+      if (x0 < x1)
+        guest_board = (np_face_box){(int)x0, (int)y0, (int)(x1 - x0), (int)(y1 - y0)};
+    }
+  }
+  /* The guest's items, by the host key they go to. */
+  size_t guests = 0, vertices = 0;
+  int *guest_to = G.draw_count ? malloc(G.draw_count * sizeof *guest_to) : NULL;
+  bool *beneath = G.draw_count ? calloc(G.draw_count, sizeof *beneath) : NULL;   /* a legend under its key */
+  if (G.draw_count && (!guest_to || !beneath)) {
+    free(guest_to);
+    free(beneath);
+    np_face_layout_free(&G);
+    return false;
+  }
+  /* With a row shift, the style of the letters above the host's top row: a legend under the
+     guest's first top-row key (the 67's "a"). */
+  np_face_draw letter_style = {0};
+  for (size_t k = 0; k < G.draw_count; k++) {
+    int j = legend_key(&G, guest_board, k);
+    if (g->row_shift && (j < 0 || j == KEYBOARD_LEGEND)) {
+      /* Under a key: with it (gone with the guest's top row); else not shown. */
+      j = legend_under(&G, &G.draw[k]);
+      beneath[k] = j >= 0;
+      if (j >= 0 && G.key_code[j] == 11 && !letter_style.text && G.draw[k].kind == NP_FACE_TEXT &&
+          G.draw[k].bold == NP_FACE_REGULAR)
+        letter_style = G.draw[k];
+    }
+    guest_to[k] = j == KEYBOARD_LEGEND ? KEYBOARD_LEGEND : -1;
+    if (j == KEYBOARD_LEGEND) {
+      guests++;
+      vertices += G.draw[k].kind == NP_FACE_PATH ? (size_t)G.draw[k].path_count : 0;
+    }
+    for (int i = 0; j >= 0 && j < KEYBOARD_LEGEND && i < L->key_count; i++)
+      if (guest_key[i] == j) {
+        guest_to[k] = i;
+        guests++;
+        vertices += G.draw[k].kind == NP_FACE_PATH ? (size_t)G.draw[k].path_count : 0;
+      }
+  }
+  /* The letters above the host's top row (row_shift): where the row's own legends above the keys
+     were (their cap-height centre), else midway between each key's cover top and the key. */
+  size_t letters = g->guest && g->row_shift && g->top_letters && letter_style.text ? strlen(g->top_letters) : 0;
+  int top_row = INT_MAX;
+  double letter_y[NP_FACE_MAX_KEYS];
+  for (int i = 0; i < L->key_count; i++) {
+    top_row = L->key_code[i] / 10 < top_row ? L->key_code[i] / 10 : top_row;
+    np_face_box c = key_area(L, i);
+    letter_y[i] = (c.y + L->key[i].y) / 2.0;
+  }
+  for (size_t k = L->draw_count; letters && k-- > 0;) {   /* the first such legend wins */
+    const np_face_draw *d = &L->draw[k];
+    int i = d->kind == NP_FACE_TEXT ? item_key(L, board, d) : -1;
+    double e[4];
+    item_extent(d, e);
+    if (i >= 0 && i < KEYBOARD_LEGEND && e[3] <= L->key[i].y + 1)
+      letter_y[i] = d->y;
+  }
+  /* One line across the row: where the row's own legends are (the 25C has none over f and g). */
+  double row_y = DBL_MAX;
+  for (size_t k = 0; letters && k < L->draw_count; k++) {
+    const np_face_draw *d = &L->draw[k];
+    int i = d->kind == NP_FACE_TEXT ? item_key(L, board, d) : -1;
+    double e[4];
+    item_extent(d, e);
+    if (i >= 0 && i < KEYBOARD_LEGEND && L->key_code[i] / 10 == top_row && e[3] <= L->key[i].y + 1)
+      row_y = fmin(row_y, d->y);
+  }
+  for (int i = 0; row_y < DBL_MAX && i < L->key_count; i++)
+    if (L->key_code[i] / 10 == top_row)
+      letter_y[i] = row_y;
+  /* Two label lines beside the display, and the letters: the vertex memory carries their text. */
+  size_t label_copy = label && column ? strlen(label) + 1 : 0;
+  size_t bytes = vertices * sizeof(np_face_path_vertex) + label_copy + 2 * letters;
+  size_t most = L->draw_count + guests + 2 + letters;
+  np_face_draw *draw = malloc(most * sizeof *draw);
+  int *under_key = malloc(most * sizeof *under_key);   /* the host key a drawn legend is under, else -1 */
+  np_face_path_vertex *memory = bytes ? malloc(bytes) : NULL;
+  if (!draw || !under_key || (bytes && !memory)) {
+    free(draw);
+    free(under_key);
+    free(memory);
+    free(guest_to);
+    free(beneath);
+    np_face_layout_free(&G);
+    return false;
+  }
+  size_t n = 0, used = 0;
+  bool placed = false;
+  uint32_t ink = 0;
+  for (size_t i = 0; i <= L->draw_count; i++) {
+    bool end = i == L->draw_count;
+    const np_face_draw *d = end ? NULL : &L->draw[i];
+    int key = end ? -1 : legend_key(L, board, i);
+    bool replaced = key == KEYBOARD_LEGEND ? g->guest != NULL : key >= 0 && guest_key[key] >= 0;
+    double e[4] = {0};
+    if (d)
+      item_extent(d, e);
+    bool emblem = d && label && under && d->tag != NP_FACE_TAG_FRAME && key < 0 && extent_inside(e, band, 1);
+    if (d && label && column && script_from <= script_to && e[0] >= script_from - 1 && e[2] <= script_to + 1 &&
+        beside_display(L, board, d, frame))
+      emblem = true;   /* the Continuous Memory script beside the display */
+    if (emblem) {
+      if (!ink && (d->kind == NP_FACE_PATH || d->kind == NP_FACE_TEXT))
+        ink = d->fill;
+      emblem_top = fmin(emblem_top, e[1]);
+      emblem_bottom = fmax(emblem_bottom, e[3]);
+    }
+    if ((replaced || end) && !placed) { /* the guest's key artwork, where the host's began */
+      placed = true;
+      for (size_t k = 0; k < G.draw_count; k++) {
+        if (guest_to[k] < 0 || beneath[k])   /* a legend under its key: over the host's items, below */
+          continue;
+        np_face_draw t = guest_to[k] == KEYBOARD_LEGEND ? fit_item(G.draw[k], guest_board, board)
+                                                        : fit_item(G.draw[k], G.key[guest_key[guest_to[k]]], L->key[guest_to[k]]);
+        /* A key's pressed and resting art ("when key CODE 1|0", the pivot press) and its legends
+           answer to the host's key: the HP-67E's are the 67's key one row down, another code. */
+        if (guest_to[k] != KEYBOARD_LEGEND && (t.when_key || t.tag == NP_FACE_TAG_KEY_LEGEND ||
+                                               t.tag == NP_FACE_TAG_KEY_FRONT))
+          t.key = L->key_code[guest_to[k]];
+        if (t.kind == NP_FACE_TEXT && !t.font)
+          t.font = np_face_font_data(g->guest, t.bold, NULL);
+        if (t.kind == NP_FACE_PATH) {
+          memcpy(memory + used, t.path, (size_t)t.path_count * sizeof *memory);
+          t.path = memory + used;
+          used += (size_t)t.path_count;
+        }
+        under_key[n] = -1;
+        draw[n++] = t;
+      }
+      char *letter = (char *)(memory + vertices) + label_copy;
+      for (int i = 0; letters && i < L->key_count; i++) {
+        int col = L->key_code[i] % 10;
+        if (L->key_code[i] / 10 != top_row || col < 1 || (size_t)col > letters || guest_key[i] < 0)
+          continue;
+        np_face_box from = G.key[guest_key[i]], to = L->key[i];
+        np_face_draw t = letter_style;
+        letter[0] = g->top_letters[col - 1];
+        letter[1] = 0;
+        t.text = letter;
+        letter += 2;
+        t.align = NP_FACE_ALIGN_CENTER;
+        t.x = to.x + to.w / 2.0;
+        t.y = letter_y[i];
+        t.size *= fmin((double)to.w / from.w, (double)to.h / from.h);
+        if (!t.font)
+          t.font = np_face_font_data(g->guest, NP_FACE_REGULAR, NULL);
+        under_key[n] = -1;
+        draw[n++] = t;
+      }
+    }
+    if (d && !replaced && !emblem) {
+      under_key[n] = -1;
+      draw[n++] = *d;
+    }
+  }
+  for (size_t k = 0; k < G.draw_count; k++)
+    if (guest_to[k] >= 0 && guest_to[k] < KEYBOARD_LEGEND && beneath[k]) {
+      np_face_draw t = fit_item(G.draw[k], G.key[guest_key[guest_to[k]]], L->key[guest_to[k]]);
+      if (t.kind == NP_FACE_TEXT && !t.font)
+        t.font = np_face_font_data(g->guest, t.bold, NULL);
+      if (t.kind == NP_FACE_PATH) {   /* the guest's layout is freed below */
+        memcpy(memory + used, t.path, (size_t)t.path_count * sizeof *memory);
+        t.path = memory + used;
+        used += (size_t)t.path_count;
+      }
+      under_key[n] = guest_to[k];
+      draw[n++] = t;
+    }
+  free(guest_to);
+  free(beneath);
+  np_face_layout_free(&G);
+  /* The legends under a key, fitted from the guest, go where the host has room: between the keys
+     and what is under them (the next keys, the nameplate's frame), a key row's together, centred
+     there when they would reach it, and smaller only when they cannot fit (the landscape
+     Woodstock faces). */
+  for (int i = 0; g->row_shift && i < L->key_count; i++) {
+    int row = L->key_code[i] / 10;
+    bool first = true;
+    for (int j = 0; j < i; j++)
+      first = first && L->key_code[j] / 10 != row;
+    if (!first)
+      continue;
+    double top = DBL_MAX, bottom = -DBL_MAX, key_bottom = -DBL_MAX, floor_y = DBL_MAX;
+    for (int r = i; r < L->key_count; r++) {
+      if (L->key_code[r] / 10 != row)
+        continue;
+      double kb = L->key[r].y + L->key[r].h, x0 = L->key[r].x, x1 = L->key[r].x + L->key[r].w;
+      key_bottom = fmax(key_bottom, kb);
+      for (size_t k = 0; k < n; k++) {
+        double e[4];
+        item_extent(&draw[k], e);
+        if (under_key[k] == r) {
+          double ink[4];
+          ink_extent(&draw[k], ink);
+          top = fmin(top, ink[1]);
+          bottom = fmax(bottom, ink[3]);
+        }
+        if (draw[k].tag == NP_FACE_TAG_FRAME && e[1] >= kb - 1 && e[0] < x1 && e[2] > x0)
+          floor_y = fmin(floor_y, e[1]);
+      }
+      for (int j = 0; j < L->key_count; j++)
+        if (L->key[j].y >= kb && L->key[j].x < x1 && L->key[j].x + L->key[j].w > x0)
+          floor_y = fmin(floor_y, L->key[j].y);
+    }
+    if (top > bottom || floor_y == DBL_MAX)
+      continue;
+    double margin = 0.12 * (floor_y - key_bottom);
+    if (bottom <= floor_y - margin)
+      continue;
+    double room = floor_y - margin - (key_bottom + margin);
+    double f = room < bottom - top ? fmax(room, 1) / (bottom - top) : 1;
+    double centre = (key_bottom + floor_y) / 2, middle = (top + bottom) / 2;
+    for (size_t k = 0; k < n; k++)
+      if (under_key[k] >= 0 && L->key_code[under_key[k]] / 10 == row) {
+        np_face_draw *d = &draw[k];
+        if (d->kind == NP_FACE_PATH) {   /* about its box's centre, as a text about its anchor */
+          double e[4];
+          item_extent(d, e);
+          double cx = (e[0] + e[2]) / 2, cy = (e[1] + e[3]) / 2, to = centre + (cy - middle) * f;
+          d->px = cx + (d->px - cx) * f;
+          d->py = to + (d->py - cy) * f;
+          d->psx *= f;
+          d->psy *= f;
+        } else {
+          d->y = centre + (d->y - middle) * f;
+          d->size *= f;
+        }
+      }
+  }
+  free(under_key);
+  if (label) {
+    np_face_draw t = {.kind = NP_FACE_TEXT, .align = NP_FACE_ALIGN_CENTER, .text = label, .font = g->label_font,
+                      .fill = ink ? ink : 0xffd5d0c8u};
+    size_t length = strlen(label);
+    if (under) {
+      /* Where the emblem was, or midway between the covers and the nameplate. */
+      double top = emblem_top < emblem_bottom ? emblem_top : keys_bottom;
+      double bottom = emblem_top < emblem_bottom ? emblem_bottom : plate;
+      /* Clear of the legends under the bottom row's caps (the HP-67's): below their ink. */
+      double legends = -DBL_MAX;
+      for (size_t k = 0; k < n; k++) {
+        double e[4];
+        item_extent(&draw[k], e);
+        if ((draw[k].kind == NP_FACE_TEXT || (draw[k].kind == NP_FACE_PATH && draw[k].uniform)) &&
+            draw[k].tag != NP_FACE_TAG_FRAME && e[1] >= caps - 1 &&
+            e[3] < plate && e[0] < right && e[2] > left) {
+          double ink[4];
+          ink_extent(&draw[k], ink);
+          legends = fmax(legends, ink[3]);
+        }
+      }
+      double room = plate - keys_bottom;
+      if (legends > -DBL_MAX) {
+        /* Down to the case under them: the first piece across the keyboard that reaches past the
+           nameplate's top (the 25C's and 29C's dark strip), else the nameplate. */
+        double floor_y = plate;
+        for (size_t k = 0; k < n; k++) {
+          double e[4];
+          item_extent(&draw[k], e);
+          if (draw[k].kind != NP_FACE_TEXT && e[1] > legends && e[1] < floor_y && e[3] > plate &&
+              e[2] - e[0] >= 0.5 * (right - left) && e[0] < right && e[2] > left)
+            floor_y = e[1];
+        }
+        top = legends + LABEL_GAP * room;
+        bottom = floor_y - LABEL_GAP * room;
+      }
+      t.x = (left + right) / 2;
+      t.y = (top + bottom) / 2;
+      /* Its capitals (0.72 em in Heros) take at most 85% of the band. */
+      t.size = fmin(fmin(room * LABEL_SIZE, (bottom - top) * 0.85 / 0.72), (right - left) * 0.85 / (0.62 * length));
+    } else if (column) {
+      /* Beside the display, on two lines as the script ("Panamatik" over the model's name). */
+      char *copy = (char *)(memory + vertices);
+      strcpy(copy, label);
+      char *second = strchr(copy, ' ');
+      double cx = (frame[2] + badge) / 2, cy = (frame[1] + frame[3]) / 2, w = badge - frame[2], h = frame[3] - frame[1];
+      if (second) {
+        *second++ = 0;
+        size_t longest = strlen(copy) > strlen(second) ? strlen(copy) : strlen(second);
+        t.size = fmin(h * 0.2, w * 0.85 / (0.62 * longest));
+        np_face_draw first = t;
+        first.text = copy;
+        first.x = cx;
+        first.y = cy - 0.62 * t.size;
+        draw[n++] = first;
+        t.text = second;
+        t.y = cy + 0.62 * t.size;
+      } else {
+        t.text = copy;
+        t.size = fmin(h * 0.3, w * 0.85 / (0.62 * length));
+        t.y = cy;
+      }
+      t.x = cx;
+    } else if (L->switch_count >= 1) {
+      /* Above the top key row, under the slide switches (the Spice faces), in their labels' ink. */
+      double top = 0, bottom = board.y;
+      for (int k = 0; k < L->switch_count; k++) {
+        int number = L->switch_number[k];
+        top = fmax(top, L->switch_box[k].y + L->switch_box[k].h);
+        for (int p = 0; number >= 0 && number < NP_FACE_MAX_SWITCHES && p < NP_FACE_MAX_POSITIONS; p++)
+          if (L->switch_has_label[number][p]) {
+            np_face_box b = L->switch_label[number][p];
+            top = fmax(top, b.y + b.h);
+            for (size_t k2 = 0; !ink && k2 < n; k2++)
+              if (draw[k2].kind == NP_FACE_TEXT && draw[k2].x >= b.x && draw[k2].x <= b.x + b.w &&
+                  draw[k2].y >= b.y && draw[k2].y <= b.y + b.h && (draw[k2].fill >> 24) == 0xff)
+                ink = draw[k2].fill;
+          }
+      }
+      if (bottom - top >= 0.012 * L->height) {
+        t.x = (left + right) / 2;
+        t.y = (top + bottom) / 2;
+        t.size = fmin((bottom - top) * 0.62, (right - left) * 0.85 / (0.62 * length));
+      } else if (frame[0] <= frame[2]) {
+        /* No room there either (a landscape Spice face, its switches beside the keys): above the
+           switches' fascia, under the display, across the switches. */
+        double from = DBL_MAX, to = -DBL_MAX, fascia = DBL_MAX;
+        for (int k2 = 0; k2 < L->switch_count; k2++) {
+          np_face_box b = L->switch_box[k2];
+          from = fmin(from, b.x);
+          to = fmax(to, b.x + b.w);
+          fascia = fmin(fascia, b.y);
+          int number = L->switch_number[k2];
+          for (int p = 0; number >= 0 && number < NP_FACE_MAX_SWITCHES && p < NP_FACE_MAX_POSITIONS; p++)
+            if (L->switch_has_label[number][p]) {
+              np_face_box c = L->switch_label[number][p];
+              from = fmin(from, c.x);
+              to = fmax(to, c.x + c.w);
+              fascia = fmin(fascia, c.y);
+            }
+        }
+        for (size_t k2 = 0; k2 < n; k2++) {   /* a strip the switches sit in */
+          double e[4];
+          item_extent(&draw[k2], e);
+          if (draw[k2].kind != NP_FACE_TEXT && e[1] < fascia && e[1] >= frame[3] && e[0] <= from && e[2] >= to)
+            fascia = e[1];
+        }
+        bool clear = fascia - frame[3] >= 0.03 * L->height;
+        for (int k2 = 0; clear && k2 < L->key_count; k2++) {
+          np_face_box b = key_area(L, k2);
+          clear = b.x >= to || b.x + b.w <= from || b.y >= fascia || b.y + b.h <= frame[3];
+        }
+        if (clear) {
+          t.x = (from + to) / 2;
+          t.y = (frame[3] + fascia) / 2;
+          t.size = fmin((fascia - frame[3]) * 0.42, (to - from) * 0.85 / (0.62 * length));
+        }
+      }
+    }
+    if (t.size > 0)
+      draw[n++] = t;
+  }
+  free(L->draw);
+  free(L->guise_memory);
+  L->draw = draw;
+  L->draw_count = n;
+  L->guise_memory = memory;
+  return true;
+}
+
+/* ---- Help > Show Keyboard Mappings ---------------------- */
+
+static uint32_t keymap_fade(uint32_t c) {
+  return (c & 0xffffffu) | (((c >> 24) * NP_FACE_KEYMAP_FADE + 127) / 255) << 24;
+}
+
+/* A key's own legend: a text, a path drawn as one, or an item tagged as one, its ink in the
+   key's cover. */
+#ifndef NP_FACE_EMBED
+static bool keymap_legend(const np_face_layout *L, const np_face_draw *d, const bool *labelled) {
+  if (d->tag == NP_FACE_TAG_FRAME || d->tag == NP_FACE_TAG_WORDMARK)
+    return false;
+  if (d->kind != NP_FACE_TEXT && !(d->kind == NP_FACE_PATH && d->uniform) && d->tag != NP_FACE_TAG_KEY_LEGEND)
+    return false;
+  int key = item_key(L, (np_face_box){0, 0, 0, 0}, d);
+  return key >= 0 && key < L->key_count && labelled[key];
+}
+
+bool np_face_apply_keymap(const np_face_keymap *map, np_face_layout *L) {
+  if (!map || !map->font || !L)
+    return false;
+  np_raster_font font = {map->font, map->font_size};
+  int which[NP_FACE_MAX_KEYS];      /* the map's entry for each layout key, or -1 */
+  bool labelled[NP_FACE_MAX_KEYS] = {0};
+  int keys = 0;
+  size_t text = 0;
+  for (int i = 0; i < L->key_count; i++) {
+    which[i] = -1;
+    for (int j = 0; j < map->count && j < NP_FACE_MAX_KEYS; j++)
+      if (map->code[j] == L->key_code[i] && map->label[j][0][0] && L->key[i].w > 0 && L->key[i].h > 0) {
+        which[i] = j;
+        labelled[i] = true;
+        keys++;
+        for (int k = 0; k < NP_FACE_KEYMAP_LABELS; k++)
+          text += strnlen(map->label[j][k], NP_FACE_KEYMAP_TEXT - 1) + 1;
+        break;
+      }
+  }
+  int paper = -1;
+  if (L->has_paper_button && L->paper_button.w > 0 && L->paper_button.h > 0 &&
+      (!L->paper_button_key || which[L->paper_button_key - 1] < 0)) {
+    for (int j = 0; j < map->count; j++) {
+      if (map->code[j] != NP_KEYMAP_PAPER_ADVANCE) continue;
+      paper = j;
+      keys++;
+      for (int k = 0; k < NP_FACE_KEYMAP_LABELS; k++)
+        text += strnlen(map->label[j][k], NP_FACE_KEYMAP_TEXT - 1) + 1;
+      break;
+    }
+  }
+  if (!keys)
+    return true;
+  /* The names are as large on a flat key (the HP-41's top row) as on the others, as far as the
+     key is tall: sized from the keys' median height. */
+  int heights[NP_FACE_MAX_KEYS], hn = 0;
+  for (int i = 0; i < L->key_count; i++)
+    if (L->key[i].h > 0)
+      heights[hn++] = L->key[i].h;
+  for (int i = 1; i < hn; i++)           /* insertion sort: at most 64 */
+    for (int j = i; j > 0 && heights[j - 1] > heights[j]; j--) {
+      int t = heights[j];
+      heights[j] = heights[j - 1];
+      heights[j - 1] = t;
+    }
+  double typical = hn ? heights[hn / 2] : 0;
+  /* Each name: a shadow, its box and its text. */
+  np_face_draw *draw = malloc((L->draw_count + (size_t)keys * NP_FACE_KEYMAP_LABELS * 3) * sizeof *draw);
+  char *memory = malloc(text);
+  if (!draw || !memory) {
+    free(draw);
+    free(memory);
+    return false;
+  }
+  size_t n = 0, used = 0;
+  for (size_t i = 0; i < L->draw_count; i++) {
+    np_face_draw d = L->draw[i];
+    if (keymap_legend(L, &d, labelled)) {
+      d.fill = keymap_fade(d.fill);
+      d.fill2 = keymap_fade(d.fill2);
+      if (d.stroke)
+        d.stroke = keymap_fade(d.stroke);
+    }
+    draw[n++] = d;
+  }
+  for (int i = 0; i <= L->key_count; i++) {
+    bool advance = i == L->key_count;
+    int j = advance ? paper : which[i];
+    if (j < 0) continue;
+    const char (*label)[NP_FACE_KEYMAP_TEXT] = map->label[j];
+    np_face_box b = advance ? L->paper_button : L->key[i];
+    int count = label[1][0] ? 2 : 1;
+    /* The names fill a box about half the key's height, as wide as the key allows; two side by
+       side, or the first alone when two would be too small to read. */
+    double size = 0, width[NP_FACE_KEYMAP_LABELS] = {0}, pad = 0, gap = 0, total = 0;
+    for (;;) {
+      size = fmin(fmin(0.36 * fmax(typical, b.h), 0.62 * b.h), 0.42 * b.w);
+      pad = 0.3 * size;
+      gap = 0.3 * size;
+      total = gap * (count - 1);
+      for (int k = 0; k < count; k++) {
+        double w = np_raster_text_width(&font, label[k], size);
+        if (w < 0)
+          return free(draw), free(memory), false;
+        width[k] = fmax(w + 2 * pad, 1.5 * size);   /* a square at least, as a key */
+        total += width[k];
+      }
+      double room = 0.92 * b.w;
+      if (total > room) {
+        double k = room / total;
+        size *= k;
+        pad *= k;
+        gap *= k;
+        for (int j = 0; j < count; j++)
+          width[j] *= k;
+        total = room;
+      }
+      if (count == 1 || size >= 0.24 * fmin(b.h, fmax(typical, 1)))
+        break;
+      count = 1;
+    }
+    double h = 1.5 * size, x = b.x + (b.w - total) / 2, cy = b.y + b.h / 2.0;
+    double line = fmax(1, 0.07 * h), drop = fmax(1, 0.08 * h);
+    for (int k = 0; k < count; k++) {
+      size_t length = strnlen(label[k], NP_FACE_KEYMAP_TEXT - 1);
+      char *copy = memory + used;
+      memcpy(copy, label[k], length);
+      copy[length] = 0;
+      used += length + 1;
+      np_face_draw shadow = {0};
+      shadow.kind = NP_FACE_RECT;
+      shadow.x = x;
+      shadow.y = cy - h / 2 + drop;
+      shadow.w = width[k];
+      shadow.h = h;
+      shadow.radius = 0.22 * h;
+      shadow.fill = 0x70000000u;
+      shadow.tag = NP_FACE_TAG_KEY_LEGEND;
+      np_face_draw box = shadow;
+      box.y = cy - h / 2;
+      box.fill = NP_FACE_KEYMAP_BOX;
+      box.stroke = NP_FACE_KEYMAP_INK;
+      box.width = line;
+      np_face_draw name = {0};
+      name.kind = NP_FACE_TEXT;
+      name.x = x + width[k] / 2;
+      name.y = cy;
+      name.size = size;
+      name.align = NP_FACE_ALIGN_CENTER;
+      name.bold = NP_FACE_BOLD;
+      name.fill = NP_FACE_KEYMAP_INK;
+      name.text = copy;
+      name.font = map->font;
+      name.tag = NP_FACE_TAG_KEY_LEGEND;
+      draw[n++] = shadow;
+      draw[n++] = box;
+      draw[n++] = name;
+      x += width[k] + gap;
+    }
+  }
+  free(L->draw);
+  free(L->keymap_memory);
+  L->draw = draw;
+  L->draw_count = n;
+  L->keymap_memory = memory;
+  return true;
+}
+
+#endif
+
 void np_face_layout_free(np_face_layout *L) {
   if (!L)
     return;
   free(L->draw);
+  free(L->stretch_path_memory);
   free(L->overlay_memory);
+  free(L->guise_memory);
+  free(L->keymap_memory);
   memset(L, 0, sizeof *L);
 }
 
@@ -1918,17 +3268,23 @@ static const uint8_t segment_rgb[NP_FACE_MAX_SEGMENTS][3] = {
 
 typedef struct {
   np_face_layout layout;
+  const np_face *face;                          /* the face laid out */
+  uint32_t *key_press_image[NP_FACE_MAX_KEYS]; /* by layout key index */
   uint32_t *switch_image[NP_FACE_MAX_SWITCHES][NP_FACE_MAX_POSITIONS]; /* by number */
   uint32_t *base, *pixels, *ann, *chart, *masks;
   int chart_w, chart_h;
   struct np_segment_coverage *coverage;
+  np_face_printer printer;
 } face_build;
 
 static void build_free(face_build *b) {
+  for (int i = 0; i < NP_FACE_MAX_KEYS; i++)
+    free(b->key_press_image[i]);
   for (int i = 0; i < NP_FACE_MAX_SWITCHES; i++)
     for (int p = 0; p < NP_FACE_MAX_POSITIONS; p++)
       free(b->switch_image[i][p]);
   np_face_layout_free(&b->layout);
+  np_paper_art_free(&b->printer);
   free(b->base); free(b->pixels); free(b->ann); free(b->chart); free(b->masks);
   np_segment_coverage_free(b->coverage);
   memset(b, 0, sizeof *b);
@@ -1937,23 +3293,9 @@ static void build_free(face_build *b) {
 /* The lit segments' horizontal extent as a fraction of the digit cell
  * (0..1): how much of a cell one glyph can fill, so packed cells keep the
  * glyphs apart. */
-static double glyph_width_frac(const np_face *f) {
-  double lo = 1, hi = 0;
-  for (int b = 0; b < NP_FACE_MAX_SEGMENTS; b++)
-    if (f->has_seg[b]) {
-      const np_face_polygon *p = &f->seg[b];
-      if (!p->count)
-        continue;
-      double x0 = p->x[0], x1 = p->x[0];
-      for (int i = 1; i < p->count; i++) {
-        x0 = fmin(x0, p->x[i]);
-        x1 = fmax(x1, p->x[i]);
-      }
-      lo = fmin(lo, x0 / f->cw);
-      hi = fmax(hi, x1 / f->cw);
-    }
-  return hi > lo ? fmin(1.0, hi - lo) : 1.0;
-}
+/* The ink box of a digit, in design units of its cell: the bounds of every
+ * segment polygon (decimal point and comma included). False when the face
+ * has no segments. */
 
 int np_hp10_compact_digits(np_face_box *cell, int count) {
   int w = (cell->w + 1) / 2, h = (cell->h + 1) / 2;
@@ -1968,107 +3310,92 @@ int np_hp10_compact_digits(np_face_box *cell, int count) {
   return span;
 }
 
-bool np_face_magnify_layout(const np_face_box *display, const np_face_box *block,
-                            int digit_count, const np_face_box *anns, int ann_count,
-                            double glyph_frac, np_face_magnified *out) {
-  if (!display || !block || !out || digit_count < 1 || display->w < 4 ||
-      display->h < 4 || block->w < 2 || block->h < 2)
-    return false;
-  memset(out, 0, sizeof *out);
-  out->x = block->x;
-  out->y = block->y;
-  out->w = block->w;
-  out->h = block->h;
-  out->pitch = block->w;
-  if (glyph_frac <= 0 || glyph_frac > 1)
-    glyph_frac = 1;
-  /* The glass keeps a small margin around the digits, and adjacent glyphs
-   * a small gap, at every render size. */
-  int m = (int)lround(fmin(display->w, display->h) * 0.015);
-  if (m < 1) m = 1;
-  int gap = (int)lround(block->w / 16.0);
-  if (gap < 1) gap = 1;
-  /* Vertical: the room above and below the digit band, less what
-   * annunciators overlapping its x span occupy. */
-  double top = block->y - (display->y + m);
-  double bot = (display->y + display->h - m) - (block->y + block->h);
-  for (int i = 0; i < ann_count; i++) {
-    int ax = display->x + anns[i].x, ay = display->y + anns[i].y;
-    if (ax < block->x + digit_count * block->w && block->x < ax + anns[i].w) {
-      if (ay + anns[i].h <= block->y)
-        top = fmin(top, (double)block->y - (ay + anns[i].h) - m);
-      else if (ay >= block->y + block->h)
-        bot = fmin(bot, (double)ay - (block->y + block->h) - m);
-    }
-  }
-  double span_top = block->y - fmax(0.0, top);
-  double fit_h = block->h + fmax(0.0, top) + fmax(0.0, bot);
-  /* Horizontal: the room left and right of the band, less flanking
-   * annunciators; the N cells pack to glyph_frac of the new width plus the
-   * gap between glyphs. */
-  double left = block->x - (display->x + m);
-  double right = (display->x + display->w - m) - (block->x + digit_count * block->w);
-  for (int i = 0; i < ann_count; i++) {
-    int ax = display->x + anns[i].x, ay = display->y + anns[i].y;
-    if (ay < block->y + block->h && block->y < ay + anns[i].h) {
-      if (ax + anns[i].w <= block->x)
-        left = fmin(left, (double)block->x - (ax + anns[i].w) - m);
-      else if (ax >= block->x + digit_count * block->w)
-        right = fmin(right, (double)ax - (block->x + digit_count * block->w) - m);
-    }
-  }
-  double span_l = block->x - fmax(0.0, left);
-  double avail = digit_count * block->w + fmax(0.0, left) + fmax(0.0, right);
-  double fit_w = (avail - (digit_count - 1) * gap) /
-                 (glyph_frac * (digit_count - 1) + 1);
-  bool grew = false;
-  double new_w = block->w, new_h = block->h;
-  if (fit_h > block->h + 0.5) {
-    new_h = fit_h;
-    grew = true;
-  }
-  if (fit_w > block->w + 0.5) {
-    new_w = fit_w;
-    grew = true;
-  }
-  if (!grew)
-    return false;
-  /* The cell aspect may stretch or squat by at most half, as the faces
-   * themselves do between their aspect limits. */
-  for (int pass = 0; pass < 2; pass++) {
-    if (new_h > 1.5 * block->h / block->w * new_w)
-      new_h = 1.5 * block->h / block->w * new_w;
-    if (new_w > 1.5 * block->w / block->h * new_h)
-      new_w = 1.5 * block->w / block->h * new_h;
-  }
-  /* Round the cells down; the pitch follows so the band still fits. */
-  int cell_w = (int)floor(new_w + 1e-9), cell_h = (int)floor(new_h + 1e-9);
-  if (cell_w < block->w || cell_h < block->h)
-    return false;                        /* rounding ate the growth */
-  int pitch = cell_w;
-  if (cell_w > block->w) {
-    int need = (int)ceil(glyph_frac * cell_w) + gap;   /* glyph plus gap */
-    pitch = (int)((avail - cell_w) / (digit_count - 1));
-    while ((pitch < need || pitch < 1) && cell_w > block->w) {
-      need = (int)ceil(glyph_frac * --cell_w) + gap;
-      pitch = (int)((avail - cell_w) / (digit_count - 1));
-    }
-    if (pitch < need || pitch < 1) {
-      cell_w = block->w;           /* no packed fit: keep the declared width */
-      pitch = block->w;
-    }
-  }
-  out->w = cell_w;
-  out->h = cell_h;
-  out->pitch = pitch;
-  /* Centre the band in the span each axis may use. */
-  double band_w = (digit_count - 1) * pitch + cell_w;
-  out->x = (int)lround(span_l + (avail - band_w) / 2);
-  out->y = (int)lround(span_top + (fmax(fit_h, block->h) - cell_h) / 2);
-  return cell_w > block->w || cell_h > block->h;
+/* Does the box x0..x1 by y0..y1 come within gap of annunciator i? */
+static bool near_annunciator(const np_face_box *display, const np_face_box *ann, double x0,
+                             double y0, double x1, double y1, double gap) {
+  double ax = display->x + ann->x, ay = display->y + ann->y;
+  return x0 < ax + ann->w + gap && ax < x1 + gap && y0 < ay + ann->h + gap && ay < y1 + gap;
 }
 
-/* The right side of the DM Style glass, :
+bool np_face_magnify_layout(const np_face_box *display, const np_face_box *glyph,
+                            double pitch, int digit_count, const np_face_box *anns,
+                            int ann_count, np_face_magnified *out) {
+  if (!display || !glyph || !out || digit_count < 1 || display->w < 4 ||
+      display->h < 4 || glyph->w < 1 || glyph->h < 1)
+    return false;
+  int n = digit_count;
+  if (n == 1 || pitch < glyph->w)
+    pitch = fmax(pitch, glyph->w);
+  memset(out, 0, sizeof *out);
+  out->x = glyph->x;
+  out->y = glyph->y;
+  out->sx = out->sy = 1;
+  out->pitch = pitch;
+  /* The plain row, from the first glyph's left edge to the last one's right. */
+  double rx0 = glyph->x, rx1 = glyph->x + (n - 1) * pitch + glyph->w;
+  double ry0 = glyph->y, ry1 = glyph->y + glyph->h;
+  /* The room: the glass less a margin, never less than the plain row has. */
+  double m = fmax(1.0, lround(fmin(display->w, display->h) * 0.06));
+  double gap = fmax(1.0, m / 2);
+  double mx = fmax(m, lround(display->w * 0.03));
+  double left = fmin(display->x + mx, rx0), right = fmax(display->x + display->w - mx, rx1);
+  double top = fmin(display->y + m, ry0), bottom = fmax(display->y + display->h - m, ry1);
+  /* Annunciators among the plain digits stay where they are; the others are
+   * kept clear: those beside the row limit its width, then those above or
+   * below the row's full width limit its height. */
+  bool among[NP_FACE_MAX_ANN] = {false};
+  if (ann_count > NP_FACE_MAX_ANN) ann_count = NP_FACE_MAX_ANN;
+  for (int i = 0; i < ann_count; i++)
+    among[i] = near_annunciator(display, &anns[i], rx0, ry0, rx1, ry1, 0);
+  for (int i = 0; i < ann_count; i++) {
+    double ax = display->x + anns[i].x, ay = display->y + anns[i].y;
+    if (among[i] || !(ay < ry1 && ry0 < ay + anns[i].h)) continue;
+    if (ax + anns[i].w <= rx0) left = fmax(left, ax + anns[i].w + gap);
+    else if (ax >= rx1) right = fmin(right, ax - gap);
+  }
+  for (int i = 0; i < ann_count; i++) {
+    double ax = display->x + anns[i].x, ay = display->y + anns[i].y;
+    if (among[i] || !(ax < right && left < ax + anns[i].w)) continue;
+    if (ay + anns[i].h <= ry0) top = fmax(top, ay + anns[i].h + gap);
+    else if (ay >= ry1) bottom = fmin(bottom, ay - gap);
+  }
+  left = fmin(left, rx0); right = fmax(right, rx1);
+  top = fmin(top, ry0); bottom = fmax(bottom, ry1);
+  /* The gap between glyphs may close to 0.45 of a glyph's width (or the plain
+   * face's own, if closer); the glyphs grow alike in both axes as far as
+   * that and the height allow, and up to 1.75 times taller when only the
+   * width holds them back (an aspect change of at most 1.75). */
+  double ratio = fmax(0.0, fmin((pitch - glyph->w) / glyph->w, 0.45));
+  double fit_h = (bottom - top) / glyph->h;
+  double fit_w = (right - left) / (glyph->w * ((n - 1) * (1 + ratio) + 1));
+  double sx = fmax(1.0, fmin(fit_h, fit_w));
+  double sy = fmax(1.0, fmin(fit_h, fmin(1.75 * sx, fmax(sx, 1.75))));
+  for (int tries = 0; tries < 64; tries++) {
+    if (sx < 1.02 && sy < 1.02)
+      return false;
+    double w = glyph->w * sx, h = glyph->h * sy;
+    double p = n > 1 ? fmin(pitch * sx, (right - left - w) / (n - 1)) : pitch;
+    double row = (n - 1) * p + w;
+    double x = fmin(fmax((rx0 + rx1) / 2 - row / 2, left), right - row);
+    double y = fmin(fmax((ry0 + ry1) / 2 - h / 2, top), bottom - h);
+    bool clear = true;
+    for (int i = 0; i < ann_count && clear; i++)
+      clear = among[i] || !near_annunciator(display, &anns[i], x, y, x + row, y + h, gap / 2);
+    if (clear) {
+      out->x = x;
+      out->y = y;
+      out->sx = sx;
+      out->sy = sy;
+      out->pitch = p;
+      return true;
+    }
+    sx = fmax(1.0, sx * 0.97);
+    sy = fmax(1.0, sy * 0.97);
+  }
+  return false;
+}
+
+/* The right side of the DM Style glass:
  *
  *   f g     C      PRGM
  *   GRAD           USER
@@ -2077,9 +3404,9 @@ bool np_face_magnify_layout(const np_face_box *display, const np_face_box *block
  * A label's place is its text's: three rows.  The first column starts by the dot matrix
  * (g follows f with a gap; G and RAD touch, so that they read GRAD: RAD alone is
  * radians), C is centred in the middle of its row, and PRGM, USER and BEGIN start at the
- * same place.  The stock "*", which no Voyager ROM lights, and a label the sketch has no
- * place for take the middle column, its rows in turn.  The font is as large as the widest
- * row allows. */
+ * same place. The reserved battery indicator is centred in the second row.
+ * Unrecognised labels take the middle column, its rows in turn. The font is
+ * as large as the widest row allows. */
 void np_face_layout_dm_display(const np_face *f, np_face_layout *L, bool magnify) {
   const np_face_box *glass = &L->display;
   int margin = (int)fmax(1, fmin(glass->w, glass->h) / 16);
@@ -2117,6 +3444,8 @@ void np_face_layout_dm_display(const np_face *f, np_face_layout *L, bool magnify
     int p;
     for (p = 0; p < PLACES && strcmp(places[p].text, L->ann_text[i]); p++)
       ;
+    if (L->ann_index[i] == 1)  /* Voyager low battery, independent of its glyph. */
+      p = AT_STAR;
     bool sketched = p < PLACES;
     row[i] = sketched ? places[p].row : spare++ % ROWS;   /* a label without a place: the middle column */
     column[i] = sketched ? places[p].column : COLUMN_MIDDLE;
@@ -2134,8 +3463,12 @@ void np_face_layout_dm_display(const np_face *f, np_face_layout *L, bool magnify
   for (int r = 0; r < ROWS; r++) {
     if (widest[r][COLUMN_RIGHT] > 0)             /* the last column ends at the edge */
       size = fmin(size, (1 - right) * w / widest[r][COLUMN_RIGHT]);
-    if (r > 0 && widest[r][COLUMN_LEFT] > 0)     /* the first column ends before the middle */
-      size = fmin(size, middle * w / (widest[r][COLUMN_LEFT] + widest[r][COLUMN_MIDDLE] / 2 + 2 * gap));
+    if (r > 0 && widest[r][COLUMN_LEFT] > 0) {
+      /* GRAD clears the centred battery symbol. D.MY has the rest of its
+       * row up to BEGIN, since its middle column is empty. */
+      double next = widest[r][COLUMN_MIDDLE] > 0 ? middle : right;
+      size = fmin(size, next * w / (widest[r][COLUMN_LEFT] + widest[r][COLUMN_MIDDLE] / 2 + gap));
+    }
     if (widest[r][COLUMN_MIDDLE] > 0)            /* the middle ends before the last column */
       size = fmin(size, (right - middle) * w / (widest[r][COLUMN_MIDDLE] / 2 + gap));
   }
@@ -2162,56 +3495,240 @@ void np_face_layout_dm_display(const np_face *f, np_face_layout *L, bool magnify
   hold_annunciator_ink(f, L);
 }
 
-static bool build(const np_face *f, int width, int height, const np_overlay *overlay,
-                  bool magnify, const kml_t *kml, face_build *b) {
-  memset(b, 0, sizeof *b);
-  if (!np_face_resolve(f, width, height, &b->layout))
+/* TeX Gyre Heros Bold, the faces' own letters (native/card_fonts.c): the subsets of the faces
+   lack some of the label's. */
+extern const unsigned char np_card_font_heros[];
+/* The layout a faceplate is painted from: the face resolved at width x height, its display
+ * magnified or not, the HP-41 overlay applied, and (Panamatik) dressed as guise says (NULL: as
+ * it is). dm_style and hp10 are the KML's; floor_w and floor_x return the digit band as
+ * resolved, before magnification. */
+static bool build_layout(const np_face *f, int width, int height, const np_overlay *overlay,
+                         const np_face_guise *guise, const np_face_keymap *keymap, bool magnify,
+                         bool dm_style, bool hp10, np_face_layout *L, int *floor_w, int *floor_x) {
+  if (!np_face_resolve(f, width, height, L))
     return false;
-  np_face_layout *L = &b->layout;
-  int floor_w = L->digits.w, floor_x = L->digits.x;
+  *floor_w = L->digits.w;          /* the digit band as resolved, for build's packed pitch */
+  *floor_x = L->digits.x;
   /* With the display magnified the digit cells grow
    * inside the glass (the segment polygons, and so the chart, coverage and
    * masks below, all scale with the cell); annunciators keep their place. */
-  if (kml->dm_style)
+  if (dm_style)
     np_face_layout_dm_display(f, L, magnify);
-  else if (kml->model && !strcmp(kml->model, "10")) {
+  else if (hp10) {
     if (!magnify) {
       L->digit_span = np_hp10_compact_digits(&L->digits, L->digit_count);
       if (L->digit_span)
         L->digit_pitch = L->digit_span / (L->digit_count - 1);
     }
   } else if (magnify && L->digit_count > 0 && L->display.w > 3 && L->display.h > 3) {
+    /* the cell is cropped to the glyphs' ink, and the ink box
+     * grows (np_face_magnify_layout); the plain layout keeps the full cell. */
     np_face_box glass = L->magnified_glass.w ? L->magnified_glass : L->display;
+    double ink[4], kx = L->digits.w / L->cell_w, ky = L->digits.h / L->cell_h;
     np_face_magnified grown;
-    if (np_face_magnify_layout(&glass, &L->digits, L->digit_count, L->ann,
-                               L->ann_count, glyph_width_frac(f), &grown)) {
-      if (glass.w != L->display.w || glass.h != L->display.h ||
-          glass.x != L->display.x || glass.y != L->display.y) {
-        double sx = (double)glass.w / L->display.w, sy = (double)glass.h / L->display.h;
-        for (size_t i = 0; i < L->draw_count; i++) {
-          np_face_draw *draw = &L->draw[i];
-          if (draw->tag != NP_FACE_TAG_DISPLAY_FRAME || draw->kind != NP_FACE_RECT) continue;
-          draw->x = glass.x + (draw->x - L->display.x) * sx;
-          draw->y = glass.y + (draw->y - L->display.y) * sy;
-          draw->w *= sx;
-          draw->h *= sy;
+    if (glyph_design_box(f, ink)) {
+      /* The fit uses the ink itself; the cell keeps a little room around it
+       * for the antialiased edge (crop, design units, inside the cell). */
+      double pad = 0.02 * f->ch;
+      double crop[4] = {fmax(0, ink[0] - pad), fmax(0, ink[1] - pad),
+                        fmin(f->cw, ink[2] + pad), fmin(f->ch, ink[3] + pad)};
+      double gx = L->digits.x + (ink[0] - L->cell_x0) * kx;
+      double gy = L->digits.y + (ink[1] - L->cell_y0) * ky;
+      double gw = (ink[2] - ink[0]) * kx, gh = (ink[3] - ink[1]) * ky;
+      np_face_box glyph = {(int)lround(gx), (int)lround(gy), (int)lround(fmax(1, gw)),
+                           (int)lround(fmax(1, gh))};
+      double pitch = L->sign_segment && L->digit_span > 0 && L->digit_count > 1
+                     ? (double)L->digit_span / (L->digit_count - 1)
+                     : L->digit_pitch > 0 ? L->digit_pitch : L->digits.w;
+      np_face_box room = glass;
+      int ann_count = L->ann_count;
+      if (L->sign_segment && ann_count) {
+        /* Voyager labels form a row below the digits. Reserve the strip
+         * above them for magnification. At small sizes the padded boxes
+         * can touch the digits, so use the actual ink edge in that case. */
+        for (int i = 0; i < ann_count; i++) {
+          int y = L->ann[i].y;
+          np_face_box ink_box;
+          if (L->display.y + y < glyph.y + glyph.h &&
+              np_face_annunciator_ink(f, L, i, &ink_box) && ink_box.w)
+            y = ink_box.y;
+          int height = L->display.y + y - glass.y;
+          if (height < room.h)
+            room.h = height;
         }
+        ann_count = 0;
       }
-      L->display = glass;
-      L->digits.x = grown.x;
-      L->digits.y = grown.y;
-      L->digits.w = grown.w;
-      L->digits.h = grown.h;
-      L->digit_pitch = grown.pitch;
+      if (np_face_magnify_layout(&room, &glyph, pitch, L->digit_count, L->ann,
+                                 ann_count, &grown)) {
+        if (glass.w != L->display.w || glass.h != L->display.h ||
+            glass.x != L->display.x || glass.y != L->display.y) {
+          double sx = (double)glass.w / L->display.w, sy = (double)glass.h / L->display.h;
+          for (size_t i = 0; i < L->draw_count; i++) {
+            np_face_draw *draw = &L->draw[i];
+            if (draw->tag != NP_FACE_TAG_DISPLAY_FRAME || draw->kind != NP_FACE_RECT) continue;
+            draw->x = glass.x + (draw->x - L->display.x) * sx;
+            draw->y = glass.y + (draw->y - L->display.y) * sy;
+            draw->w *= sx;
+            draw->h *= sy;
+          }
+        }
+        /* Design units to target pixels in the grown digit. */
+        double ux = (double)glyph.w / (ink[2] - ink[0]) * grown.sx;
+        double uy = (double)glyph.h / (ink[3] - ink[1]) * grown.sy;
+        L->display = glass;
+        L->cell_x0 = crop[0];
+        L->cell_y0 = crop[1];
+        L->cell_w = crop[2] - crop[0];
+        L->cell_h = crop[3] - crop[1];
+        L->digits.x = (int)lround(grown.x - (ink[0] - crop[0]) * ux);
+        L->digits.y = (int)lround(grown.y - (ink[1] - crop[1]) * uy);
+        L->digits.w = (int)lround(L->cell_w * ux);
+        L->digits.h = (int)lround(L->cell_h * uy);
+        L->digit_pitch = (int)floor(grown.pitch);
+        L->digit_span = L->digit_count > 1 ? (int)lround(grown.pitch * (L->digit_count - 1)) : 0;
+      }
     }
   }
-  /* An HP-41 overlay re-lays the faceplate before it is painted. */
-  if (overlay && !np_overlay_apply(overlay, &b->layout)) {
-    np_face_layout_free(&b->layout);
+  /* A keyboard overlay re-lays the faceplate before it is painted. */
+  if (overlay && !np_overlay_apply(overlay, f, L)) {
+    np_face_layout_free(L);
     return false;
   }
+  /* Panamatik: the keys of the calculator the board runs, and its name (np_lp_guise_update).
+     A guise that does not fit leaves the face as it is. */
+  if (guise)
+    np_face_apply_guise(guise, L);
+  /* the computer keys over the keys' legends, the guest's too. */
+  if (keymap && !np_face_apply_keymap(keymap, L)) {
+    np_face_layout_free(L);
+    return false;
+  }
+  return true;
+}
+
+static bool kml_hp10(const kml_t *kml) { return kml->model && !strcmp(kml->model, "10"); }
+
+/* The guise the face f of a dressed app shows (np_lp_guise_update), in g; NULL for none. */
+static const np_face_guise *guise_for(const np_app *dressed, const np_face *f, np_face_guise *g) {
+  if (!dressed || !dressed->guise_shown)
+    return NULL;
+  const np_face *guest = dressed->guise_face[landscape(f)] ? dressed->guise_face[landscape(f)]
+                                                           : dressed->guise_face[0];
+  *g = (np_face_guise){guest, dressed->guise_label, np_card_font_heros, dressed->guise_shift,
+                       dressed->guise_letters};
+  return g;
+}
+
+extern const size_t np_card_font_heros_size;
+/* The computer keys' names the face of app a shows (Help > Show Keyboard Mappings), in m; NULL
+   for none. Each key's from np_key_bindings, the input path's own. */
+unsigned np_key_names(const np_app *a, int code, char names[NP_FACE_KEYMAP_LABELS][NP_FACE_KEYMAP_TEXT]) {
+  int hosts[NP_FACE_KEYMAP_LABELS * 4];
+  unsigned found = np_key_bindings(a, code, hosts, sizeof hosts / sizeof hosts[0]), k = 0;
+  memset(names, 0, NP_FACE_KEYMAP_LABELS * NP_FACE_KEYMAP_TEXT);
+  /* Two bindings that print alike (the HP-75C's w and W both read [W]) show once; the next
+     binding with a name of its own takes the second place. */
+  for (unsigned j = 0; j < found && k < NP_FACE_KEYMAP_LABELS; j++)
+    if (np_keymap_host_cap(hosts[j], names[k], NP_FACE_KEYMAP_TEXT) &&
+        !(k && !strcmp(names[k], names[k - 1])))
+      k++;
+    else
+      names[k][0] = 0;
+  return k;
+}
+
+static const np_face_keymap *keymap_for(const np_app *a, np_face_keymap *m) {
+  if (!np_has_keymap_labels(a) || !a->keymap_shown)
+    return NULL;
+  memset(m, 0, sizeof *m);
+  m->font = np_card_font_heros;
+  m->font_size = np_card_font_heros_size;
+  bool paper_mapped = false;
+  for (unsigned i = 0; i < KML_MAX_BUTTON && m->count < NP_FACE_MAX_KEYS; i++) {
+    const kml_button_t *b = a->kml->button[i];
+    if (!b || b->virtual)
+      continue;
+    if (np_key_names(a, b->user_keycode, m->label[m->count])) {
+      m->code[m->count++] = b->user_keycode;
+      if (b->user_keycode == NP_KEYMAP_PAPER_ADVANCE) paper_mapped = true;
+    }
+  }
+  if (!paper_mapped && m->count < NP_FACE_MAX_KEYS &&
+      np_key_names(a, NP_KEYMAP_PAPER_ADVANCE, m->label[m->count]))
+    m->code[m->count++] = NP_KEYMAP_PAPER_ADVANCE;
+  return m;
+}
+
+/* The sign and g can occupy the same part of a cell. Give each segment
+ * its own coverage plane and rasterize at the resolved fractional scale. */
+static np_segment_coverage *polygon_coverage(const np_face_layout *L, const uint32_t *bits,
+                                              size_t count) {
+  int w = L->digits.w, h = L->digits.h;
+  size_t area = (size_t)w * h;
+  uint32_t *planes = calloc(area, count * sizeof *planes);
+  if (!planes)
+    return NULL;
+  size_t plane = 0;
+  for (int bit = 0; bit < NP_FACE_MAX_SEGMENTS; bit++) {
+    if (L->segment[bit] && !np_path_polygon_alpha(planes + area * plane++, w, h, L->segment[bit],
+        L->cell_x0, L->cell_y0, w / L->cell_w, h / L->cell_h)) {
+      free(planes);
+      return NULL;
+    }
+  }
+  np_segment_coverage *coverage = np_segment_coverage_create_alpha(planes, w, h * (int)count,
+                                                                   w, h, w, h, bits, count);
+  free(planes);
+  return coverage;
+}
+
+static bool chart_coverage(np_face_layout *L, face_build *b, const uint32_t by_bit[NP_FACE_MAX_SEGMENTS],
+                           const uint32_t *colors, const uint32_t *bits, size_t count) {
+  int sign = L->sign_segment - 1;
+  const np_face_polygon *sign_polygon = sign >= 0 ? L->segment[sign] : NULL;
+  if (sign_polygon)
+    L->segment[sign] = NULL;
+  np_face_paint_segment_chart(L, b->chart, b->chart_w, b->chart_h, by_bit);
+  if (sign_polygon)
+    L->segment[sign] = sign_polygon;
+  np_segment_coverage_free(b->coverage);
+  b->coverage = sign_polygon ? polygon_coverage(L, bits, count)
+      : np_segment_coverage_create(b->chart, b->chart_w, b->chart_h, 0, 0,
+          b->chart_w, b->chart_h, L->digits.w, L->digits.h, colors, bits, count);
+  return b->coverage != NULL;
+}
+
+/* build: reuse, when not NULL and *reuse is, is the faceplate already painted for this face,
+ * size, overlay, guise and magnification; the build takes it (*reuse becomes NULL) instead of
+ * painting. dressed: the app whose Panamatik guise the face shows, or NULL. */
+static bool build(const np_face *f, int width, int height, const np_overlay *overlay,
+                  const np_app *dressed, bool magnify, const kml_t *kml, uint32_t **reuse,
+                  face_build *b) {
+  memset(b, 0, sizeof *b);
+  b->face = f;
+  int floor_w, floor_x;
+  np_face_guise g;
+  np_face_keymap *m = malloc(sizeof *m);
+  bool laid = m && build_layout(f, width, height, overlay, guise_for(dressed, f, &g),
+                                keymap_for(dressed, m), magnify, kml->dm_style, kml_hp10(kml),
+                                &b->layout, &floor_w, &floor_x);
+  free(m);
+  if (!laid)
+    return false;
+  np_face_layout *L = &b->layout;
+  if (f->cols && L->digits.w <= 0) {
+    /* a dot matrix face (the HP-75C's): no digits; a one-pixel cell keeps the
+       segment chart below well formed */
+    L->digits = (np_face_box){L->display.x, L->display.y, 1, 1};
+    L->digit_count = 0;
+  }
   size_t px = (size_t)width * height;
-  b->base = malloc(px * 4);
+  bool painted = reuse && *reuse;
+  if (painted) {
+    b->base = *reuse;
+    *reuse = NULL;
+  } else
+    b->base = malloc(px * 4);
   b->pixels = malloc(px * 4);
   b->ann = calloc((size_t)L->display.w * L->display.h, 4);
   b->chart_w = L->digits.w * FACE_CHART_SS;
@@ -2222,10 +3739,14 @@ static bool build(const np_face *f, int width, int height, const np_overlay *ove
     build_free(b);
     return false;
   }
-  if (!np_face_paint(f, L, b->base) || !np_face_paint_annunciators(f, L, b->ann)) {
+  if (!(painted || np_face_paint(f, L, b->base)) || !np_face_paint_annunciators(f, L, b->ann) ||
+      !np_face_prepare_printer(f, L, &b->printer)) {
     build_free(b);
     return false;
   }
+  /* A key's pressed artwork is painted the first time the key is held
+   * (np_face_press_art), not here: painting all of them took about 40% of a layout, and a
+   * phone lays the face out again at every rotation. */
   /* Each switch position: its area repainted with the switch there. */
   for (int i = 0; i < L->switch_count; i++)
     for (int p = 0; p < L->switch_positions[i]; p++) {
@@ -2253,11 +3774,7 @@ static bool build(const np_face *f, int width, int height, const np_overlay *ove
    * area filter's edges move with the cell size, so measure and tighten
    * (a cell narrower each round, never under the resolved one). */
   for (;;) {
-    np_face_paint_segment_chart(L, b->chart, b->chart_w, b->chart_h, by_bit);
-    np_segment_coverage_free(b->coverage);
-    b->coverage = np_segment_coverage_create(b->chart, b->chart_w, b->chart_h, 0, 0,
-        b->chart_w, b->chart_h, L->digits.w, L->digits.h, colors, bits, count);
-    if (!b->coverage) {
+    if (!chart_coverage(L, b, by_bit, colors, bits, count)) {
       build_free(b);
       return false;
     }
@@ -2328,11 +3845,11 @@ static color_t *rgb(uint32_t argb) {
   return c;
 }
 
-static kml_button_t *button_for(kml_t *k, int code) {
+static int button_slot(const kml_t *k, int code) {
   for (int i = 0; i < k->button_count; i++)
     if (k->button[i] && k->button[i]->user_keycode == code)
-      return k->button[i];
-  return NULL;
+      return i;
+  return -1;
 }
 
 /* Give the kml_t the resolved geometry. Allocates the button, colour,
@@ -2356,7 +3873,7 @@ static bool apply_kml(kml_t *k, const np_face_layout *L) {
                                            segment_rgb[bit][2]};
       }
     for (int i = 0; i < L->ann_count; i++)
-      if (!(k->annunciator[L->ann_index[i]] =
+      if (L->ann_index[i] >= KML_MAX_ANNUNCIATOR || !(k->annunciator[L->ann_index[i]] =
                 calloc(1, sizeof *k->annunciator[0])))
         return false;
     for (int i = 0; i < L->switch_count; i++) {
@@ -2377,7 +3894,7 @@ static bool apply_kml(kml_t *k, const np_face_layout *L) {
     if (k->button_count != L->key_count)
       return false;
     for (int i = 0; i < L->key_count; i++)
-      if (!button_for(k, L->key_code[i]))
+      if (button_slot(k, L->key_code[i]) < 0)
         return false;
     for (int i = 0; i < L->ann_count; i++)
       if (!k->annunciator[L->ann_index[i]])
@@ -2406,19 +3923,23 @@ static bool apply_kml(kml_t *k, const np_face_layout *L) {
     *k->display_color[i] = (color_t){c >> 16 & 255, c >> 8 & 255, c & 255};
   }
   for (int i = 0; i < L->key_count; i++) {
-    kml_button_t *button = button_for(k, L->key_code[i]);
+    kml_button_t *button = k->button[button_slot(k, L->key_code[i])];
     button->offset = (kml_offset_t){L->key[i].x, L->key[i].y};
     button->size = (kml_size_t){L->key[i].w, L->key[i].h};
     np_face_box shade = L->key_cover[i];
     button->shade_offset = (kml_offset_t){shade.x, shade.y};
     button->shade_size = (kml_size_t){shade.w, shade.h};
   }
+  k->sign_segment = L->sign_segment;
   k->has_paper = L->has_paper;
+  k->paper_after_print = L->paper_after_print;
   if (L->has_paper) {
     k->paper_offset = (kml_offset_t){L->paper.x, L->paper.y};
     k->paper_size = (kml_size_t){L->paper.w, L->paper.h};
   }
   k->has_paper_button = L->has_paper_button;
+  k->paper_button_slot = L->paper_button_key
+    ? button_slot(k, L->key_code[L->paper_button_key - 1]) + 1 : 0;
   if (L->has_paper_button) {
     k->paper_button_offset = (kml_offset_t){L->paper_button.x, L->paper_button.y};
     k->paper_button_size = (kml_size_t){L->paper_button.w, L->paper_button.h};
@@ -2443,7 +3964,77 @@ static bool apply_kml(kml_t *k, const np_face_layout *L) {
   return true;
 }
 
+/* What a held key's pressed artwork is painted from, kept from the last build (the layout
+ * and the face it laid out, owned by the app's face or face_alt), by KML button slot. */
+struct np_face_key_art {
+  np_face_layout layout;
+  const np_face *face;
+  short index[KML_MAX_BUTTON];   /* layout key index + 1 of a key with pressed artwork, else 0 */
+};
+
+void np_face_key_art_free(struct np_face_key_art *art) {
+  if (!art)
+    return;
+  np_face_layout_free(&art->layout);
+  free(art);
+}
+
+const uint32_t *np_face_press_art(np_app *a, int slot) {
+  struct np_face_key_art *art = a->key_art;
+  if (slot < 0 || slot >= KML_MAX_BUTTON)
+    return NULL;
+  if (a->key_press_images[slot] || !art || !art->index[slot])
+    return a->key_press_images[slot];
+  int i = art->index[slot] - 1;
+  np_face_box box = art->layout.key_cover[i];
+  uint32_t *img = box.w > 0 && box.h > 0 ? malloc((size_t)box.w * box.h * sizeof *img) : NULL;
+  if (!img || !np_face_paint_key(art->face, &art->layout, art->layout.key_code[i], box, img)) {
+    free(img);
+    art->index[slot] = 0;   /* drawn darkened, as a key without pressed artwork */
+    return NULL;
+  }
+  return a->key_press_images[slot] = img;
+}
+
+/* A lit annunciator of a dot matrix face (the HP-75C's), KML number n: its
+ * text, in the ink colour, onto the frame, where the face has it (beside the
+ * glass). False when the face has no such annunciator. */
+bool np_face_matrix_annunciator(np_app *a, int n, uint32_t fg) {
+  struct np_face_key_art *art = a ? a->key_art : NULL;
+  if (!art || !art->face || !art->face->cols)
+    return false;
+  const np_face_layout *L = &art->layout;
+  for (int i = 0; i < L->ann_count; i++) {
+    if (L->ann_index[i] != n)
+      continue;
+    np_face_box b = L->ann[i];
+    if (b.w <= 0 || b.h <= 0)
+      return false;
+    uint32_t *img = malloc((size_t)b.w * b.h * 4);
+    if (!img || !np_face_paint_annunciator(art->face, L, i, img)) {
+      free(img);
+      return false;
+    }
+    for (int y = 0; y < b.h; y++)
+      for (int x = 0; x < b.w; x++) {
+        uint32_t c = img[y * b.w + x], al = c >> 24;
+        int px = L->display.x + b.x + x, py = L->display.y + b.y + y;
+        if (!al || px < 0 || py < 0 || px >= a->width || py >= a->height)
+          continue;
+        uint32_t *d = &a->pixels[py * a->width + px], out = 0xff000000u;
+        for (int sh = 0; sh < 24; sh += 8)
+          out |= ((((fg >> sh) & 255) * al + ((*d >> sh) & 255) * (255 - al) + 127) / 255) << sh;
+        *d = out;
+      }
+    free(img);
+    return true;
+  }
+  return false;
+}
+
+static unsigned layout_counter;
 static void install(np_app *a, face_build *b) {
+  a->layout_serial = ++layout_counter;
   free(a->base); free(a->pixels); free(a->ann); free(a->segments); free(a->segment_masks);
   np_segment_coverage_free(a->segment_coverage);
   a->base = b->base; a->pixels = b->pixels; a->ann = b->ann;
@@ -2451,7 +4042,13 @@ static void install(np_app *a, face_build *b) {
   a->width = b->layout.width; a->height = b->layout.height;
   a->sw = b->chart_w; a->sh = b->chart_h;
   a->dm_matrix = b->layout.dm_matrix;
+  np_paper_art_free(&a->printer);
+  a->printer = b->printer;
+  b->printer = (np_face_printer){0};
+  if (!a->printer.back)
+    np_paper_motion_reset(a);
   a->aw = b->layout.display.w; a->ah = b->layout.display.h;
+  /* The switch images and their sizes, read from the layout before it moves to the key art below. */
   for (int i = 0; i < NP_FACE_MAX_SWITCHES && i < KML_MAX_SWITCH; i++)
     for (int p = 0; p < NP_FACE_MAX_POSITIONS && p < KML_MAX_SWITCH_POSITION; p++) {
       free(a->switch_images[i][p]);
@@ -2469,6 +4066,23 @@ static void install(np_app *a, face_build *b) {
     }
     a->switch_dx[n] = b->layout.switch_area[i].x - b->layout.switch_box[i].x;
     a->switch_dy[n] = b->layout.switch_area[i].y - b->layout.switch_box[i].y;
+  }
+  for (int slot = 0; slot < KML_MAX_BUTTON; slot++) {
+    free(a->key_press_images[slot]);
+    a->key_press_images[slot] = NULL;
+  }
+  np_face_key_art_free(a->key_art);
+  a->key_art = calloc(1, sizeof *a->key_art);
+  if (a->key_art) {
+    for (int i = 0; i < b->layout.key_count; i++)
+      if (b->face->key_down[i] || b->layout.key_overlay[i]) {
+        int slot = button_slot(a->kml, b->layout.key_code[i]);
+        if (slot >= 0 && slot < KML_MAX_BUTTON)
+          a->key_art->index[slot] = (short)(i + 1);
+      }
+    a->key_art->face = b->face;
+    a->key_art->layout = b->layout;           /* moved: the build no longer owns it */
+    memset(&b->layout, 0, sizeof b->layout);
   }
   b->base = b->pixels = b->ann = b->chart = b->masks = NULL;
   b->coverage = NULL;
@@ -2489,7 +4103,164 @@ np_face *np_face_load_beside(const char *kml_path, const char *face_name, char *
   return f;
 }
 
+/* ---- Panamatik guise --------------------------------------------------- */
+
+static void kept_drop(np_app *a);
+
+static bool guise_on = true;
+
+void np_set_lp_guise(bool on) { guise_on = on; }
+bool np_lp_guise(void) { return guise_on; }
+
+/* A new face: no guise yet, and whether it is a default face (a vector face in the model's
+   "<model>-adaptive" folder, or its "<model>-old" variant), whose sibling folders hold the
+   other models' default faces. */
+/* The folder a KML is in, as <model><suffix> (e.g. "15c-adaptive", "41cx-basic"). */
+static bool kml_folder_is(const char *kml_path, const char *model, const char *suffix) {
+  const char *slash = kml_path ? strrchr(kml_path, '/') : NULL;
+#ifdef _WIN32
+  const char *back = kml_path ? strrchr(kml_path, '\\') : NULL;
+  if (back && (!slash || back > slash))
+    slash = back;
+#endif
+  if (!model || !slash)
+    return false;
+  const char *dir = slash;
+  while (dir > kml_path && dir[-1] != '/' && dir[-1] != '\\')
+    dir--;
+  size_t m = strlen(model), n = strlen(suffix), d = (size_t)(slash - dir);
+  return d == m + n && !strncmp(dir, model, m) && !strncmp(dir + m, suffix, n);
+}
+
+static void guise_reset(np_app *a, const char *kml_path) {
+  np_face_free(a->guise_face[0]);
+  np_face_free(a->guise_face[1]);
+  a->guise_face[0] = a->guise_face[1] = NULL;
+  a->guise_label[0] = a->guise_missing[0] = 0;
+  a->guise_shown = a->guise_shift = 0;
+  a->guise_letters = NULL;
+  free(a->guise_root);
+  a->guise_root = NULL;
+  const char *model = a->kml ? a->kml->model : NULL;
+  const char *slash = kml_path ? strrchr(kml_path, '/') : NULL;
+#ifdef _WIN32
+  const char *back = kml_path ? strrchr(kml_path, '\\') : NULL;
+  if (back && (!slash || back > slash))
+    slash = back;
+#endif
+  if (!model || !slash)
+    return;
+  const char *dir = slash;
+  while (dir > kml_path && dir[-1] != '/' && dir[-1] != '\\')
+    dir--;
+  size_t m = strlen(model), d = (size_t)(slash - dir);
+  bool standard = d > m && !strncmp(dir, model, m) &&
+                  ((d - m == 9 && !strncmp(dir + m, "-adaptive", 9)) || (d - m == 4 && !strncmp(dir + m, "-old", 4)));
+  if (!standard)
+    return;
+  size_t root = (size_t)(dir - kml_path);
+  a->guise_root = malloc(root + 1);
+  if (a->guise_root) {
+    memcpy(a->guise_root, kml_path, root);
+    a->guise_root[root] = 0;               /* ends with the separator, or empty */
+  }
+}
+
+static np_face *guise_load(const np_app *a, const char *model, const char *suffix, bool *missing) {
+  size_t size = strlen(a->guise_root) + 2 * strlen(model) + 32;
+  char *path = malloc(size);
+  if (!path)
+    return NULL;
+  snprintf(path, size, "%s%s-adaptive/%s%s.face", a->guise_root, model, model, suffix);
+  char error[256];
+  np_face *f = np_face_load(path, error, sizeof error);
+  if (!f && missing) {
+    FILE *probe = fopen(path, "rb");
+    if (probe)
+      fclose(probe);
+    else
+      *missing = true;
+  }
+  free(path);
+  return f;
+}
+
+bool np_lp_guise_update(np_app *a) {
+  if (!a || !a->face)
+    return false;
+  int running = np_lp_running(a->sim);
+  int want = guise_on && a->guise_root && running != np_lp_own_type(a->sim) ? running + 1 : 0;
+  bool labels_changed = np_keymap_labels(a) && a->guise_key_model != running + 1;
+  if (want == a->guise_shown && !labels_changed)
+    return false;
+  np_face *old[2] = {a->guise_face[0], a->guise_face[1]};
+  char old_label[sizeof a->guise_label];
+  memcpy(old_label, a->guise_label, sizeof old_label);
+  int old_shown = a->guise_shown;
+  int old_shift = a->guise_shift;
+  const char *old_letters = a->guise_letters;
+  a->guise_face[0] = a->guise_face[1] = NULL;
+  a->guise_label[0] = a->guise_missing[0] = 0;
+  a->guise_shift = 0;
+  a->guise_letters = NULL;
+  if (want) {
+    char name[24];
+    if (np_lp_model_name(a->sim, (unsigned)want - 1, name, sizeof name))
+      snprintf(a->guise_label, sizeof a->guise_label, "Panamatik %s", name);
+    const char *model = np_lp_guise_face(a->sim, (unsigned)want - 1, &a->guise_shift, &a->guise_letters);
+    if (model) {   /* the Classics have no face: the label only */
+      bool missing = false;
+      a->guise_face[0] = guise_load(a, model, "", &missing);
+      a->guise_face[1] = guise_load(a, model, "-landscape", NULL);
+      if (missing)
+        snprintf(a->guise_missing, sizeof a->guise_missing, "%s", model);
+    }
+  }
+  a->guise_shown = want;
+  kept_drop(a);                      /* painted (or being painted) in the old guise */
+  face_build b;
+  bool built = build(a->face, a->width, a->height, a->overlay, a, a->magnify, a->kml, NULL, &b);
+  if (built && !apply_kml(a->kml, &b.layout)) {
+    build_free(&b);
+    built = false;
+  }
+  if (!built) {                      /* the previous face stays */
+    np_face_free(a->guise_face[0]);
+    np_face_free(a->guise_face[1]);
+    a->guise_face[0] = old[0];
+    a->guise_face[1] = old[1];
+    memcpy(a->guise_label, old_label, sizeof old_label);
+    a->guise_shown = old_shown;
+    a->guise_shift = old_shift;
+    a->guise_letters = old_letters;
+    return false;
+  }
+  install(a, &b);
+  build_free(&b);
+  np_face_free(old[0]);              /* after install: the old key art pointed into them */
+  np_face_free(old[1]);
+  a->guise_key_model = running + 1;
+  return true;
+}
+
+const char *np_lp_guise_missing(const np_app *a) {
+  return a && a->guise_missing[0] ? a->guise_missing : NULL;
+}
+
+void np_lp_guise_retry(np_app *a) {
+  if (a && a->guise_missing[0]) {
+    a->guise_missing[0] = 0;
+    a->guise_shown = -1;             /* differs from any: the next update loads again */
+  }
+}
+
+enum { OPEN_PREVIEW = 320 };   /* the longer side of a face opened as a preview */
+static _Thread_local bool open_preview;
+void np_set_open_preview(bool on) { open_preview = on; }
+
+static void kept_drop(np_app *a);
 bool np_face_open(np_app *a, const char *kml_path) {
+  kept_drop(a);                      /* another face: the kept faceplate is not its */
   char error[512];
   np_face *f = np_face_load_beside(kml_path, a->kml->face_fn, error, sizeof error);
   if (!f) {
@@ -2519,8 +4290,19 @@ bool np_face_open(np_app *a, const char *kml_path) {
     np_face_free(f);
     return false;
   }
-  if (!build(f, np_face_design_width(f), np_face_design_height(f), NULL,
-             a->magnify, a->kml, &b) ||
+  /* A host that sizes the face before it draws it (Android) opens it at a
+   * thumbnail of its design, so a selection paints the full face once, at the view's size,
+   * instead of at its design size first (the HP-97's is 2010 x 1785). */
+  int width = np_face_design_width(f), height = np_face_design_height(f);
+  bool built = false;
+  if (open_preview && (width > OPEN_PREVIEW || height > OPEN_PREVIEW)) {
+    double k = (double)OPEN_PREVIEW / (width > height ? width : height);
+    int w = (int)lround(width * k), h = (int)lround(height * k);
+    /* A face too small to lay out at the thumbnail opens at its design size. */
+    built = w >= NP_FACE_MIN_SIZE && h >= NP_FACE_MIN_SIZE &&
+            build(f, w, h, NULL, NULL, a->magnify, a->kml, NULL, &b);
+  }
+  if (!(built || build(f, width, height, NULL, NULL, a->magnify, a->kml, NULL, &b)) ||
       !apply_kml(a->kml, &b.layout)) {
     build_free(&b);
     np_face_free(alt);
@@ -2530,6 +4312,12 @@ bool np_face_open(np_app *a, const char *kml_path) {
   a->face = f;
   a->face_alt = alt;
   a->face_standard = f;
+  guise_reset(a, kml_path);
+  a->keymap_shown = false;           /* the frontend restores the calculator's choice */
+  /* Show Keyboard Mappings: on the Default faces and their variants (the HP-75C's Large Screen,
+     the 35's versions, ...), every painted face but a Basic one (pacs/basic: <model>-basic), and
+     only where there are keys to name (not the HP-75C's collapsed Large Screen). */
+  a->keymap_offered = a->kml && np_face_key_count(f) > 0 && !kml_folder_is(kml_path, a->kml->model, "-basic");
   np_overlay_free(a->overlay);       /* a new skin shows the plain faceplate */
   a->overlay = NULL;
   a->overlay_choice = 0;
@@ -2556,7 +4344,7 @@ bool np_show_locked_face(np_app *a) {
   if (!a || !a->orientation_lock || !np_has_two_orientations(a))
     return false;
   const np_face *f = landscape(a->face) == (a->orientation_lock == 'L') ? a->face : a->face_alt;
-  return np_set_render_size(a, (int)lround(f->w), (int)lround(f->h));
+  return np_set_render_size(a, np_face_design_width(f), np_face_design_height(f)); /* compact or whole */
 }
 char np_standard_orientation(const np_app *a) {
   return a && a->face_standard ? (landscape(a->face_standard) ? 'L' : 'P') : 0;
@@ -2577,9 +4365,208 @@ static const np_face *face_for(const np_app *a, int width, int height) {
 bool np_set_render_size_fitted(np_app *a, int width, int height) {
   if (!a || !a->face || width <= 0 || height <= 0) return false;
   const np_face *face = face_for(a, width, height);
-  double scale = fmin(width / face->w, height / face->h);
-  return np_set_render_size(a, (int)lround(face->w * scale), (int)lround(face->h * scale));
+  double w = np_face_design_width(face), h = np_face_design_height(face);   /* compact or whole */
+  double scale = fmin(width / w, height / h);
+  return np_set_render_size(a, (int)lround(w * scale), (int)lround(h * scale));
 }
+
+/* a phone lays the face out again at every rotation, and painting the
+ * faceplate is most of that. The faceplate of the size being left is kept, and a resize back to
+ * it (the same face, size, overlay and magnification: the faceplate depends on nothing else)
+ * takes it instead of painting it again. Opening a face, an overlay or magnification drop it.
+ *
+ * the kept slot can also hold the faceplate of the other orientation painted ahead,
+ * on a background thread at the lowest priority, right after a face is opened (np_paint_ahead),
+ * so the first rotation is instant too. The slot holds one faceplate at most, painted or being
+ * painted: memory for one extra face. Dropping the slot stops a paint in progress. */
+#ifdef NP_FACE_AHEAD
+struct np_face_job {
+  /* Set before the thread starts, read-only after: what np_paint_ahead was asked for. Each
+   * stays alive while the job runs: the slot is dropped (and the job stopped and joined) before
+   * a face, an overlay or the app is freed. */
+  const np_face *face;
+  const np_overlay *overlay;
+  np_face_guise guise;             /* Panamatik: label points at label below; guest NULL: none */
+  char label[sizeof ((np_app *)0)->guise_label];
+  bool dressed;
+  np_face_keymap keymap;           /* Help > Show Keyboard Mappings: count 0 for none */
+  int width, height;
+  bool magnify, dm_style, hp10;
+  uint32_t *base;                  /* the faceplate, once finished (NULL: failed or stopped) */
+  atomic_bool stop;                /* give up: the slot is dropped */
+  atomic_bool finished;
+  atomic_bool hurry;               /* a resize waits for it: back to the waiter's priority */
+  atomic_int tid, nice;            /* the painting thread's id; the waiter's nice value */
+  pthread_t thread;
+};
+
+static int thread_id(void) { return (int)syscall(SYS_gettid); }
+
+static void *job_main(void *arg) {
+  struct np_face_job *j = arg;
+  int tid = thread_id();
+  atomic_store(&j->tid, tid);
+  /* The lowest priority, below the UI and audio: it takes only what the app leaves idle. A
+   * waiter that sets hurry before tid was stored is answered here, after the drop. */
+  if (!atomic_load(&j->hurry))      /* np_paint_soon's job keeps the caller's priority */
+    setpriority(PRIO_PROCESS, (id_t)tid, 19);
+  if (atomic_load(&j->hurry))
+    setpriority(PRIO_PROCESS, (id_t)tid, atomic_load(&j->nice));
+  np_face_layout L;
+  int floor_w, floor_x;
+  if (!atomic_load(&j->stop) &&
+      build_layout(j->face, j->width, j->height, j->overlay, j->dressed ? &j->guise : NULL,
+                   j->keymap.count ? &j->keymap : NULL, j->magnify, j->dm_style, j->hp10, &L,
+                   &floor_w, &floor_x)) {
+    uint32_t *base = malloc((size_t)j->width * j->height * 4);
+    if (base && np_face_paint_stoppable(j->face, &L, base, &j->stop))
+      j->base = base;
+    else
+      free(base);
+    np_face_layout_free(&L);
+  }
+  atomic_store_explicit(&j->finished, true, memory_order_release);
+  return NULL;
+}
+
+static struct np_face_job *job_start(const np_face *f, const np_overlay *overlay,
+                                     const np_face_guise *guise, const np_face_keymap *keymap,
+                                     int width, int height, bool magnify, const kml_t *kml,
+                                     bool soon) {
+  struct np_face_job *j = calloc(1, sizeof *j);
+  if (!j)
+    return NULL;
+  if (soon) {                      /* np_paint_soon: at the caller's priority from the start */
+    errno = 0;
+    int nice = getpriority(PRIO_PROCESS, (id_t)thread_id());
+    atomic_store(&j->nice, errno ? 0 : nice);
+    atomic_store(&j->hurry, true);
+  }
+  if (keymap)
+    j->keymap = *keymap;
+  j->face = f;
+  j->overlay = overlay;
+  if (guise) {                     /* the guest face stays: a guise change drops the slot first */
+    j->dressed = true;
+    j->guise = *guise;
+    snprintf(j->label, sizeof j->label, "%s", guise->label ? guise->label : "");
+    j->guise.label = j->label;
+  }
+  j->width = width;
+  j->height = height;
+  j->magnify = magnify;
+  j->dm_style = kml->dm_style;
+  j->hp10 = kml_hp10(kml);
+  pthread_attr_t attr;
+  pthread_attr_init(&attr);
+  pthread_attr_setstacksize(&attr, 8u << 20);   /* as a main thread's: the painter's frames */
+  bool started = !pthread_create(&j->thread, &attr, job_main, j);
+  pthread_attr_destroy(&attr);
+  if (!started) {
+    free(j);
+    return NULL;
+  }
+  return j;
+}
+
+/* Stop the job (stop) or wait for it at the caller's priority; either way it is joined and
+ * freed, and its faceplate returned (NULL: failed or stopped). */
+static uint32_t *job_finish(struct np_face_job *j, bool stop) {
+  if (stop)
+    atomic_store(&j->stop, true);
+  else if (!atomic_load_explicit(&j->finished, memory_order_acquire)) {
+    errno = 0;
+    int nice = getpriority(PRIO_PROCESS, (id_t)thread_id());
+    atomic_store(&j->nice, errno ? 0 : nice);
+    atomic_store(&j->hurry, true);
+    int tid = atomic_load(&j->tid);
+    if (tid)                       /* may be refused (RLIMIT_NICE): then it finishes as it is */
+      setpriority(PRIO_PROCESS, (id_t)tid, atomic_load(&j->nice));
+  }
+  pthread_join(j->thread, NULL);
+  uint32_t *base = j->base;
+  free(j);
+  return base;
+}
+#endif
+
+void np_face_kept_drop(np_app *a) {
+#ifdef NP_FACE_AHEAD
+  if (a->kept.job)
+    free(job_finish(a->kept.job, true));
+#endif
+  free(a->kept.base);
+  memset(&a->kept, 0, sizeof a->kept);
+}
+static void kept_drop(np_app *a) { np_face_kept_drop(a); }
+/* The Magnify Display a resize to face pick builds with (per orientation). */
+static bool face_magnify(const np_app *a, const np_face *pick) {
+  return pick == a->face ? a->magnify : a->magnify_by[!landscape(pick)];
+}
+/* Whether the slot holds (or is painting) the faceplate a resize to width x height shows. */
+static bool kept_is(const np_app *a, const np_face *f, int width, int height) {
+  return (a->kept.base || a->kept.job) && a->kept.face == f && a->kept.width == width &&
+         a->kept.height == height && a->kept.overlay == a->overlay &&
+         a->kept.magnify == face_magnify(a, f);
+}
+static uint32_t *kept_take(np_app *a, const np_face *f, int width, int height) {
+  if (!kept_is(a, f, width, height))
+    return NULL;
+  uint32_t *base = a->kept.base;
+#ifdef NP_FACE_AHEAD
+  if (a->kept.job)                 /* painted ahead: wait for the rest of it */
+    base = job_finish(a->kept.job, false);
+#endif
+  memset(&a->kept, 0, sizeof a->kept);
+  return base;                     /* NULL: the paint ahead failed; the build paints */
+}
+
+int np_render_size_kept(np_app *a, int width, int height) {
+  if (!a || !a->face)
+    return 0;
+  const np_face *pick = face_for(a, width, height);
+  if (!kept_is(a, pick, width, height))
+    return 0;
+#ifdef NP_FACE_AHEAD
+  if (a->kept.job && !atomic_load_explicit(&a->kept.job->finished, memory_order_acquire))
+    return 2;
+#endif
+  return 1;
+}
+
+static bool paint_ahead(np_app *a, int width, int height, bool soon) {
+#ifdef NP_FACE_AHEAD
+  if (!a || !a->face || width < NP_FACE_MIN_SIZE || height < NP_FACE_MIN_SIZE)
+    return false;
+  const np_face *pick = face_for(a, width, height);
+  if ((width == a->width && height == a->height && pick == a->face) ||
+      kept_is(a, pick, width, height))
+    return false;                  /* shown, or kept already */
+  kept_drop(a);                    /* one extra faceplate at most */
+  bool magnify = face_magnify(a, pick);
+  np_face_guise g;
+  np_face_keymap *m = malloc(sizeof *m);
+  struct np_face_job *j = m ? job_start(pick, a->overlay, guise_for(a, pick, &g), keymap_for(a, m),
+                                        width, height, magnify, a->kml, soon)
+                            : NULL;
+  free(m);
+  if (!j)
+    return false;
+  a->kept.job = j;
+  a->kept.ahead = true;
+  a->kept.face = pick;
+  a->kept.overlay = a->overlay;
+  a->kept.width = width;
+  a->kept.height = height;
+  a->kept.magnify = magnify;
+  return true;
+#else
+  (void)a, (void)width, (void)height, (void)soon;
+  return false;
+#endif
+}
+bool np_paint_ahead(np_app *a, int width, int height) { return paint_ahead(a, width, height, false); }
+bool np_paint_soon(np_app *a, int width, int height) { return paint_ahead(a, width, height, true); }
 
 bool np_set_render_size(np_app *a, int width, int height) {
   if (!a || !a->face)
@@ -2588,16 +4575,37 @@ bool np_set_render_size(np_app *a, int width, int height) {
   if (width == a->width && height == a->height && pick == a->face)
     return true;
   face_build b;
-  if (!build(pick, width, height, a->overlay, a->magnify, a->kml, &b))
+  /* the other face shows with its orientation's Magnify Display. */
+  bool magnify = face_magnify(a, pick);
+  uint32_t *reuse = kept_take(a, pick, width, height);
+  bool built = build(pick, width, height, a->overlay, a, magnify, a->kml, &reuse, &b);
+  free(reuse);                     /* not taken: the build failed before it */
+  if (!built)
     return false;
   /* The faces were checked compatible at open, so this cannot fail. */
   if (!apply_kml(a->kml, &b.layout)) {
     build_free(&b);
     return false;
   }
+  /* The faceplate being replaced: kept for a resize back (install would free it), unless the
+   * slot holds one painted ahead for the other orientation still (a resize within this one, such
+   * as a side pane opening): the slot keeps one faceplate. */
+  if (a->kept.ahead && (a->kept.width > a->kept.height) != (width > height)) {
+    free(a->base);
+  } else {
+    kept_drop(a);
+    a->kept.base = a->base;
+    a->kept.face = a->face;
+    a->kept.overlay = a->overlay;
+    a->kept.width = a->width;
+    a->kept.height = a->height;
+    a->kept.magnify = a->magnify;
+  }
+  a->base = NULL;
   if (pick != a->face) {           /* keep the other face for the next resize */
     a->face_alt = a->face;
     a->face = (np_face *)pick;
+    a->magnify = magnify;
   }
   install(a, &b);
   build_free(&b);
@@ -2609,12 +4617,14 @@ bool np_face_rect(struct np_app *a, int width, int height, int rect[5]) {
     return false;
   const np_face *pick = face_for(a, width, height);
   xform t;
-  if (!resolve_xform(pick, width, height, &t))
+  if (!resolve_xform(pick, width, height, &t, false))
     return false;
-  *rect++ = (int)lround(t.ox);
-  *rect++ = (int)lround(t.oy);
-  *rect++ = lround(t.ox + pick->w * t.sx) - lround(t.ox);
-  *rect++ = lround(t.oy + pick->h * t.sy) - lround(t.oy);
+  /* the face shown: the compact rectangle or the whole face */
+  double x0 = t.ox + (pick->compact ? pick->cx : 0) * t.sx, y0 = t.oy + (pick->compact ? pick->cy : 0) * t.sy;
+  *rect++ = (int)lround(x0);
+  *rect++ = (int)lround(y0);
+  *rect++ = lround(x0 + np_face_design_width(pick) * t.sx) - lround(x0);
+  *rect++ = lround(y0 + np_face_design_height(pick) * t.sy) - lround(y0);
   *rect = landscape(pick) ? 'L' : 'P';
   return true;
 }
@@ -2624,13 +4634,44 @@ void np_bitmap_magnify(np_app *a);
 
 bool np_magnify(const np_app *a) { return a && a->magnify; }
 
+char np_shown_orientation(const np_app *a) {
+  if (!a || !a->kml)
+    return 0;
+  if (a->face)
+    return landscape(a->face) ? 'L' : 'P';
+  return a->width >= a->height ? 'L' : 'P';
+}
+
+bool np_magnify_orientation(const np_app *a, char orientation) {
+  return a && (orientation == 'L' || orientation == 'P') && a->magnify_by[orientation == 'P'];
+}
+
+void np_set_magnify_orientation(np_app *a, char orientation, bool on) {
+  if (!a || (orientation != 'L' && orientation != 'P'))
+    return;
+  if (orientation == np_shown_orientation(a))
+    np_set_magnify(a, on);
+  else
+    a->magnify_by[orientation == 'P'] = on;
+}
+
+void np_magnify_refresh(np_app *a) {
+  char shown = np_shown_orientation(a);
+  if (shown)
+    np_set_magnify(a, a->magnify_by[shown == 'P']);
+}
+
 void np_set_magnify(np_app *a, bool on) {
   if (!a)
     return;
   a->magnify = on;
+  char shown = np_shown_orientation(a);
+  if (shown)
+    a->magnify_by[shown == 'P'] = on;
+  kept_drop(a);
   if (a->face) {                     /* adaptive: rebuild the resolved face */
     face_build b;
-    if (!build(a->face, a->width, a->height, a->overlay, on, a->kml, &b))
+    if (!build(a->face, a->width, a->height, a->overlay, a, on, a->kml, NULL, &b))
       return;                        /* the previous build stays on screen */
     if (!apply_kml(a->kml, &b.layout)) {
       build_free(&b);
@@ -2642,6 +4683,63 @@ void np_set_magnify(np_app *a, bool on) {
     np_bitmap_magnify(a);            /* a bitmap skin's geometry (app.c) */
 }
 
+/* Compact mode, the face's "compact" rectangle in place of the
+ * whole face, in both orientations. */
+bool np_has_compact(const np_app *a) {
+  return a && a->face && a->face->has_compact && (!a->face_alt || a->face_alt->has_compact);
+}
+
+bool np_compact(const np_app *a) { return np_has_compact(a) && a->face->compact; }
+
+void np_set_compact(np_app *a, bool on) {
+  if (!np_has_compact(a) || a->face->compact == on)
+    return;
+  kept_drop(a);                      /* painted at the other design size */
+  np_face_set_compact(a->face, on);
+  if (a->face_alt)
+    np_face_set_compact(a->face_alt, on);
+  face_build b;                      /* rebuild at the size shown; the frontend resizes after */
+  if (!build(a->face, a->width, a->height, a->overlay, a, a->magnify, a->kml, NULL, &b))
+    return;
+  if (!apply_kml(a->kml, &b.layout)) {
+    build_free(&b);
+    return;
+  }
+  install(a, &b);
+  build_free(&b);
+}
+
+/* Help > Show Keyboard Mappings. A default face only: the names are laid out in
+ * its own keys' places (np_face_apply_keymap). */
+bool np_has_keymap_labels(const np_app *a) { return a && a->face && a->kml && a->keymap_offered; }
+
+bool np_keymap_labels(const np_app *a) { return np_has_keymap_labels(a) && a->keymap_shown; }
+
+static void keymap_rebuild(np_app *a) {
+  kept_drop(a);                      /* painted with the other names */
+  face_build b;
+  if (!build(a->face, a->width, a->height, a->overlay, a, a->magnify, a->kml, NULL, &b))
+    return;                          /* the previous build stays on screen */
+  if (!apply_kml(a->kml, &b.layout)) {
+    build_free(&b);
+    return;
+  }
+  install(a, &b);
+  build_free(&b);
+}
+
+void np_set_keymap_labels(np_app *a, bool on) {
+  if (!np_has_keymap_labels(a) || a->keymap_shown == on)
+    return;
+  a->keymap_shown = on;
+  keymap_rebuild(a);
+}
+
+void np_keymap_labels_refresh(np_app *a) {
+  if (np_keymap_labels(a))
+    keymap_rebuild(a);
+}
+
 const np_overlay *np_overlay_shown(const np_app *a) { return a ? a->overlay : NULL; }
 
 bool np_set_overlay(np_app *a, np_overlay *overlay, char *error, size_t error_size) {
@@ -2650,7 +4748,7 @@ bool np_set_overlay(np_app *a, np_overlay *overlay, char *error, size_t error_si
   if (!a || !a->face) {
     np_overlay_free(overlay);
     if (error && error_size)
-      snprintf(error, error_size, "Overlays need the adaptive HP-41 skin.");
+      snprintf(error, error_size, "Overlays need an adaptive skin.");
     return false;
   }
   /* The legends must be in the fonts of both faces (the portrait and the landscape one). */
@@ -2659,8 +4757,17 @@ bool np_set_overlay(np_app *a, np_overlay *overlay, char *error, size_t error_si
     np_overlay_free(overlay);
     return false;
   }
+  kept_drop(a);                      /* the overlay it was painted with may be freed */
   face_build b;
-  if (!build(a->face, a->width, a->height, overlay, a->magnify, a->kml, &b)) {
+  if (!build(a->face, a->width, a->height, overlay, a, a->magnify, a->kml, NULL, &b)) {
+    np_overlay_free(overlay);
+    if (error && error_size)
+      snprintf(error, error_size, "This skin's faceplate cannot take an overlay.");
+    return false;
+  }
+  /* A board moves the keys it presses onto its buttons and hides the others (overlay.h). */
+  if (!apply_kml(a->kml, &b.layout)) {
+    build_free(&b);
     np_overlay_free(overlay);
     if (error && error_size)
       snprintf(error, error_size, "This skin's faceplate cannot take an overlay.");

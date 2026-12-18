@@ -3,6 +3,7 @@
  * pixels on existing skins. Dense skins use the same painter compiled
  * with IEEE float/double precision, as on native and WASM. The GCC
  * whole-program pass keeps only these entry points and their callees. */
+#define NP_FACE_SSE2_IMPL
 #include "face_raster.c"
 
 __attribute__((externally_visible))

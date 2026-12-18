@@ -235,7 +235,7 @@ ink and power, overlapping annunciators, pressed keys and resource cleanup.
     make testscalewin  # the tests of SCALEWIN.C on the host, with the same output
     make testannunc # the tests of ANNUNC.C on the host, with the same output
     make testface   # the frame of a .face skin on the host, with tests/face/min71.face
-    make facebench  # and first what a face of the size of real71b-xl costs (FACE.md)
+    make facebench  # and first what a face of the size of real71b-adaptive costs (FACE.md)
 
 Each test program returns 0 when every check passes and 1 otherwise.
 

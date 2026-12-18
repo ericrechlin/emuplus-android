@@ -4,7 +4,7 @@
  *   This file is part of Emu71
  *
  *   Copyright (C) 2010 Christoph Gieﬂelink
- *   Modified for Emu71+ in 2026 (see CHANGES-PLUS.md)
+ *   Modified for Emu71+ in 2026 (see CHANGELOG.md)
  *
  */
 #include "types.h"

@@ -9,7 +9,7 @@ stretching a picture.
 
 The face format came in two phases. The first brought the format, the KML command
 and the drawing, with one hand-made face to show and to measure them. The
-second brings a face for users: `skins/real71b-xl`, Eric Rechlin's "Real HP
+second brings a face for users: `skins/real71b-adaptive`, Eric Rechlin's "Real HP
 71B" drawn from a `.face` file, whole or without its bezel. `SCALING.md`
 describes the window a skin is shown in; this says what is different for a
 face.
@@ -79,7 +79,7 @@ KML can set the foreground and background with two RGB triplets in
 
 For a variant, copy the KML and change its title and `FacePixels` line.
 Add `Compact` after `Face` to offer a compact view with the same pixel
-aspect. The six Real HP 71B scripts in `skins/real71b-xl` share the Global
+aspect. The six Real HP 71B scripts in `skins/real71b-adaptive` share the Global
 settings, LCD colors, buttons, keyboard mappings, artwork and fonts via
 `Include`. The 7:9 scripts take their ratio from the face, and the 4:5 and
 1:1 scripts each give their own `FacePixels` pair. Square displays such as
@@ -134,11 +134,6 @@ The shared Nonpareil parser supports these Saturn statements and optional fields
 `Annunciator` blocks of a KML script are: `annunciator 6` is `Annunciator 6`
 of the script, "USER". A face with a digit block keeps Nonpareil's numbering
 from 0, and its files read as before, pixel for pixel (`face/VENDOR.md`).
-
-Nonpareil's `tools/face-svg` reads and writes the Saturn statements once it
-has the patch that goes with this issue (`logs/face-svg-saturn.patch` beside
-this report); `real71b-adaptive.face` goes through it and comes back as written,
-blank lines aside.
 
 ### Shared anchors during non-uniform stretching
 
@@ -226,7 +221,7 @@ uses these strips as it does for a bitmap skin.
 **The window that can be scaled** does not stretch that picture.
 For each size of the client area, `FACE.C` resolves the face to the size and
 rasterizes it once, and keeps the picture: 4.6 MB for min71 at 2x, 12 MB for
-real71b-xl at 1x and 45 MB at 2x. A repaint of any rectangle of the window
+real71b-adaptive at 1x and 45 MB at 2x. A repaint of any rectangle of the window
 then:
 
 1. copies the rows of the rectangle from that picture;
@@ -266,10 +261,10 @@ then but what it draws there.
 
 ## The skin that ships
 
-`skins/real71b-xl/README.md` says what is in the directory and how the face is
+`skins/real71b-adaptive/README.md` says what is in the directory and how the face is
 made; `FONTS.md` there where its fonts come from and under what license.
-In short: the geometry is the `real71b-xl.kml`; everything else
-`make_face.py` measures on his `real71b-xl.png` and writes as 1,054 items:
+In short: the geometry is that of `real71b-xl.kml`; everything else
+`make_face.py` measures on `real71b-xl.png` and writes as 1,054 items:
 the bands of the case as gradients, the keys with their legends as text, and
 lettering no font has as paths traced from the bitmap. Each of the 55 keys is
 drawn twice, as it rests and as it lies pressed. The face and its fonts
@@ -278,7 +273,7 @@ occupy 109 KB. The bitmap occupies 2.8 MB.
 Set beside the bitmap, the mean difference of a pixel is 10 of 255, and 84 %
 of the pixels differ by less than 16, at 1x and at 2x alike: the bitmap is a
 photograph, and what differs is its grain and its lettering, which is wider
-than TeX Gyre Heros (`skins/real71b-xl/README.md`, Lettering).
+than TeX Gyre Heros (`skins/real71b-adaptive/README.md`, Lettering).
 
 ## Zoom
 
@@ -347,7 +342,7 @@ version of `real71b-adaptive.face`.
 The Windows executables under Wine 10, on a virtual screen (`make facereplay`),
 the best of several runs:
 
-| | real71b-xl, a face | the same, compact | min71, a face | real71b-xl, a bitmap |
+| | real71b-adaptive, a face | the same, compact | min71, a face | real71b-xl, a bitmap |
 |---|---|---|---|---|
 | a zoom level shown at 1x: resized, drawn and painted | 98 ms | 74 ms | 9 ms | 68 ms |
 | the same at 2x | 381 ms | 277 ms | 24 ms | 188 ms |
@@ -368,7 +363,7 @@ All on the host, from the directory of the emulator:
   with `tests/face/min71.face`, plus the shipped card reader and terminal
   layouts. The reader comparison paints only the slot and its surround.
 - `make facebench`: the timings above and the host checks, using
-  `skins/real71b-xl/real71b-adaptive.face`.
+  `skins/real71b-adaptive/real71b-adaptive.face`.
 - `make testscalewin`: the scaled window on the host, with a face among
   its cases, `Compact` among them.
 - `make facepaint`: `tests/face_paint.c`, which paints a `.face` skin as the
@@ -391,7 +386,7 @@ where they are, in design pixels of what the window shows: `FACE_TEST_ANN`
 is the rectangle of annunciator 6, `FACE_TEST_KEY` the index of the `Button`
 block of a key with artwork, its code and its rectangle, `FACE_TEST_PLAIN`
 the same for a key without. With a `Compact` script they are in the compact
-rectangle. `skins/real71b-xl` replays with
+rectangle. `skins/real71b-adaptive` replays with
 `FACE_TEST_ANN=338,243,82,25 FACE_TEST_KEY=0,401,157,1000,101,89`, both
 scripts with 50 checks and no failure.
 
@@ -430,9 +425,6 @@ come from.
   are not all driven, are not drawn.
 - The colors of a `display` statement other than the glass are not used: the
   script's `Lcd` colors are.
-- `tools/face-svg` of Nonpareil converts the Saturn statements with the patch
-  of this issue; the other tools of Nonpareil that read a `.face` do not know
-  them, and the patch is not in Nonpareil.
 - The project files of Visual Studio do not build `FACE.C`, `FACEWIN.C` and
   `face/`; the MinGW build does.
 - The Web and Android builds of the site have no face.
@@ -446,14 +438,14 @@ come from.
 
 | File | What it is |
 |---|---|
-| `face/face.c`, `face/face.h` | Nonpareil's `.face` format and resolver, with `saturn.patch` |
+| `face/face.c`, `face/face.h` | Nonpareil's `.face` format and resolver |
 | `face/face_raster.c`, `face/face_raster.h` | Nonpareil's rasterizer |
 | `third_party/stb/stb_truetype.h` | the font reader of the rasterizer, as Nonpareil has it |
 | `face/VENDOR.md`, `face/vendor.sh` | where the files come from and how to take a newer one |
 | `FACEWIN.C`, `FACEWIN.H` | the KML side: the `Face` and `Compact` commands, and the face as the main bitmap |
 | `FACE.C`, `FACE.H` | the frame of a face in the window that can be scaled |
 | `SCALE.C`, `SCALEPIX.C`, `SCALEWIN.C` | the hooks: a frame may have a face, and is drawn as above |
-| `skins/real71b-xl/` | the skin: its scripts, the face, the fonts, `make_face.py` that makes the face, `README.md`, `FONTS.md` |
+| `skins/real71b-adaptive/` | the skin: its scripts, the face, the fonts, `make_face.py` that makes the face, `README.md`, `FONTS.md` |
 | `tests/face_test.c`, `tests/face_paint.c`, `tests/face_messages.c` | the checks on the host, the painter of a face, the replay under Windows |
 | `ilvideo/`, `TERMINAL.H` | HP-92198 device, display memory, and screen state |
 | `TERMINAL.C` | Emu71/DOS keyboard translation |
@@ -499,7 +491,7 @@ starts a comment. Colors accept a declared name, `#RRGGBB`, or `#RRGGBBAA`.
 | `tag none\|frame\|panel\|legend\|display-frame\|overlay-up\|overlay-down` | Mark subsequent drawings for the compositor. Overlay-up shows with the overlay absent and overlay-down with it displayed. The Saturn window paints the overlay-absent state. |
 | `display X Y W H BG FG [TOP BOTTOM [LEFT RIGHT]]` | Define the glass and optional magnification bounds. The running calculator supplies its LCD palette. |
 | `matrix COLS ROWS` | Set the hardware dot grid. The display dimensions must contain whole design dots. |
-| `annunciator N X Y W H SIZE [regular\|bold\|medium] [yscale F] "TEXT"` | Define LCD indicator ink and bounds. Numbering starts at 1 for a matrix, 0 for digits. The existing annunciator rasterizer uses bold ink for an explicit weight. |
+| `annunciator N X Y W H SIZE [regular\|bold\|medium] [yscale F] "TEXT"` | Define LCD indicator ink and bounds. Numbering starts at 1 for a matrix, 0 for digits. The text is drawn in the named font weight, regular without one. |
 | `key CODE X Y W H [cover X Y W H [travel DY]]` | Define a fixed hit area and optional pressed-art cover. Signed travel defaults to −5 design units. Use zero for art already in its pressed position. |
 | `when key CODE 0\|1 ITEM` | Draw a rect, ellipse, line, path or text in the released or pressed state. Declare the key first. Its cover encloses both states. |
 | `digits COUNT X Y CELLW CELLH`, `segment LETTER POINTS`, `hole LETTER POINTS` | Describe discrete digits instead of a matrix. Segment letters a–q accept polygon outlines and up to four even-odd holes. Emu42 binds discrete digits to compatible hardware. |
@@ -527,6 +519,5 @@ Spacing Stretching for its discrete-digit models.
 Use `make test-face-parity` for portable clause checks. The small faces in
 `tests/face/parity-*.face` can be painted individually with `make facepaint`.
 
-For files that omit these choices, emu71 uses
-`stretch-rounding natural` and unsigned brushed/sheen `phase item`.
-Signed sheen defaults to shared phase in all four engines.
+A file that omits these choices gets `stretch-rounding natural` and shared
+brushed/sheen `phase`, in every calculator and in Face Editor.

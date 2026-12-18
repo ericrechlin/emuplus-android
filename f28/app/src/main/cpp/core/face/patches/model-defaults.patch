@@ -1,8 +1,0 @@
---- a/native/saturn_defaults.h
-+++ b/native/saturn_defaults.h
-@@ -1,4 +1,4 @@
--/* Defaults for existing Saturn skins with no explicit parity clauses. */
-+/* Defaults for existing emu28 skins with no explicit parity clauses. */
- #define FACE_ITEM_PHASE 0
- #define FACE_EXACT_STRETCH 0
- #define FACE_SHEEN_SSE2 0

@@ -5,7 +5,7 @@
  *
  *   Copyright (C) 2010 Christoph Gieﬂelink
  *   Copyright (C) HPIL module emulation, J-F Garnier 1997-2010
- *   Modified for Emu71+ in 2026 (see CHANGES-PLUS.md)
+ *   Modified for Emu71+ in 2026 (see CHANGELOG.md)
  *
  */
 #include "pch.h"

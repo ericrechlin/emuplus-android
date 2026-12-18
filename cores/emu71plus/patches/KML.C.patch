@@ -1,5 +1,5 @@
 diff --git a/KML.C b/KML.C
-index 2910dbf..adadffe 100644
+index f258c22..e63de27 100644
 --- a/KML.C
 +++ b/KML.C
 @@ -2779,11 +2779,20 @@ static VOID ResizeMainBitmap(INT nMul, INT nDiv)

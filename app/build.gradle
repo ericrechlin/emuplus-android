@@ -32,7 +32,12 @@ android {
     }
     testBuildType 'release'
     sourceSets {
-        androidTest { java.srcDirs += '../shared/test/android' }
+        androidTest {
+            java.srcDirs += '../shared/test/android'
+            // The device tests of a calculator run in a test build of that calculator.
+            def family = project.findProperty('testFamily') ?: ''
+            if (family) java.srcDirs += "../${family}/app/src/androidTest/java"
+        }
     }
     lint { abortOnError false }
 }
@@ -45,4 +50,6 @@ dependencies {
     androidTestImplementation libs.androidx.runner
     androidTestImplementation libs.androidx.rules
     androidTestImplementation libs.androidx.junit
+    androidTestImplementation libs.androidx.espresso.core
+    androidTestImplementation libs.androidx.espresso.contrib
 }

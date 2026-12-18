@@ -127,8 +127,9 @@ public class LCDOverlappingView extends View {
             newViewHeight = (int) scaledViewHeight;
         }
 
-        // Emu71+ checks both sides; the other three always checked the width twice, and keep doing so (the traces judge it).
-        if(newViewWidth >= minViewSize && (Family.is71() ? newViewHeight : newViewWidth) >= minViewSize) {
+        // Only the width has a smallest size, as in the 28, 42 and 48. The 71 also checked the height,
+        // which its wide LCD does not reach at any size a hand can make: its overlay could not be pinched.
+        if(newViewWidth >= minViewSize) {
             viewFlowLayout.width = newViewWidth;
             viewFlowLayout.height = newViewHeight;
         }

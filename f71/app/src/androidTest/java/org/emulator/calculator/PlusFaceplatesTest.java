@@ -202,7 +202,7 @@ public class PlusFaceplatesTest {
             });
             picker(a);
             Log.i("Plus71Check", "Remove Photo companion");
-            command("pm uninstall org.emu71.plus.photofaces");
+            command("pm uninstall org.emuplus.photos");
             countPhoto(0);
             onMain(() -> { a.finish(); return null; });
         } finally { ui.setRotation(UiAutomation.ROTATION_UNFREEZE); }

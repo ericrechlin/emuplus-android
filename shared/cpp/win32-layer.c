@@ -742,14 +742,27 @@ BOOL QueryPerformanceCounter(PLARGE_INTEGER l) {
 	return TRUE;
 }
 
+#ifdef __ANDROID__
+extern CRITICAL_SECTION csGDILock;
+// 1 while csGDILock exists. Emu71+ destroys it when the emulation stops; a copy of the picture (below) must
+// not touch a destroyed mutex.
+static volatile int gdiLockLive = 0;
+#endif
+
 void InitializeCriticalSection(CRITICAL_SECTION *lpCriticalSection) {
 	pthread_mutexattr_t Attr;
 	pthread_mutexattr_init(&Attr);
 	pthread_mutexattr_settype(&Attr, PTHREAD_MUTEX_RECURSIVE);
 	pthread_mutex_init(lpCriticalSection, &Attr);
+#ifdef __ANDROID__
+	if (lpCriticalSection == &csGDILock) gdiLockLive = 1;
+#endif
 }
 
 void DeleteCriticalSection(CRITICAL_SECTION *lpCriticalSection) {
+#ifdef __ANDROID__
+	if (lpCriticalSection == &csGDILock) gdiLockLive = 0;
+#endif
 	pthread_mutex_destroy(lpCriticalSection);
 }
 
@@ -2743,15 +2756,13 @@ HRGN ExtCreateRegion(CONST XFORM *lpx, DWORD nCount, CONST RGNDATA *lpData) {
 // thread under csGDILock, which the emulator holds while it paints, and never waits for it: if the emulator is
 // painting, the answer is 0 and the view asks again on the next frame.
 #ifdef __ANDROID__
-extern CRITICAL_SECTION csGDILock;
-
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_FramePublisher_copy(JNIEnv *env, jclass type, jobject from, jobject to) {
 	AndroidBitmapInfo a, b;
 	void *pixelsFrom = NULL, *pixelsTo = NULL;
 	jint result = 0;
 	if (AndroidBitmap_getInfo(env, from, &a) < 0 || AndroidBitmap_getInfo(env, to, &b) < 0) return -1;
 	if (a.width != b.width || a.height != b.height || a.format != b.format) return -1;
-	if (pthread_mutex_trylock(&csGDILock) != 0) return 0;
+	if (!gdiLockLive || pthread_mutex_trylock(&csGDILock) != 0) return 0;
 	if (AndroidBitmap_lockPixels(env, from, &pixelsFrom) >= 0) {
 		if (AndroidBitmap_lockPixels(env, to, &pixelsTo) >= 0) {
 			if (a.stride == b.stride) {

@@ -336,7 +336,25 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        openFaceShortcut(intent, true);
+        if (openFaceShortcut(intent, true)) return;
+        // launchMode="singleTop": a second "Open with" (or a file sent here by the file router)
+        // while the activity is running must open the new document instead of being ignored.
+        Uri sent = null;
+        if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction())) sent = intent.getData();
+        else if (intent != null && Intent.ACTION_SEND.equals(intent.getAction())) sent = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        final Uri documentToOpenUri = sent;
+        if (documentToOpenUri != null && documentToOpenUri.getScheme() != null && !"file".equals(documentToOpenUri.getScheme())) {
+            ensureDocumentSaved(() -> {
+                setIntent(intent);
+                try {
+                    onFileOpen(documentToOpenUri.toString(), intent, null);
+                } catch (SecurityException e) {
+                    showAlert(getString(R.string.message_open_security_open_last_document), true);
+                } catch (Exception e) {
+                    if (debug && e.getMessage() != null) Log.e(TAG, e.getMessage());
+                }
+            });
+        }
     }
 
     @Override

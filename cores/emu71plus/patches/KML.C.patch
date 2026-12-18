@@ -1,0 +1,25 @@
+diff --git a/KML.C b/KML.C
+index 2910dbf..adadffe 100644
+--- a/KML.C
++++ b/KML.C
+@@ -2779,11 +2779,20 @@ static VOID ResizeMainBitmap(INT nMul, INT nDiv)
+ 		nBackgroundH = MulDiv(nBackgroundH,nMul,nDiv);
+ 		nLcdX = MulDiv(nLcdX,nMul,nDiv);
+ 		nLcdY = MulDiv(nLcdY,nMul,nDiv);
++#ifdef __ANDROID__
++		// A zoom factor never reaches 0: the LCD bitmap would be empty (and the size queries divide by it)
++		nLcdZoom = max(1,MulDiv(nLcdZoom,nMul,nDiv));
++		if (nLcdyZoom != (UINT) -1)			// initialized
++		{
++			nLcdyZoom = max(1,MulDiv(nLcdyZoom,nMul,nDiv));
++		}
++#else
+ 		nLcdZoom = MulDiv(nLcdZoom,nMul,nDiv);
+ 		if (nLcdyZoom != (UINT) -1)			// initialized
+ 		{
+ 			nLcdyZoom = MulDiv(nLcdyZoom,nMul,nDiv);
+ 		}
++#endif
+ 
+ 		// update script coordinates (buttons)
+ 		for (i = 0; i < nButtons; ++i)

@@ -37,6 +37,8 @@ android {
             // The device tests of a calculator run in a test build of that calculator.
             def family = project.findProperty('testFamily') ?: ''
             if (family) java.srcDirs += "../${family}/app/src/androidTest/java"
+            // the 71's save-failure provider, with the test provider
+            if (family == 'f71') manifest.srcFile '../f71/app/src/androidTest/AndroidManifest.xml'
         }
     }
     lint { abortOnError false }

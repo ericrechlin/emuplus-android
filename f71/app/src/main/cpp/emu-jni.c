@@ -1136,7 +1136,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getScreenHeight(JN
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getScreenWidthNative(JNIEnv *env, jobject thisz) {
 	INT nxSize,nySize;
 	GetSizeLcdBitmap(&nxSize,&nySize);	// get LCD size
-	return nxSize / nLcdZoom;
+	return nLcdZoom > 0 ? nxSize / nLcdZoom : 0;	// no zoom while a script is being replaced
 }
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getScreenHeightNative(JNIEnv *env, jobject thisz) {
 	INT nxSize,nySize;
@@ -1145,7 +1145,8 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getScreenHeightNat
 	// native pixel grid is x / nLcdZoom wide and y / nLcdyZoom tall. Before
 	// the LCD bitmap exists nLcdyZoom is still unset ((UINT) -1), so fall
 	// back to the square Zoom behaviour there.
-	return nySize / (nLcdyZoom != (UINT) -1 ? nLcdyZoom : nLcdZoom);
+	UINT zoomY = nLcdyZoom != (UINT) -1 ? nLcdyZoom : nLcdZoom;
+	return zoomY > 0 ? nySize / zoomY : 0;	// no zoom while a script is being replaced
 }
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getLCDBackgroundColor(JNIEnv *env, jobject thisz) {
 	if (hMainDC) {

@@ -21,7 +21,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.io.File;
-import java.nio.file.Files;
 
 /**
  * File, Save As and File, Open of the calculator of this test build: the state is saved to a
@@ -32,10 +31,26 @@ import java.nio.file.Files;
 public class SaveReloadTest {
     private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
 
+    private byte[] read(String uri) throws Exception {
+        try (java.io.InputStream in = instrumentation.getTargetContext().getContentResolver().openInputStream(android.net.Uri.parse(uri))) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+            return out.toByteArray();
+        }
+    }
+
     private static int differences(byte[] a, byte[] b) {
         int n = Math.abs(a.length - b.length);
         for (int i = 0; i < Math.min(a.length, b.length); i++) if (a[i] != b[i]) n++;
         return n;
+    }
+
+    /** The menu runs these on the main thread; some of them show a message. */
+    private <T> T onMain(java.util.concurrent.Callable<T> call) throws Exception {
+        java.util.concurrent.FutureTask<T> task = new java.util.concurrent.FutureTask<>(call);
+        instrumentation.runOnMainSync(task);
+        return task.get();
     }
 
     private static void type(String keys) {
@@ -60,23 +75,27 @@ public class SaveReloadTest {
         assertTrue("the calculator did not start", NativeLib.isDocumentAvailable());
         SystemClock.sleep(2500);
 
-        File dir = new File(instrumentation.getTargetContext().getFilesDir(), "save-reload-" + System.nanoTime());
-        assertTrue(dir.mkdirs());
-        File a = new File(dir, "a." + ext), b = new File(dir, "b." + ext), c = new File(dir, "c." + ext);
+        File a = LocalFileProvider.file(instrumentation.getTargetContext(), "a-" + System.nanoTime() + "." + ext);
+        File b = LocalFileProvider.file(instrumentation.getTargetContext(), "b-" + System.nanoTime() + "." + ext);
+        File c = LocalFileProvider.file(instrumentation.getTargetContext(), "c-" + System.nanoTime() + "." + ext);
+        String ua = "content://" + LocalFileProvider.AUTHORITY + "/" + a.getName();
+        String ub = "content://" + LocalFileProvider.AUTHORITY + "/" + b.getName();
+        String uc = "content://" + LocalFileProvider.AUTHORITY + "/" + c.getName();
 
+        String folder = NativeLib.getEmuDirectory();
         type("123");
-        assertEquals("Save As a", 1, NativeLib.onFileSaveAs(a.getPath()));
+        assertEquals("Save As a", 1, (int) onMain(() -> NativeLib.onFileSaveAs(ua)));
         type("45");
-        assertEquals("Save As b", 1, NativeLib.onFileSaveAs(b.getPath()));
-        byte[] stateA = Files.readAllBytes(a.toPath()), stateB = Files.readAllBytes(b.toPath());
+        assertEquals("Save As b", 1, (int) onMain(() -> NativeLib.onFileSaveAs(ub)));
+        byte[] stateA = read(ua), stateB = read(ub);
         assertTrue("state a is " + stateA.length + " bytes", stateA.length > 1000);
         assertNotEquals("typing changed nothing in the saved state", 0, differences(stateA, stateB));
 
-        assertEquals("File, Open a", 1, NativeLib.onFileOpen(a.getPath(), null));
+        assertEquals("File, Open a", 1, (int) onMain(() -> NativeLib.onFileOpen(ua, folder)));
         SystemClock.sleep(1500);
         assertTrue("no document after File, Open", NativeLib.isDocumentAvailable());
-        assertEquals("Save As c", 1, NativeLib.onFileSaveAs(c.getPath()));
-        byte[] stateC = Files.readAllBytes(c.toPath());
+        assertEquals("Save As c", 1, (int) onMain(() -> NativeLib.onFileSaveAs(uc)));
+        byte[] stateC = read(uc);
         int toA = differences(stateC, stateA), toB = differences(stateC, stateB);
         Log.i("SaveReload", name + ": a=" + stateA.length + " b=" + stateB.length + " c=" + stateC.length
                 + " differences c-a " + toA + ", c-b " + toB + ", a-b " + differences(stateA, stateB));

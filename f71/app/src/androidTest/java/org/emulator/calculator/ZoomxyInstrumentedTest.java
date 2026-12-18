@@ -93,7 +93,8 @@ public class ZoomxyInstrumentedTest {
 
     private static int load(String name) {
         final int[] result = new int[1];
-        onMain(() -> result[0] = NativeLib.onFileNew(name, kmlFolder.getAbsolutePath()));
+        onMain(() -> result[0] = NativeLib.onFileNew(name, kmlFolder.getAbsolutePath() + "/"));
+        if (result[0] != 1) android.util.Log.e("Zoomxy", name + " did not load; KML log: " + NativeLib.getKMLLog());
         return result[0];
     }
 

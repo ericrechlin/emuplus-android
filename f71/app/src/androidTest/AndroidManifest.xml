@@ -2,5 +2,7 @@
     <application>
         <provider android:name="org.emulator.calculator.FailingSaveProvider"
             android:authorities="org.emulator.seventy.one.test.save" android:exported="true" />
+        <provider android:name="org.emulator.calculator.LocalFileProvider"
+            android:authorities="org.emuplus.app.test.files" android:exported="true" />
     </application>
 </manifest>

@@ -1,5 +1,5 @@
 diff --git a/FILES.C b/FILES.C
-index b557d5b..c2bd36c 100644
+index b557d5b..ca38e40 100644
 --- a/FILES.C
 +++ b/FILES.C
 @@ -63,6 +63,39 @@ static CONST BYTE bySignature[] = "Emu71 Document\xFE";
@@ -42,7 +42,59 @@ index b557d5b..c2bd36c 100644
  static CHIPSET   BackupChipset;
  static PPORTDATA psExtPortDataBackup[NOEXTPORTS]; // port data
  
-@@ -774,11 +807,19 @@ static VOID LoadScreenState(HANDLE hFile)
+@@ -208,6 +241,21 @@ BOOL MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize)
+ 
+ 	// get file size
+ 	dwFileSize = GetFileSize(hFile, NULL);
++#ifdef __ANDROID__
++	// A failed read may also arrive as (DWORD)-1 from the file shim, and a file of a
++	// document provider can be cut short: every read is checked
++	if (dwFileSize == INVALID_FILE_SIZE || dwFileSize < sizeof(qwData) ||
++		!ReadFile(hFile,&qwData,sizeof(qwData),&dwRead,NULL) || dwRead != sizeof(qwData))
++	{
++		CloseHandle(hFile);
++		return FALSE;
++	}
++	if ((qwData & CLL(0xF0F0F0F0F0F0F0F0)) != 0 && dwFileSize > MAXDWORD / 2)
++	{
++		CloseHandle(hFile);
++		return FALSE;
++	}
++#else
+ 	if (dwFileSize == INVALID_FILE_SIZE && GetLastError() != NO_ERROR)
+ 	{
+ 		CloseHandle(hFile);
+@@ -221,6 +269,7 @@ BOOL MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize)
+ 		CloseHandle(hFile);
+ 		return FALSE;
+ 	}
++#endif
+ 
+ 	*pdwFileSize = dwFileSize;				// calculate image buffer size
+ 	if ((qwData & CLL(0xF0F0F0F0F0F0F0F0)) != 0) // packed image ->
+@@ -239,8 +288,21 @@ BOOL MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize)
+ 		*((QWORD *)(*ppbyData)) = qwData;	// save first 8 bytes
+ 
+ 		// load rest of file content
++#ifdef __ANDROID__
++		if (dwFileSize > sizeof(qwData) &&
++			(!ReadFile(hFile,&(*ppbyData)[sizeof(qwData)],dwFileSize - sizeof(qwData),&dwRead,NULL) ||
++			 dwRead != dwFileSize - sizeof(qwData)))
++		{
++			free(*ppbyData);
++			*ppbyData = NULL;
++			*pdwFileSize = 0;
++			CloseHandle(hFile);
++			return FALSE;
++		}
++#else
+ 		ReadFile(hFile,&(*ppbyData)[sizeof(qwData)],dwFileSize - sizeof(qwData),&dwRead,NULL);
+ 		_ASSERT(dwFileSize - sizeof(qwData) == dwRead);
++#endif
+ 
+ 		if (*pdwFileSize != dwFileSize)		// packed ROM image
+ 		{
+@@ -774,11 +836,19 @@ static VOID LoadScreenState(HANDLE hFile)
  	return;
  }
  
@@ -62,7 +114,7 @@ index b557d5b..c2bd36c 100644
  	DWORD  lBytesRead,lSizeofChipset,dwLength;
  	BYTE   byFileSignature[sizeof(bySignature)];
  	UINT   i;
-@@ -793,12 +834,14 @@ BOOL OpenDocument(LPCTSTR szFilename)
+@@ -793,12 +863,14 @@ BOOL OpenDocument(LPCTSTR szFilename)
  	SaveBackup();
  	ResetDocument();
  
@@ -77,7 +129,7 @@ index b557d5b..c2bd36c 100644
  
  	// Read and Compare Emu71 1.0 format signature
  	ReadFile(hFile, byFileSignature, sizeof(byFileSignature), &lBytesRead, NULL);
-@@ -1141,8 +1184,10 @@ BOOL OpenDocument(LPCTSTR szFilename)
+@@ -1141,8 +1213,10 @@ BOOL OpenDocument(LPCTSTR szFilename)
  	LoadScreenState(hFile);					// what the Large Screen showed
  
  	lstrcpy(szCurrentFilename, szFilename);
@@ -88,7 +140,7 @@ index b557d5b..c2bd36c 100644
  	#if defined _USRDLL						// DLL version
  		// notify main proc about current document file
  		if (pEmuDocumentNotify) pEmuDocumentNotify(szCurrentFilename);
-@@ -1154,8 +1199,10 @@ BOOL OpenDocument(LPCTSTR szFilename)
+@@ -1154,8 +1228,10 @@ BOOL OpenDocument(LPCTSTR szFilename)
  read_err:
  	AbortMessage(_T("This file must be truncated, and cannot be loaded."));
  restore:
@@ -99,7 +151,7 @@ index b557d5b..c2bd36c 100644
  
  	// reset external port data
  	for (i = 0; i < ARRAYSIZEOF(psExtPortData); ++i)
-@@ -1169,7 +1216,13 @@ restore:
+@@ -1169,7 +1245,13 @@ restore:
  	#undef CHECKAREA
  }
  
@@ -113,7 +165,7 @@ index b557d5b..c2bd36c 100644
  {
  	PORTPLUG        sExtPlugInfo;			// port plugged info
  	PPORTDATA       psData;
-@@ -1188,7 +1241,12 @@ BOOL SaveDocument(VOID)
+@@ -1188,7 +1270,12 @@ BOOL SaveDocument(VOID)
  	Chipset.nPosX = (SWORD) wndpl.rcNormalPosition.left;
  	Chipset.nPosY = (SWORD) wndpl.rcNormalPosition.top;
  
@@ -126,7 +178,7 @@ index b557d5b..c2bd36c 100644
  
  	if (!WriteFile(hCurrentFile, bySignature, sizeof(bySignature), &lBytesWritten, NULL))
  	{
-@@ -1248,6 +1306,9 @@ BOOL SaveDocument(VOID)
+@@ -1248,6 +1335,9 @@ BOOL SaveDocument(VOID)
  
  		// allocate the module type buffer
  		pbyPlugData = (LPBYTE) malloc(dwModules);
@@ -136,7 +188,7 @@ index b557d5b..c2bd36c 100644
  
  		// build port plug info structure body
  		for (nLength = 0, i = 0; i < ARRAYSIZEOF(psExtPortData); ++i)
-@@ -1359,12 +1420,21 @@ BOOL SaveDocument(VOID)
+@@ -1359,12 +1449,21 @@ BOOL SaveDocument(VOID)
  	}
  
  	dwBreakpoints = SetFilePointer(hCurrentFile,0,NULL,FILE_CURRENT);
@@ -158,7 +210,7 @@ index b557d5b..c2bd36c 100644
  BOOL SaveDocumentAs(LPCTSTR szFilename)
  {
  	HANDLE hFile;
-@@ -1389,6 +1459,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
+@@ -1389,6 +1488,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
  	SetWindowPathTitle(szCurrentFilename);	// update window title line
  	return SaveDocument();					// save current content
  }
@@ -166,7 +218,7 @@ index b557d5b..c2bd36c 100644
  
  
  
-@@ -1515,6 +1586,7 @@ BOOL RestoreBackup(VOID)
+@@ -1515,6 +1615,7 @@ BOOL RestoreBackup(VOID)
  	}
  	lstrcpy(szCurrentKml, szBackupKml);
  	lstrcpy(szCurrentFilename, szBackupFilename);
@@ -174,7 +226,7 @@ index b557d5b..c2bd36c 100644
  	if (szCurrentFilename[0])
  	{
  		hCurrentFile = CreateFile(szCurrentFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-@@ -1524,6 +1596,7 @@ BOOL RestoreBackup(VOID)
+@@ -1524,6 +1625,7 @@ BOOL RestoreBackup(VOID)
  			szCurrentFilename[0] = 0;
  		}
  	}

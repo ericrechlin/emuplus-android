@@ -317,7 +317,7 @@ public class DeviceChecks extends Instrumentation {
                 waitForLcd();
                 screenshot("photo-48gx");
                 openPicker();
-                shellPackage("pm uninstall org.emu48.plus.photofaces");
+                shellPackage("pm uninstall org.emuplus.photos");
                 waitCount(49);
                 screenshot("adaptive-chooser-after-removal",ui(() -> chooser().getWindow()));
             } else if ("rotation".equals(mode)) {

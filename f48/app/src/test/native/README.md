@@ -1,6 +1,6 @@
 # Native host tests
 
-On Linux, `build-host-test.sh [BUILD_DIR]` runs three binaries against the app's core headers and the stubs in `common/test/native/host-stubs`.
+On Linux, `build-host-test.sh [BUILD_DIR]` runs three binaries against the app's core headers and the stubs in `shared/test/native/host-stubs`.
 
 - The debugger test links the debugger bridge, engine, disassembler and memory mappings.
 - The activity test exercises skin rollback, removable card settings and USB purge flags through JNI.

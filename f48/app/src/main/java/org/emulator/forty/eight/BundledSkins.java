@@ -13,7 +13,7 @@ import java.util.Set;
 
 /** Materializes the files named by a KML together, as required by the native face parser. */
 final class BundledSkins {
-    static final String PHOTO = "org.emu48.plus.photofaces";
+    static final String PHOTO = "org.emuplus.photos";
 
     static Context photo(Context app) {
         PackageManager pm = app.getPackageManager();

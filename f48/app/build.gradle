@@ -35,4 +35,5 @@ dependencies {
     implementation libs.material
     implementation libs.androidx.preference
     implementation libs.androidx.documentfile
+    testImplementation libs.junit
 }

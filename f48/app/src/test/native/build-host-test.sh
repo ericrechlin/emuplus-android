@@ -27,14 +27,14 @@ for name in ('Emu48.h', 'Opcodes.h', 'Ops.h'):
 PY
 
 java_home=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")}
-stubs=$root/common/test/native/host-stubs
+stubs=$root/../shared/test/native/host-stubs
 read -ra cc <<< "${CC:-cc}"
 read -ra extra <<< "${EXTRA_CFLAGS:-}"
 flags=(-std=gnu11 -O1 -g -fno-strict-aliasing -D__ANDROID__ -DEMUXX=48 -DNEW_WIN32_SOUND_ENGINE -DNP_FACE_EMBED
     -DLODEPNG_NO_COMPILE_ENCODER -DLODEPNG_NO_COMPILE_DISK -DLODEPNG_NO_COMPILE_ANCILLARY_CHUNKS
     -DLODEPNG_NO_COMPILE_ERROR_TEXT -DLODEPNG_NO_COMPILE_CPP
-    -include "$stubs/host-prelude.h" -I"$stubs" -I"$root/common/cpp/win32" -I"$root/app/src/main/cpp/win32"
-    -I"$root/app/src/main/cpp" -I"$root/common/cpp" -I"$build" -I"$build/core" -I"$root/vendor/emu48plus"
+    -include "$stubs/host-prelude.h" -I"$stubs" -I"$root/../shared/cpp/win32" -I"$root/app/src/main/cpp/win32"
+    -I"$root/app/src/main/cpp" -I"$root/../shared/cpp" -I"$build" -I"$build/core" -I"$root/vendor/emu48plus"
     -I"$java_home/include" -I"$java_home/include/linux"
     -w -Wno-int-conversion -Wno-incompatible-pointer-types -Wno-return-type "${extra[@]}")
 
@@ -57,8 +57,8 @@ compile() {
     objects+=("$obj")
 }
 objects=()
-for src in "$build/core"/{engine,disasm,dismem}.c "$root/common/cpp/android-debugger.c" \
-           "$root/common/test/native/test_debugger_jni.c"; do
+for src in "$build/core"/{engine,disasm,dismem}.c "$root/../shared/cpp/android-debugger.c" \
+           "$root/../shared/test/native/test_debugger_jni.c"; do
     compile "$src"
 done
 "${cc[@]}" "${extra[@]}" "${objects[@]}" \
@@ -73,7 +73,7 @@ compile "$root/app/src/test/native/test_activity_jni.c" -ffunction-sections -fda
 # The decoder test relies on exact-sized, instrumented buffers.
 objects=()
 san=("-fsanitize=address,undefined" -fno-sanitize-recover=all)
-compile "$root/common/test/native/test_bmp_rle.c" "${san[@]}"
-compile "$root/common/cpp/bmp-rle.c" "${san[@]}"
+compile "$root/../shared/test/native/test_bmp_rle.c" "${san[@]}"
+compile "$root/../shared/cpp/bmp-rle.c" "${san[@]}"
 "${cc[@]}" "${extra[@]}" "${san[@]}" "${objects[@]}" -o "$build/test_bmp_rle"
 "$build/test_bmp_rle"

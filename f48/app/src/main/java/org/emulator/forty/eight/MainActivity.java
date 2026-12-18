@@ -119,7 +119,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     public static final int INTENT_PICK_KML_FOLDER_FOR_CHANGING = 8;
 	public static final int INTENT_PICK_KML_FOLDER_FOR_SECURITY = 10;
 	public static final int INTENT_PICK_KML_FOLDER_FOR_KML_NOT_FOUND = 11;
-    public static final int INTENT_CREATE_RAM_CARD = 12;
     public static final int INTENT_MACRO_LOAD = 13;
     public static final int INTENT_MACRO_SAVE = 14;
 	public static final int INTENT_CREATE_FLASH_ROM = 15;
@@ -136,7 +135,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 	private boolean saveWhenLaunchingActivity = true;
 
-    private int selectedRAMSize = -1;
     private boolean[] objectsToSaveItemChecked = null;
 
     // Most Recently Used state files
@@ -747,8 +745,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             OnViewPrinter();
         } else if (id == R.id.nav_virtual_keyboard) {
             OnToggleVirtualKeyboard();
-        } else if (id == R.id.nav_create_ram_card) {
-	        OnCreateRAMCard();
         } else if (id == R.id.nav_manage_flash_rom) {
 	        OnManageFlashROM();
         } else if (id == R.id.nav_manage_sd_card) {
@@ -1366,52 +1362,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 }).show();
     }
 
-    private void OnCreateRAMCard() {
-        String[] stringArrayRAMCards = getResources().getStringArray(R.array.ram_cards);
-        new AlertDialog.Builder(MainActivity.this)
-                .setTitle(getResources().getString(R.string.f48_create_ram_card_title))
-                .setItems(stringArrayRAMCards, (dialog, which) -> {
-                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                    intent.addCategory(Intent.CATEGORY_OPENABLE);
-                    intent.setType("*/*");
-                    String sizeTitle = "2mb";
-                    selectedRAMSize = -1;
-                    switch (which) {
-                        case 0: // 32kb (1 port: 2)
-                            sizeTitle = "32kb";
-                            selectedRAMSize = 32;
-                            break;
-                        case 1: // 128kb (1 port: 2)
-                            sizeTitle = "128kb";
-                            selectedRAMSize = 128;
-                            break;
-                        case 2: // 256kb (2 ports: 2,3)
-                            sizeTitle = "256kb";
-                            selectedRAMSize = 256;
-                            break;
-                        case 3: // 512kb (4 ports: 2 through 5)
-                            sizeTitle = "512kb";
-                            selectedRAMSize = 512;
-                            break;
-                        case 4: // 1mb (8 ports: 2 through 9)
-                            sizeTitle = "1mb";
-                            selectedRAMSize = 1024;
-                            break;
-                        case 5: // 2mb (16 ports: 2 through 17)
-                            sizeTitle = "2mb";
-                            selectedRAMSize = 2048;
-                            break;
-                        case 6: // 4mb (32 ports: 2 through 33)
-                            sizeTitle = "4mb";
-                            selectedRAMSize = 4096;
-                            break;
-                    }
-                    intent.putExtra(Intent.EXTRA_TITLE, "shared-" + sizeTitle + ".bin");
-	                saveWhenLaunchingActivity = false;
-                    startActivityForResult(intent, INTENT_CREATE_RAM_CARD);
-                }).show();
-    }
-
 	private void OnManageFlashROM() {
     	//TODO Before loading a new flash, save the current flash ROM by closing the current Document and then opening it again!
 		//  -> IT IS POSSIBLE WITH UNMAPROM/MAPROM
@@ -1599,22 +1549,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 					                        }).show();
 		                        break;
                         }
-                        break;
-                    }
-                    case INTENT_CREATE_RAM_CARD: {
-                    	if(debug) Log.d(TAG, "onActivityResult INTENT_CREATE_RAM_CARD " + url);
-                        if(selectedRAMSize > 0) {
-                            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                                if (out == null) throw new IOException("Missing RAM card destination");
-                                byte[] zero = new byte[1024];
-                                for (int i = 0; i < 2 * selectedRAMSize; i++) out.write(zero);
-                            } catch (IOException | SecurityException e) {
-                                Log.w(TAG, "Cannot create RAM card", e);
-                                showAlert(getString(R.string.message_ram_card_create_failed));
-                            }
-                            selectedRAMSize = -1;
-                        }
-
                         break;
                     }
                     case INTENT_MACRO_LOAD: {

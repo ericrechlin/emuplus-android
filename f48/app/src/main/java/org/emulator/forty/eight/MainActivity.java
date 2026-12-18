@@ -1296,10 +1296,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         } else
             kmlScriptsForCurrentModel = kmlScripts;
 
-        boolean showDefaultKMLScriptFolderItem = !kmlFolderUseDefault && (
-            getPackageName().equals("org.emu48.plus")
-	        || getPackageName().contains("org.emulator.forty.two")
-	        || getPackageName().contains("org.emulator.twenty.eight"));
+        // The one app has a package name of its own: these conditions named the stand-alone Emu48+ app
+        boolean showDefaultKMLScriptFolderItem = !kmlFolderUseDefault;
         int lastIndex = kmlScriptsForCurrentModel.size();
         String[] kmlScriptTitles = new String[lastIndex + (showDefaultKMLScriptFolderItem ? 2 : 1)];
         for (int i = 0; i < kmlScriptsForCurrentModel.size(); i++)
@@ -1727,7 +1725,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		    }
 	    }
 
-	    if(getPackageName().equals("org.emu48.plus") && settings.getBoolean("settings_port2en", false)) {
+	    if(settings.getBoolean("settings_port2en", false)) {
 		    // Check if the access to the port2 shared file is still possible.
 		    String port2Url = settings.getString("settings_port2load", "");
 		    if(port2Url != null && !port2Url.isEmpty()) {

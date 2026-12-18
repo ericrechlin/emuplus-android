@@ -504,7 +504,7 @@ public class GestureTraceTest {
                 Field f = MainScreenView.class.getDeclaredField("frames");
                 f.setAccessible(true);
                 Object publisher = f.get(view);
-                if (publisher == null) return "n/a";
+                if (publisher == null || Family.is42()) return "n/a";   // Emu42+ paints the face on demand, with no finished picture
                 Bitmap shown = ((FramePublisher) publisher).shown();
                 if (shown == null) return "none";
                 return shown.sameAs(view.getBitmap()) ? "current" : "STALE";

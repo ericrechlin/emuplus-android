@@ -37,6 +37,7 @@ The apps pin commits of this repository, not versions.
 - Four-bit bitmap faceplates now use the correct colors when sampled or scaled.
 - Closing a calculator could crash when a worker thread released its message queue.
 - **Fill Screen** without Stretch LCD Pixels: the strips beside the LCD, which keeps its proportions, get the LCD's own background column by column (`LcdLetterbox`). They were one color from a single pixel of the faceplate, with red and blue swapped in Emu71+, so they showed as gray bars above and below the display of a shaded LCD such as the Adaptive faces'.
+- **`CreateFile` with `OPEN_ALWAYS` makes a missing file**, as Windows does. Save As to a new name failed before, because only `CREATE_ALWAYS` and `CREATE_NEW` created the file. `OPEN_ALWAYS` is defined in `win32-layer.h`, and `test_win32_layer.c` checks that it creates, keeps and that `OPEN_EXISTING` still fails.
 
 ### Removed
 

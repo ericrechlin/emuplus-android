@@ -1,4 +1,4 @@
-"""Check source KML trees, optionally comparing them with both packaged APKs."""
+"""Check the source KML tree of the Emu28+ skins, optionally comparing it with the packaged APK."""
 import hashlib
 import re
 import sys
@@ -43,18 +43,12 @@ def check_scripts(entries, expected, files):
         print(f"PASS {name}, {len(seen)} dependencies and entry point")
 
 
-if len(sys.argv) not in (1, 3):
-    sys.exit("usage: check-assets.py [MAIN.apk PHOTO.apk]")
+if len(sys.argv) not in (1, 2):
+    sys.exit("usage: check-assets.py [APK]")
 if not __debug__:
     sys.exit("Asset checks require Python assertions")
-main_apk, photo_apk = sys.argv[1:] or (None, None)
-main = assets("app", main_apk)
-photo = assets("photofaces", photo_apk)
-assert all(n.lower().endswith((".kml", ".kmi", ".ico", ".png")) for n in photo)
-assert "real28c-xl.png" not in main
+main = assets("app", sys.argv[1] if len(sys.argv) == 2 else None)
 rom = main["HP28C.ROM"]
 assert len(rom) == 131072
 assert hashlib.sha256(rom).hexdigest() == "e0429dec711d60a4f736eb80269d1b32f70bd1a05e7d3be630cadb60bc9a672f"
 check_scripts(main, {"real28c-adaptive.kml", "real28c-adaptive-compact.kml"}, main)
-# BundledSkins installs main first and ignores companion files with the same name.
-check_scripts(photo, {"real28c-xl.kml"}, photo | main)

@@ -48,7 +48,7 @@ layer_test win32_layer "$out/win32-layer.o"
 # The Android apps already use a JDK. Keep native-only hosts usable too.
 if command -v javac >/dev/null && command -v java >/dev/null; then
     echo "== printer"
-    javac -encoding UTF-8 -d "$out" "$root/java/org/emulator/calculator/PrinterSimulator.java" \
+    javac -encoding UTF-8 -d "$out" "$root/src/main/java/org/emulator/calculator/PrinterSimulator.java" \
         "$root"/test/host-printer/*.java
     java -ea -cp "$out" org.emulator.calculator.PrinterTest
 fi

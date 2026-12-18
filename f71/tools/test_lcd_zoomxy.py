@@ -23,13 +23,16 @@ with tempfile.TemporaryDirectory(prefix='emu71-zoomxy-') as td:
     # Only replace the platform includes, never the rendering code; the real
     # types.h/io.h/ops.h/kml.h/Emu71.h come from the shim after the base
     # typedefs, so the display constants and CHIPSET layout stay genuine.
-    for header in (b'pch.h', b'resource.h'):
+    for header in (b'pch.h', b'resource.h', b'scalewin.h'):
         core = core.replace(b'#include "' + header + b'"', b'/* platform supplied by shim */')
     (temp / 'display_gen.c').write_bytes(core)
     (temp / 'zoomxy_shim.h').write_bytes((ROOT / 'tests/native/zoomxy_shim.h').read_bytes())
+    # The Windows sources include their headers in lower case; the files are upper case
+    # (the build does the same copy, see app/src/main/cpp/plus-core.cmake).
+    for header in ('types.h', 'io.h', 'ops.h', 'kml.h', 'Emu71.h'):
+        (temp / header).write_bytes((ROOT / 'vendor/emu71plus' / header.upper()).read_bytes())
     command = ['cc', '-std=gnu11', '-g', '-O1',
                '-I' + str(temp), '-I' + str(ROOT / 'vendor/emu71plus'),
-               '-I' + str(ROOT / 'app/src/main/cpp/core'),
                str(ROOT / 'tests/native/test_lcd_zoomxy.c'), '-o', str(temp / 'test')]
     if a.sanitize:
         command += ['-fsanitize=address,undefined', '-fno-omit-frame-pointer']

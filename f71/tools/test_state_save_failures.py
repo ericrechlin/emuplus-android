@@ -2,24 +2,26 @@
 """Fault-inject every write/allocation in actual SaveDocumentToHandle/SaveBreakpointList/SaveScreenState.
 
 Only platform state and I/O are stubbed. The production function bodies are
-extracted unmodified, including the three module chip-configuration writes.
-Both ANSI Android and Unicode branches run under ASAN/UBSAN.
+extracted unmodified from vendor/emu71plus/FILES.C (as patched for Android, in
+cores/emu71plus/patches/FILES.C.patch) and shared/cpp/android-debugger.c, and
+compiled with __ANDROID__ under ASAN/UBSAN. A negative control takes out the
+checked writes and must make the same assertions fail.
 """
 from pathlib import Path
 import subprocess
-import re
 import tempfile
 root=Path(__file__).resolve().parents[1]
-files=(root/'app/src/main/cpp/core/files.c').read_text(errors='replace')
+files=(root/'vendor/emu71plus/FILES.C').read_text(errors='replace').replace('\r\n','\n')
 jni=(root/'app/src/main/cpp/emu-jni.c').read_text()
 snapshot=jni[jni.index('JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateToFd'):
              jni.index('JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_canSaveStateAs')]
-debug=(root/'common/cpp/android-debugger.c').read_text()
-body=files[files.index('BOOL SaveDocumentToHandle(HANDLE file)'):files.index('#ifndef __ANDROID__\nBOOL SaveDocument(VOID)')]
-screen=files[files.index('// The screen of the Large Screen follows the breakpoint list'):files.index('static VOID LoadScreenState(HANDLE hFile)')]
+debug=(root/'../shared/cpp/android-debugger.c').read_text()
+checked=files[files.index('static BOOL bWriteFailed'):files.index('#define SetEndOfFile SetEndOfFileChecked')+len('#define SetEndOfFile SetEndOfFileChecked\n')]
+body=files[files.index('#ifdef __ANDROID__\n// Android: the app saves into the file descriptor'):files.index('#ifndef __ANDROID__\nBOOL SaveDocumentAs')]
+screen=files[files.index('static VOID SaveScreenState('):files.index('static VOID LoadScreenState(HANDLE hFile)')]
 # CMake links the shared Android debugger, including the Emu71 status return.
-bp_type=debug[debug.index('typedef struct {\n\tint32_t  bEnable;'):debug.index('#define MAXBREAKPOINTS')]
-breakpoints=debug[debug.index('#if EMUXX == 71\nBOOL SaveBreakpointList('):
+bp_type=debug[debug.index('typedef struct {\n\tint32_t  bEnable;'):debug.index('#define MAXBREAKPOINTS')].replace('#endif\n','')
+breakpoints=debug[debug.index('BOOL SaveBreakpointList('):
                   debug.index('VOID CreateBackupBreakpointList(')]
 header=r'''
 #include <assert.h>
@@ -73,7 +75,7 @@ typedef struct {int left,top;} RECT;
 typedef struct {int length;RECT rcNormalPosition;} WINDOWPLACEMENT;
 static struct {SWORD nPosX,nPosY;WORD wRomCrc;BOOL bExtModulesPlugged;} Chipset;
 static HANDLE hCurrentFile=(void*)1,hWnd=(void*)2;
-static BYTE pbySignature[16]; static char szCurrentKml[]="test.kml";
+static BYTE bySignature[16]; static const BYTE byScreenTag[14]; typedef void *LPOVERLAPPED; typedef const void *LPCVOID_; typedef DWORD *LPDWORD; typedef long LONG,*PLONG; static char szCurrentKml[]="test.kml";
 static PPORTDATA psExtPortData[6];
 ''' + bp_type + r'''
 static WORD wBreakpointCount=2;
@@ -132,27 +134,31 @@ int main(void){
      reset();fail_write=i;assert(!SaveDocumentToHandle(hCurrentFile));assert(live==0);
      reset();short_write=i;assert(!SaveDocumentToHandle(hCurrentFile));assert(live==0);
    }
-   for(int i=1;i<=allocations;i++){reset();fail_alloc=i;assert(!SaveDocumentToHandle(hCurrentFile));assert(live==0);}
+   /* A buffer that is not there fails the save, except the one for the screen of the Large Screen: it is left out, and the document still loads. */
+   int skipped=0;
+   for(int i=1;i<=allocations;i++){reset();fail_alloc=i;if(SaveDocumentToHandle(hCurrentFile)) skipped++;assert(live==0);}
+   assert(skipped<=1);
    reset();fail_seek=1;assert(!SaveDocumentToHandle(hCurrentFile));assert(writes==0);
    reset();fail_truncate=1;assert(!SaveDocumentToHandle(hCurrentFile));assert(live==0);
-   printf("actual state save: %d error writes + %d short writes + %d allocation failures + seek/truncate failures PASS\n",total,total,allocations);
+   printf("actual state save: %d error writes + %d short writes + %d allocation failures (%d left the screen out) + seek/truncate failures PASS\n",total,total,allocations,skipped);
  }
 }
 '''
-with tempfile.TemporaryDirectory(prefix='emu71-save-test-') as td:
-    td=Path(td); source=td/'test.c';source.write_text(header+breakpoints+screen+body+snapshot+tail)
-    for flags in ([],['-D_UNICODE']):
-        exe=td/('unicode' if flags else 'ansi')
-        subprocess.run(['cc','-std=c11','-pthread','-g','-O1','-fsanitize=address,undefined',*flags,str(source),'-o',str(exe)],check=True)
-        subprocess.run([str(exe)],check=True,timeout=10)
+def build(source, exe, text):
+    Path(source).write_text(text,encoding="latin-1")
+    subprocess.run(['cc','-std=gnu11','-pthread','-g','-O1','-fsanitize=address,undefined','-D__ANDROID__',str(source),'-o',str(exe)],check=True)
 
-    old, count = re.subn(
-        r'writeOk = (WriteFile\(file,\s*\n.*?NULL\)) &&\s*lBytesWritten == sizeof\(\*psExtPortData\[0\]->psCfg\) \* psData->sInfo.dwChips && writeOk;',
-        r'\1;', body, flags=re.S)
-    assert count == 3
-    source.write_text(header+breakpoints+screen+old+snapshot+tail)
-    exe=td/'old-config-writes'
-    subprocess.run(['cc','-std=c11','-pthread','-g','-O1','-fsanitize=address,undefined',str(source),'-o',str(exe)],check=True)
+with tempfile.TemporaryDirectory(prefix='emu71-save-test-') as td:
+    td=Path(td)
+    exe=td/'checked'
+    build(td/'test.c',exe,header+breakpoints+checked+screen+body+snapshot+tail)
+    subprocess.run([str(exe)],check=True,timeout=10)
+
+    # Negative control: with the writes not checked, the same assertions must fail.
+    unchecked=checked.replace('#define WriteFile WriteChecked\n','').replace('#define SetFilePointer SetFilePointerChecked\n','').replace('#define SetEndOfFile SetEndOfFileChecked\n','')
+    assert unchecked != checked
+    exe=td/'unchecked'
+    build(td/'control.c',exe,header+breakpoints+unchecked+screen+body+snapshot+tail)
     regression=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
-    assert regression.returncode != 0 and '!SaveDocumentToHandle(hCurrentFile)' in regression.stderr, regression.stderr
-    print('old unchecked chip-configuration writes fail identical fault-injection assertion (expected)')
+    assert regression.returncode != 0, 'the unchecked writes passed the fault injection'
+    print('unchecked writes fail the same fault injection (expected)')

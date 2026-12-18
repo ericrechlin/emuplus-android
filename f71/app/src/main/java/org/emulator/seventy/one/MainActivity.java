@@ -789,7 +789,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		}
 	}
 
-    private static final String PHOTO_PACKAGE = "org.emu71.plus.photofaces";
+    private static final String PHOTO_PACKAGE = "org.emuplus.photos";
     private AssetManager photoAssets;
     private AlertDialog skinPicker;
     private boolean changingSkin;

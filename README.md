@@ -21,6 +21,16 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 
 The release build is signed with the debug key until a release key exists. The application id is `org.emuplus.app`.
 
+## Checks
+
+```sh
+tools/check.sh --quick   # the cores, the fonts, the host tests of all four calculators and of the shared layer
+tools/check.sh           # also the JVM unit tests of every module
+tools/check.sh --full    # also the release build and the 16 KB page check
+```
+
+None needs a phone. `tools/cores.py verify --upstream` (with `EMU28PLUS_REPO` and the three other variables pointing to clones of the Windows repositories) also rebuilds every vendored core from its pinned commit. The device tests are instrumented tests: `./gradlew -PtestFamily=f48 :app:assembleRelease :app:assembleReleaseAndroidTest` builds one calculator into the app's own process so the tests can run in it (`f48` can be `f28`, `f42` or `f71`); the shared tests (gestures, frames, Save As and reload) run for every calculator, and each calculator's own device tests under `fNN/app/src/androidTest` run with it.
+
 ## License
 
 GNU General Public License, version 2 or (at your option) any later version ([LICENSE](LICENSE)). Third-party parts and their licenses are listed in [NOTICE](NOTICE) and in each calculator's folder.

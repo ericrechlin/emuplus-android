@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 root = pathlib.Path(__file__).resolve().parents[1]
-s = (root / 'common/cpp/win32-layer.c').read_text(errors='replace')
+s = (root.parent / 'shared/cpp/win32-layer.c').read_text(errors='replace')
 body = s[s.index('struct timerEvent {'):s.index('MMRESULT timeGetDevCaps(')]
 clock = s[s.index('DWORD timeGetTime(void) {'):s.index('BOOL GetSystemPowerStatus(')]
 # Only scheduling is instrumented: creator unlock waits for the worker's

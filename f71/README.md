@@ -10,20 +10,7 @@ The launcher artwork uses the default Adaptive face. Display settings control wh
 
 ## Build
 
-Use a full Git clone, Python 3, JDK 17 or 21, Android SDK 35 with build-tools 35.0.0, CMake 3.22.1, and NDK 27.2.12479018. Set `ANDROID_HOME` to that SDK.
-
-```sh
-./gradlew :app:assembleRelease :photofaces:assembleRelease
-python3 tools/package-release.py build/distribution
-```
-
-The distribution directory contains two unsigned, aligned APKs, the source archive, `SOURCE-COMMIT`, `ROM-MANIFEST.txt` and `SHA256SUMS`. To sign both APKs, provide the release keystore path in `HPPLUS_KEYSTORE` and the password in `HPPLUS_PASS`, then add `--sign` to the Python command. The key alias is `hpplus`. The build reads all calculator assets from the checkout.
-
-File timestamps come from Git committer times in UTC. Byte-identical Windows skin assets retain their original Git times recorded in the skin manifest. Other direct assets use their Android commit, generated resources use their inputs or the module’s resource/configuration date, and native libraries use the native source/configuration date. Dex and profiles use the Java/configuration date. Dependency metadata uses the configuration date. The source archive uses each file’s commit date.
-
-## Tests and releases
-
-`tools/check.sh` runs every check that needs no device, including `./gradlew :app:hostTests`. [RELEASING.md](RELEASING.md) describes the version scheme and the release steps, and [CHANGELOG.md](CHANGELOG.md) lists the changes.
+Build, checks and packaging are described in the [README of the repository](../README.md); the checks are `tools/check.sh` at the top. The old stand-alone build, packaging and release scripts of this calculator are gone.
 
 ## Sources and credits
 

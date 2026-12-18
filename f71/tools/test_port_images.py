@@ -5,11 +5,11 @@ import subprocess
 import tempfile
 
 cpp = Path(__file__).resolve().parents[1] / 'app/src/main/cpp'
-files = (cpp / 'core/files.c').read_text(encoding='latin-1')
+files = (cpp.parents[3] / 'vendor/emu71plus/FILES.C').read_text(encoding='latin-1').replace('\r\n', '\n')
 jni = (cpp / 'emu-jni.c').read_text()
 reader = files[files.index('BOOL MapFile('):files.index('//#    BEEP Patch check')]
 ports = (cpp / 'android-portcfg.c').read_text(encoding='latin-1')
-emu = (cpp / 'core/Emu71.h').read_text(encoding='latin-1')
+emu = (cpp.parents[3] / 'vendor/emu71plus/EMU71.H').read_text(encoding='latin-1').replace('\r\n', '\n')
 types = emu[emu.index('enum MODULETYPE {'):emu.index('} PORTDATA, *PPORTDATA;') + len('} PORTDATA, *PPORTDATA;')]
 reset = files[files.index('VOID ResetPortModule('):files.index('VOID ResetDocument(')]
 save = ports[ports.index('VOID SaveCurrPortConfig('):ports.index('/*static*/ VOID Cleanup(')]
@@ -155,6 +155,6 @@ with tempfile.TemporaryDirectory() as tmp:
     source = Path(tmp) / 'test.c'
     exe = Path(tmp) / 'test'
     source.write_text(shim + reader + reset + save + delete + callbacks + checks)
-    subprocess.run(['cc', '-std=c11', '-g', '-O1', '-fsanitize=address,undefined',
+    subprocess.run(['cc', '-std=c11', '-g', '-O1', '-fsanitize=address,undefined', '-D__ANDROID__',
                     '-I', cpp, source, cpp / 'lif71.c', '-o', exe], check=True)
     subprocess.run([exe], check=True, timeout=10)

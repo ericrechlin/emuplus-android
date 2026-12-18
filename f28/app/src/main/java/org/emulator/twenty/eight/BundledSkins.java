@@ -15,7 +15,7 @@ import java.util.Set;
 
 /** Install the trusted packages' flat KML trees for the native file and font loaders. */
 final class BundledSkins {
-    static final String PHOTO = "org.emu28.plus.photofaces";
+    static final String PHOTO = "org.emuplus.photos";
     static final String DEFAULT = "real28c-adaptive.kml";
     private static final String STAMP = "installedSkins";
     private final Context context;

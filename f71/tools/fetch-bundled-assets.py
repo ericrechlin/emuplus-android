@@ -170,15 +170,17 @@ def main():
         errors = verify(entries, files, manifest['install_dir'])
         errors.extend(verify_skins(files, 'app', rom_names))
         photo_dir = ROOT / 'photofaces/src/main/assets/calculators'
-        photo = {p.name: p.read_bytes() for p in photo_dir.iterdir() if p.is_file()}
-        errors.extend(verify_skins(photo, 'photofaces', ()))
+        # The photo faceplates are a separate companion pack, not part of this repository
+        photo = {p.name: p.read_bytes() for p in photo_dir.iterdir() if p.is_file()} if photo_dir.is_dir() else {}
+        if photo:
+            errors.extend(verify_skins(photo, 'photofaces', ()))
         errors.extend(reference_errors({**files, **photo}))
         if not ASSET_NOTICE.is_file() or ASSET_NOTICE.read_bytes() != NOTICE.read_bytes():
             errors.append('app/src/main/assets/ROMS-NOTICE.txt must be identical to ROMS-NOTICE.txt')
         for err in errors:
             print('ERROR', err)
         if not errors:
-            print(f"bundled ROMs and both Windows skin packages verified in {manifest['install_dir']}")
+            print(f"bundled ROMs and Windows skin packages verified in {manifest['install_dir']}")
         return 1 if errors else 0
     install(manifest, a.archive_dir)
     dest = ROOT / manifest['install_dir']

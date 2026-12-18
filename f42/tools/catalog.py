@@ -68,7 +68,7 @@ def check_roms(referenced, manifest):
 
 
 if __name__ == '__main__':
-    referenced = catalog('app') | catalog('photofaces')
+    referenced = catalog('app')
     manifest = {}
     for line in (ROOT / 'ROM-MANIFEST.txt').read_text().splitlines():
         if line and not line.startswith('#'):

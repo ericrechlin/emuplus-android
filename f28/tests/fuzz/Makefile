@@ -3,7 +3,7 @@
 #   make -C tests/fuzz replay     build and replay the fixed crash inputs only (tools/check.sh)
 ROOT    := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 CPP     := $(ROOT)/app/src/main/cpp
-COMMON  := $(ROOT)/common
+COMMON  := $(ROOT)/../shared
 OUT     ?= $(ROOT)/build/fuzz
 CLANG   ?= clang
 FUZZ_SECONDS ?= 60

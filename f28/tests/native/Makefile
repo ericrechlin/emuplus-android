@@ -5,7 +5,7 @@
 #   make -C tests/native SAN=       build and run without sanitizers
 ROOT    := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 CPP     := $(ROOT)/app/src/main/cpp
-COMMON  := $(ROOT)/common
+COMMON  := $(ROOT)/../shared
 OUT     ?= $(ROOT)/build/native-test
 CC      ?= cc
 JAVA_HOME ?= $(abspath $(dir $(realpath $(shell command -v javac)))/..)

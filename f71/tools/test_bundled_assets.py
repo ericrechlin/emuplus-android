@@ -35,10 +35,7 @@ class Manifest(unittest.TestCase):
         self.assertTrue(all(modules.values()), modules)
         self.assertEqual(len(set(modules.values())), 19)
         self.assertEqual([e['install_as'] for e in entries if e['kind'] == 'rom'], ['HP71B.ROM'])
-        photo = ROOT / 'photofaces/src/main/assets/calculators'
         self.assertEqual(len(list((ROOT / manifest['install_dir']).glob('*.kml'))), 9)
-        self.assertEqual([p.name for p in photo.glob('*.kml')], ['real71b-xl.kml'])
-        self.assertFalse(list(photo.glob('*.ROM')))
         for archive in manifest['archives']:
             # hpcalc.org, J-F Garnier's site, or the HP-71 Compendium ZIP (no public URL)
             if archive['url']:
@@ -53,10 +50,10 @@ class Manifest(unittest.TestCase):
         self.assertIn('copyright by HP', manifest['provenance']['statement'])
         self.assertIn('not independently verified', manifest['provenance']['status'])
 
-    def test_notice_is_shipped(self):
+    def test_notice_is_shipped_and_says_who_owns_the_roms(self):
         self.assertEqual(fba.ASSET_NOTICE.read_bytes(), fba.NOTICE.read_bytes())
-        text = fba.NOTICE.read_text(encoding='utf-8')
-        self.assertIn('copyright by HP', text)
+        text = ' '.join(fba.NOTICE.read_text(encoding='utf-8').split())
+        self.assertIn('The ROM images are copyright by HP, and HP has allowed their distribution for decades.', text)
 
     def test_resolver_needs_exact_case(self):
         files = {'A.KML': b'Global\n\tRom "HP71B.ROM"\n\tBitmap "A.BMP"\nEnd\nInclude "Keyb71b.kmi"\n',

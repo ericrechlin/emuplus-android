@@ -40,13 +40,12 @@ if(CMAKE_BUILD_TYPE STREQUAL Release)
 	add_compile_options(-Ofast)
 endif()
 
-set(PLUS ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/emu71plus)
+include(src/main/cpp/plus-core.cmake)
+set(PLUS ${vendor})
 # The shared Android layer (common/) comes first; this app's own headers
 # (common-config.h, win32-plus.h) are in src/main/cpp.
-include_directories(../../shared/cpp/win32 src/main/cpp/core src/main/cpp/include-case ${PLUS} ../../shared/cpp)
+include_directories(../../shared/cpp/win32 ../../shared/cpp)
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
-add_compile_options(-ffile-prefix-map=${REPO_ROOT}=. -fno-strict-aliasing)
-add_compile_definitions(NP_FACE_EMBED)
 set_source_files_properties(${PLUS}/face/face.c PROPERTIES COMPILE_DEFINITIONS "fopen=android_face_open")
 set_source_files_properties(${PLUS}/face/face.c ${PLUS}/face/face_raster.c PROPERTIES COMPILE_OPTIONS "-fno-fast-math;-ffp-contract=off")
 
@@ -63,53 +62,53 @@ add_library( # Sets the name of the library.
 
         # Provides a relative path to your source file(s).
 
-#        src/main/cpp/core/cursor.c
+#        ${core}/cursor.c
         ${PLUS}/face/face.c
         ${PLUS}/face/face_raster.c
-        src/main/cpp/core/annunc-plus.c
-        src/main/cpp/core/facewin-plus.c
-        src/main/cpp/core/face-plus.c
-        src/main/cpp/core/scale-plus.c
-        src/main/cpp/core/scalepix-plus.c
+        ${core}/annunc.c
+        src/main/cpp/android-facewin.c
+        ${core}/face.c
+        ${core}/scale.c
+        ${core}/scalepix.c
         src/main/cpp/android-face.c
-        src/main/cpp/core/disasm.c
-        src/main/cpp/core/dismem.c
-        src/main/cpp/core/display.c
-#        src/main/cpp/core/Emu71.c #-> To rewrite
-        src/main/cpp/core/engine.c
-        src/main/cpp/core/external.c
-        src/main/cpp/core/fetch.c
-        src/main/cpp/core/files.c
-        src/main/cpp/core/hpil.c #NEW
-        src/main/cpp/core/hpilbuf.c #NEW
-        src/main/cpp/core/hpilcmd.c #NEW
-        src/main/cpp/core/hpildev.c #NEW
-        src/main/cpp/core/keyboard.c
-        src/main/cpp/core/keymacro.c
-        src/main/cpp/core/kml.c
-        src/main/cpp/core/lodepng.c
-        src/main/cpp/core/mops.c
-        src/main/cpp/core/mru.c
-        src/main/cpp/core/opcodes.c
-        src/main/cpp/core/pch.c
-#        src/main/cpp/core/portcfg.c #NEW #-> To rewrite
-        src/main/cpp/core/portmem.c #NEW
-        src/main/cpp/core/satmem.c #NEW
-        src/main/cpp/core/settings.c
-#        src/main/cpp/core/sndenum.c
-        src/main/cpp/core/sound.c
-        src/main/cpp/core/stack.c
-        src/main/cpp/core/symbfile.c
-        src/main/cpp/core/tcpip.c #NEW
-        src/main/cpp/core/hpildisk.c # internal HP-IL drives
-        src/main/cpp/core/lif.c
-        src/main/cpp/core/imgfile.c
-        src/main/cpp/core/terminal.c
-        src/main/cpp/core/hp71file.c
-        src/main/cpp/core/loadprog.c
-        src/main/cpp/core/timer.c
+        ${core}/disasm.c
+        ${core}/dismem.c
+        ${core}/display.c
+#        ${core}/Emu71.c #-> To rewrite
+        ${core}/engine.c
+        ${core}/fetch.c
+        ${core}/files.c
+        ${core}/hpil.c #NEW
+        ${core}/hpilbuf.c #NEW
+        ${core}/hpilcmd.c #NEW
+        ${core}/hpildev.c #NEW
+        ${core}/keyboard.c
+        ${core}/keymacro.c
+        ${core}/kml.c
+        ${core}/lodepng.c
+        ${core}/mops.c
+        ${core}/mru.c
+        ${core}/opcodes.c
+        ${core}/pch.c
+#        ${core}/portcfg.c #NEW #-> To rewrite
+        ${core}/portmem.c #NEW
+        ${core}/satmem.c #NEW
+        ${core}/settings.c
+#        ${core}/sndenum.c
+        ${core}/sound.c
+        ${core}/stack.c
+        ${core}/symbfile.c
+        ${core}/tcpip.c #NEW
+        ${core}/hpildisk.c # internal HP-IL drives
+        ${core}/lif.c
+        ${core}/imgfile.c
+        ${core}/terminal.c
+        ${core}/hp71file.c
+        ${core}/loadprog.c
+        ${core}/timer.c
 
         ../../shared/cpp/win32-layer.c
+        src/main/cpp/plus-platform.c
         src/main/cpp/win32-extras.c # Win32 pieces for HP-IL drives and the program loader
         ../../shared/cpp/win32-socket.c # winsock shim over POSIX (host-testable)
         ../../shared/cpp/win32-string.c # bounded lstrcpyn/GetFullPathName (host-testable)

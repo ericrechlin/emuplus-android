@@ -10,7 +10,7 @@ import java.util.List;
 
 /** Materializes the flat packages for the desktop renderer, which opens fonts by path. */
 final class BundledSkins {
-    static final String PHOTO = "org.emu42.plus.photofaces";
+    static final String PHOTO = "org.emuplus.photos";
     static final String PHOTO_FOLDER = "assets/photofaces/";
     private final Context app;
     private Context photo;

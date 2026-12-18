@@ -10,18 +10,7 @@ The launcher artwork uses the default Adaptive HP 42S face. Display settings con
 
 Christoph Giesselink wrote Emu42. This port builds the Emu42+ core and face renderer from the commit pinned in `cores/cores.ini` (see `cores/README.md`). Régis Cosnier wrote the Android port and Win32 compatibility layer. Its upstream history through `ee1e48b298775fb5ade028363c601d97da21ec18` is included here. Eric Rechlin contributed the Real Calcs faceplates and calculator ROM collection. The face parser and rasterizer include Nonpareil code. See the license files in the repository and in the Adaptive package. Windows core: Emu42+ commit `11fc0ccec37209299fdb23b58650ebc6b34d1a96` · [Android upstream](https://github.com/dgis/emu42android/tree/ee1e48b298775fb5ade028363c601d97da21ec18)
 
-Use the Gradle wrapper with JDK 17 or 21, Android SDK 35, Build Tools 35.0.0, CMake 3.22.1, and NDK 27.2.12479018. Set `ANDROID_HOME` to the SDK directory. From a full clone, run
-
-```sh
-python3 tools/catalog.py
-(cd app/src/main/cpp/core && sha256sum -c ../../../../../tools/core.sha256)
-./gradlew --no-build-cache :app:testReleaseUnitTest :app:assembleRelease :photofaces:assembleRelease
-python3 tools/package.py dist --source
-```
-
-Before a release, run `tools/check.sh --release` (catalog, core checksums, version identity, tool tests, the vendored face renderer, core provenance and the JVM unit tests) and follow [RELEASING.md](RELEASING.md). Set `BUILD_LOCK` to a lock file to serialize the Gradle step with other builds on a shared machine.
-
-The APKs in `dist` are unsigned and ZIP-aligned. Sign both with the same key using Android Build Tools’ `apksigner`. The version name is MAJOR.MINOR.BUILD.FACE, followed by `-previewN` for a preview, for example 1.33.0.0-preview4 before the public 1.33.0.0. MAJOR and MINOR come from `plusver.h`; BUILD (the public Android releases on that base), FACE (faceplate-only public updates) and the preview number come from `version.properties`. The version code is `(((MAJOR×100 + MINOR)×100 + BUILD)×100 + FACE)×1000` plus the preview number, or plus 999 for a public release, so a release installs over its previews. The Photo Faceplates application has its own version in `version.properties`, raised only when its faceplates change. Before a release, raise `androidRevision` and run `python3 tools/check_version.py --release`; afterwards add the release to `tools/released-versions.tsv`. The ROM manifest records each bundled image’s SHA-256 and provenance.
+Build, checks and packaging are described in the [README of the repository](../README.md); the checks are `tools/check.sh` at the top. The old stand-alone build, packaging and release scripts of this calculator are gone.
 
 ## License
 

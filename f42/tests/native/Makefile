@@ -1,6 +1,6 @@
 # Invoked from the output directory by debugger-test.sh.
 app := $(ROOT)/app/src/main/cpp
-common := $(ROOT)/common
+common := $(ROOT)/../shared
 stubs := $(common)/test/native/host-stubs
 vpath %.c $(ROOT)/tests/native $(common)/test/native $(common)/cpp $(app)/core
 

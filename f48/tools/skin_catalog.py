@@ -52,7 +52,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     stale = []
     firmware = set()
-    for module, expected in (('app', 48), ('photofaces', 13)):
+    for module, expected in (('app', 48),):
         path, content = catalog(module)
         if args.check:
             if path.read_text() != content:

@@ -661,6 +661,14 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_getPort1Writab
     return (jboolean) ((Chipset.cards_status & PORT1_WRITE) != 0);
 }
 
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_getPort2Plugged(JNIEnv *env, jobject thisz) {
+    return (jboolean) ((Chipset.cards_status & PORT2_PRESENT) != 0);
+}
+
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_getPort2Writable(JNIEnv *env, jobject thisz) {
+    return (jboolean) ((Chipset.cards_status & PORT2_WRITE) != 0);
+}
+
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_getSoundEnabled(JNIEnv *env, jobject thisz) {
     return (jboolean) soundAvailable;
 }

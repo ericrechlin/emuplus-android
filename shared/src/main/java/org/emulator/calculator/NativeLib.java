@@ -66,6 +66,9 @@ public class NativeLib {
 	public static native String getEmuDirectory();
 	public static native void setEmuDirectory(String emuDirectory);
     public static native boolean getPort1Plugged();
+    // Emu48+ only: the RAM card in Port 2 (the other calculators have no such card)
+    public static native boolean getPort2Plugged();
+    public static native boolean getPort2Writable();
     public static native boolean getPort1Writable();
     public static native boolean getSoundEnabled();
     public static native int getGlobalColor();

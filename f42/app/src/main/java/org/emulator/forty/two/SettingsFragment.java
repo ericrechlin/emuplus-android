@@ -61,7 +61,8 @@ public class SettingsFragment extends AppCompatDialogFragment {
 	private static final String TAG = "SettingsFragment";
 	protected final boolean debug = false;
 
-	private static Settings settings;
+	// Set when the class loads: after the process was ended, the system restores the preference fragments before this dialog's onCreate
+	private static Settings settings = EmuApplication.getSettings();
 	private final HashSet<String> settingsKeyChanged = new HashSet<>();
 	private final Settings.OnOneKeyChangedListener sharedPreferenceChangeListener = settingsKeyChanged::add;
 	private GeneralPreferenceFragment generalPreferenceFragment;

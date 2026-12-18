@@ -26,7 +26,7 @@ import java.io.InputStream;
 
 /**
  * The 48 sees a RAM card in Port 2: the card file is plugged in through the settings, as the Port 2 File dialog does,
- * and the state the calculator saves changes (its chipset records the plugged card). Unplugging gives the first state back.
+ * and the calculator reports a card in Port 2, writable. Unplugging removes it.
  */
 @RunWith(AndroidJUnit4.class)
 public class Port2CardTest {
@@ -89,16 +89,19 @@ public class Port2CardTest {
         String cardUri = "content://" + LocalFileProvider.AUTHORITY + "/" + card.getName();
 
         settings(false, "");
+        boolean beforePlugged = NativeLib.getPort2Plugged();
         byte[] without = state("p2-without-" + System.nanoTime());
         settings(true, cardUri);
+        boolean plugged = NativeLib.getPort2Plugged(), writable = NativeLib.getPort2Writable();
         byte[] with = state("p2-with-" + System.nanoTime());
         settings(false, "");
-        byte[] unplugged = state("p2-unplugged-" + System.nanoTime());
-        int seen = differences(without, with), back = differences(without, unplugged);
-        Log.i("Port2Card", "state without " + without.length + " bytes, with the card " + with.length + ", differences " + seen
-                + "; after unplugging " + back);
-        assertTrue("the state does not change with a card in Port 2", seen > 0);
-        assertTrue("unplugging does not bring the first state back (" + back + " against " + seen + ")", back < seen);
+        boolean after = NativeLib.getPort2Plugged();
+        Log.i("Port2Card", "Port 2 plugged: before " + beforePlugged + ", with the card " + plugged + " (writable " + writable
+                + "), after unplugging " + after + "; the saved state is " + without.length + " and " + with.length + " bytes");
+        assertTrue("no card in Port 2 to start with", !beforePlugged);
+        assertTrue("the calculator does not see the card", plugged);
+        assertTrue("the card is not writable", writable);
+        assertTrue("the card is still there after unplugging", !after);
         Log.i("Port2Card", "RESULT PASS");
     }
 }

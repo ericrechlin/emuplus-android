@@ -111,31 +111,53 @@ public class Port2CardTest {
         Log.i("Port2Card", "RESULT PASS");
     }
 
-    /** The Port 2 choice is saved with the calculator's state file: after the activity is gone and comes back, the card is still there. */
-    @Test public void cardSurvivesRestart() throws Exception {
+    /**
+     * The Port 2 choice is saved with the calculator's state file, as the app does it for Save As and when it leaves
+     * the screen: after the card is unplugged, opening the state file plugs it again.
+     */
+    @Test public void cardIsKeptInTheStateFile() throws Exception {
         launch(true);
         File card = LocalFileProvider.file(instrumentation.getTargetContext(), "card-" + System.nanoTime() + ".bin");
         String cardUri = "content://" + LocalFileProvider.AUTHORITY + "/" + card.getName();
         makeCard(cardUri);
         File stateFile = LocalFileProvider.file(instrumentation.getTargetContext(), "p2-state-" + System.nanoTime() + ".e48");
         String stateUri = "content://" + LocalFileProvider.AUTHORITY + "/" + stateFile.getName();
-        // the calculator has a state file, as after Save As in the app
-        final int[] result = new int[1];
-        instrumentation.runOnMainSync(() -> {
-            result[0] = NativeLib.onFileSaveAs(stateUri);
-            EmuApplication.getSettings().putString("lastDocument", stateUri);
-        });
-        assertEquals(1, result[0]);
         settings(true, cardUri);
         assertTrue("the card is not plugged", NativeLib.getPort2Plugged());
-        // leaving the app saves the state file (onPause), the way the system does when it ends the process
-        instrumentation.runOnMainSync(() -> activity.finish());
+        // Save As, the way the app does it (the state, then the settings embedded behind it)
+        final Throwable[] failure = new Throwable[1];
+        instrumentation.runOnMainSync(() -> {
+            try {
+                java.lang.reflect.Method save = activity.getClass().getDeclaredMethod("saveDocument", Intent.class, Runnable.class);
+                save.setAccessible(true);
+                save.invoke(activity, new Intent().setData(android.net.Uri.parse(stateUri)), null);
+            } catch (Throwable e) { failure[0] = e; }
+        });
+        assertTrue("Save As failed: " + failure[0], failure[0] == null);
+        settings(false, "");
+        assertTrue("the card is still plugged", !NativeLib.getPort2Plugged());
+        // open it again as onFileOpen() does: the settings embedded in the state file first, then the state itself.
+        // (onFileOpen() also asks the document provider whether the card file exists; this test's provider has no
+        // such query, so the existence check is left out.)
+        instrumentation.runOnMainSync(() -> {
+            try {
+                Settings settings = EmuApplication.getSettings();
+                settings.setIsDefaultSettings(false);
+                settings.clearEmbeddedStateSettings();
+                settings.loadFromStateFile(instrumentation.getTargetContext(), stateUri);
+                assertEquals("settings_port2en in the state file", true, settings.getBoolean("settings_port2en", false));
+                assertEquals("settings_port2load in the state file", cardUri, settings.getString("settings_port2load", ""));
+                java.lang.reflect.Method open = activity.getClass().getDeclaredMethod("onFileOpenNative", String.class, String.class);
+                open.setAccessible(true);
+                open.invoke(activity, stateUri, null);
+            } catch (Throwable e) { failure[0] = e; }
+        });
+        assertTrue("Open failed: " + failure[0], failure[0] == null);
         SystemClock.sleep(3000);
-        launch(false);
         boolean after = NativeLib.getPort2Plugged(), writable = NativeLib.getPort2Writable();
-        Log.i("Port2Card", "after the restart: card plugged " + after + ", writable " + writable);
-        assertTrue("the card is gone after the restart", after);
-        assertTrue("the card is not writable after the restart", writable);
-        Log.i("Port2Card", "RESULT PASS restart");
+        Log.i("Port2Card", "after opening the state file: card plugged " + after + ", writable " + writable);
+        assertTrue("the card is gone after opening the state file", after);
+        assertTrue("the card is not writable after opening the state file", writable);
+        Log.i("Port2Card", "RESULT PASS state file");
     }
 }

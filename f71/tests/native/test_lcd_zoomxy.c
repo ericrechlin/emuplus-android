@@ -26,6 +26,13 @@ static VOID DrawAnnunciator_shim(UINT nId, BOOL bSet, BOOL bLit, DWORD dwColor) 
  * shows the LCD dots, and there is no HP-IL video device to notify. */
 BOOL ScaleLcdShown(void) { return TRUE; }
 void HpilVideoLcdChanged(void) { }
+/* The resizable window of the Windows program (SCALEWIN.C); the Android app has none either. */
+BOOL ScaleIsActive(void) { return FALSE; }
+void ScaleResizeWindow(void) { }
+void AdjustScaleWindowRect(LPRECT rect, DWORD style, BOOL menu) { }
+void ScaleUpdateWindowStyle(void) { }
+BOOL ScaleRefreshMaximized(void) { return FALSE; }
+BOOL IntersectRect(RECT *out, const RECT *a, const RECT *b) { *out = *a; return TRUE; }
 
 #include "display_gen.c"                /* the real display.c, shimmed */
 

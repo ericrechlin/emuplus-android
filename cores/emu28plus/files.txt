@@ -19,6 +19,7 @@ display.c	DISPLAY.C
 dispnum.c	DISPNUM.C
 disrpl.c	DISRPL.C
 disrpl.h	DISRPL.H
+document.c	DOCUMENT.C
 engine.c	ENGINE.C
 face.c	FACE.C
 face/VENDOR.md	face/VENDOR.md
@@ -72,4 +73,3 @@ third_party/stb/stb_truetype.h	third_party/stb/stb_truetype.h
 timer.c	TIMER.C
 types.h	TYPES.H
 udp.c	UDP.C
-document.c	DOCUMENT.C

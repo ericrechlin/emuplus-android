@@ -24,10 +24,10 @@
 #include <time.h>
 #include <android/bitmap.h>
 
-#include "core/pch.h"
-#include "core/Emu71.h"
-#include "core/kml.h"
-#include "core/scalewin.h"
+#include "pch.h"
+#include "Emu71.h"
+#include "kml.h"
+#include "scalewin.h"
 #include "FACEWIN.H"
 #include "FACE.H"
 #include "face/face_raster.h"
@@ -407,7 +407,7 @@ BOOL AndroidTerminalPaint(HDC target, INT dx, INT dy)
 //#
 //################
 
-int TerminalHintAt(int x, int y)
+int ScaleTerminalHintAt(int x, int y)
 {
 	int hit = 0;
 
@@ -429,7 +429,7 @@ int TerminalHintAt(int x, int y)
 	return hit;
 }
 
-void TerminalHintPress(int hint)
+void ScaleTerminalHintPress(int hint)
 {
 	EnterCriticalSection(&csGDILock);
 	if (terminalShown && sFrame.face) sFrame.face->hintPressed = hint;
@@ -475,7 +475,7 @@ void AndroidTerminalReleaseKeys(void)
 	{
 		KmlTerminalKey(terminalHintButton,FALSE);
 		terminalHintButton = 0;
-		TerminalHintPress(0);
+		ScaleTerminalHintPress(0);
 	}
 }
 
@@ -484,7 +484,7 @@ BOOL AndroidTerminalHintDown(int hint)
 {
 	if (terminalHintButton || hint < 1 || hint > 12) return FALSE;
 	terminalHintButton = PressKey(TerminalDosKey(TERMINAL_KEY_F1 + hint - 1,FALSE,FALSE));
-	TerminalHintPress(hint);
+	ScaleTerminalHintPress(hint);
 	return TRUE;
 }
 
@@ -494,7 +494,7 @@ BOOL AndroidTerminalHintUp(void)
 
 	if (!button) return FALSE;
 	terminalHintButton = 0;
-	TerminalHintPress(0);
+	ScaleTerminalHintPress(0);
 	KmlTerminalKey(button,FALSE);
 	return TRUE;
 }
@@ -879,7 +879,7 @@ JNI(void,releaseKeys)(JNIEnv *env, jclass cls)
 
 JNI(jint,hintAt)(JNIEnv *env, jclass cls, jint x, jint y)
 {
-	return TerminalHintAt(x + nBackgroundX,y + nBackgroundY);
+	return ScaleTerminalHintAt(x + nBackgroundX,y + nBackgroundY);
 }
 
 JNI(jboolean,hintDown)(JNIEnv *env, jclass cls, jint hint)

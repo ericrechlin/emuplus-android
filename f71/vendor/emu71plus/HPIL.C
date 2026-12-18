@@ -15,6 +15,9 @@
 #include "hpil.h"
 #include "HPILVID.H"
 #include "HPILDISK.H"
+#ifdef __ANDROID__
+#include "android-hpil.h"
+#endif
 
 // #define DEBUG_ILIO						// switch for HPIL I/O debug purpose
 
@@ -118,6 +121,9 @@ static VOID CreateHpilThread(PHPILMEM pMem)
 	bDisplayDevice = bDisplayGivenUp = FALSE;	// the calculator starts with its own display device
 	HpilVideoInit();						// the video device of the loop inside Emu71+ (HPILVID.C)
 	HpilDiskInit();							// internal HP-IL disc drives (HPILDISK.C)
+#ifdef __ANDROID__
+	HpilDoslinkInit();						// DOSLINK on the loop (android-doslink.cpp)
+#endif
 	InitializeCriticalSection(&pMem->csLock);
 	InitializeCriticalSection(&pMem->csStatus);
 	InitializeCriticalSection(&pMem->csBuffer);
@@ -188,6 +194,9 @@ static VOID DestroyHpilThread(PHPILMEM pMem)
 	SetEvent(pMem->hOutGetEvent);
 	TcpCloseSvr(&pMem->sTcp);				// close TCP/IP server
 	HpilDiskShutdown();						// commit drive journals and close images (HPILDISK.C)
+#ifdef __ANDROID__
+	HpilDoslinkShutdown();					// close the streams of DOSLINK
+#endif
 	if (pMem->hIoEvent)
 	{
 		CloseHandle(pMem->hIoEvent);		// close I/O event

@@ -19,7 +19,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "core/pch.h"
+#include "pch.h"
 #include "win32-layer.h"
 
 extern JNIEnv *getJNIEnvironment(void);

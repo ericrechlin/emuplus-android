@@ -260,8 +260,13 @@ extern VOID      ResetPortData(PPORTDATA *ppsData);
 extern VOID      ResetDocument(VOID);
 extern BOOL      EnsureTerminalHpil(VOID);
 extern BOOL      NewDocument(VOID);
+#ifdef __ANDROID__
+extern BOOL      OpenDocument(LPCTSTR szFilename, HANDLE hFile);
+extern BOOL      SaveDocumentToHandle(HANDLE hFile);
+#else
 extern BOOL      OpenDocument(LPCTSTR szFilename);
 extern BOOL      SaveDocument(VOID);
+#endif
 extern BOOL      SaveDocumentAs(LPCTSTR szFilename);
 extern BOOL      SaveBackup(VOID);
 extern BOOL      RestoreBackup(VOID);

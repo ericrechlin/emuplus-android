@@ -6,11 +6,11 @@
  *   Copyright (C) 2010 Christoph Gieﬂelink
  *
  */
-#include "core/pch.h"
-#include "core/resource.h"
-#include "core/Emu71.h"
-#include "core/ops.h"
-#include "core/io.h"
+#include "pch.h"
+#include "resource.h"
+#include "Emu71.h"
+#include "ops.h"
+#include "io.h"
 
 #include "android-portcfg.h"
 

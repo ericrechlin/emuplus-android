@@ -12,13 +12,13 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
-#include "core/pch.h"
-#include "core/resource.h"
+#include "pch.h"
+#include "resource.h"
 #include "emu.h"
-#include "core/io.h"
-#include "core/kml.h"
-#include "core/scalewin.h"
-#include "core/debugger.h"
+#include "io.h"
+#include "kml.h"
+#include "scalewin.h"
+#include "debugger.h"
 #include "win32-layer.h"
 #include "android-hpil.h"
 
@@ -302,7 +302,7 @@ static LRESULT OnLButtonDown(UINT nFlags, WORD x, WORD y)
 	if (AndroidTerminalHintHeld()) return 0;
 	if (nState == SM_RUN) {
 		// a key hint of the Large Screen sends the function key of its column
-		if (AndroidTerminalHintDown(TerminalHintAt(x + nBackgroundX, y + nBackgroundY))) {
+		if (AndroidTerminalHintDown(ScaleTerminalHintAt(x + nBackgroundX, y + nBackgroundY))) {
 			performHapticFeedback();
 			return 1;
 		}

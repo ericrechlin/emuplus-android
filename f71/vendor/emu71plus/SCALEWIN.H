@@ -29,7 +29,7 @@ BOOL ScaleLcdShown(void);						// FALSE: the window shows the HP-IL video device
 // (FACEWIN.C). HPILVID.C keeps the screen; the frame of the face draws it
 // (FACE.C) from the copy SCALEWIN.C keeps
 #define WM_SCALE_VIDEO	(WM_APP + 48)		// HPILVID.C posts it: the screen changed
-#ifdef _WIN32
+#if defined _WIN32 || defined __ANDROID__
 void ScaleTerminalMenu(HMENU menu);
 BOOL ScaleTerminalCommand(UINT id);
 BOOL ScaleTerminalDosKeyboard(void);

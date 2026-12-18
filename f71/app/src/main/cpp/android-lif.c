@@ -9,12 +9,12 @@
 #define LIFLOG(...) __android_log_print(ANDROID_LOG_INFO,"Emu71LifNative",__VA_ARGS__)
 #include <stdlib.h>
 #include <string.h>
-#include "core/pch.h"
+#include "pch.h"
 #include "emu.h"
-#include "core/ops.h"
-#include "core/Opcodes.h"
-#include "core/io.h"
-#include "core/debugger.h"
+#include "ops.h"
+#include "Opcodes.h"
+#include "io.h"
+#include "debugger.h"
 #include "lif71.h"
 
 #define MAINST 0x2f558

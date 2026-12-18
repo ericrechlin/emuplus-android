@@ -91,6 +91,13 @@ typedef struct
 
 static BOOL bLoading = FALSE;				// a load is on its way: no second one
 static BOOL bCancelLoad = FALSE;			// Cancel in the dialog of a text: stop behind the line on its way
+#ifdef __ANDROID__
+// the Cancel of the dialog of a text on its way (Java side): the line on its way still goes in
+VOID AndroidLoadCancel(VOID)
+{
+	bCancelLoad = TRUE;
+}
+#endif
 static HWND hProgress = NULL;				// that dialog
 static CHAR szProgressName[HP71_NAME + 1];	// the file its lines go into
 static UINT nProgressLines = 0;				// how many it has

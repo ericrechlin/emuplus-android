@@ -56,3 +56,19 @@ extern BOOL DeleteFile(LPCSTR path);
 #define MOVEFILE_WRITE_THROUGH 8
 extern BOOL MoveFileEx(LPCSTR from, LPCSTR to, DWORD flags);
 #define _ttoi atoi
+
+// Types the resizable-window header of the emu71plus core (SCALEWIN.H) names
+typedef struct tagSIZE { LONG cx; LONG cy; } SIZE, *PSIZE, *LPSIZE;
+typedef struct tagMINMAXINFO { POINT ptReserved; POINT ptMaxSize; POINT ptMaxPosition; POINT ptMinTrackSize; POINT ptMaxTrackSize; } MINMAXINFO, *PMINMAXINFO, *LPMINMAXINFO;
+extern BOOL EqualRect(const RECT *a, const RECT *b);
+extern BOOL IntersectRect(RECT *out, const RECT *a, const RECT *b);
+
+// More Windows names the emu71plus core (KML.C) uses; the chooser dialog of the
+// script is answered by the app's own list (DialogBoxParam), not run
+#define FILE_APPEND_DATA 4
+#define OPEN_ALWAYS 4
+#define DWLP_USER 16
+#define CB_GETCOUNT 0x146
+#define SetWindowLongPtr(w,i,v) ((LONG_PTR)0)
+#define lstrlenA lstrlen
+extern DWORD GetModuleFileName(HINSTANCE module, LPTSTR path, DWORD n);

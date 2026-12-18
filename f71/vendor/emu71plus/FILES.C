@@ -63,6 +63,39 @@ static CONST BYTE bySignature[] = "Emu71 Document\xFE";
 static CONST BYTE byScreenTag[] = "Emu71+ Screen\x01";
 static HANDLE hCurrentFile = NULL;
 
+#ifdef __ANDROID__
+// Android: the document is saved into a file of a document provider, and a write
+// that fails (or is short), or a seek or a cut that fails, must fail the save: the
+// app then keeps the file it had. All writes, seeks and cuts of this file go through these.
+static BOOL bWriteFailed = FALSE;
+static BOOL WriteChecked(HANDLE hFile,LPCVOID lpBuffer,DWORD nBytes,LPDWORD lpWritten,LPOVERLAPPED lpOverlapped)
+{
+	DWORD dwWritten = 0;
+	BOOL  bOk = WriteFile(hFile,lpBuffer,nBytes,&dwWritten,lpOverlapped) && dwWritten == nBytes;
+
+	if (lpWritten) *lpWritten = dwWritten;
+	if (!bOk) bWriteFailed = TRUE;
+	return bOk;
+}
+static DWORD SetFilePointerChecked(HANDLE hFile,LONG lDistance,PLONG lpHigh,DWORD dwMethod)
+{
+	DWORD dwPosition = SetFilePointer(hFile,lDistance,lpHigh,dwMethod);
+
+	if (dwPosition == INVALID_SET_FILE_POINTER) bWriteFailed = TRUE;
+	return dwPosition;
+}
+static BOOL SetEndOfFileChecked(HANDLE hFile)
+{
+	BOOL bOk = SetEndOfFile(hFile);
+
+	if (!bOk) bWriteFailed = TRUE;
+	return bOk;
+}
+#define WriteFile WriteChecked
+#define SetFilePointer SetFilePointerChecked
+#define SetEndOfFile SetEndOfFileChecked
+#endif
+
 static CHIPSET   BackupChipset;
 static PPORTDATA psExtPortDataBackup[NOEXTPORTS]; // port data
 
@@ -208,6 +241,21 @@ BOOL MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize)
 
 	// get file size
 	dwFileSize = GetFileSize(hFile, NULL);
+#ifdef __ANDROID__
+	// A failed read may also arrive as (DWORD)-1 from the file shim, and a file of a
+	// document provider can be cut short: every read is checked
+	if (dwFileSize == INVALID_FILE_SIZE || dwFileSize < sizeof(qwData) ||
+		!ReadFile(hFile,&qwData,sizeof(qwData),&dwRead,NULL) || dwRead != sizeof(qwData))
+	{
+		CloseHandle(hFile);
+		return FALSE;
+	}
+	if ((qwData & CLL(0xF0F0F0F0F0F0F0F0)) != 0 && dwFileSize > MAXDWORD / 2)
+	{
+		CloseHandle(hFile);
+		return FALSE;
+	}
+#else
 	if (dwFileSize == INVALID_FILE_SIZE && GetLastError() != NO_ERROR)
 	{
 		CloseHandle(hFile);
@@ -221,6 +269,7 @@ BOOL MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize)
 		CloseHandle(hFile);
 		return FALSE;
 	}
+#endif
 
 	*pdwFileSize = dwFileSize;				// calculate image buffer size
 	if ((qwData & CLL(0xF0F0F0F0F0F0F0F0)) != 0) // packed image ->
@@ -239,8 +288,21 @@ BOOL MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize)
 		*((QWORD *)(*ppbyData)) = qwData;	// save first 8 bytes
 
 		// load rest of file content
+#ifdef __ANDROID__
+		if (dwFileSize > sizeof(qwData) &&
+			(!ReadFile(hFile,&(*ppbyData)[sizeof(qwData)],dwFileSize - sizeof(qwData),&dwRead,NULL) ||
+			 dwRead != dwFileSize - sizeof(qwData)))
+		{
+			free(*ppbyData);
+			*ppbyData = NULL;
+			*pdwFileSize = 0;
+			CloseHandle(hFile);
+			return FALSE;
+		}
+#else
 		ReadFile(hFile,&(*ppbyData)[sizeof(qwData)],dwFileSize - sizeof(qwData),&dwRead,NULL);
 		_ASSERT(dwFileSize - sizeof(qwData) == dwRead);
+#endif
 
 		if (*pdwFileSize != dwFileSize)		// packed ROM image
 		{
@@ -774,11 +836,19 @@ static VOID LoadScreenState(HANDLE hFile)
 	return;
 }
 
+#ifdef __ANDROID__
+// Android: the app has opened the document (a file descriptor of the document
+// provider) and passes it in; the core does not keep it (hCurrentFile stays NULL)
+BOOL OpenDocument(LPCTSTR szFilename, HANDLE hFile)
+#else
 BOOL OpenDocument(LPCTSTR szFilename)
+#endif
 {
 	#define CHECKAREA(s,e) (offsetof(CHIPSET,e)-offsetof(CHIPSET,s)+sizeof(((CHIPSET *)NULL)->e))
 
+#ifndef __ANDROID__
 	HANDLE hFile = INVALID_HANDLE_VALUE;
+#endif
 	DWORD  lBytesRead,lSizeofChipset,dwLength;
 	BYTE   byFileSignature[sizeof(bySignature)];
 	UINT   i;
@@ -793,12 +863,14 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	SaveBackup();
 	ResetDocument();
 
+#ifndef __ANDROID__
 	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)
 	{
 		AbortMessage(_T("This file is missing or already loaded in another instance of Emu71+."));
 		goto restore;
 	}
+#endif
 
 	// Read and Compare Emu71 1.0 format signature
 	ReadFile(hFile, byFileSignature, sizeof(byFileSignature), &lBytesRead, NULL);
@@ -1141,8 +1213,10 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	LoadScreenState(hFile);					// what the Large Screen showed
 
 	lstrcpy(szCurrentFilename, szFilename);
+#ifndef __ANDROID__
 	_ASSERT(hCurrentFile == NULL);
 	hCurrentFile = hFile;
+#endif
 	#if defined _USRDLL						// DLL version
 		// notify main proc about current document file
 		if (pEmuDocumentNotify) pEmuDocumentNotify(szCurrentFilename);
@@ -1154,8 +1228,10 @@ BOOL OpenDocument(LPCTSTR szFilename)
 read_err:
 	AbortMessage(_T("This file must be truncated, and cannot be loaded."));
 restore:
+#ifndef __ANDROID__
 	if (INVALID_HANDLE_VALUE != hFile)		// close if valid handle
 		CloseHandle(hFile);
+#endif
 
 	// reset external port data
 	for (i = 0; i < ARRAYSIZEOF(psExtPortData); ++i)
@@ -1169,7 +1245,13 @@ restore:
 	#undef CHECKAREA
 }
 
+#ifdef __ANDROID__
+// Android: the app saves into the file descriptor it opened for the document
+// (the parameter shadows the file the Windows program keeps open)
+BOOL SaveDocumentToHandle(HANDLE hCurrentFile)
+#else
 BOOL SaveDocument(VOID)
+#endif
 {
 	PORTPLUG        sExtPlugInfo;			// port plugged info
 	PPORTDATA       psData;
@@ -1188,7 +1270,12 @@ BOOL SaveDocument(VOID)
 	Chipset.nPosX = (SWORD) wndpl.rcNormalPosition.left;
 	Chipset.nPosY = (SWORD) wndpl.rcNormalPosition.top;
 
+#ifdef __ANDROID__
+	bWriteFailed = FALSE;
+	if (SetFilePointer(hCurrentFile,0,NULL,FILE_BEGIN) == INVALID_SET_FILE_POINTER) return FALSE;
+#else
 	SetFilePointer(hCurrentFile,0,NULL,FILE_BEGIN);
+#endif
 
 	if (!WriteFile(hCurrentFile, bySignature, sizeof(bySignature), &lBytesWritten, NULL))
 	{
@@ -1248,6 +1335,9 @@ BOOL SaveDocument(VOID)
 
 		// allocate the module type buffer
 		pbyPlugData = (LPBYTE) malloc(dwModules);
+#ifdef __ANDROID__
+		if (pbyPlugData == NULL) return FALSE;
+#endif
 
 		// build port plug info structure body
 		for (nLength = 0, i = 0; i < ARRAYSIZEOF(psExtPortData); ++i)
@@ -1359,12 +1449,21 @@ BOOL SaveDocument(VOID)
 	}
 
 	dwBreakpoints = SetFilePointer(hCurrentFile,0,NULL,FILE_CURRENT);
+#ifdef __ANDROID__
+	if (!SaveBreakpointList(hCurrentFile)) bWriteFailed = TRUE; // save debugger breakpoint list
+#else
 	SaveBreakpointList(hCurrentFile);		// save debugger breakpoint list
+#endif
 	SaveScreenState(hCurrentFile,dwBreakpoints); // what the Large Screen shows
 	SetEndOfFile(hCurrentFile);				// cut the rest
+#ifdef __ANDROID__
+	return !bWriteFailed;
+#else
 	return TRUE;
+#endif
 }
 
+#ifndef __ANDROID__
 BOOL SaveDocumentAs(LPCTSTR szFilename)
 {
 	HANDLE hFile;
@@ -1389,6 +1488,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
 	SetWindowPathTitle(szCurrentFilename);	// update window title line
 	return SaveDocument();					// save current content
 }
+#endif
 
 
 
@@ -1515,6 +1615,7 @@ BOOL RestoreBackup(VOID)
 	}
 	lstrcpy(szCurrentKml, szBackupKml);
 	lstrcpy(szCurrentFilename, szBackupFilename);
+#ifndef __ANDROID__
 	if (szCurrentFilename[0])
 	{
 		hCurrentFile = CreateFile(szCurrentFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
@@ -1524,6 +1625,7 @@ BOOL RestoreBackup(VOID)
 			szCurrentFilename[0] = 0;
 		}
 	}
+#endif
 	CopyMemory(&Chipset, &BackupChipset, sizeof(Chipset));
 
 	for (i = 0; bSucc && i < ARRAYSIZEOF(psExtPortData); ++i)

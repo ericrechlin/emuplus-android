@@ -33,6 +33,10 @@ extern VOID    NotifyDebugger(INT nType);
 extern VOID    DisableDebugger(VOID);
 extern LRESULT OnToolDebug(VOID);
 extern VOID    LoadBreakpointList(HANDLE hFile);
+#ifdef __ANDROID__
+extern BOOL    SaveBreakpointList(HANDLE hFile);	// FALSE: a write failed
+#else
 extern VOID    SaveBreakpointList(HANDLE hFile);
+#endif
 extern VOID    CreateBackupBreakpointList(VOID);
 extern VOID    RestoreBackupBreakpointList(VOID);

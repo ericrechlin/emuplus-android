@@ -1,0 +1,104 @@
+diff --git a/TCPIP.C b/TCPIP.C
+index ae00a12..7eb543d 100644
+--- a/TCPIP.C
++++ b/TCPIP.C
+@@ -12,6 +12,9 @@
+ #include "hpil.h"
+ #include "HPILVID.H"
+ #include "HPILDISK.H"
++#ifdef __ANDROID__
++#include "android-hpil.h"
++#endif
+ 
+ // #define DEBUG_TCPIP
+ 
+@@ -35,6 +38,18 @@ static __inline VOID SetNonBlockedIO(SOCKET s, unsigned long flag)
+ 	return;
+ }
+ 
++#ifdef __ANDROID__
++/* Writable readiness also reports a failed asynchronous connect on POSIX.
++ * Check the pending socket error before treating the connection as usable. */
++static BOOL TcpConnected(SOCKET socket)
++{
++	int error = 0;
++	socklen_t length = sizeof(error);
++
++	return getsockopt(socket,SOL_SOCKET,SO_ERROR,(char *) &error,&length) == 0 && error == 0;
++}
++#endif
++
+ #define TCP_RETRY_MS 250U
+ 
+ static BOOL TcpConnectFailed(PTCPIP p)
+@@ -61,6 +76,9 @@ static BOOL TcpConnect(PTCPIP p, const struct sockaddr *address, int length, BOO
+ 		FD_SET(p->sClient,&failed);
+ 		if (select(0,NULL,&ready,&failed,&timeout) <= 0 || !FD_ISSET(p->sClient,&ready))
+ 			return FALSE;
++#ifdef __ANDROID__
++		if (!TcpConnected(p->sClient)) return FALSE;
++#endif
+ 	}
+ 	if (nonblocking) SetNonBlockedIO(p->sClient,0U);
+ 	return TRUE;
+@@ -164,6 +182,24 @@ static BOOL TcpSendFrame(PTCPIP p, WORD wFrame)
+ 
+ 	wFrame = htons(wFrame);					// change frame to network (big-endian) byte order
+ 
++#ifdef __ANDROID__
++	if (p->sClient != INVALID_SOCKET)
++	{
++		/* The controller's return-frame timeout starts only after sending.
++		 * Bound a blocking write too when the next device stops reading. */
++		struct timeval timeout;
++		DWORD milliseconds = p->dwLoopTimeout ? p->dwLoopTimeout : 500;
++		timeout.tv_sec = milliseconds / 1000;
++		timeout.tv_usec = (milliseconds % 1000) * 1000;
++		if (setsockopt(p->sClient,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof(timeout)) != 0)
++		{
++			closesocket(p->sClient);
++			p->sClient = SOCKET_ERROR;
++			return TRUE;
++		}
++	}
++#endif
++
+ 	do
+ 	{
+ 		bErr = FALSE;
+@@ -176,8 +212,15 @@ static BOOL TcpSendFrame(PTCPIP p, WORD wFrame)
+ 		while (nActTransmitLength > 0)
+ 		{
+ 			// transmit
++#ifdef __ANDROID__
++			/* Winsock has no SIGPIPE. Android must suppress it per send;
++			 * do not change the process-wide signal disposition. */
++			nRet = send(p->sClient, &((const char *) &wFrame)[nIndex], nActTransmitLength, MSG_NOSIGNAL);
++			if (nRet <= 0)
++#else
+ 			nRet = send(p->sClient, &((const char *) &wFrame)[nIndex], nActTransmitLength, 0);
+ 			if (nRet == SOCKET_ERROR)
++#endif
+ 			{
+ 				bErr = TRUE;				// send() failed
+ 				++uTry;						// incr. for retry
+@@ -582,6 +625,9 @@ static const InternalHpilDevice internalDevices[] = {
+ 	{ HpilVideoFrame, HpilVideoGetOrder },
+ 	{ HpilDiskFrame1, Hdrive1Position },
+ 	{ HpilDiskFrame2, Hdrive2Position },
++#ifdef __ANDROID__
++	{ HpilDoslinkFrame, HpilDoslinkPosition },
++#endif
+ };
+ 
+ WORD HpilController(PTCPIP p, WORD wFrame)
+@@ -605,6 +651,9 @@ WORD HpilController(PTCPIP p, WORD wFrame)
+ 		ResetEvent(p->hSvrEvent);
+ 		p->bOriginClient = TRUE;
+ 		sent = (TcpSendFrame(p,wFrame) == FALSE);
++#ifdef __ANDROID__
++		if (!sent) p->bOriginClient = FALSE;		// including a failed send
++#endif
+ 	}
+ 
+ 	if (sent)

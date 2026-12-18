@@ -1,9 +1,0 @@
-# Every published release: tag, main app versionCode, Photo Faceplates versionCode ("-" if not published).
-# Append a line after each release; tools/check_version.py reads it.
-# Beta 3 reused beta 2's versionCode (fixed by version.properties and this check).
-plus-1.33.2.0-android1	1330200	1330200
-plus-1.33.3.0-android2	1330301	1330301
-plus-1.33.3.0-android3	1330301	-
-plus-1.33.3.0-android4	1330302	1330302
-plus-1.33.3.3-android5	1330303	-
-plus-1.33.0.0-preview4	1330000004	1330000004

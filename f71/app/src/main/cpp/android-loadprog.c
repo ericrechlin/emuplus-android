@@ -20,8 +20,8 @@
 #include <jni.h>
 #include <pthread.h>
 
-#include "core/pch.h"
-#include "core/Emu71.h"
+#include "pch.h"
+#include "Emu71.h"
 #include "LOADPROG.H"
 #include "HPILDISK.H"
 #include "LIF.H"

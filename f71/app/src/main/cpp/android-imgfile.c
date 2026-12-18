@@ -24,7 +24,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "core/pch.h"
+#include "pch.h"
 #include "IMGFILE.H"
 
 static int Denied(int error)

@@ -1,6 +1,6 @@
 #define _BSD_SOURCE
-#include "core/pch.h"
-#include "core/Emu71.h"
+#include "pch.h"
+#include "Emu71.h"
 #include <android/log.h>
 #include <limits.h>
 
@@ -33,12 +33,3 @@ FILE *android_face_open(const char *path, const char *mode) {
     return stream;
 }
 
-void KmlTrace(const char *stage) {
-    __android_log_print(ANDROID_LOG_DEBUG, "Emu71+", "%s", stage);
-}
-
-void ScaleSkinSettingsKey(LPCTSTR filename, LPTSTR key) {
-    unsigned hash = 2166136261u;
-    while (*filename) hash = (hash ^ (unsigned char)*filename++) * 16777619u;
-    snprintf(key, 16, "%08x", hash);
-}

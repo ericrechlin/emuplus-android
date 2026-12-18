@@ -48,3 +48,11 @@ BOOL AndroidTerminalHintHeld(VOID);
 INT AndroidTerminalScale(VOID);					// facewin-plus.c: the scale of the picture
 
 #endif // ANDROID_HPIL_H
+
+// The Large Screen entry points of SCALEWIN.H that the Windows build only declares under _WIN32
+#ifndef _WIN32
+extern int ScaleTerminalHintAt(int x, int y);		// 1..12 over a key hint of the strip, else 0
+extern void ScaleTerminalHintPress(int hint);		// 0: no hint is pressed
+extern HBITMAP ScaleTerminalCopyBitmap(void);
+extern UINT ScaleTerminalText(LPSTR szText, UINT nSize);
+#endif

@@ -12,6 +12,13 @@
 
 DWORD dwKeyMinDelay = 50;					// minimum time for key hold in ms
 
+#ifdef __ANDROID__
+// Android: the text typed with the keyboard of the phone (IME) is sent key by key
+__thread BOOL bSyntheticKeyTap=FALSE;
+__thread BOOL bSyntheticKeyFailed=FALSE;
+__thread DWORD dwSyntheticKeyStarted;
+#endif
+
 // Plus: with Authentic Calculator Speed the calculator is slow, and a
 // key held a fixed time can come and go between two reads of its keyboard:
 // letters were lost, and a key typed twice ran together into one. So a key
@@ -206,5 +213,25 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
 	KeyboardWatch(out,in);
 	ScanKeyboard(FALSE,FALSE);				// update Chipset.in register by 1ms keyboard poll
 	KeyboardHold(bPress);					// hold key state for a definite time
+#ifdef __ANDROID__
+	if (bSyntheticKeyTap && !(in & 0x8000)) {
+		// HP-71 IDS KEYSCN stores the scanned matrix at KEYSAV. Let ROM
+		// finish debounce before the next IME edge; physical input is unchanged.
+		for (;;) {
+			BOOL seen=TRUE;
+			UINT col;
+			for (col=0; col<14; ++col) if (in & (1u<<col)) {
+				BYTE saved; Npeek(&saved,0x2f46f-col,1);
+				if (!!(saved & (1u<<out)) != !!bPress) seen=FALSE;
+			}
+			if (seen) break;
+			if (nState!=SM_RUN || timeGetTime()-dwSyntheticKeyStarted>=750) {
+				bSyntheticKeyFailed=TRUE;
+				break;
+			}
+			Sleep(1);
+		}
+	}
+#endif
 	return;
 }

@@ -21,10 +21,10 @@
 #include <stdatomic.h>
 #include <pthread.h>
 
-#include "core/pch.h"
-#include "core/Emu71.h"
-#include "core/hpil.h"
-#include "core/scalewin.h"
+#include "pch.h"
+#include "Emu71.h"
+#include "hpil.h"
+#include "scalewin.h"
 #include "android-hpil.h"
 #include "ilvideo/video.h"
 

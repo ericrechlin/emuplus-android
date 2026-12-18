@@ -20,12 +20,12 @@
 #include <android/bitmap.h>
 #include <malloc.h>
 
-#include "core/pch.h"
+#include "pch.h"
 #include "emu.h"
-#include "core/io.h"
-#include "core/kml.h"
-#include "core/hpil.h"
-#include "core/ops.h"
+#include "io.h"
+#include "kml.h"
+#include "hpil.h"
+#include "ops.h"
 #include "win32-layer.h"
 #include "android-portcfg.h"
 #include "lif71.h"

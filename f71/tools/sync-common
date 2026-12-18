@@ -1,3 +1,0 @@
-#!/bin/sh
-# The shared Android layer is vendored at common/; see common/README.md.
-exec python3 -I "$(dirname "$0")/../common/tools/sync-common" "$@"

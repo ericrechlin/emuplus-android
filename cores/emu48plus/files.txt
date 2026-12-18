@@ -65,6 +65,7 @@ SNDDEF.H	SNDDEF.H
 SNDENUM.C	SNDENUM.C
 SOUND.C	SOUND.C
 STACK.C	STACK.C
+STATEIO.H	STATEIO.H
 SYMBFILE.C	SYMBFILE.C
 TIMER.C	TIMER.C
 TYPES.H	TYPES.H
@@ -86,4 +87,3 @@ face/vendor.sh	face/vendor.sh
 gpl.txt	gpl.txt
 third_party/stb/README.md	third_party/stb/README.md
 third_party/stb/stb_truetype.h	third_party/stb/stb_truetype.h
-STATEIO.H	STATEIO.H

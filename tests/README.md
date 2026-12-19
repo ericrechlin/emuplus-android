@@ -1,0 +1,55 @@
+# Tests
+
+| Where | What | How |
+|---|---|---|
+| `tools/check.sh --quick` | the cores, fonts, host tests of every calculator | no phone needed |
+| `tools/check.sh` | also the JVM unit tests | no phone needed |
+| `tools/check.sh --full` | also the release build, the 16 KB page check and the build-folder check of the APK | no phone needed |
+| `tools/device-tests` | the instrumented tests, on a phone or emulator | below |
+
+## Device tests
+
+```
+tools/build-device-tests f28 DIR          # once per calculator (f28, f42, f48, f71)
+tools/device-tests --routine --apks DIR --out NEWDIR [--serial SERIAL]
+tools/device-tests --release --apks DIR --out NEWDIR
+```
+
+`--out` must be a new or empty folder. The device must be running and awake. Each scenario writes its
+instrument output and its logcat there, and `summary.tsv` has one line per scenario.
+
+**Routine** (for every day, about 40% shorter than the release set):
+
+| Scenario | f28 | f42 | f48 | f71 |
+|---|---|---|---|---|
+| Save As and reload | yes | yes | yes | yes |
+| Gesture traces | short pass | short pass | all 193 | all 193 |
+| Frames, dark | yes | yes | yes | yes |
+| Frames, light | | | | yes |
+| Typing, face switch | yes | yes | yes | yes |
+| Rotate, lifecycle | | | yes | yes |
+| Port 2 card file | | | yes | |
+| The 71's own device tests (modules, LIF, HP-IL, ports, save failures, zoom, insets) | | | | yes |
+
+The short pass of the traces is the groups `sloppy-tap-10`, `sloppy-tap-30`, `double-press-15`,
+`two-thumbs-quick`, `two-thumbs-hold`, `near-miss-15`, `zoom`, `drawer`, `pan` and `overlay`: the
+gesture code is shared by the four calculators and the 71 and 48 run all of it. Rotate and lifecycle are the
+activity code, which is the same for all four. The timing measurement is not in the routine set.
+
+**Release**: everything of the routine set on all four calculators, plus all 193 traces, the light frames
+and the timing measurement on every calculator. Run it before any release build and say so in the report.
+
+### Retries
+
+A scenario that stops with "Could not launch intent" (the device was too busy to start the app in time)
+runs once more. Nothing else is retried: an assertion, a bad frame or a failed trace counts the first time.
+The summary lists three things separately: scenarios that passed only after a retry, scenarios that could
+not start even after it (nothing was judged), and failures, each with the machine load at every attempt.
+
+Exit status: 0 all passed, 1 a failure, 2 no failure but a scenario that could not start.
+
+### What stays on the host
+
+State saving without a device (`f71/tools/test_state_save_failures.py`), the cores, the native tests and the
+shared layer run in `tools/check.sh`. The one device test of saving to real provider storage
+(`SaveFailureTest`) stays in both sets.

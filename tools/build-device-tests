@@ -1,0 +1,19 @@
+#!/bin/sh
+# The test build of one calculator for tools/device-tests:
+#
+#   tools/build-device-tests f28|f42|f48|f71 DIR     writes DIR/FAMILY/app.apk and DIR/FAMILY/test.apk
+#
+# A test build holds that one calculator in the app's own process (-PtestFamily), so the
+# instrumented tests can start it directly. Set ANDROID_HOME (the Android SDK).
+set -eu
+cd "$(dirname "$0")/.."
+case "${1-}" in f28|f42|f48|f71) ;; *) echo 'usage: tools/build-device-tests f28|f42|f48|f71 DIR' >&2; exit 2 ;; esac
+[ -n "${2-}" ] || { echo 'usage: tools/build-device-tests f28|f42|f48|f71 DIR' >&2; exit 2; }
+family=$1; dir=$2/$family
+run() { if [ -n "${BUILD_LOCK-}" ]; then flock "$BUILD_LOCK" "$@"; else "$@"; fi; }
+run ./gradlew --no-configuration-cache --max-workers="${HPSLOT_J:-2}" -PtestFamily="$family" \
+    :app:assembleRelease :app:assembleReleaseAndroidTest
+mkdir -p "$dir"
+cp app/build/outputs/apk/release/app-release.apk "$dir/app.apk"
+cp "$(ls app/build/outputs/apk/androidTest/release/*.apk | head -1)" "$dir/test.apk"
+echo "built $dir"

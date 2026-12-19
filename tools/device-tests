@@ -1,0 +1,134 @@
+#!/bin/bash
+# The device tests of the one app, on a phone or emulator that is already running.
+#
+#   tools/device-tests [--routine | --release] --apks DIR --out DIR [--serial SERIAL] [--families f28,f42,f48,f71]
+#
+# DIR holds one folder per calculator with the two APKs of a test build:
+#   DIR/f48/app.apk  DIR/f48/test.apk        (tools/build-device-tests f48 DIR builds them)
+#
+# --routine (the default) is the set for every day; --release is the full set on all four
+# calculators and is what runs before any release build. tests/README.md lists both.
+#
+# A scenario that stops with "Could not launch intent" (the device was too busy to start the
+# app in time) is run once more. Nothing else is retried: an assertion, a bad frame or a failed
+# trace is a failure the first time. The summary lists the retries on their own, with the load
+# of the machine at each attempt, so a retry cannot hide a real failure.
+#
+# Exit status: 0 all passed (retries are listed but do not fail), 1 at least one failure,
+# 2 no failure, but a scenario could not start even after the retry (nothing was judged).
+set -u
+mode=routine; apks=; out=; serial=${ANDROID_SERIAL:-}; families=f28,f42,f48,f71
+while [ $# -gt 0 ]; do
+    case $1 in
+        --routine) mode=routine ;;
+        --release) mode=release ;;
+        --apks) apks=$2; shift ;;
+        --out) out=$2; shift ;;
+        --serial) serial=$2; shift ;;
+        --families) families=$2; shift ;;
+        *) echo "usage: $0 [--routine | --release] --apks DIR --out DIR [--serial SERIAL] [--families LIST]" >&2; exit 64 ;;
+    esac
+    shift
+done
+[ -n "$apks" ] && [ -n "$out" ] || { echo "$0: --apks and --out are required" >&2; exit 64; }
+[ -e "$out" ] && [ -n "$(ls -A "$out" 2>/dev/null)" ] && { echo "$0: $out is not empty; give a new folder" >&2; exit 64; }
+mkdir -p "$out"
+A="adb${serial:+ -s $serial}"
+RUNNER=org.emuplus.app.test/androidx.test.runner.AndroidJUnitRunner
+GT=org.emulator.calculator.GestureTraceTest
+SUMMARY=$out/summary.tsv
+printf 'family\tscenario\tresult\tattempts\tloads\tseconds\n' > "$SUMMARY"
+
+faces_of() {
+    case $1 in
+        f28) echo real28c-adaptive.kml,real28c-adaptive-compact.kml ;;
+        f42) echo real10b-adaptive.kml,real14b-adaptive.kml,real17b-adaptive.kml ;;
+        f48) echo real38g-adaptive.kml,real39g-adaptive.kml,real40g-adaptive.kml ;;
+        f71) echo real71b-adaptive.kml,real71b-adaptive-compact.kml,real71b-adaptive-portrait.kml ;;
+    esac
+}
+# The short pass of the traces for the calculators that share their gesture code with a bigger one.
+SHORT_TRACES=sloppy-tap-10,sloppy-tap-30,double-press-15,two-thumbs-quick,two-thumbs-hold,near-miss-15,zoom,drawer,pan,overlay
+
+load() { cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo '?'; }
+
+# attempt NAME CLASS-ARGS... : one try; sets status (PASS, FAIL or LAUNCH) and secs
+attempt() {
+    local name=$1; shift
+    $A shell am force-stop org.emuplus.app >/dev/null 2>&1; sleep 2; $A logcat -c
+    $A shell am instrument -w "$@" $RUNNER > "$out/$F/$name.txt" 2>&1
+    $A logcat -d > "$out/$F/$name.log" 2>&1
+    secs=$(grep -m1 '^Time:' "$out/$F/$name.txt" | cut -d' ' -f2)
+    if grep -q 'Could not launch intent' "$out/$F/$name.txt"; then status=LAUNCH
+    elif ! grep -q '^OK (' "$out/$F/$name.txt"; then status=FAIL
+    elif grep -q 'GestureTrace: SUMMARY' "$out/$F/$name.log" &&
+         ! grep -q 'GestureTrace: SUMMARY [0-9]* traces, 0 failures' "$out/$F/$name.log"; then status=FAIL
+    else status=PASS; fi
+}
+
+# run NAME CLASS-ARGS... : the scenario, with one retry for a launch timeout only
+run() {
+    local name=$1; shift
+    local loads; loads=$(load)
+    echo "## $F $name (load $loads)"
+    attempt "$name" "$@"
+    local attempts=1 result=$status
+    if [ "$status" = LAUNCH ]; then
+        echo "   launch timeout; one retry"
+        mv "$out/$F/$name.txt" "$out/$F/$name.try1.txt"; mv "$out/$F/$name.log" "$out/$F/$name.try1.log"
+        loads="$loads,$(load)"; attempts=2
+        attempt "$name" "$@"
+        case $status in
+            PASS) result=RETRIED-PASS ;;
+            FAIL) result=FAIL ;;
+            LAUNCH) result=LAUNCH-TIMEOUT ;;
+        esac
+    fi
+    echo "   $result"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$F" "$name" "$result" "$attempts" "$loads" "${secs:-}" >> "$SUMMARY"
+}
+
+for F in ${families//,/ }; do
+    D=$apks/$F
+    [ -f "$D/app.apk" ] && [ -f "$D/test.apk" ] || { echo "$0: missing $D/app.apk or test.apk" >&2; exit 64; }
+    mkdir -p "$out/$F"
+    $A uninstall org.emuplus.app.test >/dev/null 2>&1; $A uninstall org.emuplus.app >/dev/null 2>&1
+    $A install -r "$D/app.apk" | tail -1; $A install -r "$D/test.apk" | tail -1
+    FACES=$(faces_of $F)
+    big=0; case $F in f71|f48) big=1 ;; esac
+
+    run saveload -e class org.emulator.calculator.SaveReloadTest
+    if [ $mode = release ] || [ $big = 1 ]; then
+        run traces -e class $GT#traces
+    else
+        run traces-short -e class $GT#traces -e only $SHORT_TRACES
+    fi
+    run frames-dark -e class $GT#frames -e night yes -e zoom 2 -e bursts 12
+    if [ $mode = release ] || [ $F = f71 ]; then
+        run frames-light -e class $GT#frames -e night no -e zoom 2 -e bursts 12
+    fi
+    for S in typing rotate lifecycle faces; do
+        if [ $mode = routine ] && [ $big = 0 ] && { [ $S = rotate ] || [ $S = lifecycle ]; }; then continue; fi
+        run gaps-$S -e class $GT#gaps -e scenario $S -e faces $FACES -e rounds 1
+    done
+    if [ $mode = release ]; then run timing -e class $GT#timing; fi
+    if [ $F = f48 ]; then run port2card -e class org.emulator.calculator.Port2CardTest; fi
+    if [ $F = f71 ]; then
+        for C in LifRuntimeTest HpilFirmwareTest LifUiTest PortUiTest PortConfigReopenTest SaveFailureTest \
+                 ChristophStateTest IncludedModulesTest DebuggerTest BundledAssetsTest ZoomxyInstrumentedTest \
+                 ScreenInsetsTest LargeScreenResumeTest ReviewInputTest PlusFaceplatesTest; do
+            run f71-$C -e class org.emulator.calculator.$C
+        done
+    fi
+    $A shell am force-stop org.emuplus.app >/dev/null 2>&1
+done
+
+echo
+echo "== summary ($mode, $(awk -F'\t' 'NR>1{n++; s+=$6} END{printf "%d scenarios, %.0f s of test time", n, s}' "$SUMMARY"))"
+fail=$(awk -F'\t' '$3=="FAIL"' "$SUMMARY"); launch=$(awk -F'\t' '$3=="LAUNCH-TIMEOUT"' "$SUMMARY"); retried=$(awk -F'\t' '$3=="RETRIED-PASS"' "$SUMMARY")
+[ -n "$retried" ] && { echo "-- passed only after a retry of a launch timeout (family, scenario, attempts, loads):"; echo "$retried" | cut -f1,2,4,5; }
+[ -n "$launch" ] && { echo "-- could not start, even after the retry (nothing was judged):"; echo "$launch" | cut -f1,2,5; }
+[ -n "$fail" ] && { echo "-- FAILED:"; echo "$fail" | cut -f1,2,5; }
+if [ -n "$fail" ]; then echo FAIL; exit 1; fi
+if [ -n "$launch" ]; then echo 'INCONCLUSIVE'; exit 2; fi
+echo PASS; exit 0

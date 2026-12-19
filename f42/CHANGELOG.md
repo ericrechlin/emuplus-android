@@ -10,6 +10,7 @@ All notable changes to Emu42+ for Android. The format follows [Keep a Changelog]
 - The ON legend has one style on every Adaptive faceplate: bold, and the same size relative to its key.
 
 ### Fixed
+- A blank display no longer flashes on a busy phone after a key or a face change. The display is held back for 90 ms of the calculator's own time, not of the clock, and the timer of a stopped display task waits the same way (for at most about two seconds).
 - **The side menu opens from the left edge in gesture navigation.** Android's Back gesture took an edge swipe that started within about 20 dp of the left edge and sent the app to the home screen. The middle of the left edge now belongs to the app.
 - **Sloppy touches no longer pan or zoom the faceplate.** Pinching needs a clear change in the distance between the fingers (more if both fingers are on keys). The double-tap-slide needs a still first tap, a second touch close to it and a clear slide. Panning needs a clear movement, a little more right after a key is released. A zoom starts from the current zoom with no jump. Typing with two thumbs and key presses that drift a little now leave the view alone. The movable LCD follows the same rules. Opening the side menu is unchanged.
 - Closing a calculator could hang, waiting forever for the emulation to stop, when it was not in the debugger.

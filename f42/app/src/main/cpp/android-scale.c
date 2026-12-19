@@ -28,6 +28,9 @@ static struct { BOOL set, lit; DWORD color; } annState[ARRAYSIZEOF(pAnnunciator)
 static int viewWidth, viewHeight;
 static BOOL dirty;
 static LcdHold lcdHold;
+static DWORD lcdCycles;                    // Chipset.cycles at the last tick
+static DWORD lcdArmCycles;                 // Chipset.cycles when the timer of a stopped display task was set
+static int lcdRearms;
 static BOOL lcdStopped;                    // the call that follows comes from the stopped display task
 static BOOL lcdForce;                      // the hold ran out: take the display as it is
 static UINT lcdHoldTimer;
@@ -190,6 +193,13 @@ VOID ScaleResizeWindow(void) {}
 VOID ScaleOnSize(int width, int height) {}
 VOID ScaleLcdChanged(void);
 static void LcdHoldExpired(UINT id, UINT msg, DWORD user, DWORD a, DWORD b) {
+    // 100 ms of the clock, but the calculator may have run less (a busy phone): then wait again (lcd-hold.h)
+    DWORD ran = (DWORD) (Chipset.cycles & 0xFFFFFFFF) - lcdArmCycles;
+    unsigned ranT2 = (ran > 0x10000000 || !dwCyclesRate) ? LCD_HOLD_T2 : ran / dwCyclesRate;
+    if (LcdHoldRearm(ranT2, lcdRearms++)) {
+        lcdHoldTimer = timeSetEvent(LCD_HOLD_MS, 0, (LPTIMECALLBACK) &LcdHoldExpired, 0, TIME_ONESHOT);
+        return;
+    }
     lcdForce = TRUE;
     ScaleLcdChanged();
     lcdForce = FALSE;
@@ -204,20 +214,29 @@ VOID ScaleLcdChanged(void) {
     if (next.lcd.segmentDigits)
         memcpy(next.segments, next.lcd.segmentDigits, sizeof(next.segments));
     BOOL changed = memcmp(&next, &display, sizeof(next)) != 0;
+    // the calculator's own time since the last tick, in frames of its 16384 Hz timer (lcd-hold.h)
+    DWORD cycles = (DWORD) (Chipset.cycles & 0xFFFFFFFF), cyclesRan = cycles - lcdCycles;
+    lcdCycles = cycles;
+    unsigned ranT2 = (cyclesRan > 0x10000000 || !dwCyclesRate) ? LCD_HOLD_T2_PER_TICK : cyclesRan / dwCyclesRate;
     BOOL stopped = lcdStopped, force = lcdForce;
     lcdStopped = lcdForce = FALSE;
     BOOL armTimer = FALSE;
-    if (changed && !LcdHoldTake(&lcdHold, DisplayBlank(&next), DisplayBlank(&display), force)) {
+    if (changed && !LcdHoldTake(&lcdHold, DisplayBlank(&next), DisplayBlank(&display), force, ranT2)) {
         changed = FALSE;
         armTimer = stopped;                // no tick follows when the display task stays stopped
     } else if (!changed) {
-        lcdHold.blankTicks = 0;
+        lcdHold.t2 = 0;
+        lcdHold.ticks = 0;
     }
     if (changed) {
         display = next;
         dirty = TRUE;
     }
     LeaveCriticalSection(&csGDILock);
+    if (armTimer) {
+        lcdArmCycles = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
+        lcdRearms = 0;
+    }
     if (armTimer) lcdHoldTimer = timeSetEvent(LCD_HOLD_MS, 0, (LPTIMECALLBACK) &LcdHoldExpired, 0, TIME_ONESHOT);
     if (changed) mainViewUpdateCallback();
 }

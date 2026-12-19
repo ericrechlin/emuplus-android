@@ -18,7 +18,7 @@ tools/device-tests --release --apks DIR --out NEWDIR
 `--out` must be a new or empty folder. The device must be running and awake. Each scenario writes its
 instrument output and its logcat there, and `summary.tsv` has one line per scenario.
 
-**Routine** (for every day, about 40% shorter than the release set):
+**Routine** (for every day; about 30% less test time than the release set, estimated from the timings of one full run):
 
 | Scenario | f28 | f42 | f48 | f71 |
 |---|---|---|---|---|

@@ -6,6 +6,7 @@ The apps pin commits of this repository, not versions.
 
 ### Added
 
+- **`KmlChoice`**: tells which calculator a face title names, so Change KML Script can offer only the faces of the calculator that is open.
 - **Only finished pictures reach the screen** (`FramePublisher`, `FramePublisher.copy` in `win32-layer.c`). The emulator thread paints the calculator bitmap in steps, and the view used to draw it while it was half painted: the corners of a rounded face flashed in the color the face marks as transparent, and the LCD flashed blank, most often while typing fast. The view now draws a copy that is taken between two repaints, under the emulator's drawing lock, and never waits for that lock. `GestureTraceTest#frames` types fast and reads the pixels that were drawn.
 - **View > Rotate Calculator** (`CalculatorOrientation`): a faceplate with both a portrait and a landscape layout shows the other one. Only the calculator turns; the phone, its status and navigation bars and the drawer stay as they are. The choice is kept with the document, in its state file. Rotating back to the layout the phone's orientation would give forgets the choice.
 - **Large screens** (smallest width 600 dp or more) start such a faceplate in the calculator's standard view, landscape on the HP-71B and portrait on every other calculator, not in the layout of the screen's orientation.
@@ -28,6 +29,7 @@ The apps pin commits of this repository, not versions.
 
 ### Fixed
 
+- **A calculator picture that stayed blank after two resizes in a row.** `FramePublisher` only dropped its copies when a picture was showing; resized again before the first copy of the new size was taken, every later copy was refused until the next resize. The copies now live in `FrameRing`, which drops any copy that is not of the picture's size. `FramePublisher.copy` answers with the reason it gave up (below 0) as well as 1 (copied) and 0 (the emulator is painting).
 - Opening a state file can no longer override recent files or default KML settings for the app.
 - The 82240A printer now stays in Roman 8. Printer self-tests include extended characters and identify the selected model.
 - Printer previews and shared images include the last printed line. Printing past the end of the paper no longer crashes the app.

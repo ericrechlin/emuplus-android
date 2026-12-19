@@ -1,0 +1,72 @@
+package org.emuplus.app;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import android.content.Context;
+import android.content.Intent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ListAdapter;
+import android.widget.ListView;
+
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** The list of calculators: the first start shows the main version of each, New shows every version. */
+@RunWith(AndroidJUnit4.class)
+public class ModelListTest {
+    private static List<String> rows(boolean mainOnly) {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        Intent intent = new Intent(context, ModelListActivity.class).putExtra(Models.EXTRA_MAIN_ONLY, mainOnly);
+        List<String> out = new ArrayList<>();
+        try (ActivityScenario<ModelListActivity> scenario = ActivityScenario.launch(intent)) {
+            scenario.onActivity(activity -> {
+                ListView list = find(activity.getWindow().getDecorView());
+                ListAdapter adapter = list.getAdapter();
+                for (int i = 0; i < adapter.getCount(); i++)
+                    out.add(((android.widget.TextView) adapter.getView(i, null, list)).getText().toString());
+            });
+        }
+        return out;
+    }
+
+    private static ListView find(View view) {
+        if (view instanceof ListView) return (ListView) view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                ListView found = find(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    @Test public void theFirstStartShowsOneEntryPerCalculator() {
+        List<String> shown = rows(true);
+        // four group headings (shown in capitals) and the 27 main versions
+        assertEquals(shown.toString(), 4 + 27, shown.size());
+        assertTrue(shown.contains("HP-10B"));
+        assertTrue(shown.contains("HP 50g"));
+        assertTrue(shown.contains("HP-71B"));
+        for (String row : shown)
+            assertFalse(row, row.matches(".* (New Style|50th Anniversary|Recessed Bezel|International)"));
+    }
+
+    @Test public void newListsEveryVersion() {
+        List<String> shown = rows(false);
+        assertEquals(shown.toString(), 4 + 37, shown.size());
+        assertTrue(shown.contains("HP-10B New Style"));
+        assertTrue(shown.contains("HP-32S Recessed Bezel"));
+        assertTrue(shown.contains("HP 19BII International"));
+    }
+}

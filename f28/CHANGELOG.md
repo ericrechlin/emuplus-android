@@ -81,4 +81,4 @@ All notable changes to Emu28+ for Android. The format follows [Keep a Changelog]
 ### Added
 - First Emu28+ for Android beta: the HP-28C with ROM 1CC and the Adaptive faceplates, plus the separate Photo Faceplates app.
 
-Earlier history of Emu28 for Android by Régis Cosnier is in ReadMe.txt.
+Earlier history of Emu28 for Android by Régis Cosnier is in about-f28.txt.

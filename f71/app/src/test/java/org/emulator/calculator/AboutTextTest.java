@@ -10,7 +10,7 @@ import java.nio.file.Files;
 
 import org.junit.Test;
 
-/** The About text (assets/ReadMe.txt) and the notices shipped with it. */
+/** The About text (assets/about-f71.txt) and the notices shipped with it. */
 public class AboutTextTest {
     // Gradle runs JVM unit tests with the module directory as working directory.
     private static final File ASSETS = new File("src/main/assets");
@@ -21,7 +21,7 @@ public class AboutTextTest {
 
     @Test
     public void licenseAndNoticesAreShipped() throws IOException {
-        String about = read("ReadMe.txt");
+        String about = read("about-f71.txt");
         assertTrue(about.contains("GNU General\r\nPublic License, version 2"));
         assertArrayEquals(Files.readAllBytes(new File("../COPYING.TXT").toPath()),
                 Files.readAllBytes(new File(ASSETS, "COPYING.txt").toPath()));

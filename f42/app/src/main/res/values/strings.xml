@@ -4,7 +4,7 @@
     <string name="f42_app_name">Emu42+</string>
     <string name="f42_filename">emu42</string>
     <string name="f42_nav_save_object">Save Object...</string>
-    <string name="f42_nav_about">About Emu42+...</string>
+    <string name="f42_nav_about">About Emu+...</string>
 	<string name="f42_create_ram_card_title">Create RAM Card</string>
 	<string name="f42_message_open_kml_not_found_description3">The KML script "%1$s" cannot be found in the folder "%2$s". You must select the folder where are the KML and ROM files, please.</string>
     <string name="f42_message_state_save_failed">Could not save the calculator. Try Save As.</string>

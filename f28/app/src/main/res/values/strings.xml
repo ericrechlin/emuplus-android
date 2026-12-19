@@ -4,7 +4,7 @@
     <string name="f28_app_name">Emu28+</string>
     <string name="f28_filename">emu28</string>
     <string name="f28_nav_save_object">Save Object...</string>
-    <string name="f28_nav_about">About Emu28+...</string>
+    <string name="f28_nav_about">About Emu+...</string>
 	<string name="f28_create_ram_card_title">Create RAM Card</string>
 	<string name="f28_message_open_kml_not_found_description3">The KML script "%s" cannot be found in the folder "%s". You must select the folder where are the KML and ROM files, please.</string>
     <string name="f28_message_state_save_failed">Could not save the calculator. Try Save As.</string>

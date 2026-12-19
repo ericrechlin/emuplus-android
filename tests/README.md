@@ -23,6 +23,8 @@ instrument output and its logcat there, and `summary.tsv` has one line per scena
 | Scenario | f28 | f42 | f48 | f71 |
 |---|---|---|---|---|
 | Save As and reload | yes | yes | yes | yes |
+| About and Change KML Script items of the side menu | yes | yes | yes | yes |
+| Model list (first start and New) | yes | | | |
 | Gesture traces | short pass | short pass | all 193 | all 193 |
 | Frames, dark | yes | yes | yes | yes |
 | Frames, light | | | | yes |

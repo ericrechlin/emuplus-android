@@ -67,6 +67,7 @@ import org.emulator.calculator.CalculatorOrientation;
 import org.emulator.calculator.FaceShortcuts;
 import org.emulator.calculator.EmuApplication;
 import org.emulator.calculator.InfoFragment;
+import org.emulator.calculator.KmlChoice;
 import org.emulator.calculator.InfoWebFragment;
 import org.emulator.calculator.LCDOverlappingView;
 import org.emulator.calculator.MainScreenView;
@@ -1097,9 +1098,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if(changeKML) {
             kmlScriptsForCurrentModel = new ArrayList<>();
             char m = (char) NativeLib.getCurrentModel();
+            String currentTitle = null;   // the script of the open calculator, when it is in the list
+            String currentFile = KmlChoice.fileName(NativeLib.getCurrentKml());
+            for (KMLScriptItem item : kmlScripts) if (item.filename.equals(currentFile)) currentTitle = item.title;
             for (int i = 0; i < kmlScripts.size(); i++) {
                 KMLScriptItem kmlScriptItem = kmlScripts.get(i);
-                if (kmlScriptItem.matches(m))
+                if (kmlScriptItem.matches(m) && KmlChoice.sameCalculator(currentTitle, kmlScriptItem.title))
                     kmlScriptsForCurrentModel.add(kmlScriptItem);
             }
         } else

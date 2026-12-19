@@ -19,4 +19,4 @@ or (at your option) any later version ([COPYING.TXT](COPYING.TXT)). It includes 
 | Spleen (compiled into the app) | `vendor/emu71plus/third_party/spleen` | BSD 2-Clause | `LICENSE-Spleen.txt` |
 | HP-71B ROM images | `app/src/main/assets/calculators` | The ROM images are copyright by HP, and HP has allowed their distribution for decades. | `ROMS-NOTICE.txt` |
 
-The app shows these credits in its About screen (`app/src/main/assets/ReadMe.txt`).
+The app shows these credits in its About screen (`app/src/main/assets/about-f71.txt`).

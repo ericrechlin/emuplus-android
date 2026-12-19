@@ -4,7 +4,7 @@
     <string name="f48_app_name">Emu48+</string>
     <string name="f48_filename">emu48</string>
     <string name="f48_nav_save_object">Save Object...</string>
-    <string name="f48_nav_about">About Emu48+...</string>
+    <string name="f48_nav_about">About Emu+...</string>
 	<string name="f48_message_open_kml_not_found_description3">The KML script "%s" cannot be found in the folder "%s". You must select the folder where are the KML and ROM files, please.</string>
     <string name="message_flash_create_failed">Could not create the flash ROM. Check the source ROM and try again.</string>
     <string name="message_ram_card_create_failed">Could not create the RAM card. Try another file.</string>

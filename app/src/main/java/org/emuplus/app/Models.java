@@ -7,6 +7,7 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -38,32 +39,49 @@ final class Models {
     static final class Model {
         final String group, name, script;
         final Family family;
+        /** A version of another model (New Style, Recessed Bezel ...): listed by New, not on the first start screen. */
+        final boolean variant;
 
-        Model(String group, String name, Family family, String script) {
+        Model(String group, String name, Family family, String script, boolean variant) {
             this.group = group;
             this.name = name;
             this.family = family;
             this.script = script;
+            this.variant = variant;
         }
     }
 
     /** Sent to a family's main activity to start a new calculator with a faceplate script. */
     static final String ACTION_NEW_FACE = "org.emuplus.action.NEW_FACE";
     static final String EXTRA_SCRIPT = "script";
+    /** Sent to the model list by the launcher: only the main version of each calculator (the first start). */
+    static final String EXTRA_MAIN_ONLY = "main_only";
 
     private Models() {}
 
     static List<Model> load(Context context) throws IOException {
+        try (InputStream in = context.getAssets().open("models.tsv")) {
+            return parse(new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8)));
+        }
+    }
+
+    /** The lines of models.tsv: group, name, family, script and, for a version of another model, "variant". */
+    static List<Model> parse(BufferedReader in) throws IOException {
         List<Model> models = new ArrayList<>();
-        try (BufferedReader in = new BufferedReader(new InputStreamReader(context.getAssets().open("models.tsv"), StandardCharsets.UTF_8))) {
-            for (String line; (line = in.readLine()) != null; ) {
-                if (line.isEmpty() || line.startsWith("#")) continue;
-                String[] f = line.split("\t");
-                Family family = f.length >= 4 ? Family.of(f[2]) : null;
-                if (family != null) models.add(new Model(f[0], f[1], family, f[3]));
-            }
+        for (String line; (line = in.readLine()) != null; ) {
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            String[] f = line.split("\t");
+            Family family = f.length >= 4 ? Family.of(f[2]) : null;
+            if (family != null) models.add(new Model(f[0], f[1], family, f[3], f.length >= 5 && f[4].equals("variant")));
         }
         return models;
+    }
+
+    /** The models of the first start screen: the main version of each calculator. */
+    static List<Model> mainVersions(List<Model> all) {
+        List<Model> main = new ArrayList<>();
+        for (Model m : all) if (!m.variant) main.add(m);
+        return main;
     }
 
     /** Opens a family's main activity: it restores the calculator that was open in it. */

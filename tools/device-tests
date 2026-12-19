@@ -98,6 +98,8 @@ for F in ${families//,/ }; do
     big=0; case $F in f71|f48) big=1 ;; esac
 
     run saveload -e class org.emulator.calculator.SaveReloadTest
+    run drawer-menu -e class org.emulator.calculator.DrawerMenuTest
+    if [ $F = f28 ]; then run model-list -e class org.emuplus.app.ModelListTest; fi
     if [ $mode = release ] || [ $big = 1 ]; then
         run traces -e class $GT#traces
     else

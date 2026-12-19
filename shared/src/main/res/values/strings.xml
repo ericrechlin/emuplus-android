@@ -15,7 +15,6 @@
 	<string name="dialog_common_settings_title">Common Settings</string>
     <string name="dialog_printer_simulator_title">Printer Simulator</string>
 	<string name="dialog_state_settings_title">Settings (Saved in state file)</string>
-    <string name="info_readme">ReadMe.txt</string>
     <string name="load_custom_kml">[Select a Custom KML script folder...]</string>
     <string name="load_default_kml">[Default KML script folder]</string>
     <string name="menu_printer_simulator_change_paper">Change Paper (Erase)</string>

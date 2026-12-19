@@ -62,7 +62,7 @@
     <string name="doslink_pointer_cleared">The next read starts at the beginning of the input file, and the next write starts the output file over.</string>
     <string name="doslink_no_output">Nothing was received yet.</string>
     <string name="doslink_saved">Output saved.</string>
-    <string name="f71_nav_about">About Emu71...</string>
+    <string name="f71_nav_about">About Emu+...</string>
     <string name="menu_port_settings_save">Save</string>
     <string name="dialog_port_configuration_title">Port Configuration</string>
     <string name="button_port_configuration_add">Add</string>

@@ -28,6 +28,9 @@ if [ -n "${EMU28PLUS_REPO-}${EMU42PLUS_REPO-}${EMU48PLUS_REPO-}${EMU71PLUS_REPO-
     python3 tools/cores.py verify --upstream
 fi
 
+step 'About screen: the component versions match the cores'
+python3 -I tools/components.py --check
+
 step 'forbidden fonts'
 if LC_ALL=C git grep -ilE 'eurostile|bookman old style' -- . ':!tools/check.sh'; then
     echo 'A commercial font name appears in the files above.'; exit 1
@@ -65,7 +68,7 @@ python3 -I f71/tools/test_lcd_zoomxy.py --sanitize
 
 step 'JVM unit tests of the shared layer and of the four calculators'
 lock ./gradlew --max-workers="${HPSLOT_J:-2}" :shared:testReleaseUnitTest \
-    :f28:testReleaseUnitTest :f42:testReleaseUnitTest :f48:testReleaseUnitTest :f71:testReleaseUnitTest
+    :app:testReleaseUnitTest :f28:testReleaseUnitTest :f42:testReleaseUnitTest :f48:testReleaseUnitTest :f71:testReleaseUnitTest
 [ "$mode" = --full ] || { printf '\nAll checks passed.\n'; exit 0; }
 
 step 'release build and 16 KB pages'

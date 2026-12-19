@@ -13,7 +13,10 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** One list of all calculators, grouped by kind. Nobody needs to know which engine a model uses. */
+/**
+ * One list of all calculators, grouped by kind. Nobody needs to know which engine a model uses.
+ * The first start shows only the main version of each calculator; New in a calculator lists every version.
+ */
 public class ModelListActivity extends Activity {
     private static final class Row {
         final String text;
@@ -30,9 +33,11 @@ public class ModelListActivity extends Activity {
         super.onCreate(savedInstanceState);
         setTitle(R.string.choose_model);
         List<Row> rows = new ArrayList<>();
+        boolean mainOnly = getIntent().getBooleanExtra(Models.EXTRA_MAIN_ONLY, false);
         try {
             String group = null;
-            for (Models.Model m : Models.load(this)) {
+            List<Models.Model> models = Models.load(this);
+            for (Models.Model m : mainOnly ? Models.mainVersions(models) : models) {
                 if (!m.group.equals(group)) {
                     group = m.group;
                     rows.add(new Row(group, null));

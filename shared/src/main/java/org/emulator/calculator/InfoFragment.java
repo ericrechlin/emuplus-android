@@ -28,8 +28,11 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatDialogFragment;
 import androidx.appcompat.widget.Toolbar;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 
 public class InfoFragment extends AppCompatDialogFragment {
 
@@ -64,38 +67,33 @@ public class InfoFragment extends AppCompatDialogFragment {
 		Utils.colorizeDrawableWithColor(requireContext(), toolbar.getNavigationIcon(), android.R.attr.colorForeground);
 		toolbar.setNavigationOnClickListener(v -> dismiss());
 
-		// Programmatically load text from an asset and place it into the
-        // text view.  Note that the text we are loading is ASCII, so we
-        // need to convert it to UTF-16.
-        try {
-            InputStream is = requireContext().getAssets().open(getString(Utils.resId(this, "string", "info_readme")));
-            
-            // We guarantee that the available method returns the total
-            // size of the asset...  of course, this does mean that a single
-            // asset can't be more than 2 gigs.
-            int size = is.available();
-            
-            // Read the entire asset into a local byte buffer.
-            byte[] buffer = new byte[size];
-			//noinspection ResultOfMethodCallIgnored
-			is.read(buffer);
-            is.close();
-            
-            // Convert the buffer into a string.
-            String text = new String(buffer, java.nio.charset.StandardCharsets.UTF_8);
-            try {
-                // Show which build this is, so reports can name it.
-                android.content.pm.PackageInfo info = requireContext().getPackageManager()
-                        .getPackageInfo(requireContext().getPackageName(), 0);
-                text = "Version " + info.versionName + "\n\n" + text;
-            } catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
-            
-            // Finally stick the string into the text view.
-	        TextView textViewInfo = view.findViewById(Utils.resId(this, "id", "textViewInfo"));
-            textViewInfo.setMovementMethod(new ScrollingMovementMethod());
-            textViewInfo.setText(text);
-            Linkify.addLinks(textViewInfo, Linkify.WEB_URLS);
-        } catch (IOException ignored) { }
+		// The same screen in all four calculators: the app's version, the version of each component and the
+		// credits of every calculator (the open one first).
+		{
+			android.content.Context context = requireContext();
+			String appVersion = "?";
+			try {
+				appVersion = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+			} catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
+			java.util.List<String> components = new java.util.ArrayList<>();
+			try (BufferedReader in = new BufferedReader(new InputStreamReader(context.getAssets().open("components.tsv"), StandardCharsets.UTF_8))) {
+				for (String line; (line = in.readLine()) != null; ) components.add(line);
+			} catch (IOException ignored) { }
+			String[] credits = new String[AboutText.CALCULATORS.length];
+			for (int i = 0; i < credits.length; i++) {
+				try (InputStream is = context.getAssets().open(AboutText.creditsAsset(AboutText.CALCULATORS[i][0]))) {
+					java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+					byte[] buffer = new byte[8192];
+					for (int n; (n = is.read(buffer)) > 0; ) bytes.write(buffer, 0, n);
+					credits[i] = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+				} catch (IOException ignored) { }
+			}
+			String text = AboutText.build(appVersion, components, credits, Family.id());
+			TextView textViewInfo = view.findViewById(Utils.resId(this, "id", "textViewInfo"));
+			textViewInfo.setMovementMethod(new ScrollingMovementMethod());
+			textViewInfo.setText(text);
+			Linkify.addLinks(textViewInfo, Linkify.WEB_URLS);
+		}
         return view;
 	}
 }

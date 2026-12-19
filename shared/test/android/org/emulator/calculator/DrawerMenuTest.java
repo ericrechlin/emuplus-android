@@ -1,0 +1,219 @@
+package org.emulator.calculator;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.app.Instrumentation;
+import android.content.Intent;
+import android.os.SystemClock;
+import android.view.MenuItem;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ListAdapter;
+import android.widget.ListView;
+import android.widget.TextView;
+
+import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentActivity;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import com.google.android.material.navigation.NavigationView;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+
+/** The About and Change KML Script items of the side menu, in the calculator of this test build. */
+@RunWith(AndroidJUnit4.class)
+public class DrawerMenuTest {
+    private Instrumentation instrumentation;
+    private FragmentActivity activity;
+
+    private <T> T ui(Callable<T> call) throws Exception {
+        FutureTask<T> task = new FutureTask<>(call);
+        instrumentation.runOnMainSync(task);
+        return task.get();
+    }
+
+    private void ui(Runnable run) throws Exception {
+        instrumentation.runOnMainSync(run);
+    }
+
+    @Before public void start() throws Exception {
+        instrumentation = InstrumentationRegistry.getInstrumentation();
+        String main = Family.is28() ? "org.emulator.twenty.eight" : Family.is42() ? "org.emulator.forty.two"
+                : Family.is48() ? "org.emulator.forty.eight" : "org.emulator.seventy.one";
+        Intent launch = new Intent().setClassName(instrumentation.getTargetContext().getPackageName(), main + ".MainActivity");
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        activity = (FragmentActivity) instrumentation.startActivitySync(launch);
+        long deadline = SystemClock.uptimeMillis() + 30000;
+        while (!NativeLib.isDocumentAvailable() && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(100);
+        assertTrue("a calculator is open", NativeLib.isDocumentAvailable());
+        SystemClock.sleep(1500);
+    }
+
+    @After public void finish() throws Exception {
+        if (activity != null) ui(() -> { activity.finish(); return null; });
+    }
+
+    private static View find(View view, Class<?> type) {
+        if (type.isInstance(view)) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = find(group.getChildAt(i), type);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    /** Chooses an item of the side menu, as a tap on it does. */
+    private void choose(String id) throws Exception {
+        ui(() -> {
+            NavigationView menu = (NavigationView) find(activity.getWindow().getDecorView(), NavigationView.class);
+            int resource = activity.getResources().getIdentifier(id, "id", activity.getPackageName());
+            MenuItem item = menu.getMenu().findItem(resource);
+            assertNotNull(id, item);
+            return ((NavigationView.OnNavigationItemSelectedListener) activity).onNavigationItemSelected(item);
+        });
+    }
+
+    private String aboutText() throws Exception {
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        while (SystemClock.uptimeMillis() < deadline) {
+            String text = ui(() -> {
+                Fragment about = activity.getSupportFragmentManager().findFragmentByTag("InfoFragment");
+                if (about == null || about.getView() == null) return null;
+                TextView body = about.getView().findViewById(Utils.resId(activity, "id", "textViewInfo"));
+                return body == null ? null : body.getText().toString();
+            });
+            if (text != null && !text.isEmpty()) return text;
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("no About screen");
+    }
+
+    @Test public void aboutIsTheSameInEveryCalculator() throws Exception {
+        choose("nav_about");
+        String text = aboutText();
+        assertTrue(text, text.startsWith("Emu+ version "));
+        for (String[] calculator : AboutText.CALCULATORS) {
+            assertTrue(calculator[1] + " is listed with its version", text.contains("  " + calculator[1] + "  1."));
+            assertTrue(calculator[1] + " keeps its credits", text.contains(calculator[1] + " for Android"));
+        }
+        assertTrue(text.contains("Face renderer"));
+        assertTrue(text.contains("Android layer"));
+        // the open calculator's credits come first
+        String mine = null;
+        for (String[] calculator : AboutText.CALCULATORS) if (calculator[0].equals(Family.id())) mine = calculator[1] + " for Android";
+        int first = Integer.MAX_VALUE;
+        for (String[] calculator : AboutText.CALCULATORS) first = Math.min(first, text.indexOf(calculator[1] + " for Android"));
+        assertEquals(first, text.indexOf(mine));
+    }
+
+    /** The titles in the list of the Change KML Script dialog (without the two entries for a folder of one's own). */
+    private List<String> kmlChoices() throws Exception {
+        choose("nav_change_kml_script");
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        while (SystemClock.uptimeMillis() < deadline) {
+            List<String> titles = ui(() -> {
+                for (Class<?> c = activity.getClass(); c != null; c = c.getSuperclass())
+                    for (Field f : c.getDeclaredFields()) {
+                        if (!Dialog.class.isAssignableFrom(f.getType()) && !f.getType().getName().endsWith("AlertDialog")) continue;
+                        f.setAccessible(true);
+                        try {
+                            Object dialog = f.get(activity);
+                            if (dialog == null) continue;
+                            ListView list = (ListView) dialog.getClass().getMethod("getListView").invoke(dialog);
+                            if (list == null || list.getAdapter() == null) continue;
+                            ListAdapter adapter = list.getAdapter();
+                            List<String> out = new ArrayList<>();
+                            for (int i = 0; i < adapter.getCount(); i++) {
+                                String title = String.valueOf(adapter.getItem(i));
+                                if (!title.startsWith("[")) out.add(title);
+                            }
+                            return out;
+                        } catch (ReflectiveOperationException | RuntimeException skip) { }
+                    }
+                return null;
+            });
+            if (titles != null) return titles;
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("no list of scripts");
+    }
+
+    /** Makes a new calculator with a bundled faceplate script, as the picker of New does. */
+    private void openFace(String kml) throws Exception {
+        final Throwable[] error = {null};
+        ui(() -> {
+            try {
+                String folder = null;
+                Class<?> type = activity.getClass();
+                try {
+                    java.lang.reflect.Method extract = type.getDeclaredMethod("extractKMLScripts");
+                    extract.setAccessible(true);
+                    extract.invoke(activity);
+                    Field list = type.getDeclaredField("kmlScripts");
+                    list.setAccessible(true);
+                    for (Object item : (List<?>) list.get(activity)) {
+                        if (!kml.equals(item.getClass().getField("filename").get(item))) continue;
+                        folder = (String) item.getClass().getField("folder").get(item);
+                        for (java.lang.reflect.Method m : type.getDeclaredMethods())
+                            if (m.getName().equals("prepareSkin") && m.getParameterTypes().length == 1) {
+                                m.setAccessible(true);
+                                m.invoke(activity, item);
+                            }
+                        break;
+                    }
+                } catch (NoSuchMethodException | NoSuchFieldException none) { /* this family opens a bundled face by name */ }
+                for (java.lang.reflect.Method m : type.getDeclaredMethods()) {
+                    Class<?>[] p = m.getParameterTypes();
+                    boolean two = m.getName().equals("createCalculator") && p.length == 2;
+                    boolean three = m.getName().equals("newFileFromKML") && p.length == 3 && p[2] == boolean.class;
+                    if (!two && !three) continue;
+                    m.setAccessible(true);
+                    if (two) m.invoke(activity, kml, folder); else m.invoke(activity, kml, folder, false);
+                    return;
+                }
+                error[0] = new IllegalStateException("no new-calculator method in " + type);
+            } catch (Throwable x) { error[0] = x; }
+        });
+        if (error[0] != null) throw new AssertionError(error[0]);
+        long deadline = SystemClock.uptimeMillis() + 20000;
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (NativeLib.isDocumentAvailable() && kml.equals(KmlChoice.fileName(NativeLib.getCurrentKml()))) break;
+            SystemClock.sleep(100);
+        }
+        assertEquals(kml, KmlChoice.fileName(NativeLib.getCurrentKml()));
+        SystemClock.sleep(1500);
+    }
+
+    @Test public void changeKmlListsOnlyTheOpenCalculator() throws Exception {
+        // the calculator to open and how many scripts of it the app bundles (layouts and versions)
+        String kml, calculator;
+        int scripts;
+        if (Family.is28()) { kml = "real28c-adaptive.kml"; calculator = "HP-28C"; scripts = 2; }
+        else if (Family.is42()) { kml = "real10b-adaptive.kml"; calculator = "HP-10B"; scripts = 8; }
+        else if (Family.is48()) { kml = "real39g-adaptive.kml"; calculator = "HP 39G"; scripts = 4; }   // shares its model letter with the 40G
+        else { kml = "real71b-adaptive.kml"; calculator = "HP-71B"; scripts = 9; }
+        openFace(kml);
+        List<String> titles = kmlChoices();
+        assertEquals(titles.toString(), scripts, titles.size());
+        for (String title : titles) assertEquals(title, calculator, KmlChoice.calculatorOf(title));
+        if (Family.is48()) for (String title : titles) assertFalse(title, title.contains("40") || title.contains("39g"));
+    }
+}

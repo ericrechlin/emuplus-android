@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Fail when a file in the APK (a library, an asset, anything) holds a build or home folder.
+
+    tools/check-apk-paths app/build/outputs/apk/release/app-release.apk
+
+Compiled code carries the folder of its sources unless the build maps it away
+(-ffile-prefix-map); an APK with /tmp/ or /home/ in it shows who built it and where.
+"""
+import re
+import sys
+import zipfile
+
+BAD = re.compile(rb'/(?:tmp|home|Users|mnt/[a-z])/[\w.\-]+')
+
+
+def main(apk):
+    hits = []
+    with zipfile.ZipFile(apk) as z:
+        for info in z.infolist():
+            for m in BAD.finditer(z.read(info)):
+                hits.append((info.filename, m.group(0).decode('utf-8', 'replace')))
+    for name, text in sorted(set(hits)):
+        print(f'{name}: {text}')
+    if hits:
+        print(f'FAIL {apk}: {len(set(hits))} build or home folder(s) inside')
+        return 1
+    print(f'ok: no build or home folder in {apk}')
+    return 0
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 2:
+        sys.exit('usage: tools/check-apk-paths APK')
+    sys.exit(main(sys.argv[1]))

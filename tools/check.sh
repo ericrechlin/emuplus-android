@@ -3,7 +3,7 @@
 #
 #   tools/check.sh --quick   the cores, the fonts and the host tests of every calculator
 #   tools/check.sh           also the JVM unit tests of the shared layer and of the four calculators
-#   tools/check.sh --full    also the release build and the 16 KB page check of the APK
+#   tools/check.sh --full    also the release build, the 16 KB page check and the build-folder check of the APK
 #
 # Set ANDROID_HOME (the Android SDK) for the Gradle steps. BUILD_LOCK names a lock file:
 # when it is set, every Gradle step runs under flock on it.
@@ -71,4 +71,6 @@ lock ./gradlew --max-workers="${HPSLOT_J:-2}" :shared:testReleaseUnitTest \
 step 'release build and 16 KB pages'
 lock ./gradlew --no-build-cache --max-workers="${HPSLOT_J:-2}" :app:assembleRelease
 shared/tools/check-16k-pages app/build/outputs/apk/release/*.apk
+step 'no build or home folder inside the APK'
+python3 -I tools/check-apk-paths app/build/outputs/apk/release/app-release.apk
 printf '\nAll checks passed.\n'

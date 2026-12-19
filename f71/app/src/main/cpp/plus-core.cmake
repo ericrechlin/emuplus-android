@@ -4,6 +4,7 @@
 # original spelling too.
 set(vendor "${CMAKE_CURRENT_SOURCE_DIR}/../vendor/emu71plus")
 set(core "${CMAKE_CURRENT_BINARY_DIR}/core")
+get_filename_component(vendor_real "${vendor}" REALPATH)
 file(GLOB originals "${vendor}/*.C" "${vendor}/*.H")
 foreach(src IN LISTS originals)
     get_filename_component(name "${src}" NAME)
@@ -19,6 +20,7 @@ foreach(name Emu71.h Opcodes.h Ops.h)
 endforeach()
 include_directories("${CMAKE_CURRENT_BINARY_DIR}" "${core}" "${vendor}")
 add_compile_options("$<$<NOT:$<CONFIG:Debug>>:-g0>" -O2 -fno-strict-aliasing -ffp-contract=off -fvisibility=hidden
+    "-ffile-prefix-map=${vendor_real}=vendor/emu71plus"
     "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=app"
     "-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=native")
 add_compile_definitions(NP_FACE_EMBED EMUPLUS_PORT EMUPLUS_PORT_ANDROID)

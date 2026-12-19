@@ -17,7 +17,7 @@ import java.util.Set;
 
 import org.junit.Test;
 
-/** The model list: the first start shows one entry per calculator, New shows every version. */
+/** The model list: one entry per calculator, on the first start and in New; the other versions are faceplates. */
 public class ModelsTest {
     private static List<Models.Model> bundled() throws IOException {
         // Gradle runs JVM unit tests with the module directory (app/) as working directory.

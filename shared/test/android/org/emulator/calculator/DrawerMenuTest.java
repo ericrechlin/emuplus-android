@@ -216,4 +216,19 @@ public class DrawerMenuTest {
         for (String title : titles) assertEquals(title, calculator, KmlChoice.calculatorOf(title));
         if (Family.is48()) for (String title : titles) assertFalse(title, title.contains("40") || title.contains("39g"));
     }
+
+    /** The settings screen of every calculator shows 30 ms for the key vibration until the user moves it. */
+    @Test public void keyVibrationDefaultsTo30() throws Exception {
+        android.content.Context context = instrumentation.getTargetContext();
+        int id = context.getResources().getIdentifier(Family.id() + "_pref_general", "xml", context.getPackageName());
+        org.junit.Assert.assertTrue("no settings screen " + Family.id(), id != 0);
+        android.content.res.XmlResourceParser xml = context.getResources().getXml(id);
+        String found = null;
+        for (int e = xml.getEventType(); e != org.xmlpull.v1.XmlPullParser.END_DOCUMENT; e = xml.next()) {
+            if (e == org.xmlpull.v1.XmlPullParser.START_TAG && HapticFeedback.KEY.equals(
+                    xml.getAttributeValue("http://schemas.android.com/apk/res/android", "key")))
+                found = xml.getAttributeValue("http://schemas.android.com/apk/res/android", "defaultValue");
+        }
+        org.junit.Assert.assertEquals(String.valueOf(HapticFeedback.DEFAULT_MS), found);
+    }
 }

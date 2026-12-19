@@ -39,7 +39,7 @@ final class Models {
     static final class Model {
         final String group, name, script;
         final Family family;
-        /** A version of another model (New Style, Recessed Bezel ...): listed by New, not on the first start screen. */
+        /** A version of another model (New Style, Recessed Bezel ...): not in the model list, a faceplate of the base model (Change KML Script). */
         final boolean variant;
 
         Model(String group, String name, Family family, String script, boolean variant) {
@@ -54,8 +54,6 @@ final class Models {
     /** Sent to a family's main activity to start a new calculator with a faceplate script. */
     static final String ACTION_NEW_FACE = "org.emuplus.action.NEW_FACE";
     static final String EXTRA_SCRIPT = "script";
-    /** Sent to the model list by the launcher: only the main version of each calculator (the first start). */
-    static final String EXTRA_MAIN_ONLY = "main_only";
 
     private Models() {}
 
@@ -77,7 +75,7 @@ final class Models {
         return models;
     }
 
-    /** The models of the first start screen: the main version of each calculator. */
+    /** The models of the list: the main version of each calculator. */
     static List<Model> mainVersions(List<Model> all) {
         List<Model> main = new ArrayList<>();
         for (Model m : all) if (!m.variant) main.add(m);

@@ -1,4 +1,4 @@
-# group<TAB>name<TAB>family<TAB>faceplate script<TAB>"variant" for a version of another model (listed in New, not on the first start screen)
+# group<TAB>name<TAB>family<TAB>faceplate script<TAB>"variant" for a version of another model (a faceplate of another model's entry: not listed on the first start screen or in New, reached with Change KML Script)
 Financial	HP-10B	f42	real10b-adaptive.kml
 Financial	HP-10B New Style	f42	real10b-new-adaptive.kml	variant
 Financial	HP-14B	f42	real14b-adaptive.kml

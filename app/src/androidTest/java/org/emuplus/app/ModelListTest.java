@@ -21,12 +21,12 @@ import org.junit.runner.RunWith;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The list of calculators: the first start shows the main version of each, New shows every version. */
+/** The list of calculators: the first start and New are the same screen, one entry per calculator. */
 @RunWith(AndroidJUnit4.class)
 public class ModelListTest {
-    private static List<String> rows(boolean mainOnly) {
+    private static List<String> rows() {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        Intent intent = new Intent(context, ModelListActivity.class).putExtra(Models.EXTRA_MAIN_ONLY, mainOnly);
+        Intent intent = new Intent(context, ModelListActivity.class);
         List<String> out = new ArrayList<>();
         try (ActivityScenario<ModelListActivity> scenario = ActivityScenario.launch(intent)) {
             scenario.onActivity(activity -> {
@@ -51,8 +51,8 @@ public class ModelListTest {
         return null;
     }
 
-    @Test public void theFirstStartShowsOneEntryPerCalculator() {
-        List<String> shown = rows(true);
+    @Test public void theListHasOneEntryPerCalculator() {
+        List<String> shown = rows();
         // four group headings (shown in capitals) and the 27 main versions
         assertEquals(shown.toString(), 4 + 27, shown.size());
         assertTrue(shown.contains("HP-10B"));
@@ -60,13 +60,5 @@ public class ModelListTest {
         assertTrue(shown.contains("HP-71B"));
         for (String row : shown)
             assertFalse(row, row.matches(".* (New Style|50th Anniversary|Recessed Bezel|International)"));
-    }
-
-    @Test public void newListsEveryVersion() {
-        List<String> shown = rows(false);
-        assertEquals(shown.toString(), 4 + 37, shown.size());
-        assertTrue(shown.contains("HP-10B New Style"));
-        assertTrue(shown.contains("HP-32S Recessed Bezel"));
-        assertTrue(shown.contains("HP 19BII International"));
     }
 }

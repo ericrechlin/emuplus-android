@@ -10,7 +10,7 @@ public class LauncherActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Models.Family last = Models.lastFamily(this);
-        Intent intent = last != null ? Models.open(this, last) : new Intent(this, ModelListActivity.class).putExtra(Models.EXTRA_MAIN_ONLY, true);
+        Intent intent = last != null ? Models.open(this, last) : new Intent(this, ModelListActivity.class);
         startActivity(intent);
         finish();
     }

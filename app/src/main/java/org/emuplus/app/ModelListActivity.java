@@ -14,8 +14,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * One list of all calculators, grouped by kind. Nobody needs to know which engine a model uses.
- * The first start shows only the main version of each calculator; New in a calculator lists every version.
+ * One list of the calculators, grouped by kind, one entry per calculator. Nobody needs to know which engine a
+ * model uses. The first start and New in a calculator are this same screen. The other versions of a calculator
+ * (New Style, 50th Anniversary, Recessed Bezel, International) are faceplates of it: View > Change KML Script.
  */
 public class ModelListActivity extends Activity {
     private static final class Row {
@@ -33,11 +34,10 @@ public class ModelListActivity extends Activity {
         super.onCreate(savedInstanceState);
         setTitle(R.string.choose_model);
         List<Row> rows = new ArrayList<>();
-        boolean mainOnly = getIntent().getBooleanExtra(Models.EXTRA_MAIN_ONLY, false);
         try {
             String group = null;
             List<Models.Model> models = Models.load(this);
-            for (Models.Model m : mainOnly ? Models.mainVersions(models) : models) {
+            for (Models.Model m : Models.mainVersions(models)) {
                 if (!m.group.equals(group)) {
                     group = m.group;
                     rows.add(new Row(group, null));

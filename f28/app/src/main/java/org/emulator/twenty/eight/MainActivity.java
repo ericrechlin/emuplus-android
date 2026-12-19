@@ -1640,6 +1640,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 			settings.removeValue("settings_haptic_feedback");
 			settings.putInt("settings_haptic_feedback_duration", 25);
 		}
+		org.emulator.calculator.HapticFeedback.migrate(settings);   // the old default of 80 ms becomes 30 ms, once
 	}
 
     private void onFileOpen(String url, Intent intent, String openWithKMLScriptFolder) {
@@ -2109,7 +2110,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @SuppressWarnings("UnusedDeclaration")
     public void performHapticFeedback() {
-	    Utils.vibrate(vibrator, settings.getInt("settings_haptic_feedback_duration", 25));
+	    Utils.vibrate(vibrator, settings.getInt("settings_haptic_feedback_duration", org.emulator.calculator.HapticFeedback.DEFAULT_MS));
     }
 
 	@SuppressWarnings("UnusedDeclaration")

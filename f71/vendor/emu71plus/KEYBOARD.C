@@ -203,12 +203,36 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
 	return;
 }
 
+// Plus: the HP-71 keeps the state of its f and g shift keys in a nibble of the display chip (the
+// annunciators). Its key scan, KEYSCN, reads that nibble, works out the new state from the keys it
+// found, and writes it back. Interrupts are on again for the last part of the scan, so a key that
+// goes down in that moment makes the interrupt routine run a second scan inside the first one; when
+// the first scan goes on it writes back the state it worked out before, and the shift the second one
+// saw is gone: the next key comes out unshifted ("+" for "?"). A person is too slow to ever hit that
+// (it takes about a tenth of a millisecond of the calculator's time); keys typed by a program, or
+// fast, do. So a key that goes down waits, for a few milliseconds at most, until the calculator has
+// left KEYSCN. Only for the HP-71B operating system ROM that has KEYSCN where the table says.
+#define KeyscnWaitMax	40					// ms; a scan is over in 2 ms of the calculator's time
+
+VOID KeyboardKeyscnWait(VOID)
+{
+	DWORD i;
+
+	// KeyscnBusy() is in ENGINE.C: the calculator is inside KEYSCN of an operating system that has it
+	for (i = 0; i < KeyscnWaitMax && nState == SM_RUN && KeyscnBusy(); ++i)
+	{
+		Sleep(1);
+	}
+}
+
 VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
 {
 	if (nState != SM_RUN)					// not in running state
 		return;								// ignore key
 
 	KeyMacroRecord(bPress,out,in);			// save all keyboard events
+
+	if (bPress) KeyboardKeyscnWait();		// not while the calculator is inside its key scan
 
 	if ((in & 0x8000) != 0)					// ON key ?
 	{

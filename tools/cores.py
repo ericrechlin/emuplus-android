@@ -390,7 +390,7 @@ def cmd_update(cp, args, status=False):
         print("%s: written, %d patch files" % (core, n))
     save_conf(cp)
     rewrite_manifest(cp)
-    print("\nNow: tools/vendor-sources.sh (verifies the manifest), update docs/UPSTREAM.md, make check.")
+    print("\nNow: tools/components.py (the versions the About screen lists), then tools/check.sh --quick.")
 
 
 def cmd_adopt(cp, args):

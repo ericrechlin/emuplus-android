@@ -87,6 +87,26 @@ static __inline VOID SaveInstrAddr(DWORD dwAddr)
 	return;
 }
 
+// TRUE while the calculator is inside KEYSCN, the key scan of the HP-71B operating system (see
+// KEYBOARD.C). KEYSCN is an entry point with a fixed address; the code is recognized by its first
+// instructions (P=2, LCHEX 0111111111111) so that another ROM is left alone. It ends before POPBUF.
+#define KEYSCN_FIRST	0x00D4D
+#define KEYSCN_END		0x010FE
+
+BOOL KeyscnBusy(VOID)
+{
+	static CONST BYTE bySignature[] = { 0x2, 0x2, 0x3, 0xF, 0x1, 0x1, 0x1, 0x1 };
+	DWORD dwPc = Chipset.pc;
+	UINT i;
+
+	if (dwPc < KEYSCN_FIRST || dwPc >= KEYSCN_END) return FALSE;
+	for (i = 0; i < ARRAYSIZEOF(bySignature); ++i)
+	{
+		if (FASTPTR(KEYSCN_FIRST)[i] != bySignature[i]) return FALSE;
+	}
+	return TRUE;
+}
+
 static __inline VOID Debugger(VOID)			// debugger part
 {
 	LARGE_INTEGER lDummyInt;				// sample timer ticks

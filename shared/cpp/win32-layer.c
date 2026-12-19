@@ -2756,16 +2756,19 @@ HRGN ExtCreateRegion(CONST XFORM *lpx, DWORD nCount, CONST RGNDATA *lpData) {
 
 // The view draws finished copies of the calculator bitmap (FramePublisher.java). The copy is taken on the UI
 // thread under csGDILock, which the emulator holds while it paints, and never waits for it: if the emulator is
-// painting, the answer is 0 and the view asks again on the next frame.
+// painting, the answer is 0 and the view asks again on the next frame. 1 is a finished copy; the negative
+// answers say why there is none (-1 bitmap info, -2 sizes differ, -3 and -5 pixels not lockable, -4 no lock yet).
 #ifdef __ANDROID__
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_FramePublisher_copy(JNIEnv *env, jclass type, jobject from, jobject to) {
 	AndroidBitmapInfo a, b;
 	void *pixelsFrom = NULL, *pixelsTo = NULL;
-	jint result = 0;
+	jint result = -3;
 	if (AndroidBitmap_getInfo(env, from, &a) < 0 || AndroidBitmap_getInfo(env, to, &b) < 0) return -1;
-	if (a.width != b.width || a.height != b.height || a.format != b.format) return -1;
-	if (!gdiLockLive || pthread_mutex_trylock(&csGDILock) != 0) return 0;
+	if (a.width != b.width || a.height != b.height || a.format != b.format) return -2;
+	if (!gdiLockLive) return -4;
+	if (pthread_mutex_trylock(&csGDILock) != 0) return 0;
 	if (AndroidBitmap_lockPixels(env, from, &pixelsFrom) >= 0) {
+		result = -5;
 		if (AndroidBitmap_lockPixels(env, to, &pixelsTo) >= 0) {
 			if (a.stride == b.stride) {
 				memcpy(pixelsTo, pixelsFrom, (size_t) a.stride * a.height);

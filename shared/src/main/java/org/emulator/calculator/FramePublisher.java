@@ -24,13 +24,13 @@ import android.graphics.Bitmap;
  * picture the renderer still reads is never written over.
  */
 public final class FramePublisher {
-    private static final int COPIES = 3;
+    private final FrameRing<Bitmap> ring = new FrameRing<>();
 
-    private final Bitmap[] ring = new Bitmap[COPIES];
-    private int at = -1;
-    private Bitmap shown;
+    /** What the last copy said, and how often each answer came (read by the device tests). */
+    static volatile int lastCopy = 99;
+    static final java.util.concurrent.atomic.AtomicIntegerArray answers = new java.util.concurrent.atomic.AtomicIntegerArray(8);
 
-    /** 1 when {@code to} now holds a finished copy of {@code from}, 0 when the emulator was painting, -1 on a mismatch. */
+    /** 1 when {@code to} now holds a finished copy of {@code from}, 0 when the emulator was painting, below 0 when it cannot be copied. */
     private static native int copy(Bitmap from, Bitmap to);
 
     /**
@@ -40,21 +40,21 @@ public final class FramePublisher {
      */
     public boolean publish(Bitmap source) {
         if (source == null || source.isRecycled()) return false;
-        if (shown != null && (shown.getWidth() != source.getWidth() || shown.getHeight() != source.getHeight())) {
-            for (int i = 0; i < COPIES; i++) ring[i] = null;
-            shown = null;
-            at = -1;
-        }
-        int next = (at + 1) % COPIES;
-        if (ring[next] == null) ring[next] = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);
-        if (copy(source, ring[next]) != 1) return false;
-        at = next;
-        shown = ring[next];
-        return true;
+        boolean taken = ring.publish(source, BITMAPS);
+        lastCopy = ring.lastAnswer;
+        answers.incrementAndGet(Math.max(0, Math.min(7, lastCopy < 0 ? 1 - lastCopy : lastCopy)));
+        return taken;
     }
+
+    private static final FrameRing.Pictures<Bitmap> BITMAPS = new FrameRing.Pictures<Bitmap>() {
+        @Override public int width(Bitmap b) { return b.getWidth(); }
+        @Override public int height(Bitmap b) { return b.getHeight(); }
+        @Override public Bitmap create(int w, int h) { return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); }
+        @Override public int copy(Bitmap from, Bitmap to) { return FramePublisher.copy(from, to); }
+    };
 
     /** The last finished picture, or null if none was taken yet. */
     public Bitmap shown() {
-        return shown;
+        return ring.shown();
     }
 }

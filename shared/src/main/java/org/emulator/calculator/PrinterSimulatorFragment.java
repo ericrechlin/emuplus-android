@@ -32,10 +32,16 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.ScrollView;
+import android.widget.LinearLayout;
+import android.content.res.ColorStateList;
+import android.widget.RelativeLayout;
+import android.widget.ImageButton;
+import android.util.TypedValue;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatDialogFragment;
+import androidx.appcompat.widget.PopupMenu;
 import androidx.appcompat.widget.Toolbar;
 
 import com.google.android.material.tabs.TabLayout;
@@ -105,20 +111,19 @@ public class PrinterSimulatorFragment extends AppCompatDialogFragment {
         // Toolbar
 
         Toolbar toolbar = view.findViewById(Utils.resId(this, "id", "my_toolbar"));
-		toolbar.setTitle(getShowsDialog() ? title : "");  // the tab of the screen around it names it
+		toolbar.setTitle(title);
 		if (getShowsDialog()) {
             Utils.colorizeDrawableWithColor(requireContext(), toolbar.getNavigationIcon(), android.R.attr.colorForeground);
             toolbar.setNavigationOnClickListener(
                     v -> dismiss()
             );
-        } else
-            toolbar.setNavigationIcon(null);        // part of a screen: there is nothing to close
+        }
         // the screen that is shown is the one the printer tells about new output
         textViewPrinterText = null;
         printerGraphView = null;
         setPrinterSimulator(printerSimulator);
         toolbar.inflateMenu(Utils.resId(this, "menu", "fragment_printer_simulator"));
-        toolbar.setOnMenuItemClickListener(item -> {
+        Toolbar.OnMenuItemClickListener onMenuItem = item -> {
             if(item.getItemId() == Utils.resId(PrinterSimulatorFragment.this, "id", "menu_printer_simulator_share_text")) {
                 Intent intent = new Intent(Intent.ACTION_SEND);
                 intent.setType("text/plain");
@@ -169,15 +174,14 @@ public class PrinterSimulatorFragment extends AppCompatDialogFragment {
                 }
             }
             return true;
-        });
+        };
+        toolbar.setOnMenuItemClickListener(onMenuItem);
         setMenuVisibility(true);
 
         // ViewPager with Text and Graph
 
         ViewPager pager = view.findViewById(Utils.resId(this, "id", "viewPagerPrinter"));
         final int extra = extraPage == null ? 0 : 1;
-        if (!getShowsDialog())                      // a narrow panel: no words broken across lines
-            ((TabLayout) view.findViewById(Utils.resId(this, "id", "tabLayout"))).setTabMode(TabLayout.MODE_AUTO);
         pager.setOffscreenPageLimit(1 + extra);     // every page stays: they follow the printer
         pager.setAdapter(new PagerAdapter() {
 
@@ -236,8 +240,87 @@ public class PrinterSimulatorFragment extends AppCompatDialogFragment {
                 prefs.edit().putInt(TAB, position).apply();
             }
         });
+        if (!getShowsDialog()) fitInPanel(view, toolbar, pager, onMenuItem);
 
         return view;
+    }
+
+    /**
+     * Part of a screen, beside the calculator: there is nothing to close and little room, so no toolbar. A row of
+     * icons shares the width and the menu button ends it. (A row of TabLayout tabs has a minimum width for each tab,
+     * and three of them do not fit a phone's panel.)
+     */
+    private void fitInPanel(View view, Toolbar toolbar, ViewPager pager, Toolbar.OnMenuItemClickListener onMenuItem) {
+        Context context = requireContext();
+        float dp = getResources().getDisplayMetrics().density;
+        int rowHeight = Math.round(48 * dp), menuWidth = Math.round(40 * dp);
+        toolbar.setVisibility(View.GONE);
+        TabLayout tabs = view.findViewById(Utils.resId(this, "id", "tabLayout"));
+        ColorStateList colors = tabs.getTabTextColors();
+        tabs.setVisibility(View.GONE);
+        ((RelativeLayout.LayoutParams) pager.getLayoutParams()).topMargin = rowHeight;
+
+        LinearLayout row = new LinearLayout(context);
+        row.setTag("printer-tabs");
+        String[] icons = {"ic_print_black_24dp", "ic_description_black_24dp", "ic_wallpaper_black_24dp"};
+        int count = pager.getAdapter().getCount();
+        View[] marks = new View[count];
+        ImageButton[] buttons = new ImageButton[count];
+        for (int i = 0; i < count; i++) {
+            final int page = i;
+            LinearLayout cell = new LinearLayout(context);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            ImageButton button = new ImageButton(context);
+            button.setImageResource(Utils.resId(this, "drawable", icons[i + icons.length - count]));
+            button.setImageTintList(colors);
+            button.setContentDescription(pager.getAdapter().getPageTitle(i));
+            TypedValue ripple = new TypedValue();
+            context.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
+            button.setBackgroundResource(ripple.resourceId);
+            button.setOnClickListener(v -> pager.setCurrentItem(page));
+            View mark = new View(context);
+            mark.setBackgroundColor(colors.getColorForState(new int[]{android.R.attr.state_selected}, colors.getDefaultColor()));
+            cell.addView(button, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            cell.addView(mark, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(2 * dp)));
+            row.addView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            marks[i] = mark;
+            buttons[i] = button;
+        }
+        Runnable select = () -> {
+            for (int i = 0; i < count; i++) {
+                boolean on = i == pager.getCurrentItem();
+                buttons[i].setSelected(on);
+                marks[i].setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+            }
+        };
+        select.run();
+        pager.addOnPageChangeListener(new ViewPager.SimpleOnPageChangeListener() {
+            @Override
+            public void onPageSelected(int position) {
+                select.run();
+            }
+        });
+        RelativeLayout.LayoutParams rowPlace = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowHeight);
+        rowPlace.setMarginEnd(menuWidth);
+        ((ViewGroup) view).addView(row, rowPlace);
+
+        ImageButton more = new ImageButton(context);
+        more.setImageResource(Utils.resId(this, "drawable", "ic_more_vert_black_24dp"));
+        more.setImageTintList(colors);
+        more.setTag("printer-menu");
+        TypedValue background = new TypedValue();
+        context.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, background, true);
+        more.setBackgroundResource(background.resourceId);
+        more.setContentDescription(getString(androidx.appcompat.R.string.abc_action_menu_overflow_description));
+        more.setOnClickListener(button -> {
+            PopupMenu popup = new PopupMenu(context, button);
+            popup.inflate(Utils.resId(this, "menu", "fragment_printer_simulator"));
+            popup.setOnMenuItemClickListener(onMenuItem::onMenuItemClick);
+            popup.show();
+        });
+        RelativeLayout.LayoutParams place = new RelativeLayout.LayoutParams(menuWidth, rowHeight);
+        place.addRule(RelativeLayout.ALIGN_PARENT_END);
+        ((ViewGroup) view).addView(more, place);
     }
 
     private void updatePaper(String textAppended) {

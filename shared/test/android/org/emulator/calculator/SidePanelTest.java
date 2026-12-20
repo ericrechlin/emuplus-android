@@ -268,8 +268,10 @@ public class SidePanelTest {
         return false;
     }
 
+    /** The view with this content description; with a tag, the one that has it ("printer-tabs", "printer-menu"). */
     private static View described(View view, String description) {
-        if (description.contentEquals(String.valueOf(view.getContentDescription()))) return view;
+        if (description == null ? "printer-tabs".equals(view.getTag()) : description.startsWith("tag:") ? description.substring(4).equals(view.getTag())
+                : description.contentEquals(String.valueOf(view.getContentDescription()))) return view;
         if (view instanceof ViewGroup)
             for (int i = 0; i < ((ViewGroup) view).getChildCount(); i++) {
                 View found = described(((ViewGroup) view).getChildAt(i), description);
@@ -303,6 +305,19 @@ public class SidePanelTest {
         await("the animated printer", () -> shown(PrinterPaperView.class) != null);
         PrinterPaperView paper = ui(() -> shown(PrinterPaperView.class));
         SystemClock.sleep(500);
+        ui(() -> {
+            ViewGroup inner = (ViewGroup) described(activity.getWindow().getDecorView(), null);
+            assertTrue("the printer's tabs", inner != null && inner.getChildCount() == 3);
+            for (int i = 0; i < 3; i++) {
+                View tab = inner.getChildAt(i);
+                android.graphics.Rect seen = new android.graphics.Rect();
+                assertTrue(tab.getGlobalVisibleRect(seen));
+                assertEquals("tab " + i + " is shown whole", tab.getWidth(), seen.width());
+                assertTrue("tab " + i + " is wide enough to tap", tab.getWidth() >= 24 * activity.getResources().getDisplayMetrics().density);
+            }
+            assertTrue("the menu button", described(activity.getWindow().getDecorView(), "tag:printer-menu").isShown());
+            return null;
+        });
         StringBuilder text = new StringBuilder();
         for (int i = 1; i <= 60; i++) text.append("LINE ").append(i).append('\n');
         print(text.toString());
@@ -326,6 +341,10 @@ public class SidePanelTest {
         await("a wider panel", () -> paper.getWidth() > width);
         SystemClock.sleep(700);
         picture("wide");
+
+        ui(() -> described(activity.getWindow().getDecorView(), "tag:printer-menu").performClick());
+        SystemClock.sleep(700);
+        picture("menu");
     }
 
     @Test public void offByDefaultTheMenuOpensTheScreens() throws Exception {

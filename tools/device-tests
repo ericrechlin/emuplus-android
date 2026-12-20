@@ -99,6 +99,7 @@ for F in ${families//,/ }; do
 
     run saveload -e class org.emulator.calculator.SaveReloadTest
     run drawer-menu -e class org.emulator.calculator.DrawerMenuTest
+    if [ $F != f71 ]; then run side-panel -e class org.emulator.calculator.SidePanelTest; fi
     if [ $F = f28 ]; then run model-list -e class org.emuplus.app.ModelListTest; fi
     if [ $mode = release ] || [ $big = 1 ]; then
         run traces -e class $GT#traces

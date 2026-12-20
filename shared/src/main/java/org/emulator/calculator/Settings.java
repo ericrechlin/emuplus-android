@@ -53,7 +53,8 @@ public class Settings extends PreferenceDataStore {
 	private final SharedPreferences androidSettings;
 
 	// Defined the setting keys which are only defined at the application level.
-	private static final List<String> APPLICATION_KEYS = Arrays.asList("settings_kml_default", "settings_kml_folder", "lastDocument", "MRU");
+	private static final List<String> APPLICATION_KEYS = Arrays.asList("settings_kml_default", "settings_kml_folder", "lastDocument", "MRU",
+			"settings_side_panel"); // a layout of the window, not of one calculator
 
 	// The settings only defined at the application level.
 	private final HashMap<String, Object> applicationSettings = new HashMap<>();

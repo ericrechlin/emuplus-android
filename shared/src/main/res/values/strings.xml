@@ -191,6 +191,13 @@
     <string name="shortcut_unavailable">This launcher does not support pinned shortcuts.</string>
     <string name="tab_printer_graphical">Graphic</string>
     <string name="tab_printer_textual">Text</string>
+    <string name="tab_printer_animated">Printer</string>
+    <string name="printer_paper_advance">Paper advance</string>
+    <string name="printer_power">Printer power</string>
+    <string name="side_panel_printer">Printer</string>
+    <string name="side_panel_registers">Registers</string>
+    <string name="settings_side_panel_title">Side panel</string>
+    <string name="settings_side_panel_summary">Show the calculator\'s tools beside it, on all calculators</string>
     <string name="title_fragment_info">About</string>
     <string name="title_web_fragment_info">Help</string>
 </resources>

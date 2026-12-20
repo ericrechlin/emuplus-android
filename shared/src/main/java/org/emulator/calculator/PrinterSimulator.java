@@ -66,10 +66,40 @@ public class PrinterSimulator {
     }
 
 
+    private boolean powered = true;
+    private int deferredFeeds;                  // paper advances waiting for the end of a sequence
+    private int paperNumber;                    // counts changes of the paper
+
+    /** The power switch. Switching resets the printer; while off it drops what it receives. */
+    public synchronized void setPowered(boolean on) {
+        if (on == powered) return;
+        powered = on;
+        deferredFeeds = 0;
+        reset();
+    }
+
+    public synchronized boolean isPowered() {
+        return powered;
+    }
+
+    /** The paper advance button: one blank line, after the line being printed. */
+    public synchronized void paperAdvance() {
+        if (!powered) return;
+        if (m_bEsc || m_byGraphLength > 0) deferredFeeds++;
+        else write(4);
+    }
+
+    /** Where the head is: the dot row of the current line, the column in it, and the paper's number. */
+    public synchronized int[] getPosition() {
+        return new int[]{m_nCurRow, m_nCurCol, paperNumber};
+    }
+
     /**
      * Change the paper, so we cleanup everything.
      */
-    void changePaper() {
+    public synchronized void changePaper() {
+        ++paperNumber;
+        deferredFeeds = 0;
         reset();
         m_Text.setLength(0);
         mBitmap.eraseColor(0xFFFFFFFF);
@@ -164,6 +194,17 @@ public class PrinterSimulator {
      * @param byData The characters to write to the printer.
      */
     public synchronized void write(int byData) {
+
+        if (!powered) return;                   // a printer that is off takes nothing
+        feedByte(byData);
+        // a paper advance asked for in the middle of a sequence
+        while (deferredFeeds > 0 && !m_bEsc && m_byGraphLength == 0) {
+            --deferredFeeds;
+            feedByte(4);
+        }
+    }
+
+    private void feedByte(int byData) {
 
         textUpdate.setLength(0);
 

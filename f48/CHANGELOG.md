@@ -5,6 +5,9 @@ All notable changes to Emu48+ for Android. The format follows [Keep a Changelog]
 ## [Unreleased]
 
 - The ROM notices say that the ROM images are copyright by HP and that HP has allowed their distribution for decades.
+### Added
+- The printer screen has an animated HP 82240B as its first page: it prints as the real one does, with its power switch and paper advance, and the paper can be dragged to read it. The text and graphic pages are still there.
+- Settings > Side panel (off at first): the printer beside the calculator, on the calculators that have it, for tablets and other large screens.
 ### Changed
 - HP 49G, 49g+, 48gII and 50g: typing # on a keyboard presses Left Shift and 3.
 - The Adaptive HP 38G has a triangle on top of its case, like the HP 48 models.

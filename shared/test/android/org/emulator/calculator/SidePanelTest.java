@@ -1,0 +1,362 @@
+package org.emulator.calculator;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import android.app.Instrumentation;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.os.SystemClock;
+import android.view.MenuItem;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+
+import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentActivity;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import com.google.android.material.navigation.NavigationView;
+import com.google.android.material.tabs.TabLayout;
+
+import org.junit.After;
+import org.junit.Assume;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.rules.TestName;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+
+/** The side panel and the animated printer, in the Emu28+, Emu42+ and Emu48+ test builds. Pictures go to the app's external files/shots. */
+@RunWith(AndroidJUnit4.class)
+public class SidePanelTest {
+    private Instrumentation instrumentation;
+    private FragmentActivity activity;
+    private boolean before;
+    @Rule public final TestName test = new TestName();
+
+    private <T> T ui(Callable<T> call) throws Exception {
+        FutureTask<T> task = new FutureTask<>(call);
+        instrumentation.runOnMainSync(task);
+        return task.get();
+    }
+
+    @Before public void start() throws Exception {
+        instrumentation = InstrumentationRegistry.getInstrumentation();
+        Assume.assumeTrue("the HP-71B has no infrared printer", !Family.is71());
+        before = EmuApplication.getSettings().getBoolean("settings_side_panel", false);
+        // a calculator starts once per test: the setting has to be there first
+        EmuApplication.getSettings().putBoolean("settings_side_panel", !test.getMethodName().startsWith("offByDefault"));
+        Intent launch = new Intent().setClassName(instrumentation.getTargetContext().getPackageName(),
+                Family.is28() ? "org.emulator.twenty.eight.MainActivity" : Family.is42()
+                        ? "org.emulator.forty.two.MainActivity" : "org.emulator.forty.eight.MainActivity");
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        activity = (FragmentActivity) instrumentation.startActivitySync(launch);
+        await("a calculator is open", () -> NativeLib.isDocumentAvailable());
+        SystemClock.sleep(1500);
+    }
+
+    @After public void finish() throws Exception {
+        EmuApplication.getSettings().putBoolean("settings_side_panel", before);
+        if (activity != null) ui(() -> { activity.finish(); return null; });
+    }
+
+    private void await(String what, Callable<Boolean> condition) throws Exception {
+        long deadline = SystemClock.uptimeMillis() + 30000;
+        while (!ui(condition)) {
+            assertTrue(what, SystemClock.uptimeMillis() < deadline);
+            SystemClock.sleep(100);
+        }
+    }
+
+    private void awaitTabs(String what, Callable<Boolean> condition) throws Exception {
+        try {
+            await(what, condition);
+        } catch (AssertionError failed) {
+            picture("failed");
+            throw new AssertionError(what + "; tabs '" + ui(this::tabs) + "', model " + (char) NativeLib.getCurrentModel()
+                    + ", title " + NativeLib.getKMLTitle(), failed);
+        }
+    }
+
+    private static <T> void collect(View view, Class<T> type, List<T> out) {
+        if (type.isInstance(view) && view.isShown()) out.add(type.cast(view));
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) collect(group.getChildAt(i), type, out);
+        }
+    }
+
+    private <T> T shown(Class<T> type) {
+        List<T> out = new ArrayList<>();
+        collect(activity.getWindow().getDecorView(), type, out);
+        return out.isEmpty() ? null : out.get(0);
+    }
+
+    /** The titles of the side panel's tabs, the selected one marked with a star; "" without a panel. */
+    private String tabs() {
+        TabLayout layout = null;
+        List<TabLayout> all = new ArrayList<>();
+        collect(activity.getWindow().getDecorView(), TabLayout.class, all);
+        for (TabLayout t : all) if (t.getTabCount() > 0 && t.getTabAt(0).getTag() instanceof Integer) layout = t;
+        if (layout == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < layout.getTabCount(); i++)
+            out.append(layout.getTabAt(i).getText()).append(i == layout.getSelectedTabPosition() ? "*" : "").append('|');
+        return out.toString();
+    }
+
+    private void open(String kml) throws Exception {
+        final Throwable[] error = {null};
+        instrumentation.runOnMainSync(() -> {
+            try {
+                String folder = null;
+                Class<?> type = activity.getClass();
+                try {
+                    java.lang.reflect.Method extract = type.getDeclaredMethod("extractKMLScripts");
+                    extract.setAccessible(true);
+                    extract.invoke(activity);
+                    Field list = type.getDeclaredField("kmlScripts");
+                    list.setAccessible(true);
+                    for (Object item : (List<?>) list.get(activity)) {
+                        if (!kml.equals(item.getClass().getField("filename").get(item))) continue;
+                        folder = (String) item.getClass().getField("folder").get(item);
+                        for (java.lang.reflect.Method m : type.getDeclaredMethods())
+                            if (m.getName().equals("prepareSkin") && m.getParameterTypes().length == 1) {
+                                m.setAccessible(true);
+                                m.invoke(activity, item);
+                            }
+                        break;
+                    }
+                } catch (NoSuchMethodException | NoSuchFieldException none) { /* this family opens a bundled face by name */ }
+                for (java.lang.reflect.Method m : type.getDeclaredMethods()) {
+                    Class<?>[] p = m.getParameterTypes();
+                    boolean two = m.getName().equals("createCalculator") && p.length == 2;
+                    boolean three = m.getName().equals("newFileFromKML") && p.length == 3 && p[2] == boolean.class;
+                    if (!two && !three) continue;
+                    m.setAccessible(true);
+                    if (two) m.invoke(activity, kml, folder); else m.invoke(activity, kml, folder, false);
+                    return;
+                }
+                error[0] = new IllegalStateException("no new-calculator method in " + type);
+            } catch (Throwable x) { error[0] = x; }
+        });
+        if (error[0] != null) throw new AssertionError(error[0]);
+        await(kml + " is open", () -> NativeLib.isDocumentAvailable()
+                && kml.equals(KmlChoice.fileName(NativeLib.getCurrentKml())));
+        SystemClock.sleep(2000);
+    }
+
+    private void choose(String id) throws Exception {
+        ui(() -> {
+            NavigationView menu = shownMenu(activity.getWindow().getDecorView());
+            MenuItem item = menu.getMenu().findItem(activity.getResources().getIdentifier(id, "id", activity.getPackageName()));
+            return ((NavigationView.OnNavigationItemSelectedListener) activity).onNavigationItemSelected(item);
+        });
+        SystemClock.sleep(700);
+    }
+
+    private static NavigationView shownMenu(View view) {
+        if (view instanceof NavigationView) return (NavigationView) view;
+        if (view instanceof ViewGroup)
+            for (int i = 0; i < ((ViewGroup) view).getChildCount(); i++) {
+                NavigationView found = shownMenu(((ViewGroup) view).getChildAt(i));
+                if (found != null) return found;
+            }
+        return null;
+    }
+
+    /** What the calculator does when it prints: bytes arrive from the emulator's thread. */
+    private void print(String text) throws Exception {
+        Method send = activity.getClass().getMethod("sendByteUdp", int.class);
+        for (char c : text.toCharArray()) send.invoke(activity, (int) c);
+    }
+
+    private void tap(PrinterPaperView view, float x, float y) throws Exception {
+        ui(() -> {
+            float unit = Math.min(view.getWidth(), view.getHeight() * 800 / 1644) / 800f;
+            float left = (view.getWidth() - unit * 800) / 2;
+            for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+                long now = SystemClock.uptimeMillis();
+                MotionEvent event = MotionEvent.obtain(now, now, action, left + x * unit, y * unit, 0);
+                view.dispatchTouchEvent(event);
+                event.recycle();
+            }
+            return null;
+        });
+    }
+
+    private void picture(String name) throws Exception {
+        instrumentation.waitForIdleSync();
+        SystemClock.sleep(500);
+        Bitmap screen = instrumentation.getUiAutomation().takeScreenshot();
+        File folder = new File(activity.getExternalFilesDir(null), "shots");
+        folder.mkdirs();
+        try (FileOutputStream out = new FileOutputStream(new File(folder, name + ".png"))) {
+            screen.compress(Bitmap.CompressFormat.PNG, 90, out);
+        }
+    }
+
+    @Test public void panelShowsWhatTheCalculatorHas() throws Exception {
+        Assume.assumeTrue(Family.is42());
+        open("real10b-adaptive.kml");           // no printer, but it has registers
+        awaitTabs("Stack and Registers only", () -> tabs().equals("Registers*|"));
+        open("real28s-adaptive.kml");           // a printer, no registers
+        awaitTabs("printer only", () -> tabs().equals("Printer*|"));
+        open("real42s-adaptive.kml");
+        awaitTabs("both", () -> tabs().startsWith("Printer") && tabs().contains("Registers"));
+
+        choose("nav_registers");
+        assertTrue(ui(this::tabs), ui(this::tabs).contains("Registers*"));
+        Fragment registers = activity.getSupportFragmentManager().findFragmentByTag("side-panel");
+        assertTrue(registers instanceof RegistersFragment);
+        await("the stack", () -> ((RegistersFragment) registers).shownText().contains("X:"));
+        picture("registers");
+        assertTrue("no dialog", activity.getSupportFragmentManager().findFragmentByTag("registers") == null);
+
+        choose("nav_show_printer");
+        assertTrue(ui(this::tabs), ui(this::tabs).startsWith("Printer*"));
+        await("the animated printer", () -> shown(PrinterPaperView.class) != null);
+        PrinterPaperView paper = ui(() -> shown(PrinterPaperView.class));
+        SystemClock.sleep(500);
+        int start = ui(() -> paper.paperBoundsForTest()[1] - paper.paperBoundsForTest()[0]);
+        print("PRINTED BY THE TEST\n SECOND LINE\n THIRD LINE\n");
+        SystemClock.sleep(250);
+        assertTrue("the head is at work", ui(paper::movingForTest));
+        picture("printing");
+        await("the head stops", () -> !paper.movingForTest());
+        int printed = ui(() -> paper.paperBoundsForTest()[1] - paper.paperBoundsForTest()[0]);
+        assertTrue("the paper came out: " + start + " to " + printed, printed > start);
+        picture("printed");
+
+        tap(paper, PrinterPaperView.ADVANCE.centerX(), PrinterPaperView.ADVANCE.centerY());
+        await("the paper advanced", () -> paper.paperBoundsForTest()[1] - paper.paperBoundsForTest()[0] > printed);
+        await("the head stops", () -> !paper.movingForTest());
+        tap(paper, PrinterPaperView.SWITCH.centerX(), PrinterPaperView.SWITCH.centerY());
+        SystemClock.sleep(500);
+        int off = ui(() -> paper.paperBoundsForTest()[0]);
+        print("LOST\n");
+        SystemClock.sleep(1500);
+        assertEquals("a printer that is off prints nothing", off, (int) ui(() -> paper.paperBoundsForTest()[0]));
+        picture("off");
+        tap(paper, PrinterPaperView.SWITCH.centerX(), PrinterPaperView.SWITCH.centerY());
+        print("BACK\n");
+        await("it prints again", () -> paper.paperBoundsForTest()[0] < off);
+    }
+
+    private static String printerFace() {
+        return Family.is28() ? "real28c-adaptive.kml" : Family.is42() ? "real42s-adaptive.kml" : "real48gx-adaptive.kml";
+    }
+
+    private static boolean found(View view, String text) {
+        if (view instanceof android.widget.TextView
+                && text.contentEquals(((android.widget.TextView) view).getText())) return view.isShown();
+        if (view instanceof ViewGroup)
+            for (int i = 0; i < ((ViewGroup) view).getChildCount(); i++)
+                if (found(((ViewGroup) view).getChildAt(i), text)) return true;
+        return false;
+    }
+
+    private static View described(View view, String description) {
+        if (description.contentEquals(String.valueOf(view.getContentDescription()))) return view;
+        if (view instanceof ViewGroup)
+            for (int i = 0; i < ((ViewGroup) view).getChildCount(); i++) {
+                View found = described(((ViewGroup) view).getChildAt(i), description);
+                if (found != null) return found;
+            }
+        return null;
+    }
+
+    private static void slide(View view, float x, float y, float dx, float dy) {
+        long now = SystemClock.uptimeMillis();
+        int[] actions = {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP};
+        for (int i = 0; i < actions.length; i++) {
+            MotionEvent event = MotionEvent.obtain(now, now, actions[i], i == 0 ? x : x + dx, i == 0 ? y : y + dy, 0);
+            view.dispatchTouchEvent(event);
+            event.recycle();
+        }
+    }
+
+    private Bitmap drawn(View view) throws Exception {
+        return ui(() -> {
+            Bitmap out = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+            view.draw(new android.graphics.Canvas(out));
+            return out;
+        });
+    }
+
+    @Test public void longPrintoutAndSplitter() throws Exception {
+        open(printerFace());
+        await("the panel", () -> tabs().startsWith("Printer"));
+        choose("nav_show_printer");
+        await("the animated printer", () -> shown(PrinterPaperView.class) != null);
+        PrinterPaperView paper = ui(() -> shown(PrinterPaperView.class));
+        SystemClock.sleep(500);
+        StringBuilder text = new StringBuilder();
+        for (int i = 1; i <= 60; i++) text.append("LINE ").append(i).append('\n');
+        print(text.toString());
+        SystemClock.sleep(500);
+        await("the head stops", () -> !paper.movingForTest());
+        SystemClock.sleep(500);
+        picture("long");
+        Bitmap end = drawn(paper);
+        ui(() -> {
+            float unit = Math.min(paper.getWidth(), paper.getHeight() * 800 / 1644) / 800f;
+            slide(paper, paper.getWidth() / 2f, 200 * unit, 0, 500 * unit);
+            return null;
+        });
+        SystemClock.sleep(500);
+        picture("scrolled");
+        assertFalse("a drag on the paper scrolls back", end.sameAs(drawn(paper)));
+
+        View splitter = ui(() -> described(activity.getWindow().getDecorView(), "Side panel splitter"));
+        int width = ui(paper::getWidth);
+        ui(() -> { slide(splitter, 5, 50, -150, 0); return null; });
+        await("a wider panel", () -> paper.getWidth() > width);
+        SystemClock.sleep(700);
+        picture("wide");
+    }
+
+    @Test public void offByDefaultTheMenuOpensTheScreens() throws Exception {
+        open(printerFace());
+        assertEquals("", ui(this::tabs));
+        choose("nav_show_printer");
+        await("the printer screen", () -> shown(PrinterPaperView.class) == null
+                && activity.getSupportFragmentManager().findFragmentByTag("PrinterSimulatorFragment") != null);
+        SystemClock.sleep(1500);
+        picture("dialog");
+        ui(() -> {
+            ((androidx.fragment.app.DialogFragment) activity.getSupportFragmentManager()
+                    .findFragmentByTag("PrinterSimulatorFragment")).dismiss();
+            return null;
+        });
+        SystemClock.sleep(700);
+        choose("nav_settings");
+        SystemClock.sleep(1500);
+        // the settings screen is a dialog: scroll its list to the switch
+        String title = activity.getString(R.string.settings_side_panel_title);
+        Fragment settings = null;
+        for (Fragment f : ui(() -> activity.getSupportFragmentManager().getFragments()))
+            if (f instanceof androidx.fragment.app.DialogFragment) settings = f;
+        final View root = settings.requireView();
+        await("the Side panel setting", () -> {
+            List<androidx.recyclerview.widget.RecyclerView> lists = new ArrayList<>();
+            collect(root, androidx.recyclerview.widget.RecyclerView.class, lists);
+            if (found(root, title)) return true;
+            for (androidx.recyclerview.widget.RecyclerView list : lists) list.scrollBy(0, list.getHeight() / 3);
+            return false;
+        });
+        picture("settings");
+    }
+}

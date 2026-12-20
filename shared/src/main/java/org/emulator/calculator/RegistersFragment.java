@@ -27,6 +27,7 @@ import android.os.Looper;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
@@ -192,6 +193,31 @@ public class RegistersFragment extends AppCompatDialogFragment {
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
         Context context = requireContext();
+        LinearLayout column = content(context);
+        // a tall dialog: the list takes what the stack leaves
+        int height = Math.round(getResources().getDisplayMetrics().heightPixels * 0.7f);
+        column.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height));
+        update();
+        return new AlertDialog.Builder(context)
+                .setTitle(Utils.resId(this, "string", "nav_registers"))
+                .setView(column)
+                .setPositiveButton(android.R.string.ok, null)
+                .create();
+    }
+
+    /** As a part of a screen (the side panel) instead of a dialog. */
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                             @Nullable Bundle savedInstanceState) {
+        if (getShowsDialog()) return null;
+        LinearLayout column = content(inflater.getContext());
+        update();
+        return column;
+    }
+
+    private LinearLayout content(Context context) {
+        last = "";
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         editMode = prefs.getBoolean(EDIT_MODE, false);       // off by default
 
@@ -234,7 +260,8 @@ public class RegistersFragment extends AppCompatDialogFragment {
         column.addView(listView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         LinearLayout buttons = new LinearLayout(context);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        // one above the other in the narrow side panel
+        buttons.setOrientation(getShowsDialog() ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
         android.widget.Button copy = new android.widget.Button(context);
         copy.setText(Utils.resId(this, "string", "registers_copy"));
@@ -253,15 +280,7 @@ public class RegistersFragment extends AppCompatDialogFragment {
         buttons.addView(editBox);
         column.addView(buttons);
 
-        // a tall dialog: the list takes what the stack leaves
-        int height = Math.round(getResources().getDisplayMetrics().heightPixels * 0.7f);
-        column.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height));
-        update();
-        return new AlertDialog.Builder(context)
-                .setTitle(Utils.resId(this, "string", "nav_registers"))
-                .setView(column)
-                .setPositiveButton(android.R.string.ok, null)
-                .create();
+        return column;
     }
 
     @Override

@@ -48,6 +48,11 @@
             android:key="settings_allow_pinch_zoom"
             android:title="@string/settings_allow_pinch_zoom_title"
             android:defaultValue="true" />
+        <SwitchPreference
+            android:key="settings_side_panel"
+            android:title="@string/settings_side_panel_title"
+            android:summary="@string/settings_side_panel_summary"
+            android:defaultValue="false" />
         <ListPreference
             android:key="settings_lcd_overlapping_mode"
             android:title="@string/settings_lcd_overlapping_mode_title"

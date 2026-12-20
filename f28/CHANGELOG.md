@@ -5,6 +5,9 @@ All notable changes to Emu28+ for Android. The format follows [Keep a Changelog]
 ## [Unreleased]
 
 - The ROM notices say that the ROM images are copyright by HP and that HP has allowed their distribution for decades.
+### Added
+- The printer screen has an animated HP 82240B as its first page: it prints as the real one does, with its power switch and paper advance, and the paper can be dragged to read it. The text and graphic pages are still there.
+- Settings > Side panel (off at first): the printer beside the calculator, on the calculators that have it, for tablets and other large screens.
 ### Changed
 - The ON legend has one style on every Adaptive faceplate: bold, and the same size relative to its key.
 

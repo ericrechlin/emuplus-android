@@ -5,6 +5,8 @@ All notable changes to Emu42+ for Android. The format follows [Keep a Changelog]
 ## [Unreleased]
 
 ### Added
+- The printer screen has an animated HP 82240B as its first page: it prints as the real one does, with its power switch and paper advance, and the paper can be dragged to read it. The text and graphic pages are still there.
+- Settings > Side panel (off at first): the printer or Stack and Registers beside the calculator, on the calculators that have them, for tablets and other large screens.
 - Stack and Registers, in the side menu: the stack and the storage registers of the open calculator, refreshed while it runs, as in the Windows version. It shows what that version shows for every model it knows.
 
 - The ROM notices say that the ROM images are copyright by HP and that HP has allowed their distribution for decades.

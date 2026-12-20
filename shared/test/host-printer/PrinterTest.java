@@ -52,9 +52,31 @@ public final class PrinterTest {
         }
     }
 
+    private static void powerAndAdvance() {
+        PrinterSimulator printer = new PrinterSimulator();
+        printer.setPowered(false);
+        printer.write('A');
+        printer.paperAdvance();
+        assert printer.getText().isEmpty() && printer.getPosition()[0] == 0 && printer.getPosition()[1] == 0;
+        printer.setPowered(true);
+        printer.write('A');
+        assert printer.getText().equals("A") && printer.getPosition()[1] > 0;
+        printer.changePaper();
+        assert printer.getPosition()[2] == 1 && printer.getText().isEmpty();
+        // An advance in the middle of a graphics sequence waits for its end.
+        printer.write(27);
+        printer.write(2);
+        printer.write(0xff);
+        printer.paperAdvance();
+        assert printer.getPosition()[0] == 0;
+        printer.write(0xff);
+        assert printer.getPosition()[0] == 8 && printer.getPosition()[1] == 0;
+    }
+
     public static void main(String[] args) {
         paperLimit();
         printerModel();
+        powerAndAdvance();
         System.out.println("printer: all tests passed");
     }
 }

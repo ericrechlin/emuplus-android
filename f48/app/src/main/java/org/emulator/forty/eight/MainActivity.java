@@ -151,6 +151,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     private final PrinterSimulator printerSimulator = new PrinterSimulator();
     private final PrinterSimulatorFragment fragmentPrinterSimulator = new PrinterSimulatorFragment();
+    private org.emulator.calculator.SidePanel sidePanel;
     private Bitmap bitmapIcon;
 
 
@@ -214,6 +215,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         lcdOverlappingView = new LCDOverlappingView(this, mainScreenView);
         lcdOverlappingView.setVisibility(View.GONE);
         mainScreenContainer.addView(lcdOverlappingView, 1, new FrameLayout.LayoutParams(0, 0));
+        sidePanel = org.emulator.calculator.SidePanel.install(this, mainScreenContainer, printerSimulator);
 
         imageButtonMenu = findViewById(R.id.button_menu);
         imageButtonMenu.setOnClickListener(v -> {
@@ -1267,6 +1269,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     private void OnViewPrinter() {
+        if (sidePanel.show(org.emulator.calculator.SidePanel.PRINTER)) return;
         fragmentPrinterSimulator.show(getSupportFragmentManager(), "PrinterSimulatorFragment");
     }
 
@@ -2292,7 +2295,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     "settings_realspeed", "settings_grayscale", "settings_rotation", "settings_fill_screen", "settings_expand_keys", "settings_allow_pinch_zoom", "settings_lcd_overlapping_mode", "settings_lcd_pixel_borders",
                     "settings_hide_bar", "settings_hide_button_menu", "settings_sound_volume", "settings_haptic_feedback",
                     "settings_background_kml_color", "settings_background_fallback_color",
-					"settings_printer_model", "settings_macro",
+					"settings_printer_model", "settings_macro", "settings_side_panel",
                     "settings_kml", "settings_port1", "settings_port2",
                     "settings_flash_port2",
                     "settings_serial_ports_wire", "settings_serial_ports_ir", "settings_serial_slowdown" };
@@ -2372,6 +2375,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     } catch (NumberFormatException ex) {
                         // Catch bad number format
                     }
+                    break;
+                case "settings_side_panel":
+                    sidePanel.setEnabled(settings.getBoolean("settings_side_panel", false));
                     break;
                 case "settings_printer_model":
                     try {

@@ -1,0 +1,6 @@
+face 1
+size 800 1644
+aspect free
+background #00000000
+rect 0 0 66 61 radius 4 gradient #63584f #151515
+rect 12 14 44 36 radius 3 gradient #322e2b #0b0b0c

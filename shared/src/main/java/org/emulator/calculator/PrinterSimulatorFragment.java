@@ -18,6 +18,7 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -36,6 +37,8 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatDialogFragment;
 import androidx.appcompat.widget.Toolbar;
+
+import com.google.android.material.tabs.TabLayout;
 import androidx.core.content.FileProvider;
 import androidx.viewpager.widget.PagerAdapter;
 import androidx.viewpager.widget.ViewPager;
@@ -55,6 +58,17 @@ public class PrinterSimulatorFragment extends AppCompatDialogFragment {
     private TextView textViewPrinterText;
     private ScrollView scrollViewPrinterText;
     private PrinterGraphView printerGraphView;
+
+    /** A first page that an app adds to the printer screen: a picture of the printer at work. */
+    public interface PageFactory {
+        CharSequence title(Context context);
+        View create(Context context, PrinterSimulator printer);
+    }
+
+    /** null: the screen has its textual and graphical pages only. */
+    public static PageFactory extraPage;
+
+    private static final String PREFS = "printer", TAB = "tab";
 
     public PrinterSimulatorFragment() {
     }
@@ -91,11 +105,18 @@ public class PrinterSimulatorFragment extends AppCompatDialogFragment {
         // Toolbar
 
         Toolbar toolbar = view.findViewById(Utils.resId(this, "id", "my_toolbar"));
-		toolbar.setTitle(title);
-		Utils.colorizeDrawableWithColor(requireContext(), toolbar.getNavigationIcon(), android.R.attr.colorForeground);
-        toolbar.setNavigationOnClickListener(
-                v -> dismiss()
-        );
+		toolbar.setTitle(getShowsDialog() ? title : "");  // the tab of the screen around it names it
+		if (getShowsDialog()) {
+            Utils.colorizeDrawableWithColor(requireContext(), toolbar.getNavigationIcon(), android.R.attr.colorForeground);
+            toolbar.setNavigationOnClickListener(
+                    v -> dismiss()
+            );
+        } else
+            toolbar.setNavigationIcon(null);        // part of a screen: there is nothing to close
+        // the screen that is shown is the one the printer tells about new output
+        textViewPrinterText = null;
+        printerGraphView = null;
+        setPrinterSimulator(printerSimulator);
         toolbar.inflateMenu(Utils.resId(this, "menu", "fragment_printer_simulator"));
         toolbar.setOnMenuItemClickListener(item -> {
             if(item.getItemId() == Utils.resId(PrinterSimulatorFragment.this, "id", "menu_printer_simulator_share_text")) {
@@ -154,11 +175,20 @@ public class PrinterSimulatorFragment extends AppCompatDialogFragment {
         // ViewPager with Text and Graph
 
         ViewPager pager = view.findViewById(Utils.resId(this, "id", "viewPagerPrinter"));
+        final int extra = extraPage == null ? 0 : 1;
+        if (!getShowsDialog())                      // a narrow panel: no words broken across lines
+            ((TabLayout) view.findViewById(Utils.resId(this, "id", "tabLayout"))).setTabMode(TabLayout.MODE_AUTO);
+        pager.setOffscreenPageLimit(1 + extra);     // every page stays: they follow the printer
         pager.setAdapter(new PagerAdapter() {
 
             @NonNull
             public Object instantiateItem(@NonNull ViewGroup container, int position) {
-                if (position == 0) {
+                if (position < extra) {
+                    View page = extraPage.create(container.getContext(), printerSimulator);
+                    container.addView(page);
+                    return page;
+                }
+                if (position == extra) {
                     ViewGroup layoutPagePrinterText = container.findViewById(Utils.resId(PrinterSimulatorFragment.this, "id", "page_printer_text"));
                     textViewPrinterText = container.findViewById(Utils.resId(PrinterSimulatorFragment.this, "id", "printer_text"));
                     scrollViewPrinterText = container.findViewById(Utils.resId(PrinterSimulatorFragment.this, "id", "printer_text_scroll"));
@@ -177,7 +207,8 @@ public class PrinterSimulatorFragment extends AppCompatDialogFragment {
             @Override
             public CharSequence getPageTitle(int position) {
                 // Generate title based on item position
-                switch (position) {
+                if (position < extra) return extraPage.title(requireContext());
+                switch (position - extra) {
                     case 0:
                         return getString(Utils.resId(PrinterSimulatorFragment.this, "string", "tab_printer_textual"));
                     case 1:
@@ -189,12 +220,20 @@ public class PrinterSimulatorFragment extends AppCompatDialogFragment {
 
             @Override
             public int getCount() {
-                return 2;
+                return 2 + extra;
             }
 
             @Override
             public boolean isViewFromObject(@NonNull View view, @NonNull Object object) {
                 return view == object;
+            }
+        });
+        SharedPreferences prefs = requireContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        pager.setCurrentItem(Math.min(prefs.getInt(TAB, 0), 1 + extra), false);
+        pager.addOnPageChangeListener(new ViewPager.SimpleOnPageChangeListener() {
+            @Override
+            public void onPageSelected(int position) {
+                prefs.edit().putInt(TAB, position).apply();
             }
         });
 

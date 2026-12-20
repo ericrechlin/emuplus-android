@@ -63,6 +63,7 @@ public class EmuApplication extends Application {
 				@Override public void onActivityDestroyed(Activity a) { }
 			});
 		}
+		PrinterSimulatorFragment.extraPage = new PrinterPaperView.Page();
 		super.onCreate();
 	}
 }

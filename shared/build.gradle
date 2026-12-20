@@ -4,7 +4,15 @@ android {
     namespace 'org.emulator.calculator'
     compileSdk 35
     buildToolsVersion '35.0.0'
+    ndkVersion '27.2.12479018'
     defaultConfig { minSdk 23 }
+    // the animated printer of the printer screen
+    externalNativeBuild {
+        cmake {
+            version '3.22.1'
+            path file('cpp/printer/CMakeLists.txt')
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

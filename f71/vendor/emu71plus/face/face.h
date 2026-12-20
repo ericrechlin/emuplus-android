@@ -319,6 +319,9 @@ bool np_face_key(const np_face *face, int k, int *code, bool *has_down);
 bool np_face_matrix(const np_face *face, int *cols, int *rows);
 #ifndef NP_FACE_EMBED
 struct np_app;
+/* The digit segments in cells of another size, w x h pixels, from the laid-out face
+ * of an open app (the DM Style HP-41's smaller lines); NULL without one. */
+struct np_segment_coverage *np_face_segment_coverage(struct np_app *a, int w, int h);
 /* The HP-75C: lit annunciator N of a dot matrix face drawn onto the frame. */
 bool np_face_matrix_annunciator(struct np_app *a, int n, uint32_t fg);
 #endif

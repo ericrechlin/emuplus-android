@@ -22,6 +22,7 @@
 #include "paper_render.h"
 #include "overlay.h"
 #include "app.h"
+#include "dm41.h"
 #include "segment_coverage.h"
 #include "path_raster.h"
 #include "panamatik.h"
@@ -1284,6 +1285,14 @@ static bool compact_box(parse_ctx *c, const np_face *f, int group, const char *e
   return true;
 }
 
+/* A compact group that moves could part a printhead from its paper; one that is only hidden cannot. */
+static bool compact_groups_move(const np_face *f) {
+  for (int i = 1; i <= f->group_count; i++)
+    if (f->groups[i].dx != 0 || f->groups[i].dy != 0)
+      return true;
+  return false;
+}
+
 static bool validate_compact(parse_ctx *c, const np_face *f) {
   int end_line = c->line;
   if (!f->has_compact && (f->group_count || f->collapse[0].line || f->collapse[1].line))
@@ -1481,10 +1490,10 @@ static np_face *load_face(const char *path, const char *bytes, size_t size,
     ok = fail(&c, "Keep the printer paper area inside the face.");
   if (ok && f->head.present) {
     /* a printing face may have a compact crop, which moves the
-     * head with the paper, but no compact groups or bands, which could part
-     * them. */
+     * head with the paper, and compact groups that are only hidden, but no
+     * moved groups or bands, which could part them. */
     if (f->head.open || !f->has_paper ||
-        (f->has_compact && (f->group_count || f->collapse[0].line || f->collapse[1].line)) ||
+        (f->has_compact && (compact_groups_move(f) || f->collapse[0].line || f->collapse[1].line)) ||
         f->head.w < 2 || f->head.h < 2 || f->head.x < 0 || f->head.y < 0 ||
         f->head.x + f->head.w + f->head.travel > f->w ||
         f->head.y + f->head.h > f->h ||
@@ -3512,9 +3521,11 @@ static bool build_layout(const np_face *f, int width, int height, const np_overl
   /* With the display magnified the digit cells grow
    * inside the glass (the segment polygons, and so the chart, coverage and
    * masks below, all scale with the cell); annunciators keep their place. */
-  if (dm_style)
-    np_face_layout_dm_display(f, L, magnify);
-  else if (hp10) {
+  if (dm_style) {
+    /* The Voyagers' dot matrix; the HP-41's tall screen (dm41.h) keeps the face's own digit cells. */
+    if (f->digits == NP_DM_CELLS)
+      np_face_layout_dm_display(f, L, magnify);
+  } else if (hp10) {
     if (!magnify) {
       L->digit_span = np_hp10_compact_digits(&L->digits, L->digit_count);
       if (L->digit_span)
@@ -3996,6 +4007,21 @@ const uint32_t *np_face_press_art(np_app *a, int slot) {
   return a->key_press_images[slot] = img;
 }
 
+np_segment_coverage *np_face_segment_coverage(np_app *a, int w, int h) {
+  struct np_face_key_art *art = a ? a->key_art : NULL;
+  if (!art || w <= 0 || h <= 0)
+    return NULL;
+  np_face_layout L = art->layout;          /* a copy: only the cell changes size */
+  L.digits.w = w;
+  L.digits.h = h;
+  uint32_t bits[NP_FACE_MAX_SEGMENTS];
+  size_t count = 0;
+  for (int bit = 0; bit < NP_FACE_MAX_SEGMENTS; bit++)
+    if (L.segment[bit])
+      bits[count++] = UINT32_C(1) << bit;
+  return count ? polygon_coverage(&L, bits, count) : NULL;
+}
+
 /* A lit annunciator of a dot matrix face (the HP-75C's), KML number n: its
  * text, in the ink colour, onto the frame, where the face has it (beside the
  * glass). False when the face has no such annunciator. */
@@ -4285,7 +4311,7 @@ bool np_face_open(np_app *a, const char *kml_path) {
     }
   }
   face_build b;
-  if (a->kml->dm_style && (f->digits != NP_DM_CELLS || f->anns > 12)) {
+  if (a->kml->dm_style && ((f->digits != NP_DM_CELLS && f->digits != NP_DM41_COLS) || f->anns > 12)) {
     np_face_free(alt);
     np_face_free(f);
     return false;
@@ -4679,8 +4705,11 @@ void np_set_magnify(np_app *a, bool on) {
     }
     install(a, &b);
     build_free(&b);
-  } else
+  }
+#ifndef NP_LITE_CORE               /* Lite draws the Default faces only: keeps its pages small */
+  else
     np_bitmap_magnify(a);            /* a bitmap skin's geometry (app.c) */
+#endif
 }
 
 /* Compact mode, the face's "compact" rectangle in place of the

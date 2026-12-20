@@ -44,6 +44,13 @@ __thread DWORD dwSyntheticKeyStarted;
 #define KeyHoldMin		dwKeyMinDelay
 #endif
 #define KeyReadSettle	24			// the key stays so long after the first read, for the ROM's debounce
+// Plus: a key that goes down is held until the calculator has started its key scan (KEYSCN) with the key
+// down, not only for KeyHoldMin and until its row was read. The ROM reads the rows now and then without
+// scanning (its debounce wait, which starts again at every change), and a calculator that gets little
+// time from the PC runs few cycles in 50 ms. A key that went up before KEYSCN ran was never seen as a
+// key: a typed shift was lost (and with it the shift of the next key), as was a whole key. At most
+// KeyScanWait ms; only for the operating system ROM that has KEYSCN where the table says.
+#define KeyScanWait		300
 #define KeyDeafMs		2000		// after a wait ran out, the ROM is not looking: do not wait for this long
 static HANDLE hKeyRead = NULL;				// a read of the watched row
 static volatile LONG lWatchRows = 0;		// the rows watched, one bit each; 0: none
@@ -74,7 +81,7 @@ static VOID KeyboardWatch(UINT out, UINT in)
 }
 
 // Hold the key at least KeyHoldMin (dwKeyMinDelay), and until its row was read.
-static VOID KeyboardHold(BOOL bPress)
+static VOID KeyboardHold(BOOL bPress, BOOL bScan, DWORD dwEntries)
 {
 	DWORD dwStart = GetTickCount();
 	DWORD dwMax = bPress ? KeyWaitPress : KeyWaitRelease;
@@ -100,6 +107,22 @@ static VOID KeyboardHold(BOOL bPress)
 			}
 		}
 	}
+#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)	// the browser holds a key edge until KEYSAV shows the ROM scanned it (emu-web)
+	if (bPress && bScan && nState == SM_RUN && (!bDeaf || (int) (GetTickCount() - dwDeafUntil) >= 0) && KeyscnRom())
+	{
+		// KEYSCN started after the key went down: dwKeyscnEntries moved
+		while (nState == SM_RUN && dwKeyscnEntries == dwEntries)
+		{
+			if (GetTickCount() - dwStart >= KeyScanWait)
+			{
+				bDeaf = TRUE;				// the calculator does not scan keys (a program runs, it is stopped): not again for a while
+				dwDeafUntil = GetTickCount() + KeyDeafMs;
+				break;
+			}
+			Sleep(1);
+		}
+	}
+#endif
 	lWatchRows = 0;
 	return;
 }
@@ -227,6 +250,7 @@ VOID KeyboardKeyscnWait(VOID)
 
 VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
 {
+	DWORD dwEntries;
 	if (nState != SM_RUN)					// not in running state
 		return;								// ignore key
 
@@ -247,11 +271,12 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
 		Chipset.Keyboard_Row[out] |= in;	// set key marker in keyboard row
 	else
 		Chipset.Keyboard_Row[out] &= (~in);	// clear key marker in keyboard row
+	dwEntries = dwKeyscnEntries;				// the scans that start from here on see this key
 
 	AdjKeySpeed();							// adjust key repeat speed
 	KeyboardWatch(out,in);
 	ScanKeyboard(FALSE,FALSE);				// update Chipset.in register by 1ms keyboard poll
-	KeyboardHold(bPress);					// hold key state for a definite time
+	KeyboardHold(bPress,in != 0x8000,dwEntries);	// hold key state for a definite time (the ON key is not scanned by KEYSCN)
 #ifdef EMUPLUS_PORT_ANDROID
 	if (bSyntheticKeyTap && !(in & 0x8000)) {
 		// HP-71 IDS KEYSCN stores the scanned matrix at KEYSAV. Let ROM

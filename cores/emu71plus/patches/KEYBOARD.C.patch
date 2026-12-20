@@ -1,5 +1,5 @@
 diff --git a/KEYBOARD.C b/KEYBOARD.C
-index 4952b70..f998f07 100644
+index a377514..31ef451 100644
 --- a/KEYBOARD.C
 +++ b/KEYBOARD.C
 @@ -12,6 +12,13 @@
@@ -16,10 +16,19 @@ index 4952b70..f998f07 100644
  // Plus: with Authentic Calculator Speed the calculator is slow, and a
  // key held a fixed time can come and go between two reads of its keyboard:
  // letters were lost, and a key typed twice ran together into one. So a key
-@@ -245,6 +252,26 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
+@@ -100,7 +107,7 @@ static VOID KeyboardHold(BOOL bPress, BOOL bScan, DWORD dwEntries)
+ 			}
+ 		}
+ 	}
+-#ifndef EMUPLUS_PORT_WEB						// the browser holds a key edge until KEYSAV shows the ROM scanned it (emu-web)
++#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)	// the browser holds a key edge until KEYSAV shows the ROM scanned it (emu-web)
+ 	if (bPress && bScan && nState == SM_RUN && (!bDeaf || (int) (GetTickCount() - dwDeafUntil) >= 0) && KeyscnRom())
+ 	{
+ 		// KEYSCN started after the key went down: dwKeyscnEntries moved
+@@ -270,6 +277,26 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
  	KeyboardWatch(out,in);
  	ScanKeyboard(FALSE,FALSE);				// update Chipset.in register by 1ms keyboard poll
- 	KeyboardHold(bPress);					// hold key state for a definite time
+ 	KeyboardHold(bPress,in != 0x8000,dwEntries);	// hold key state for a definite time (the ON key is not scanned by KEYSCN)
 +#ifdef EMUPLUS_PORT_ANDROID
 +	if (bSyntheticKeyTap && !(in & 0x8000)) {
 +		// HP-71 IDS KEYSCN stores the scanned matrix at KEYSAV. Let ROM

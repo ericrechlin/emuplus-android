@@ -93,18 +93,27 @@ static __inline VOID SaveInstrAddr(DWORD dwAddr)
 #define KEYSCN_FIRST	0x00D4D
 #define KEYSCN_END		0x010FE
 
-BOOL KeyscnBusy(VOID)
+volatile DWORD dwKeyscnEntries = 0;			// how often the calculator has started KEYSCN (counted where the code runs)
+
+// TRUE if the ROM has KEYSCN at its fixed address
+BOOL KeyscnRom(VOID)
 {
 	static CONST BYTE bySignature[] = { 0x2, 0x2, 0x3, 0xF, 0x1, 0x1, 0x1, 0x1 };
-	DWORD dwPc = Chipset.pc;
 	UINT i;
 
-	if (dwPc < KEYSCN_FIRST || dwPc >= KEYSCN_END) return FALSE;
 	for (i = 0; i < ARRAYSIZEOF(bySignature); ++i)
 	{
 		if (FASTPTR(KEYSCN_FIRST)[i] != bySignature[i]) return FALSE;
 	}
 	return TRUE;
+}
+
+BOOL KeyscnBusy(VOID)
+{
+	DWORD dwPc = Chipset.pc;
+
+	if (dwPc < KEYSCN_FIRST || dwPc >= KEYSCN_END) return FALSE;
+	return KeyscnRom();
 }
 
 static __inline VOID Debugger(VOID)			// debugger part
@@ -527,6 +536,10 @@ loop:
 					continue;
 				}
 			}
+
+#ifndef EMUPLUS_PORT_WEB
+			if (Chipset.pc == KEYSCN_FIRST) ++dwKeyscnEntries;	// KeyboardHold() waits for it
+#endif
 
 #ifdef EMUPLUS_PORT_WEB
 			if (emu71WebBeepOpcode(FASTPTR(Chipset.pc)))

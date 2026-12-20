@@ -8,7 +8,7 @@
 #define PLUS_MINOR 40
 #define PLUS_BUILD 0
 #define PLUS_FACE 0
-#define PLUS_PREVIEW 6
+#define PLUS_PREVIEW 7
 
 #define PLUS_STR_INNER(n) #n
 #define PLUS_STR(n) PLUS_STR_INNER(n)

@@ -1,7 +1,7 @@
-// This program is free software; you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation; either version 2 of the License, or
-// (at your option) any later version.
+// This program is free software; you can redistribute it and/or modify it
+// under the terms of the GNU General Public License as published by the
+// Free Software Foundation; either version 2 of the License, or (at your
+// option) any later version.
 //
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -15,46 +15,45 @@ import android.graphics.Bitmap;
 /**
  * Keeps what the screen shows apart from what the emulator is drawing.
  *
- * <p>The emulator thread paints the calculator into one bitmap, a piece at a time: the face first, then
- * the display, then the held keys. If the view draws that bitmap while the thread is in the middle of a
- * repaint, it shows a half-finished picture (a blank display, corners that are not yet transparent).
- * The view therefore draws copies instead. A copy is taken on the UI thread, between two repaints:
- * native code takes the emulator's drawing lock for the copy and gives up at once if the emulator is
- * painting, and the view tries again on the next frame. The copies rotate through three bitmaps so a
- * picture the renderer still reads is never written over.
+ * <p>The emulator paints the calculator into a bitmap in steps: the face first, then the display, then the
+ * held keys. Drawn in the middle of that, the picture is half finished (a blank display, corners that are
+ * not yet transparent). So there are four bitmaps of the calculator's size: the emulator paints one, and when
+ * it has finished a repaint (it lets go of its drawing lock) that bitmap becomes the latest picture and
+ * another one becomes the one it paints, with what it painted meanwhile copied into it (only those
+ * rectangles, not the whole picture). The view asks for the latest picture and draws it; the two bitmaps it
+ * drew last are not painted over, because the renderer may still read them. The roles change under a small
+ * lock of their own (picture-swap.c). The view never takes, nor waits for, the emulator's drawing lock, so a
+ * long repaint cannot keep it from showing the newest finished picture.
  */
 public final class FramePublisher {
-    private final FrameRing<Bitmap> ring = new FrameRing<>();
+    /** How many bitmaps the emulator and the view share (see PICTURE_COUNT in picture-swap.h). */
+    public static final int BUFFERS = 4;
 
-    /** What the last copy said, and how often each answer came (read by the device tests). */
-    static volatile int lastCopy = 99;
-    static final java.util.concurrent.atomic.AtomicIntegerArray answers = new java.util.concurrent.atomic.AtomicIntegerArray(8);
+    private Bitmap[] buffers;
 
-    /** 1 when {@code to} now holds a finished copy of {@code from}, 0 when the emulator was painting, below 0 when it cannot be copied. */
-    private static native int copy(Bitmap from, Bitmap to);
-
-    /**
-     * Takes a new finished copy of {@code source} if the emulator is not painting.
-     *
-     * @return true if the copy was taken, false if the emulator was painting (try again on the next frame)
-     */
-    public boolean publish(Bitmap source) {
-        if (source == null || source.isRecycled()) return false;
-        boolean taken = ring.publish(source, BITMAPS);
-        lastCopy = ring.lastAnswer;
-        answers.incrementAndGet(Math.max(0, Math.min(7, lastCopy < 0 ? 1 - lastCopy : lastCopy)));
-        return taken;
+    /** Gives the native layer the bitmaps for a new size; the emulator paints the first one. */
+    public synchronized void setBuffers(Bitmap[] bitmaps) {
+        buffers = bitmaps;
+        nativeSetBuffers(bitmaps);
     }
 
-    private static final FrameRing.Pictures<Bitmap> BITMAPS = new FrameRing.Pictures<Bitmap>() {
-        @Override public int width(Bitmap b) { return b.getWidth(); }
-        @Override public int height(Bitmap b) { return b.getHeight(); }
-        @Override public Bitmap create(int w, int h) { return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); }
-        @Override public int copy(Bitmap from, Bitmap to) { return FramePublisher.copy(from, to); }
-    };
-
-    /** The last finished picture, or null if none was taken yet. */
-    public Bitmap shown() {
-        return ring.shown();
+    /** The latest finished picture, or null if the emulator did not finish one yet. */
+    public synchronized Bitmap acquire() {
+        if (buffers == null) return null;
+        int i = nativeAcquire();
+        return i < 0 || i >= buffers.length ? null : buffers[i];
     }
+
+    /** The bitmap the emulator paints now (for the tests: it is behind the latest picture only while it paints). */
+    public synchronized Bitmap emulatorBitmap() {
+        if (buffers == null) return null;
+        int i = nativeBack();
+        return i < 0 || i >= buffers.length ? null : buffers[i];
+    }
+
+    private static native void nativeSetBuffers(Bitmap[] bitmaps);
+
+    private static native int nativeAcquire();
+
+    private static native int nativeBack();
 }

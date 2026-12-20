@@ -498,22 +498,18 @@ public class GestureTraceTest {
         });
     }
 
-    /** The picture the view holds, against the emulator's own bitmap, once the emulator is idle. */
+    /**
+     * The latest finished picture the view would draw, against the bitmap the emulator paints, once the emulator
+     * is idle: after each repaint the emulator's bitmap holds the same picture, so a difference that stays means
+     * a finished picture never reached the view.
+     */
     private String pictureState() throws Exception {
         return ui(() -> {
-            try {
-                Field f = MainScreenView.class.getDeclaredField("frames");
-                f.setAccessible(true);
-                Object publisher = f.get(view);
-                if (publisher == null || Family.is42()) return "n/a";   // Emu42+ paints the face on demand, with no finished picture
-                Bitmap shown = ((FramePublisher) publisher).shown();
-                if (shown == null) return "none";
-                return shown.sameAs(view.getBitmap()) ? "current" : "STALE";
-            } catch (NoSuchFieldException e) {
-                return "n/a";
-            } catch (IllegalAccessException e) {
-                return "n/a";
-            }
+            if (Family.is42()) return "n/a";   // Emu42+ paints the face on demand, with no finished picture
+            Bitmap shown = view.getBitmap();
+            Bitmap live = view.emulatorBitmap();
+            if (shown == null || shown == live) return shown == null ? "none" : "current";
+            return shown.sameAs(live) ? "current" : "STALE";
         });
     }
 
@@ -714,13 +710,6 @@ public class GestureTraceTest {
 
     private int badFrames, phases, stalePictures, openFailures;
 
-    /** How often the view's copy of the picture was refused (the emulator held the drawing lock) and how often it succeeded. */
-    private static String answersNow() {
-        StringBuilder out = new StringBuilder("[");
-        for (int i = 0; i < FramePublisher.answers.length(); i++) out.append(i > 0 ? "," : "").append(FramePublisher.answers.get(i));
-        return out.append(']').toString();
-    }
-
     /** Waits up to maxMs for the view to hold the emulator's finished picture; returns the state and how long it took. */
     private String[] pictureCatchUp(long maxMs) throws Exception {
         long began = SystemClock.uptimeMillis();
@@ -733,57 +722,31 @@ public class GestureTraceTest {
         return new String[]{state, String.valueOf(SystemClock.uptimeMillis() - began)};
     }
 
-    /**
-     * Why the view does not hold the emulator's finished picture: how far the two differ, whether the view
-     * still has a copy to take, and whether it ever catches up on its own or only after a nudge (an invalidate).
-     */
+    /** Why the view does not hold the emulator's finished picture: how far the two differ, and whether it catches up. */
     private String diagnosePicture() throws Exception {
         long began = SystemClock.uptimeMillis();
         String before = ui(() -> {
-            try {
-                Field f = MainScreenView.class.getDeclaredField("frames");
-                f.setAccessible(true);
-                Field d = MainScreenView.class.getDeclaredField("framesDirty");
-                d.setAccessible(true);
-                Bitmap shown = ((FramePublisher) f.get(view)).shown();
-                Bitmap live = view.getBitmap();
-                String dirty = String.valueOf(((java.util.concurrent.atomic.AtomicBoolean) d.get(view)).get());
-                String size = "view=" + view.getWidth() + "x" + view.getHeight() + " shown=" + view.isShown()
-                        + " live=" + live.getWidth() + "x" + live.getHeight() + " framesDirty=" + dirty;
-                if (shown == null) return size + " shown=null";
-                if (shown.getWidth() != live.getWidth() || shown.getHeight() != live.getHeight())
-                    return size + " shownSize=" + shown.getWidth() + "x" + shown.getHeight();
-                int w = live.getWidth(), h = live.getHeight(), n = 0, x0 = w, y0 = h, x1 = -1, y1 = -1;
-                int[] a = new int[w], b = new int[w];
-                for (int y = 0; y < h; y++) {
-                    shown.getPixels(a, 0, w, 0, y, w, 1);
-                    live.getPixels(b, 0, w, 0, y, w, 1);
-                    for (int x = 0; x < w; x++) if (a[x] != b[x]) {
-                        n++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-                    }
+            Bitmap shown = view.getBitmap();
+            Bitmap live = view.emulatorBitmap();
+            String size = "view=" + view.getWidth() + "x" + view.getHeight() + " shown=" + view.isShown()
+                    + " live=" + live.getWidth() + "x" + live.getHeight();
+            if (shown == null) return size + " shown=null";
+            if (shown.getWidth() != live.getWidth() || shown.getHeight() != live.getHeight())
+                return size + " shownSize=" + shown.getWidth() + "x" + shown.getHeight();
+            int w = live.getWidth(), h = live.getHeight(), n = 0, x0 = w, y0 = h, x1 = -1, y1 = -1;
+            int[] a = new int[w], b = new int[w];
+            for (int y = 0; y < h; y++) {
+                shown.getPixels(a, 0, w, 0, y, w, 1);
+                live.getPixels(b, 0, w, 0, y, w, 1);
+                for (int x = 0; x < w; x++) if (a[x] != b[x]) {
+                    n++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
                 }
-                return size + " differingPixels=" + n + (n > 0 ? " in " + x0 + "," + y0 + "-" + x1 + "," + y1 : "");
-            } catch (ReflectiveOperationException e) {
-                return "no diagnosis: " + e;
             }
+            return size + " differingPixels=" + n + (n > 0 ? " in " + x0 + "," + y0 + "-" + x1 + "," + y1 : "");
         });
-        String quiet = pictureCatchUp(3000)[0].equals("current") ? "caught up by itself after +" + (SystemClock.uptimeMillis() - began) + "ms" : null;
-        if (quiet == null) {
-            Log.i("GestureFrames", "PICTURE-COPY last=" + FramePublisher.lastCopy + " answers[1=ok,2..6=-1..-5; 0=painting]=" + FramePublisher.answers);
-            // where every thread of the app is, and whether the picture ever comes
-            for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
-                String name = e.getKey().getName();
-                if (name.matches(".*(Binder|Finalizer|HeapTask|ReferenceQueue|Signal|queued-work|Profile|Jit|OkHttp|Timer).*")) continue;
-                StringBuilder at = new StringBuilder();
-                StackTraceElement[] s = e.getValue();
-                for (int i = 0; i < Math.min(s.length, 6); i++) at.append(s[i]).append(" < ");
-                Log.i("GestureFrames", "PICTURE-THREAD " + name + " " + e.getKey().getState() + " " + at);
-            }
-            long since = SystemClock.uptimeMillis();
-            String[] late = pictureCatchUp(60000);
-            quiet = "still " + late[0] + " 3s after the first look; " + (late[0].equals("current")
-                    ? "current after " + (SystemClock.uptimeMillis() - began) + "ms in all" : "not current after 63 s more");
-        }
+        String[] late = pictureCatchUp(3000);
+        String quiet = late[0].equals("current") ? "caught up by itself after +" + (SystemClock.uptimeMillis() - began) + "ms"
+                : "still " + late[0] + " 3 s later";
         return before + " | " + quiet;
     }
 
@@ -799,15 +762,12 @@ public class GestureTraceTest {
         long behind = Long.parseLong(first[1]);
         FrameProbe probe = new FrameProbe();
         String typed = probe.type(bursts);
-        String answersBefore = answersNow();
         String[] last = pictureCatchUp(1500);   // a blinking cursor keeps the engine painting; a stale picture stays stale
         String after = last[0];
-        String answersDuring = answersNow();
         phases++;
         if (!(after.equals("current") || after.equals("n/a")) || !(state.equals("current") || state.equals("n/a")))
             Log.i("GestureFrames", "PICTURE-DIAG " + label + " first=" + state + "(+" + behind + "ms) after=" + after
-                    + "(+" + last[1] + "ms) copy answers [painting,ok,...] before the wait " + answersBefore
-                    + ", after " + answersDuring + " " + diagnosePicture());
+                    + "(+" + last[1] + "ms) " + diagnosePicture());
         badFrames += probe.wrongCorner + probe.blankLcd + probe.overlayBlank;
         if (probe.w <= 0 || probe.h <= 0 || !(after.equals("current") || after.equals("n/a"))
                 || !(state.equals("current") || state.equals("n/a"))) stalePictures++;

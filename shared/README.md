@@ -14,7 +14,7 @@ The Android layer shared by the Emu28+, Emu42+, Emu48+ and Emu71+ Android apps:
 - `TouchKeys.java`: each finger on the faceplate holds its own key until it lifts (hold ALPHA or a shift with one finger, type with another); the app's `MainScreenView` passes it the touches;
 - `ZoomGesture.java`: the pinch and the double-tap-slide, told apart from typing (every distance is a multiple of the touch slop); `PanAndScaleView` uses it, and so does the movable LCD's pinch;
 - `KmlChoice.java`: which faces Change KML Script offers for the open calculator.
-- `FramePublisher.java` and `FrameRing.java`: copy the emulator's bitmap between two repaints so the view only draws finished pictures.
+- `FramePublisher.java` and `picture-swap.c`: four bitmaps change roles when the emulator finishes a repaint, so the view only draws finished pictures and never waits for the emulator.
 - `EdgeGesture.java`: keeps Android's Back gesture off the left screen edge over the middle of the screen, so the side menu opens with an edge swipe in gesture navigation;
 - the face shortcuts, printer simulator and other views that are the same in every app;
 - the tests of all of the above (`test/`);

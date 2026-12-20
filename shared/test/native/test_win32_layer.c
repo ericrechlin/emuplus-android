@@ -1,6 +1,7 @@
 // Host regression checks for the production Win32 layer. GPL-2.0-or-later.
 #include <assert.h>
 #include <unistd.h>
+#include <time.h>
 #include "core/pch.h"
 
 int jniDetachCurrentThread(void) { return 0; }
@@ -233,7 +234,86 @@ static void test_destroy_window_without_window(void) {
 	assert(DestroyWindow(NULL));
 }
 
+
+// ---- the finished picture: the view takes it without the emulator's drawing lock ----
+CRITICAL_SECTION csGDILock;
+static int copies, copiedFrom, copiedTo, notified;
+static PictureRect copiedRect;
+static void on_copy(int from, int to, const PictureRect *r) { copies++; copiedFrom = from; copiedTo = to; copiedRect = *r; }
+static void on_notify(void) { notified++; }
+
+static int acquire_result;
+static void *view_thread(void *arg) { acquire_result = AndroidPictureAcquire(); return NULL; }
+
+static void test_picture_without_drawing_lock(void) {
+	InitializeCriticalSection(&csGDILock);
+	AndroidPicturesStart(100, 80, on_copy, on_notify);
+	assert(AndroidPictureAcquire() == -1);			// nothing finished yet
+	int painting = AndroidPictureBack();
+	assert(painting == 0);
+
+	// a repaint of two nested lock holds: the picture is finished when the outer one is let go
+	EnterCriticalSection(&csGDILock);
+	EnterCriticalSection(&csGDILock);
+	AndroidPictureDamage(10, 10, 30, 20);
+	LeaveCriticalSection(&csGDILock);
+	assert(notified == 0 && AndroidPictureAcquire() == -1);	// still inside the repaint
+	AndroidPictureDamage(50, 40, 60, 70);
+	LeaveCriticalSection(&csGDILock);
+	assert(notified == 1);
+	assert(copies == 1 && copiedFrom == 0 && copiedTo != 0);
+	assert(AndroidPictureBack() == copiedTo);
+	// a buffer never painted misses the whole picture: the first catch-up copies all of it, once
+	assert(copiedRect.left == 0 && copiedRect.top == 0 && copiedRect.right == 100 && copiedRect.bottom == 80);
+
+	// the emulator holds the drawing lock for a long repaint (this thread keeps it) ...
+	EnterCriticalSection(&csGDILock);
+	// ... and the view, on another thread, still takes the finished picture: it would block on the lock if it
+	// needed it, and this test would fail
+	pthread_t viewer;
+	acquire_result = -2;
+	pthread_create(&viewer, NULL, view_thread, NULL);
+	int joined = 0;
+	for (int i = 0; i < 250 && !joined; i++) {
+		usleep(20 * 1000);
+		joined = pthread_tryjoin_np(viewer, NULL) == 0;
+	}
+	assert(joined && "the view waited for the emulator's drawing lock");
+	assert(acquire_result == 0);					// the picture the emulator finished, buffer 0
+	LeaveCriticalSection(&csGDILock);
+
+	// many repaints: the emulator never paints the latest picture, nor the two the view drew last
+	int viewing = 0, prior = -1;
+	for (int n = 0; n < 40; n++) {
+		EnterCriticalSection(&csGDILock);
+		AndroidPictureDamage(n, n, n + 5, n + 5);
+		LeaveCriticalSection(&csGDILock);
+		int back = AndroidPictureBack();
+		assert(back >= 0 && back < PICTURE_COUNT);
+		if (n % 3 != 2) {							// the view draws two of three pictures
+			int latest = AndroidPictureAcquire();
+			assert(latest >= 0 && latest != back);
+			if (latest != viewing) { prior = viewing; viewing = latest; }
+		}
+		assert(back != viewing && back != prior);
+		if (n >= 10) {								// every buffer was filled: a catch-up is only the painted area
+			assert(copiedRect.right - copiedRect.left < 100 && copiedRect.bottom - copiedRect.top < 80);
+			assert(copiedRect.right - copiedRect.left <= 3 * 5 + 5);
+		}
+	}
+
+	// no new repaint: nothing to publish, the back buffer stays
+	int back = AndroidPictureBack(), before = notified;
+	EnterCriticalSection(&csGDILock);
+	LeaveCriticalSection(&csGDILock);
+	assert(notified == before && AndroidPictureBack() == back);
+
+	AndroidPicturesStop();
+	assert(AndroidPictureAcquire() == -1);
+}
+
 int main(void) {
+	test_picture_without_drawing_lock();
 	test_destroy_window_without_window();
 	test_open_always();
 	test_rle_bitmap();

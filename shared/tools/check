@@ -44,7 +44,8 @@ layer_object cpp/bmp-rle bmp-rle
 layer_test bmp_rle
 layer_object cpp/win32-layer win32-layer
 layer_object cpp/win32-string win32-string
-layer_test win32_layer "$out/win32-layer.o" "$out/win32-string.o"
+layer_object cpp/picture-swap picture-swap
+layer_test win32_layer "$out/win32-layer.o" "$out/win32-string.o" "$out/picture-swap.o"
 
 # The Android apps already use a JDK. Keep native-only hosts usable too.
 if command -v javac >/dev/null && command -v java >/dev/null; then

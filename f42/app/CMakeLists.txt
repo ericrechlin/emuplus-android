@@ -115,6 +115,7 @@ add_library( # Sets the name of the library.
         src/main/cpp/core/usrprg42.c
 
         ../../shared/cpp/win32-layer.c
+        ../../shared/cpp/picture-swap.c
         ../../shared/cpp/win32-socket.c
         ../../shared/cpp/win32-string.c
         ../../shared/cpp/bmp-rle.c

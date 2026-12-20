@@ -59,9 +59,10 @@ public class MainScreenView extends PanAndScaleView {
     private Paint paintFullCalc = new Paint();
 	private Paint paintLCD = new Paint();
     private Bitmap bitmapMainScreen;
-    // The emulator paints bitmapMainScreen in several steps; the view draws finished copies of it.
+    // The emulator paints a bitmap in several steps; the view draws the latest finished one (see FramePublisher).
+    // bitmapMainScreen is the first of them (Emu42+ has only this one and paints it on the UI thread).
     private final FramePublisher frames = new FramePublisher();
-    private final AtomicBoolean framesDirty = new AtomicBoolean(true);
+    private volatile Bitmap finished;
 	private Rect srcBitmapCopy = new Rect();
     private SparseIntArray vkmap;
     private HashMap<Character, Integer> charmap;
@@ -657,18 +658,13 @@ public class MainScreenView extends PanAndScaleView {
 	}
 
 	/**
-	 * The last finished picture of the calculator. When the emulator has drawn since the previous frame, a new copy
-	 * is taken; if the emulator is in the middle of a repaint, the previous picture stays and the view asks again
-	 * on the next frame.
+	 * The latest finished picture of the calculator: the emulator publishes one at the end of each repaint, and
+	 * this only takes it. It never waits for the emulator, however long a repaint takes.
 	 */
 	private Bitmap finishedPicture() {
-		if (framesDirty.getAndSet(false) || frames.shown() == null) {
-			if (!frames.publish(bitmapMainScreen)) {
-				framesDirty.set(true);
-				postInvalidateOnAnimation();
-			}
-		}
-		return frames.shown();
+		Bitmap latest = frames.acquire();
+		if (latest != null) finished = latest;
+		return finished;
 	}
 
 	@Override
@@ -776,7 +772,6 @@ public class MainScreenView extends PanAndScaleView {
 		try {
 			switch (type) {
 				case NativeLib.CALLBACK_TYPE_INVALIDATE:
-					framesDirty.set(true);
 					//	            int left = param1 >> 16;
 					//	            int top = param1 & 0xFFFF;
 					//	            int right = param2 >> 16;
@@ -812,9 +807,21 @@ public class MainScreenView extends PanAndScaleView {
 
 						bitmapMainScreen.eraseColor(getBackgroundColor());
 						NativeLib.changeBitmap(bitmapMainScreen);
-						framesDirty.set(true);
+						if (!Family.is42()) {
+							// the emulator paints one of four bitmaps and publishes it when a repaint is finished
+							Bitmap[] buffers = new Bitmap[FramePublisher.BUFFERS];
+							buffers[0] = bitmapMainScreen;
+							for (int i = 1; i < buffers.length; i++) {
+								buffers[i] = Bitmap.createBitmap(bitmapMainScreen.getWidth(), bitmapMainScreen.getHeight(), Bitmap.Config.ARGB_8888);
+								buffers[i].eraseColor(getBackgroundColor());
+							}
+							finished = null;
+							frames.setBuffers(buffers);
+						}
 
-						if (oldBitmapMainScreen != null) {
+						// The old bitmaps are left to the garbage collector: the view may still draw one of them.
+						// (Emu42+ draws its only bitmap on this thread, so that one is safe to free.)
+						if (oldBitmapMainScreen != null && Family.is42()) {
 							oldBitmapMainScreen.recycle();
 						}
 						firstTime = true;
@@ -880,7 +887,17 @@ public class MainScreenView extends PanAndScaleView {
         return 0;
     }
 
+    /** What the calculator shows: the latest finished picture (Emu42+: its bitmap, painted on demand). */
     public Bitmap getBitmap() {
-        return bitmapMainScreen;
+        if (Family.is42()) return bitmapMainScreen;
+        Bitmap latest = frames.acquire();
+        if (latest != null) finished = latest;
+        return finished != null ? finished : bitmapMainScreen;
+    }
+
+    /** The bitmap the emulator paints now (for the tests). */
+    public Bitmap emulatorBitmap() {
+        Bitmap b = Family.is42() ? null : frames.emulatorBitmap();
+        return b != null ? b : bitmapMainScreen;
     }
 }

@@ -30,6 +30,7 @@
 #include "win32-layer.h"
 #include "win32-io.h"
 #include "emu.h"
+#include "picture-swap.h"
 #include "core/lodepng.h"
 #include "win32-string.h"
 #if COMMON_PHOTO_ASSET_MANAGER
@@ -744,36 +745,87 @@ BOOL QueryPerformanceCounter(PLARGE_INTEGER l) {
 	return TRUE;
 }
 
-#ifdef __ANDROID__
 extern CRITICAL_SECTION csGDILock;
-// 1 while csGDILock exists. Emu71+ destroys it when the emulation stops; a copy of the picture (below) must
-// not touch a destroyed mutex.
-static volatile int gdiLockLive = 0;
-#endif
+
+// ---------------------------------------------------------------------------------------------------------------
+// The finished picture. The emulator paints one of four buffers (picture-swap.h); when it lets go of the drawing
+// lock (csGDILock) after painting, that buffer becomes the latest picture and another one takes its place, with the
+// rectangles painted meanwhile copied into it. The view takes the latest picture from the small lock of
+// picture-swap.c: it never waits for, nor takes, the drawing lock, so a long repaint (or anything else holding the
+// lock) cannot keep it from showing the newest finished picture.
+// ---------------------------------------------------------------------------------------------------------------
+static PictureSwap gPictures = PICTURE_SWAP_INITIALIZER;
+static volatile int gPicturesLive = 0;
+static AndroidPictureCopy gPictureCopy = NULL;
+static AndroidPictureNotify gPictureNotify = NULL;
+static int gdiDepth = 0;			// how often the thread that holds csGDILock took it; guarded by csGDILock
+
+void AndroidPicturesStart(int width, int height, AndroidPictureCopy copy, AndroidPictureNotify notify) {
+	picture_init(&gPictures, width, height);
+	gPictureCopy = copy;
+	gPictureNotify = notify;
+	gPicturesLive = 1;
+}
+
+void AndroidPicturesStop(void) {
+	gPicturesLive = 0;
+}
+
+// The bitmap the emulator paints: the back buffer while the picture buffers are in use.
+static jobject gPictureBitmaps[PICTURE_COUNT];
+static jobject paintBitmap(void) {
+	int back = AndroidPictureBack();
+	return back >= 0 && gPictureBitmaps[back] ? gPictureBitmaps[back] : bitmapMainScreen;
+}
+
+// What the emulator painted into the back buffer.
+void AndroidPictureDamage(int left, int top, int right, int bottom) {
+	if (gPicturesLive) picture_damage(&gPictures, left, top, right, bottom);
+}
+
+// The view: the latest finished picture (a buffer number, -1 when none yet). No drawing lock here, by design.
+int AndroidPictureAcquire(void) {
+	return gPicturesLive ? picture_acquire(&gPictures) : -1;
+}
+
+// The buffer the emulator paints into, -1 when the buffers are not in use.
+int AndroidPictureBack(void) {
+	return gPicturesLive ? picture_back(&gPictures) : -1;
+}
+
+// The emulator let go of the drawing lock: what it painted is a finished picture. Returns 1 when one was published.
+static int publishPicture(void) {
+	PictureCatchUp catchUp;
+	if (!gPicturesLive || !picture_publish(&gPictures, &catchUp)) return 0;
+	if (gPictureCopy && !picture_rect_empty(&catchUp.rect)) gPictureCopy(catchUp.from, catchUp.to, &catchUp.rect);
+	return 1;
+}
 
 void InitializeCriticalSection(CRITICAL_SECTION *lpCriticalSection) {
 	pthread_mutexattr_t Attr;
 	pthread_mutexattr_init(&Attr);
 	pthread_mutexattr_settype(&Attr, PTHREAD_MUTEX_RECURSIVE);
 	pthread_mutex_init(lpCriticalSection, &Attr);
-#ifdef __ANDROID__
-	if (lpCriticalSection == &csGDILock) gdiLockLive = 1;
-#endif
+	if (lpCriticalSection == &csGDILock) gdiDepth = 0;
 }
 
 void DeleteCriticalSection(CRITICAL_SECTION *lpCriticalSection) {
-#ifdef __ANDROID__
-	if (lpCriticalSection == &csGDILock) gdiLockLive = 0;
-#endif
 	pthread_mutex_destroy(lpCriticalSection);
 }
 
 void EnterCriticalSection(CRITICAL_SECTION *lock) {
 	pthread_mutex_lock(lock);
+	if (lock == &csGDILock) gdiDepth++;
 }
 
 void LeaveCriticalSection(CRITICAL_SECTION *lock) {
+	int published = 0;
+	if (lock == &csGDILock) {
+		if (gdiDepth > 0) gdiDepth--;
+		if (gdiDepth == 0) published = publishPicture();	// the outermost release: a finished repaint
+	}
 	pthread_mutex_unlock(lock);
+	if (published && gPictureNotify) gPictureNotify();	// the view draws the new picture
 }
 
 DWORD GetPrivateProfileString(LPCTSTR lpAppName, LPCTSTR lpKeyName, LPCTSTR lpDefault,
@@ -1913,6 +1965,7 @@ BOOL PatBlt(HDC hdcDest, int x, int y, int w, int h, DWORD rop) {
 		float destinationStride = 0;
 
 		JNIEnv *jniEnv = NULL;
+		jobject paintTarget = NULL;
 
 		if (hdcDest->hdcCompatible == NULL) {
 			// We update the main window
@@ -1940,7 +1993,8 @@ BOOL PatBlt(HDC hdcDest, int x, int y, int w, int h, DWORD rop) {
 //	        newRectangleToUpdate.bottom = y + h;
 //	        UnionRect(&mainViewRectangleToUpdate, &mainViewRectangleToUpdate, &newRectangleToUpdate);
 
-			if ((ret = AndroidBitmap_lockPixels(jniEnv, bitmapMainScreen, &pixelsDestination)) <
+			paintTarget = paintBitmap();
+			if ((ret = AndroidBitmap_lockPixels(jniEnv, paintTarget, &pixelsDestination)) <
 			    0) {
 				LOGD("AndroidBitmap_lockPixels() failed ! error=%d", ret);
 				return FALSE;
@@ -2009,8 +2063,10 @@ BOOL PatBlt(HDC hdcDest, int x, int y, int w, int h, DWORD rop) {
 			}
 		}
 
-		if (jniEnv)
-			AndroidBitmap_unlockPixels(jniEnv, bitmapMainScreen);
+		if (jniEnv) {
+			AndroidPictureDamage(x, y, x + w, y + h);
+			AndroidBitmap_unlockPixels(jniEnv, paintTarget);
+		}
 	}
 	return 0;
 }
@@ -2090,6 +2146,7 @@ StretchBlt(HDC hdcDest, int xDest, int yDest, int wDest, int hDest, HDC hdcSrc, 
 		int destinationStride = 0;
 
 		JNIEnv *jniEnv = NULL;
+		jobject paintTarget = NULL;
 		jint ret;
 
 		if (hdcDest->hdcCompatible == NULL) {
@@ -2119,7 +2176,8 @@ StretchBlt(HDC hdcDest, int xDest, int yDest, int wDest, int hDest, HDC hdcSrc, 
 //	        newRectangleToUpdate.bottom = yDest + hDest;
 //	        UnionRect(&mainViewRectangleToUpdate, &mainViewRectangleToUpdate, &newRectangleToUpdate);
 
-			if ((ret = AndroidBitmap_lockPixels(jniEnv, bitmapMainScreen, &pixelsDestination)) <
+			paintTarget = paintBitmap();
+			if ((ret = AndroidBitmap_lockPixels(jniEnv, paintTarget, &pixelsDestination)) <
 			    0) {
 				LOGD("AndroidBitmap_lockPixels() failed ! error=%d", ret);
 				return FALSE;
@@ -2186,8 +2244,12 @@ StretchBlt(HDC hdcDest, int xDest, int yDest, int wDest, int hDest, HDC hdcSrc, 
             }
         }
 
+		if (jniEnv && hdcDest->hdcCompatible == NULL) {
+			AndroidPictureDamage(min(xDest, xDest + wDest), min(yDest, yDest + hDest),
+			                     max(xDest, xDest + wDest), max(yDest, yDest + hDest));
+		}
 		if (jniEnv && hdcDest->hdcCompatible == NULL &&
-		    (ret = AndroidBitmap_unlockPixels(jniEnv, bitmapMainScreen)) < 0) {
+		    (ret = AndroidBitmap_unlockPixels(jniEnv, paintTarget)) < 0) {
 			LOGD("AndroidBitmap_unlockPixels() failed ! error=%d", ret);
 			return FALSE;
 		}
@@ -2755,36 +2817,52 @@ HRGN ExtCreateRegion(CONST XFORM *lpx, DWORD nCount, CONST RGNDATA *lpData) {
 	return NULL;
 }
 
-// The view draws finished copies of the calculator bitmap (FramePublisher.java). The copy is taken on the UI
-// thread under csGDILock, which the emulator holds while it paints, and never waits for it: if the emulator is
-// painting, the answer is 0 and the view asks again on the next frame. 1 is a finished copy; the negative
-// answers say why there is none (-1 bitmap info, -2 sizes differ, -3 and -5 pixels not lockable, -4 no lock yet).
+// The Java side of the finished picture (FramePublisher.java). The view hands over four equal bitmaps once per
+// size; the emulator paints one of them and publishes it (see publishPicture above), the view asks for the latest.
 #ifdef __ANDROID__
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_FramePublisher_copy(JNIEnv *env, jclass type, jobject from, jobject to) {
-	AndroidBitmapInfo a, b;
-	void *pixelsFrom = NULL, *pixelsTo = NULL;
-	jint result = -3;
-	if (AndroidBitmap_getInfo(env, from, &a) < 0 || AndroidBitmap_getInfo(env, to, &b) < 0) return -1;
-	if (a.width != b.width || a.height != b.height || a.format != b.format) return -2;
-	if (!gdiLockLive) return -4;
-	if (pthread_mutex_trylock(&csGDILock) != 0) return 0;
-	if (AndroidBitmap_lockPixels(env, from, &pixelsFrom) >= 0) {
-		result = -5;
-		if (AndroidBitmap_lockPixels(env, to, &pixelsTo) >= 0) {
-			if (a.stride == b.stride) {
-				memcpy(pixelsTo, pixelsFrom, (size_t) a.stride * a.height);
-			} else {
-				size_t row = a.width * 4u;
-				for (uint32_t y = 0; y < a.height; y++)
-					memcpy((char *) pixelsTo + (size_t) b.stride * y, (char *) pixelsFrom + (size_t) a.stride * y, row);
-			}
-			AndroidBitmap_unlockPixels(env, to);
-			result = 1;
-		}
-		AndroidBitmap_unlockPixels(env, from);
+static AndroidBitmapInfo gPictureInfo;
+
+// Copies a rectangle from one picture buffer to another: the emulator thread, when it published a picture.
+static void copyPictureRect(int from, int to, const PictureRect *r) {
+	JNIEnv *env = NULL;
+	if ((*java_machine)->GetEnv(java_machine, (void **) &env, JNI_VERSION_1_6) != JNI_OK &&
+	    (*java_machine)->AttachCurrentThread(java_machine, &env, NULL) != JNI_OK) return;
+	void *src = NULL, *dst = NULL;
+	if (AndroidBitmap_lockPixels(env, gPictureBitmaps[from], &src) < 0) return;
+	if (AndroidBitmap_lockPixels(env, gPictureBitmaps[to], &dst) >= 0) {
+		size_t row = 4u * (size_t) (r->right - r->left);
+		for (int y = r->top; y < r->bottom; y++)
+			memcpy((char *) dst + (size_t) gPictureInfo.stride * y + 4u * (size_t) r->left,
+			       (char *) src + (size_t) gPictureInfo.stride * y + 4u * (size_t) r->left, row);
+		AndroidBitmap_unlockPixels(env, gPictureBitmaps[to]);
 	}
-	pthread_mutex_unlock(&csGDILock);
-	return result;
+	AndroidBitmap_unlockPixels(env, gPictureBitmaps[from]);
+}
+
+JNIEXPORT void JNICALL Java_org_emulator_calculator_FramePublisher_nativeSetBuffers(JNIEnv *env, jclass type, jobjectArray buffers) {
+	AndroidPicturesStop();
+	for (int i = 0; i < PICTURE_COUNT; i++) {
+		if (gPictureBitmaps[i]) (*env)->DeleteGlobalRef(env, gPictureBitmaps[i]);
+		gPictureBitmaps[i] = NULL;
+	}
+	if (buffers == NULL || (*env)->GetArrayLength(env, buffers) != PICTURE_COUNT) return;
+	for (int i = 0; i < PICTURE_COUNT; i++) {
+		jobject b = (*env)->GetObjectArrayElement(env, buffers, i);
+		gPictureBitmaps[i] = (*env)->NewGlobalRef(env, b);
+		(*env)->DeleteLocalRef(env, b);
+	}
+	if (AndroidBitmap_getInfo(env, gPictureBitmaps[0], &gPictureInfo) < 0) return;
+	AndroidPicturesStart((int) gPictureInfo.width, (int) gPictureInfo.height, copyPictureRect, mainViewUpdateCallback);
+}
+
+// The latest finished picture: its buffer number, -1 when none was published. No drawing lock.
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_FramePublisher_nativeAcquire(JNIEnv *env, jclass type) {
+	return AndroidPictureAcquire();
+}
+
+// The buffer the emulator paints (the tests compare it with the picture the view holds).
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_FramePublisher_nativeBack(JNIEnv *env, jclass type) {
+	return AndroidPictureBack();
 }
 #endif
 
@@ -3563,7 +3641,8 @@ void AndroidBlendFaceMask(HDC target, HDC atlas, int x, int y, int width, int he
     if ((*java_machine)->GetEnv(java_machine,(void **)&env,JNI_VERSION_1_6) != JNI_OK &&
         (*java_machine)->AttachCurrentThread(java_machine,&env,NULL) != JNI_OK) return;
     void *pixels;
-    if (AndroidBitmap_lockPixels(env,bitmapMainScreen,&pixels) != ANDROID_BITMAP_RESULT_SUCCESS) return;
+    jobject paintTarget = paintBitmap();
+    if (AndroidBitmap_lockPixels(env,paintTarget,&pixels) != ANDROID_BITMAP_RESULT_SUCCESS) return;
     const BYTE *source = bitmap->bitmapBits;
     for (int row = top; row < bottom; ++row) {
         int sourceRow = sourceY + row;
@@ -3579,5 +3658,6 @@ void AndroidBlendFaceMask(HDC target, HDC atlas, int x, int y, int width, int he
             dest[3] = coverage + (dest[3] * (255 - coverage) + 127) / 255;
         }
     }
-    AndroidBitmap_unlockPixels(env,bitmapMainScreen);
+    AndroidPictureDamage(x + left, y + top, x + right, y + bottom);
+    AndroidBitmap_unlockPixels(env,paintTarget);
 }

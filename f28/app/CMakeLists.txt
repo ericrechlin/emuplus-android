@@ -110,6 +110,7 @@ add_library( # Sets the name of the library.
         src/main/cpp/core/face/face_raster.c
         src/main/cpp/plus-platform.c
         ../../shared/cpp/win32-layer.c
+        ../../shared/cpp/picture-swap.c
         ../../shared/cpp/win32-socket.c
         ../../shared/cpp/win32-string.c
         ../../shared/cpp/bmp-rle.c

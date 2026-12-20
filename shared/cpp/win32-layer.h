@@ -1338,6 +1338,17 @@ extern int lstrcmpi(LPCSTR lpString1, LPCSTR lpString2);
 
 extern void mainViewUpdateCallback();
 extern void mainViewResizeCallback(int x, int y);
+
+// The finished picture of the calculator (picture-swap.h): four buffers, one painted by the emulator, one the
+// latest finished picture, two the view still draws. See win32-layer.c.
+#include "picture-swap.h"
+typedef void (*AndroidPictureCopy)(int from, int to, const PictureRect *rect);	// copies a rectangle between buffers
+typedef void (*AndroidPictureNotify)(void);										// a new picture was published
+extern void AndroidPicturesStart(int width, int height, AndroidPictureCopy copy, AndroidPictureNotify notify);
+extern void AndroidPicturesStop(void);
+extern void AndroidPictureDamage(int left, int top, int right, int bottom);
+extern int AndroidPictureAcquire(void);
+extern int AndroidPictureBack(void);
 extern int openFileFromContentResolver(const TCHAR * fileURL, int writeAccess);
 extern int openFileInFolderFromContentResolver(const TCHAR * filename, const TCHAR * folderURL, int writeAccess);
 extern int closeFileFromContentResolver(int fd);

@@ -114,6 +114,7 @@ add_library( # Sets the name of the library.
         src/main/cpp/plus-platform.c
         ../vendor/sha256/sha256.c src/main/cpp/rom-hash.c
         ../../shared/cpp/win32-layer.c
+        ../../shared/cpp/picture-swap.c
         ../../shared/cpp/win32-socket.c
         ../../shared/cpp/win32-string.c
         ../../shared/cpp/bmp-rle.c

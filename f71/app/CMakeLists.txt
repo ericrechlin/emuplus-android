@@ -108,6 +108,7 @@ add_library( # Sets the name of the library.
         ${core}/timer.c
 
         ../../shared/cpp/win32-layer.c
+        ../../shared/cpp/picture-swap.c
         src/main/cpp/plus-platform.c
         src/main/cpp/win32-extras.c # Win32 pieces for HP-IL drives and the program loader
         ../../shared/cpp/win32-socket.c # winsock shim over POSIX (host-testable)

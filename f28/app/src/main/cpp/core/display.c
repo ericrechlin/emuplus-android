@@ -329,8 +329,8 @@ VOID DestroyLcdBitmap(VOID)
 	nLcdYSize = 0;
 	nLcdxZoom = (UINT) -1;
 	WritePixel = NULL;
-	pbyMask = NULL;							// freed with the mask bitmap
 #ifdef EMUPLUS_PORT_ANDROID
+	pbyMask = NULL;							// freed with the mask bitmap
 	LeaveCriticalSection(&csGDILock);
 #endif
 	return;

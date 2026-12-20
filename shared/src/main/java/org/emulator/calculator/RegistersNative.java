@@ -27,4 +27,10 @@ public final class RegistersNative {
 
     /** The stack and registers of the open calculator, lines separated by CR LF; null while it cannot be read. */
     public static native String text();
+
+    /** Edit Mode: whether the stack level or register called label holds a number that can be changed now. */
+    public static native boolean canWrite(boolean stack, String label);
+
+    /** Edit Mode: writes a value; null when it is written, else why not (the calculator may be busy). */
+    public static native String write(boolean stack, String label, String value);
 }

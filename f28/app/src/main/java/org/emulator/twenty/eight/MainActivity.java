@@ -616,8 +616,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             OnMacroStop();
         } else if (id == R.id.nav_debugger) {
             OnToolDebug();
-        } else if (id == R.id.nav_registers) {
-            OnToolRegisters();
         } else if (id == R.id.nav_help) {
             OnTopics();
         } else if (id == R.id.nav_about) {
@@ -678,7 +676,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         menu.findItem(R.id.nav_macro_play).setEnabled(uRun && nMacroState == 0 /* MACRO_OFF */);
         menu.findItem(R.id.nav_macro_stop).setEnabled(uRun && nMacroState != 0 /* MACRO_OFF */);
         menu.findItem(R.id.nav_debugger).setEnabled(uRun);
-        menu.findItem(R.id.nav_registers).setEnabled(uRun);
     }
 
 	private void loadKMLFolder() {
@@ -1093,12 +1090,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private void OnToggleVirtualKeyboard() {
         if (mainScreenView != null) {
             mainScreenView.toggleSoftKeyboard();
-        }
-    }
-
-    private void OnToolRegisters() {
-        if (NativeLib.isDocumentAvailable()) {
-            org.emulator.calculator.RegistersFragment.show(getSupportFragmentManager());
         }
     }
 

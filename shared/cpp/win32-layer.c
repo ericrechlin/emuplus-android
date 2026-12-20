@@ -1620,6 +1620,7 @@ HWND CreateWindow() {
 extern BOOL AndroidDialogDestroy(HWND);
 #endif
 BOOL DestroyWindow(HWND hWnd) {
+	if (hWnd == NULL) return TRUE;		// stop() before the calculator's window was made (activity closed at once)
 #if COMMON_ANDROID_DIALOGS
 	if (AndroidDialogDestroy(hWnd)) return TRUE;
 #endif

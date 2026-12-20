@@ -51,12 +51,8 @@ pch.c	PCH.C
 pch.h	PCH.H
 pngcrc.c	PNGCRC.C
 redeye.c	REDEYE.C
-registers.c	REGISTERS.C
-registers.h	REGISTERS.H
 resource.h	RESOURCE.H
 rpl.c	RPL.C
-rplview.c	RPLVIEW.C
-rplview.h	RPLVIEW.H
 scale.c	SCALE.C
 scaleemu.h	SCALEEMU.H
 scalepix.c	SCALEPIX.C

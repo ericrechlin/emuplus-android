@@ -61,7 +61,6 @@ include(src/main/cpp/plus-core.cmake)
 # You can define multiple libraries, and CMake builds them for you.
 # Gradle automatically packages shared libraries with your APK.
 
-set_source_files_properties(${core}/registers.c PROPERTIES COMPILE_DEFINITIONS REGISTERS_HOST)
 
 add_library( # Sets the name of the library.
         native-f48
@@ -97,9 +96,6 @@ add_library( # Sets the name of the library.
         ${core}/pch.c
 #		${core}/pngcrc.c # Disabled to use new CRC function from lodepng.
         ${core}/redeye.c
-        ${core}/registers.c
-        ${core}/rplview.c
-        src/main/cpp/android-registers.c
 		${core}/romcrc.c
         ${core}/rpl.c
         ${core}/serial.c

@@ -13,6 +13,7 @@
 #include "kml.h"
 #include "debugger.h"
 #include "registers.h"
+#include "REGWIN.H"
 #include "scalewin.h"
 #include "DARKMODE.H"
 
@@ -618,6 +619,29 @@ static LRESULT OnPaint(HWND hWindow)
 	return 0;
 }
 
+// "Stack and Registers" is not there for the HP-28S; put it back behind "Debugger"
+// for another calculator
+static VOID RegistersMenu(HMENU hMenu,BOOL bShown)
+{
+	INT i,n = GetMenuItemCount(hMenu);
+
+	if (!bShown)
+	{
+		DeleteMenu(hMenu,ID_TOOL_REGISTERS,MF_BYCOMMAND);
+		return;
+	}
+	if (GetMenuState(hMenu,ID_TOOL_REGISTERS,MF_BYCOMMAND) != (UINT) -1) return;
+	for (i = 0; i < n; ++i)
+	{
+		HMENU hSub = GetSubMenu(hMenu,i);
+
+		if (GetMenuItemID(hMenu,i) == ID_TOOL_DEBUG)
+			InsertMenu(hMenu,i + 1,MF_BYPOSITION | MF_STRING,ID_TOOL_REGISTERS,_T("Stack and &Registers..."));
+		else if (hSub)
+			RegistersMenu(hSub,TRUE);
+	}
+}
+
 //
 // WM_INITMENU
 //
@@ -652,6 +676,7 @@ static LRESULT OnInitMenu(HMENU hMenu)
 	EnableMenuItem(hMenu,ID_VIEW_SCRIPT,uRun);
 	EnableMenuItem(hMenu,ID_TOOL_DISASM,uRun);
 	EnableMenuItem(hMenu,ID_TOOL_DEBUG,(bRun && nDbgState == DBG_OFF) ? MF_ENABLED : MF_GRAYED);
+	RegistersMenu(hMenu,RegistersShown(cCurrentRomType));
 	EnableMenuItem(hMenu,ID_TOOL_REGISTERS,uRun);
 	EnableMenuItem(hMenu,ID_TOOL_MACRO_RECORD,(bRun && nMacroState == MACRO_OFF) ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu,ID_TOOL_MACRO_PLAY,(bRun && nMacroState == MACRO_OFF) ? MF_ENABLED : MF_GRAYED);
@@ -2201,6 +2226,8 @@ start:
 
 	while (GetMessage(&msg, NULL, 0, 0))
 	{
+		// keys typed into the stack and registers window are its own
+		if (hDlgRegisters && IsDialogMessage(hDlgRegisters, &msg)) continue;
 		if (   !TranslateAccelerator(hWnd, hAccel, &msg)
 			&& (hDlgDebug      == NULL || !IsDialogMessage(hDlgDebug,      &msg))
 			&& (hDlgFind       == NULL || !IsDialogMessage(hDlgFind,       &msg))

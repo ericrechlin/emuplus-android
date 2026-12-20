@@ -102,7 +102,6 @@ add_library( # Sets the name of the library.
         src/main/cpp/core/pch.c
         src/main/cpp/core/redeye.c
         src/main/cpp/core/registers.c
-        src/main/cpp/core/rplview.c
         src/main/cpp/core/rpl.c
         src/main/cpp/core/settings.c
 #        src/main/cpp/core/sndenum.c

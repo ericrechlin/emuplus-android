@@ -12,7 +12,6 @@
 #include "io.h"
 #include "kml.h"
 #include "debugger.h"
-#include "REGISTERS.H"
 #include "scalewin.h"
 #include "DARKMODE.H"
 
@@ -627,7 +626,6 @@ static LRESULT OnInitMenu(HMENU hMenu)
 	EnableMenuItem(hMenu,ID_VIEW_SCRIPT,uRun);
 	EnableMenuItem(hMenu,ID_TOOL_DISASM,uRun);
 	EnableMenuItem(hMenu,ID_TOOL_DEBUG,(bRun && nDbgState == DBG_OFF) ? MF_ENABLED : MF_GRAYED);
-	EnableMenuItem(hMenu,ID_TOOL_STACKVIEW,(bRun && bStackEnable) ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu,ID_TOOL_MACRO_RECORD,(bRun && nMacroState == MACRO_OFF) ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu,ID_TOOL_MACRO_PLAY,(bRun && nMacroState == MACRO_OFF) ? MF_ENABLED : MF_GRAYED);
 	EnableMenuItem(hMenu,ID_TOOL_MACRO_STOP,(bRun && nMacroState != MACRO_OFF) ? MF_ENABLED : MF_GRAYED);
@@ -1751,7 +1749,6 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 		case ID_TOOL_MACRO_STOP:     return OnToolMacroStop();
 		case ID_TOOL_MACRO_SETTINGS: return OnToolMacroSettings();
 		case ID_TOOL_DEBUG:          return OnToolDebug();
-		case ID_TOOL_STACKVIEW:     return OnToolRegisters();
 		case ID_HELP_TOPICS:         return OnTopics();
 		case ID_ABOUT:               return OnAbout();
 		}

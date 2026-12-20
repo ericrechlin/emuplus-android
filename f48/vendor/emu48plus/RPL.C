@@ -100,12 +100,6 @@ static BOOL Metakernel(VOID)
 	return bMkDetect;
 }
 
-// Plus: for the stack viewer
-BOOL RPL_Metakernel(VOID)
-{
-	return METAKERNEL;
-}
-
 static DWORD RPL_GarbageCol(VOID)			// RPL variables must be in system RAM
 {
 	CHIPSET OrgChipset;

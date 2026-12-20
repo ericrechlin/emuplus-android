@@ -107,17 +107,20 @@ static CONST MODEL aModel[] =
 {
 	{ 'L', 0x7DDE, _T("HP-32S"),     0x200D4, -16, 4, 0x20094, 0,       0,       0,  0,   FALSE, FALSE, NULL,   &v32s   },
 	{ 'N', 0x5C5B, _T("HP 32SII"),   0x200D6, -16, 4, 0x20096, 0,       0,       0,  0,   FALSE, FALSE, NULL,   &v32sii },
+	{ 'N', 0x8C95, _T("HP 32SII"),   0x200D6, -16, 4, 0x20096, 0,       0,       0,  0,   FALSE, FALSE, NULL,   &v32sii },
 	{ 'D', 0x5DD5, _T("HP-42S"),     0x500F4,  -5, 4, 0x500F9, 0,       0,       0,  0,   FALSE, TRUE,  NULL,   NULL    },
 	{ 'U', 0xD4F7, _T("HP 17BII"),   0x501F5,  16, 4, 0x50688, 0x5001F, 0x50448, 10, 16,  FALSE, FALSE, n17bii, NULL    },
+	{ 'U', 0x748F, _T("HP 17BII"),   0x501F5,  16, 4, 0x50688, 0x5001F, 0x50448, 10, 16,  FALSE, FALSE, n17bii, NULL    },
 	{ 'Y', 0xEF9F, _T("HP 19BII"),   0xC419D,  16, 4, 0xC418D, 0xC4824, 0xC448A, 10, 16,  FALSE, FALSE, n19bii, NULL    },
 	{ 'M', 0x2BC1, _T("HP-27S"),     0x501F1,  16, 1, 0,       0,       0x5045B, 10, 16,  FALSE, FALSE, n27s,   NULL    },
+	{ 'M', 0x2172, _T("HP-27S"),     0x501F1,  16, 1, 0,       0,       0x5045B, 10, 16,  FALSE, FALSE, n27s,   NULL    },
 	{ 'T', 0x84EC, _T("HP-17B"),     0x501F4,  16, 1, 0,       0,       0x50447, 10, 16,  FALSE, FALSE, n17b,   NULL    },
+	{ 'T', 0xCAA3, _T("HP-17B"),     0x501F4,  16, 1, 0,       0,       0x50447, 10, 16,  FALSE, FALSE, n17b,   NULL    },
 	{ 'E', 0x14FC, _T("HP-10B"),     0x08016,  16, 1, 0,       0,       0x080A4, 10, 15,  TRUE,  FALSE, n10b,   NULL    },
 	{ 'I', 0xCC7B, _T("HP-14B"),     0x20355,  16, 1, 0,       0,       0x20093, 4,  16,  FALSE, FALSE, n14b,   NULL    },
 	{ 'F', 0xE66D, _T("HP-20S"),     0x08187,  16, 1, 0,       0,       0x08175, 10, -16, TRUE,  FALSE, NULL,   NULL    },
 	{ 'C', 0x230B, _T("HP-21S"),     0x08187,  16, 1, 0,       0,       0x08175, 10, -16, TRUE,  FALSE, NULL,   NULL    },
 	{ 'A', 0x0773, _T("HP-22S"),     0,        16, 1, 0,       0,       0,       0,  0,   FALSE, FALSE, NULL,   &v22s   },
-	{ 'O', 0x598B, _T("HP-28S"),     0,         0, 0, 0,       0,       0,       0,  0,   FALSE, FALSE, NULL,   NULL    }
 };
 
 #define OBJ_REAL	0x02933					// prolog of a real object (HP-42S)
@@ -479,6 +482,15 @@ static INT Regs42(LPTSTR cp,INT nSize,INT nPos)
 	return nPos;
 }
 
+BOOL RegistersShown(BYTE cType)
+{
+	INT i;
+
+	for (i = 0; i < (INT) ARRAYSIZEOF(aModel); ++i)
+		if (aModel[i].cType == cType) return TRUE;
+	return FALSE;
+}
+
 INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
 {
 	CONST MODEL *pm = NULL;
@@ -491,7 +503,7 @@ INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
 	pPeek = pPeekFn;
 	cp[0] = 0;
 	for (i = 0; i < (INT) ARRAYSIZEOF(aModel); ++i)
-		if (aModel[i].cType == cType) pm = &aModel[i];
+		if (aModel[i].cType == cType && (pm == NULL || aModel[i].wCrc == wCrc)) pm = &aModel[i];
 	if (pm == NULL) return Put(cp,nSize,0,_T("No stack or registers for this calculator.")) ;
 
 	nPos = Put(cp,nSize,nPos,pm->szName);
@@ -507,15 +519,6 @@ INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
 		pPeek(&byNib,pm->dwMode,1);
 		bRpn = (byNib & 0xF) == 0;
 		nPos = Put(cp,nSize,nPos,bRpn ? _T("RPN mode\r\n") : _T("ALG mode: only X\r\n"));
-	}
-
-	if (pm->cType == 'O')					// HP-28S: all levels of the RPL stack
-	{
-		pPeek(&byNib,O_USERFLAGS + (O_fnRadix - 1) / 4,1);
-		nPos = RplStack(pPeek,RPL_28S,(TCHAR) ((byNib & (1 << ((O_fnRadix - 1) & 3))) ? _T(',') : _T('.')),
-						O_USERFLAGS,
-						Rd5(O_DSKTOP),Rd5(O_EDITLINE),cp,nSize,nPos);
-		return nPos < 0 ? 0 : nPos;
 	}
 
 	{
@@ -582,6 +585,284 @@ INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
 	return nPos < 0 ? 0 : nPos;
 }
 
+//################
+//#
+//#    Writing a value (Edit Mode)
+//#
+//################
+
+typedef struct
+{
+	DWORD dwAddr;							// of the register, or of the pointer to it
+	BOOL  bPtr;								// HP-42S stack: the pointer to a real object
+	BOOL  bPacked;							// HP-10B
+	BOOL  bNoZero;							// a variable: zero would give up its memory
+} PLACE;
+
+// the register at dwAddress holds a number
+static BOOL IsNumber(BOOL bPacked,DWORD dwAddress)
+{
+	TCHAR cNum[40];
+
+	if (bPacked) return PackedAt(dwAddress,cNum,ARRAYSIZEOF(cNum)) != 0;
+	return RealAt(dwAddress,FALSE,cNum,ARRAYSIZEOF(cNum)) != 0;
+}
+
+static BOOL Place(PLACE *pl,DWORD dwAddress,BOOL bPacked)
+{
+	pl->dwAddr = dwAddress;
+	pl->bPacked = bPacked;
+	return IsNumber(bPacked,dwAddress);
+}
+
+// where the value shown as szLabel is kept; FALSE if it cannot be changed
+static BOOL Locate(CONST MODEL *pm,BOOL bStack,LPCTSTR szLabel,PLACE *pl)
+{
+	TCHAR cLab[24];
+	CONST NAMED *p;
+	BYTE  byNib;
+	INT   i;
+
+	ZeroMemory(pl,sizeof(*pl));
+	if (bStack)
+	{
+		static CONST LPCTSTR szLevel[4] = { _T("X"), _T("Y"), _T("Z"), _T("T") };
+		BOOL  bRpn = TRUE;
+		DWORD dwAddress = 0;
+
+		if (pm->dwMode)
+		{
+			pPeek(&byNib,pm->dwMode,1);
+			bRpn = (byNib & 0xF) == 0;
+		}
+		// Business models in algebraic mode (the HP-17B and 27S have no other) go on with
+		// a copy of their own: a value written here would be shown and never used
+		if (!bRpn || pm->cType == 'T' || pm->cType == 'M') return FALSE;
+		if (lstrcmp(szLabel,_T("LAST X")) == 0)
+			dwAddress = pm->dwLast;
+		else
+			for (i = 0; i < pm->nLevels; ++i)
+				if (lstrcmp(szLabel,szLevel[i]) == 0)
+					dwAddress = (pm->cType == 'A') ? PlatoXAddress(pPeek) : (DWORD) ((LONG) pm->dwX + i * pm->nStep);
+		if (dwAddress == 0) return FALSE;
+		if (pm->bPtr)
+		{
+			TCHAR cNum[40];
+			DWORD dwObj = Rd5(dwAddress);
+
+			pl->dwAddr = dwAddress;
+			pl->bPtr = TRUE;
+			pPeek(&byNib,dwObj + 5 + NIBREAL - 1,1);
+			return (byNib == 0 || byNib == 9) && RealAt(dwObj,TRUE,cNum,ARRAYSIZEOF(cNum)) != 0;
+		}
+		return Place(pl,dwAddress,FALSE);	// the stack is never packed
+	}
+
+	for (i = 0; i < pm->nRegs; ++i)
+	{
+		lstrcpy(cLab,_T("R"));
+		PutNum(cLab,ARRAYSIZEOF(cLab),1,i);
+		if (pm->bStat && i >= 4)
+		{
+			lstrcat(cLab,_T(" ("));
+			lstrcat(cLab,szStat[i - 4]);
+			lstrcat(cLab,_T(")"));
+		}
+		if (lstrcmp(szLabel,cLab) == 0)
+			return Place(pl,(DWORD) ((LONG) pm->dwReg + i * pm->nRegStep),pm->cType == 'E');
+	}
+	for (p = pm->pNamed; p != NULL && p->szLabel != NULL; ++p)
+		if (lstrcmp(szLabel,p->szLabel) == 0) return Place(pl,p->dwAddr,pm->cType == 'E');
+
+	if (pm->pVars != NULL)
+	{
+		CONST VARS *pv = pm->pVars;
+		DWORD dwAddress = pv->dwStart;
+
+		if (pv->dwPtr)
+		{
+			BYTE by[3];
+			pPeek(by,pv->dwPtr,3);
+			dwAddress = (pv->dwPtr & ~(DWORD) 0x3FF) + (by[0] | (by[1] << 4) | (by[2] << 8));
+		}
+		for (i = 0; i < pv->nVars + 6; ++i)
+		{
+			INT nStat = i - pv->nVars;
+			INT nBit = (nStat > 0 && !pv->bStatBits) ? pv->nVars : i;
+			BOOL bStored,bMatch;
+
+			if (nStat >= 0)
+				bMatch = lstrcmp(szLabel,szStat[nStat]) == 0;
+			else
+			{
+				cLab[0] = (TCHAR) (i < 26 ? _T('A') + i : _T('i'));
+				cLab[1] = 0;
+				bMatch = lstrcmp(szLabel,cLab) == 0;
+			}
+			pPeek(&byNib,pv->dwMap - nBit / 4,1);
+			bStored = (byNib & (8 >> (nBit % 4))) != 0;
+			if (bMatch)
+			{
+				if (!bStored) return FALSE;	// takes no memory yet
+				if (nStat >= 0 && !pv->bStatBits) dwAddress += 16 * pv->byStat[nStat];
+				else pl->bNoZero = TRUE;
+				pl->dwAddr = dwAddress;
+				return IsNumber(FALSE,dwAddress);
+			}
+			if (bStored && (nStat < 0 || pv->bStatBits)) dwAddress += 16;
+		}
+	}
+
+	if (pm->cType == 'D' && szLabel[0] == _T('R'))	// an element of the matrix REGS
+	{
+		DWORD dwObj = FindRegs(),dwCount,u = 0;
+		LPCTSTR s = szLabel + 1;
+
+		if (*s < _T('0') || *s > _T('9')) return FALSE;
+		while (*s >= _T('0') && *s <= _T('9') && u < 100000000) u = u * 10 + (*s++ - _T('0'));
+		if (*s != 0 || dwObj == 0 || Rd5(dwObj) != OBJ_ARRAY || Rd5(dwObj + 15) != 2) return FALSE;
+		if (Rd5(dwObj + 10) != OBJ_REAL || Rd5(dwObj + 20) > 9999 || Rd5(dwObj + 25) > 9999) return FALSE;
+		dwCount = Rd5(dwObj + 20) * Rd5(dwObj + 25);
+		if (u >= dwCount || dwObj + 30 + (u + 1) * 16 > D_RAMEND) return FALSE;
+		pl->dwAddr = dwObj + 30 + u * 16;
+		return IsNumber(FALSE,pl->dwAddr);
+	}
+	return FALSE;
+}
+
+// "-1.5E-3" (a decimal comma will do) to the 16 nibbles of a real; NULL or what is wrong
+static LPCTSTR Number(LPCTSTR s,BYTE *pbyNum,BOOL *pbZero)
+{
+	static CONST TCHAR szNot[] = _T("Please enter a number, for example -12.5 or 6.02E23.");
+	BYTE byDigit[12];
+	INT  nDigits = 0,nSeen = 0,i;
+	LONG lExp = -1,lGiven = 0;
+	BOOL bNeg,bPoint = FALSE,bNegExp = FALSE;
+
+	ZeroMemory(pbyNum,NIBREAL);
+	ZeroMemory(byDigit,sizeof(byDigit));
+	while (*s == _T(' ')) ++s;
+	bNeg = *s == _T('-');
+	if (*s == _T('-') || *s == _T('+')) ++s;
+	for (;; ++s)
+	{
+		if ((*s == _T('.') || *s == _T(',')) && !bPoint)
+		{
+			bPoint = TRUE;
+			continue;
+		}
+		if (*s < _T('0') || *s > _T('9')) break;
+		if (++nSeen > 400) return szNot;
+		if (nDigits == 0 && *s == _T('0'))	// a leading zero
+		{
+			if (bPoint) --lExp;
+			continue;
+		}
+		if (!bPoint) ++lExp;
+		if (nDigits < 12) byDigit[nDigits] = (BYTE) (*s - _T('0'));
+		else if (*s != _T('0')) return _T("The calculator keeps 12 digits.");
+		++nDigits;
+	}
+	if (nSeen == 0) return szNot;
+	if (*s == _T('E') || *s == _T('e'))
+	{
+		++s;
+		bNegExp = *s == _T('-');
+		if (*s == _T('-') || *s == _T('+')) ++s;
+		if (*s < _T('0') || *s > _T('9')) return szNot;
+		for (; *s >= _T('0') && *s <= _T('9'); ++s)
+			if (lGiven < 10000) lGiven = lGiven * 10 + (*s - _T('0'));
+	}
+	while (*s == _T(' ')) ++s;
+	if (*s != 0) return szNot;
+
+	*pbZero = nDigits == 0;
+	if (*pbZero) return NULL;
+	lExp += bNegExp ? -lGiven : lGiven;
+	if (lExp > 499 || lExp < -499) return _T("The exponent must be between -499 and 499.");
+	if (lExp < 0) lExp += 1000;
+	for (i = 0; i < 3; ++i, lExp /= 10) pbyNum[i] = (BYTE) (lExp % 10);
+	for (i = 0; i < 12; ++i) pbyNum[14 - i] = byDigit[i];
+	pbyNum[15] = (BYTE) (bNeg ? 9 : 0);
+	return NULL;
+}
+
+// the same number in the 13 nibbles of an HP-10B register
+static VOID Pack(BYTE CONST *pbyNum,BYTE *pbyDest)
+{
+	UINT uExp = pbyNum[0] + 10 * pbyNum[1] + 100 * pbyNum[2];
+	INT  i,j;
+
+	ZeroMemory(pbyDest,NIBPACKED);
+	if (pbyNum[15] == 9) uExp |= 0x400;
+	for (i = 0; i < 3; ++i) pbyDest[i] = (BYTE) ((uExp >> (4 * i)) & 0xF);
+	for (i = 14; i >= 3; --i)				// decimal to binary, digit by digit
+	{
+		UINT u = pbyNum[i];
+		for (j = 3; j < NIBPACKED; ++j)
+		{
+			u += pbyDest[j] * 10;
+			pbyDest[j] = (BYTE) (u & 0xF);
+			u >>= 4;
+		}
+	}
+}
+
+static CONST MODEL *Model(BYTE cType,WORD wCrc)
+{
+	INT i;
+
+	for (i = 0; i < (INT) ARRAYSIZEOF(aModel); ++i)
+		if (aModel[i].cType == cType && aModel[i].wCrc == wCrc) return &aModel[i];
+	return NULL;
+}
+
+BOOL RegistersCanWrite(BYTE cType,WORD wCrc,REGPEEK pPeekFn,BOOL bStack,LPCTSTR szLabel)
+{
+	CONST MODEL *pm = Model(cType,wCrc);
+	PLACE pl;
+
+	pPeek = pPeekFn;
+	return pm != NULL && Locate(pm,bStack,szLabel,&pl);
+}
+
+LPCTSTR RegistersWrite(BYTE cType,WORD wCrc,REGPEEK pPeekFn,REGPOKE pPoke,REGTEMP pTemp,
+					   BOOL bStack,LPCTSTR szLabel,LPCTSTR szValue)
+{
+	CONST MODEL *pm = Model(cType,wCrc);
+	PLACE pl;
+	BYTE  byNum[NIBREAL],byPacked[NIBPACKED],byAddr[5];
+	BOOL  bZero = FALSE;
+	LPCTSTR szError;
+	DWORD dwObj;
+	INT   i;
+
+	pPeek = pPeekFn;
+	if (pm == NULL || !Locate(pm,bStack,szLabel,&pl)) return _T("This value cannot be changed.");
+	if ((szError = Number(szValue,byNum,&bZero)) != NULL) return szError;
+	if (bZero && pl.bNoZero)
+		return _T("A variable that becomes zero gives up its memory.\r\nStore the zero with the calculator's keys.");
+
+	if (pl.bPtr)							// HP-42S: a new object, levels may share the old one
+	{
+		for (i = 0; i < 5; ++i) byAddr[i] = (BYTE) ((OBJ_REAL >> (4 * i)) & 0xF);
+		dwObj = pTemp(5 + NIBREAL);
+		if (dwObj == 0) return _T("The calculator has not enough free memory.");
+		pPoke(byAddr,dwObj,5);
+		pPoke(byNum,dwObj + 5,NIBREAL);
+		for (i = 0; i < 5; ++i) byAddr[i] = (BYTE) ((dwObj >> (4 * i)) & 0xF);
+		pPoke(byAddr,pl.dwAddr,5);
+	}
+	else if (pl.bPacked)
+	{
+		Pack(byNum,byPacked);
+		pPoke(byPacked,pl.dwAddr - 3,NIBPACKED);
+	}
+	else
+		pPoke(byNum,pl.dwAddr,NIBREAL);
+	return NULL;
+}
+
 #if !defined REGISTERS_HOST && !defined EMUPLUS_PORT_WEB	// the window; the web page shows the text itself
 //################
 //#
@@ -594,6 +875,11 @@ static VOID RegPeek(BYTE *pbyDest,DWORD dwAddress,UINT nCount)
 	Npeek(pbyDest,dwAddress,nCount);
 }
 
+static VOID RegPoke(BYTE CONST *pbySrc,DWORD dwAddress,UINT nCount)
+{
+	Nwrite((BYTE *) pbySrc,dwAddress,nCount);
+}
+
 static BOOL RegText(LPTSTR cp,INT nSize)
 {
 	if (!bDocumentAvail)
@@ -604,9 +890,100 @@ static BOOL RegText(LPTSTR cp,INT nSize)
 	return RegistersFormat(cCurrentRomType,wRomCrc,RegPeek,cp,nSize) != 0;
 }
 
+static BOOL RegShown(VOID)
+{
+	return !bDocumentAvail || RegistersShown(cCurrentRomType);
+}
+
+static BOOL RegCanWrite(BOOL bStack,LPCTSTR szLabel)
+{
+	return bDocumentAvail && RegistersCanWrite(cCurrentRomType,wRomCrc,RegPeek,bStack,szLabel);
+}
+
+static VOID WaitShutdn(VOID)
+{
+	DWORD dwRefTime = timeGetTime();
+
+	while (!Chipset.Shutdn && timeGetTime() - dwRefTime < 1500L) Sleep(1);
+}
+
+// X is also what the display shows: have the calculator draw it again, with the key
+// that Paste Stack uses. The business models have no key that only does that; their
+// display catches up with the next key.
+static VOID Redisplay(VOID)
+{
+	BYTE  byDisplayOn,byFlag = 0;
+	DWORD dwFlag = 0;
+
+	byDisplayOn = isModelBert(cCurrentRomType) ? Chipset.b.IORam[BCONTRAST] : Chipset.IORam[DSPCTL];
+	if ((byDisplayOn & DON) == 0) return;
+
+	switch (cCurrentRomType)
+	{
+	case 'A': case 'C': case 'E': case 'F':
+		KeyboardEvent(TRUE,1,1);			// <=
+		Sleep(dwWakeupDelay);
+		KeyboardEvent(FALSE,1,1);
+		break;
+	case 'L': case 'N':
+		dwFlag = cCurrentRomType == 'L' ? L_SysFlags+1 : N_SysFlags+3;
+		Npeek(&byFlag,dwFlag,1);			// stack lift, to be kept
+		KeyboardEvent(TRUE,0,0x8000);		// <ON><C>
+		KeyboardEvent(TRUE,3,64);
+		Sleep(dwWakeupDelay);
+		KeyboardEvent(FALSE,3,64);
+		KeyboardEvent(FALSE,0,0x8000);
+		break;
+	case 'D':
+		KeyboardEvent(TRUE,0,0x8000);		// <ON>
+		Sleep(dwWakeupDelay);
+		KeyboardEvent(FALSE,0,0x8000);
+		break;
+	default:
+		return;
+	}
+	WaitShutdn();
+	if (dwFlag && Chipset.Shutdn) Nwrite(&byFlag,dwFlag,1);
+}
+
+// The calculator keeps running while the window reads it, but a value is only written
+// while the CPU waits for a key and the emulation thread is asleep.
+static LPCTSTR RegWrite(BOOL bStack,LPCTSTR szLabel,LPCTSTR szValue)
+{
+	static CONST TCHAR szBusy[] = _T("The calculator is busy. Try again when it has stopped.");
+	LPCTSTR szError;
+
+	if (!bDocumentAvail || nState != SM_RUN) return _T("No calculator is running.");
+	if (WaitForSleepState()) return szBusy;	// wait for cpu SHUTDN then sleep state
+
+	szError = RegistersWrite(cCurrentRomType,wRomCrc,RegPeek,RegPoke,RPL_CreateTemp,bStack,szLabel,szValue);
+
+	SwitchToState(SM_RUN);
+	while (nState != nNextState) Sleep(0);
+	if (szError == NULL && bStack && lstrcmp(szLabel,_T("X")) == 0) Redisplay();
+	ResumeDebugger();
+	return szError;
+}
+
+static BOOL RegGetEditMode(VOID)
+{
+	return ReadSettingsInt(_T("Settings"),_T("RegistersEditMode"),0) != 0;
+}
+
+static VOID RegSetEditMode(BOOL bOn)
+{
+	WriteSettingsInt(_T("Settings"),_T("RegistersEditMode"),bOn);
+}
+
+static CONST REGWINDATA sRegWin =
+{
+	_T("Emu42Registers"), _T("Stack and Registers"),
+	RegShown, RegText, RegCanWrite, RegWrite, RegGetEditMode, RegSetEditMode
+};
+
 LRESULT OnToolRegisters(VOID)
 {
-	RegWinOpen(hApp,hWnd,_T("Emu42Registers"),_T("Stack and Registers"),RegText);
+	RegWinOpen(hApp,hWnd,&sRegWin);
 	return 0;
 }
 #endif

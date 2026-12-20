@@ -3,6 +3,7 @@ package org.emulator.calculator;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
@@ -217,29 +218,74 @@ public class DrawerMenuTest {
         if (Family.is48()) for (String title : titles) assertFalse(title, title.contains("40") || title.contains("39g"));
     }
 
-    /** The stack viewer of every Emu+ calculator but the 71: the text comes from the core, and refreshes. */
-    @Test public void stackAndRegistersShowTheCalculator() throws Exception {
-        org.junit.Assume.assumeFalse(Family.is71());
-        choose("nav_registers");
-        String marker = Family.is42() ? "X:" : "stack";      // the 42 lists X; the RPL models say "Level n" or "The stack is empty"
+    /** The open Stack and Registers screen, or null. */
+    private RegistersFragment registersScreen() {
+        Fragment screen = activity.getSupportFragmentManager().findFragmentByTag("registers");
+        return screen instanceof RegistersFragment && ((RegistersFragment) screen).getDialog() != null
+                ? (RegistersFragment) screen : null;
+    }
+
+    private String registersText() throws Exception {
+        return ui(() -> { RegistersFragment screen = registersScreen(); return screen == null ? "" : screen.shownText(); });
+    }
+
+    private String waitForRegisters(String marker, long millis) throws Exception {
         String text = "";
-        long deadline = SystemClock.uptimeMillis() + 10000;
+        long deadline = SystemClock.uptimeMillis() + millis;
         while (SystemClock.uptimeMillis() < deadline) {
-            text = ui(() -> {
-                Fragment screen = activity.getSupportFragmentManager().findFragmentByTag("registers");
-                if (!(screen instanceof androidx.fragment.app.DialogFragment)) return "";
-                android.app.Dialog dialog = ((androidx.fragment.app.DialogFragment) screen).getDialog();
-                if (dialog == null) return "";
-                View scroll = find(dialog.getWindow().getDecorView(), android.widget.ScrollView.class);
-                if (scroll == null) return "";
-                return ((TextView) ((ViewGroup) scroll).getChildAt(0)).getText().toString();
-            });
-            if (text.contains(marker) || text.contains("Level 1")) break;
+            text = registersText();
+            if (text.contains(marker)) break;
             SystemClock.sleep(100);
         }
-        assertTrue("registers text: " + text, text.contains(marker) || text.contains("Level 1"));
+        return text;
+    }
+
+    /** The Emu42+ screen: the text comes from the core and refreshes, without the name and with Copy and Edit Mode. */
+    @Test public void stackAndRegistersShowTheCalculator() throws Exception {
+        org.junit.Assume.assumeTrue(Family.is42());
+        activity.getSharedPreferences("registers", android.content.Context.MODE_PRIVATE).edit().clear().commit();
+        choose("nav_registers");
+        String text = waitForRegisters("X:", 10000);
+        assertTrue("registers text: " + text, text.contains("X:"));
         assertTrue(text, !text.contains("\r"));
         assertTrue("no calculator name on top: " + text, !text.startsWith("HP"));
+        boolean[] state = ui(() -> {
+            RegistersFragment screen = registersScreen();
+            return new boolean[]{screen.editBox.isChecked(), screen.copyButton != null && screen.copyButton.isShown()};
+        });
+        assertFalse("Edit Mode is off by default", state[0]);
+        assertTrue("Copy to Clipboard is there", state[1]);
+    }
+
+    /** Edit Mode: a tap on X asks for a value and writes it into the idle HP-42S; the choice is kept. */
+    @Test public void editModeWritesAValueIntoTheIdleCalculator() throws Exception {
+        org.junit.Assume.assumeTrue(Family.is42());
+        activity.getSharedPreferences("registers", android.content.Context.MODE_PRIVATE).edit().clear().commit();
+        openFace("real42s-adaptive.kml");
+        choose("nav_registers");
+        String text = waitForRegisters("X:", 10000);
+        assertTrue(text, text.contains("X:"));
+        // off: a tap on the stack changes nothing
+        ui(() -> { registersScreen().stackViewForTest().getChildAt(3).performClick(); return null; });
+        SystemClock.sleep(600);
+        assertNull("no edit dialog while Edit Mode is off", ui(() -> registersScreen().editDialog));
+        // on: the tap on X asks for a value
+        ui(() -> { registersScreen().editBox.setChecked(true); return null; });
+        assertTrue("the choice is kept", activity.getSharedPreferences("registers", android.content.Context.MODE_PRIVATE)
+                .getBoolean("editMode", false));
+        ui(() -> { registersScreen().stackViewForTest().getChildAt(3).performClick(); return null; });
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        while (SystemClock.uptimeMillis() < deadline && ui(() -> registersScreen().editDialog) == null) SystemClock.sleep(100);
+        assertNotNull("an edit dialog for X", ui(() -> registersScreen().editDialog));
+        ui(() -> {
+            RegistersFragment screen = registersScreen();
+            screen.editInput.setText("42");
+            screen.editDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            return null;
+        });
+        text = waitForRegisters("X:  42", 10000);
+        assertTrue("X shows the new value: " + text, text.contains("X:  42"));
+        ui(() -> { registersScreen().editBox.setChecked(false); return null; });
     }
 
     /** Taps the key with this number of the face (the "key N x y w h" lines of its .face file) with a finger. */
@@ -294,29 +340,13 @@ public class DrawerMenuTest {
         SystemClock.sleep(1500);
         final String lcd = "see the screenshots";
         choose("nav_registers");
-        String text = "";
-        float[] scrolled = new float[2];                   // [text height, window height]
-        long deadline = SystemClock.uptimeMillis() + 20000;
-        while (SystemClock.uptimeMillis() < deadline) {
-            text = ui(() -> {
-                Fragment screen = activity.getSupportFragmentManager().findFragmentByTag("registers");
-                if (!(screen instanceof androidx.fragment.app.DialogFragment)) return "";
-                android.app.Dialog dialog = ((androidx.fragment.app.DialogFragment) screen).getDialog();
-                if (dialog == null) return "";
-                View scroll = find(dialog.getWindow().getDecorView(), android.widget.ScrollView.class);
-                if (scroll == null) return "";
-                TextView body = (TextView) ((ViewGroup) scroll).getChildAt(0);
-                scrolled[0] = body.getHeight();
-                scrolled[1] = scroll.getHeight();
-                return body.getText().toString();
-            });
-            if (text.contains("R399")) break;
-            SystemClock.sleep(200);
-        }
-        assertTrue("the last register is shown (display: " + lcd + ", lines " + text.split("\\n").length + "): " + text.substring(Math.max(0, text.length() - 200)), text.contains("R399"));
+        String text = waitForRegisters("R399", 20000);
+        int[] size = ui(() -> registersScreen().listSize());
+        assertTrue("the last register is shown (display: " + lcd + ", lines " + text.split("\\n").length + "): "
+                + text.substring(Math.max(0, text.length() - 200)), text.contains("R399"));
         assertTrue("the first register is shown", text.contains("R00"));
-        assertTrue("every register has its line", text.split("\\n").length >= 400);
-        assertTrue("the text is longer than the window and scrolls: " + scrolled[0] + " in " + scrolled[1], scrolled[0] > scrolled[1] * 4);
+        assertTrue("every register has its line", size[0] >= 400);
+        assertTrue("the list is longer than its window and scrolls: " + size[0] + " rows, " + size[1] + " visible", size[0] > size[1] * 4);
     }
 
     /** The settings screen of every calculator shows 30 ms for the key vibration until the user moves it. */

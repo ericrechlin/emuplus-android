@@ -42,17 +42,17 @@ typedef CHIPSET_M DBG_CHIPSET_T;			// Emu42: master Lewis chipset
 typedef CHIPSET DBG_CHIPSET_T;
 #endif
 
+#ifndef MAXBREAKPOINTS						// a core that has its own (Emu28+'s DEBUGGER.H) keeps it
 // Windows DEBUGGER.C writes a breakpoint as {BOOL, UINT, DWORD}; fixed widths
 // keep state files made here readable by the Windows programs and vice versa.
-#if EMUXX != 28								// Emu28's debugger.h has the type
 typedef struct {
 	int32_t  bEnable;
 	uint32_t nType;
 	uint32_t dwAddr;
 } BP_T;
-#endif
 
 #define MAXBREAKPOINTS 256					// max. number of breakpoints
+#endif
 
 // Register block layout. Keep in sync with DebuggerModel.java.
 enum {
@@ -264,7 +264,7 @@ VOID LoadBreakpointList(HANDLE hFile)		// NULL = clear breakpoint list
 	pthread_mutex_unlock(&dbg_lock);
 }
 
-BOOL SaveBreakpointList(HANDLE hFile)		// the files.c of every family checks the result
+BOOL SaveBreakpointList(HANDLE hFile)		// files.c checks the result
 {
 	BOOL bOk = TRUE;
 

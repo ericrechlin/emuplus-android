@@ -29,6 +29,7 @@ The apps pin commits of this repository, not versions.
 
 ### Fixed
 
+- **Closing a calculator right after it started** no longer crashes: `DestroyWindow(NULL)` returns at once (the app's `stop()` ran it before the calculator's window existed).
 - **A calculator picture that stayed blank after two resizes in a row.** `FramePublisher` only dropped its copies when a picture was showing; resized again before the first copy of the new size was taken, every later copy was refused until the next resize. The copies now live in `FrameRing`, which drops any copy that is not of the picture's size. `FramePublisher.copy` answers with the reason it gave up (below 0) as well as 1 (copied) and 0 (the emulator is painting).
 - Opening a state file can no longer override recent files or default KML settings for the app.
 - The 82240A printer now stays in Roman 8. Printer self-tests include extended characters and identify the selected model.

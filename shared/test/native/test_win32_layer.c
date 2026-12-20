@@ -227,7 +227,14 @@ static void test_open_always(void) {
 	assert(file == INVALID_HANDLE_VALUE);
 }
 
+static void test_destroy_window_without_window(void) {
+	// the app's stop() runs DestroyWindow on the calculator's window, which does not exist yet when the
+	// activity is closed right after it started
+	assert(DestroyWindow(NULL));
+}
+
 int main(void) {
+	test_destroy_window_without_window();
 	test_open_always();
 	test_rle_bitmap();
 	test_transfers();

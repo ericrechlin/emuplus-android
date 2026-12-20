@@ -14,10 +14,16 @@ import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.junit.Assume;
 import org.junit.Test;
 
 /** View > Change KML Script lists the scripts of the open calculator and no others. */
 public class KmlChoiceTest {
+    /** The two tests that read the bundled scripts belong to the app that holds the four families (f28 to f71); an app of one family has none of them. */
+    private static void needTheFamilies() {
+        Assume.assumeTrue(new File("../f28/app/src/main/assets/calculators").isDirectory());
+    }
+
     /** The calculators of a family and the scripts of each, read from the titles of the bundled KML files. */
     private static Map<String, Integer> calculators(String family) throws IOException {
         Map<String, Integer> found = new TreeMap<>();
@@ -70,6 +76,7 @@ public class KmlChoiceTest {
 
     @Test
     public void everyBundledCalculatorIsTold() throws IOException {
+        needTheFamilies();
         assertEquals("{HP-28C=2}", calculators("f28").toString());
         assertEquals(13, calculators("f42").size());
         assertEquals("[HP 38G, HP 39G, HP 39g+, HP 39gs, HP 40G, HP 40gs, HP 48GX, HP 48SX, HP 48gII, HP 49G, HP 49g+, HP 50g]",
@@ -79,6 +86,7 @@ public class KmlChoiceTest {
 
     @Test
     public void everyCalculatorOfTheFirstStartListHasScripts() throws IOException {
+        needTheFamilies();
         // models.tsv: group, name, family, script, "variant" for a version of another model
         String tsv = new String(Files.readAllBytes(new File("../app/src/main/assets/models.tsv").toPath()), StandardCharsets.UTF_8);
         TreeSet<String> main = new TreeSet<>();

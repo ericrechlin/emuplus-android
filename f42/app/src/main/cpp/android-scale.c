@@ -27,6 +27,7 @@ static AndroidDisplay display;
 static struct { BOOL set, lit; DWORD color; } annState[ARRAYSIZEOF(pAnnunciator)];
 static int viewWidth, viewHeight;
 static BOOL dirty;
+static BOOL cellGaps;   /* pixel borders on: the lines between the dots of a digit-cell LCD show the face */
 static LcdHold lcdHold;
 static DWORD lcdCycles;                    // Chipset.cycles at the last tick
 static DWORD lcdArmCycles;                 // Chipset.cycles when the timer of a stopped display task was set
@@ -150,10 +151,41 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_renderFace(JNIEnv 
         FaceFramePaint(&frame,&frame.bgRect);
         const ScaleLcd *lcd = &frame.lcd;
         const ScaleLcdLayout *l = &frame.layout;
+        /* pixel borders: remember the face under the grid, put it back on the lines between the dots afterwards */
+        ScalePixel *under = NULL;
+        ScaleRect box = {0,0,0,0};
+        if (cellGaps && lcd->cells > 1 && l->stepX >= 3*256 && l->stepY >= 3*256) {
+            box.x = l->x/256;
+            box.y = l->y/256;
+            box.w = (l->x + (lcd->cells-1)*l->pitch + lcd->cellCols*l->stepX + 255)/256 - box.x + 1;
+            box.h = (l->y + lcd->cellRows*l->stepY + 255)/256 - box.y + 1;
+            box = ScaleIntersect(box, (ScaleRect){0,0,surface.w,surface.h});
+            if (!ScaleIsEmpty(box) && (under = malloc((size_t)box.w*box.h*sizeof *under)))
+                for (int y = 0; y < box.h; ++y)
+                    memcpy(under + y*box.w, surface.pix + (box.y+y)*surface.pitch + box.x, box.w*sizeof *under);
+        }
         for (int c = 0; lcd->cells > 1 && c < lcd->cells; ++c)
             ScaleDrawGrid(&surface,&frame.bgRect,l->x+c*l->pitch,l->y,l->stepX,l->stepY,
                           lcd->cellCols,lcd->cellRows,display.dots+c*lcd->cellCols,lcd->stride,lcd->maxLevel,
                           lcd->on,lcd->off,lcd->opaqueCells);
+        if (under) {
+            for (int c = 0; c < lcd->cells; ++c) {
+                int cx = l->x + c*l->pitch;
+                for (int k = 0; k <= lcd->cellCols; ++k) {      /* vertical lines */
+                    int px = (cx + k*l->stepX)/256;
+                    if (px >= box.x && px < box.x+box.w)
+                        for (int y = 0; y < box.h; ++y)
+                            surface.pix[(box.y+y)*surface.pitch + px] = under[y*box.w + px - box.x];
+                }
+                for (int k = 0; k <= lcd->cellRows; ++k) {      /* horizontal lines */
+                    int py = (l->y + k*l->stepY)/256;
+                    if (py >= box.y && py < box.y+box.h)
+                        for (int x = (cx/256 > box.x ? cx/256 : box.x); x <= (cx + lcd->cellCols*l->stepX)/256 && x < box.x+box.w; ++x)
+                            surface.pix[py*surface.pitch + x] = under[(py-box.y)*box.w + x - box.x];
+                }
+            }
+            free(under);
+        }
         for (int y = 0; y < surface.h; ++y) {
             ScalePixel *row = surface.pix + y*surface.pitch;
             for (int x = 0; x < surface.w; ++x) {
@@ -168,28 +200,12 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_renderFace(JNIEnv 
     LeaveCriticalSection(&csGDILock);
 }
 
-/* The dot grid of a digit-cell LCD (the Sacajawea calculators, such as the 32SII) in face bitmap pixels, for the pixel
-   borders: cells, dot columns and rows of a cell, then the first cell's corner, the dot steps and the cell pitch, all
-   in 1/256 pixel.  null for any other LCD. */
-JNIEXPORT jintArray JNICALL Java_org_emulator_calculator_NativeLib_getLcdCellGrid(JNIEnv *env,jclass type) {
-    jint v[8];
+/* Pixel borders on or off: on a digit-cell LCD the lines between the dots are cut out of the dots, so the face shows
+   through, as on the dot-matrix screens. */
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setLcdGaps(JNIEnv *env,jclass type,jboolean on) {
     EnterCriticalSection(&csGDILock);
-    BOOL cells = ScaleIsActive() && frame.lcd.kind == SCALE_LCD_DOTS && frame.lcd.cells > 1;
-    if (cells) {
-        v[0] = frame.lcd.cells;
-        v[1] = frame.lcd.cellCols;
-        v[2] = frame.lcd.cellRows;
-        v[3] = frame.layout.x;
-        v[4] = frame.layout.y;
-        v[5] = frame.layout.stepX;
-        v[6] = frame.layout.stepY;
-        v[7] = frame.layout.pitch;
-    }
+    if (cellGaps != (on != 0)) { cellGaps = on != 0; dirty = TRUE; }
     LeaveCriticalSection(&csGDILock);
-    if (!cells) return NULL;
-    jintArray out = (*env)->NewIntArray(env,8);
-    if (out) (*env)->SetIntArrayRegion(env,out,0,8,v);
-    return out;
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setViewport(JNIEnv *env,jclass type,jint w,jint h) {

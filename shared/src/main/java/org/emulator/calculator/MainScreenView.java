@@ -722,10 +722,7 @@ public class MainScreenView extends PanAndScaleView {
 
         if(usePixelBorders) {
 	        int lcdWidthNative = NativeLib.getScreenWidthNative();
-	        int[] cellGrid = lcdWidthNative <= 0 && Family.is42() ? NativeLib.getLcdCellGrid() : null;
-	        if (cellGrid != null) {
-	            drawCellPixelBorders(canvas, cellGrid, viewScaleFactorX, viewScaleFactorY, viewPanOffsetX, viewPanOffsetY, paintLCD);
-	        } else if(lcdWidthNative > 0) {
+	        if(lcdWidthNative > 0) {
                 int lcdHeightNative = NativeLib.getScreenHeightNative();
                 if (!updateLcdBounds() && Family.is42()) return;
                 drawPixelBorder(canvas, lcdWidthNative, lcdHeightNative,
@@ -737,30 +734,6 @@ public class MainScreenView extends PanAndScaleView {
         drawNanos += System.nanoTime() - drawStart;
     }
 
-
-	/** The pixel borders of a digit-cell LCD: the grid lines of every cell, from the grid the core drew (1/256 bitmap pixel). */
-	static void drawCellPixelBorders(Canvas canvas, int[] g, float scaleX, float scaleY, float panX, float panY, Paint paint) {
-		int cells = g[0], cols = g[1], rows = g[2];
-		if (cells <= 0 || cols <= 0 || rows <= 0) return;
-		paint.setColor(0xFF000000 | NativeLib.getLCDBackgroundColor());
-		float[] lines = new float[cells * (cols + rows + 2) * 4];
-		int n = 0;
-		for (int c = 0; c < cells; c++) {
-			float left = (g[3] + c * g[7]) / 256f, top = g[4] / 256f;
-			float right = left + cols * g[5] / 256f, bottom = top + rows * g[6] / 256f;
-			for (int x = 0; x <= cols; x++) {
-				float px = (left + x * g[5] / 256f) * scaleX + panX;
-				lines[n++] = px; lines[n++] = top * scaleY + panY;
-				lines[n++] = px; lines[n++] = bottom * scaleY + panY;
-			}
-			for (int y = 0; y <= rows; y++) {
-				float py = (top + y * g[6] / 256f) * scaleY + panY;
-				lines[n++] = left * scaleX + panX; lines[n++] = py;
-				lines[n++] = right * scaleX + panX; lines[n++] = py;
-			}
-		}
-		canvas.drawLines(lines, 0, n, paint);
-	}
 
 	static float[] pointsBuffer = new float[0];
 	static void drawPixelBorder(Canvas canvas, int lcdWidthNative, int lcdHeightNative, float screenPositionX, float screenPositionY, float screenWidth, float screenHeight, Paint paintLCD) {
@@ -897,6 +870,7 @@ public class MainScreenView extends PanAndScaleView {
 
 	public void setUsePixelBorders(boolean usePixelBorders) {
 		this.usePixelBorders = usePixelBorders;
+		if (Family.is42()) NativeLib.setLcdGaps(usePixelBorders);
 		postInvalidate();
 	}
 

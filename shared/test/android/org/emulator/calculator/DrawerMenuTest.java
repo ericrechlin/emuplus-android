@@ -217,6 +217,29 @@ public class DrawerMenuTest {
         if (Family.is48()) for (String title : titles) assertFalse(title, title.contains("40") || title.contains("39g"));
     }
 
+    /** Emu42+ shows the stack and registers of the open calculator, from the core, and refreshes them. */
+    @Test public void stackAndRegistersShowTheCalculator() throws Exception {
+        org.junit.Assume.assumeTrue(Family.is42());
+        choose("nav_registers");
+        String text = "";
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        while (SystemClock.uptimeMillis() < deadline) {
+            text = ui(() -> {
+                Fragment screen = activity.getSupportFragmentManager().findFragmentByTag("registers");
+                if (!(screen instanceof androidx.fragment.app.DialogFragment)) return "";
+                android.app.Dialog dialog = ((androidx.fragment.app.DialogFragment) screen).getDialog();
+                if (dialog == null) return "";
+                View scroll = find(dialog.getWindow().getDecorView(), android.widget.ScrollView.class);
+                if (scroll == null) return "";
+                return ((TextView) ((ViewGroup) scroll).getChildAt(0)).getText().toString();
+            });
+            if (text.contains("X:")) break;
+            SystemClock.sleep(100);
+        }
+        assertTrue("registers text: " + text, text.contains("X:"));
+        assertTrue(text, !text.contains("\r"));
+    }
+
     /** The settings screen of every calculator shows 30 ms for the key vibration until the user moves it. */
     @Test public void keyVibrationDefaultsTo30() throws Exception {
         android.content.Context context = instrumentation.getTargetContext();

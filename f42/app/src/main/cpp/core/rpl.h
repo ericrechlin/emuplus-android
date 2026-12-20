@@ -143,8 +143,28 @@
 
 #define A_OnAbort		0x20030		// 1=normal, F=input aborted with <ON> key
 #define A_Operator		0x20031		// operator: 0=no, 1='+', 2='-', 3='*', 4='/', 5='^', F=input
-#define A_X_Offset		0x20074		// 3 nibble offset to end of register
+#define A_X_Offset		0x20074		// 3 nibble offset to the end of the calculation
 #define A_SysFlags		0x20080
+
+// The HP22S keeps a calculation as 16 nibble registers from 200E6 on, each followed by
+// a 0 nibble and the codes (none of them 0) of the operators and parentheses still open.
+// The offset points behind the last of these, and X is the last register.
+static __inline DWORD PlatoXAddress(VOID (*peek)(BYTE *,DWORD,UINT))
+{
+	BYTE  byOffset[3],byNibble;
+	DWORD d;
+
+	peek(byOffset,A_X_Offset,3);
+	d = (A_X_Offset & 0xFF000) + (byOffset[0] | (byOffset[1] << 4) | (byOffset[2] << 8));
+
+	// back over the operator codes to the 0 nibble behind the register
+	while (--d > 0x200F6)
+	{
+		peek(&byNibble,d,1);
+		if (byNibble == 0) break;
+	}
+	return d - 16;
+}
 
 // HP32S RAM entries
 #define L_nRadix		1			// nRadix,

@@ -4,6 +4,9 @@ All notable changes to Emu42+ for Android. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+### Added
+- Stack and Registers, in the side menu: the stack and the storage registers of the open calculator, refreshed while it runs, as in the Windows version. It shows what that version shows for every model it knows.
+
 - The ROM notices say that the ROM images are copyright by HP and that HP has allowed their distribution for decades.
 ### Changed
 - The legends of the Adaptive HP 10B are lighter, like those of the other business models, and the number keys of the HP 14B, 17B and 17BII are a little larger.

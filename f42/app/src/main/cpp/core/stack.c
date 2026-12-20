@@ -634,7 +634,7 @@ LRESULT OnStackCopy(VOID)					// copy data to clipboard
 	{
 	case 'A': // HP22S (Plato)
 		// x register object
-		dwAddress = (A_X_Offset & 0xFF000) - (16 + 1) + (Read5(A_X_Offset) & 0xFFF);
+		dwAddress = PlatoXAddress(Npeek);
 		dwObject = D_DOREAL;				// interpret object as real
 		break;
 	case 'C': // HP21S (Monte Carlo)
@@ -869,7 +869,7 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 								if (byStatus[0] == 0xF || (byStatus[0] == 1 && byStatus[1] == 0))
 								{
 									// x register object
-									dwAddress = (A_X_Offset & 0xFF000) - (16 + 1) + (Read5(A_X_Offset) & 0xFFF);
+									dwAddress = PlatoXAddress(Npeek);
 									Nwrite(byNumber,dwAddress,s);
 									bSuccess = TRUE;
 								}

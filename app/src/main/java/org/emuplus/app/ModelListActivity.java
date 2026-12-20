@@ -1,6 +1,9 @@
 package org.emuplus.app;
 
 import android.app.Activity;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -26,6 +29,15 @@ public class ModelListActivity extends Activity {
         Row(String text, Models.Model model) {
             this.text = text;
             this.model = model;
+        }
+
+        /** The name, and under it the kind of calculator; a heading is its text. */
+        CharSequence label() {
+            if (model == null || model.description.isEmpty()) return text;
+            SpannableString s = new SpannableString(text + "\n" + model.description);
+            s.setSpan(new RelativeSizeSpan(0.75f), text.length() + 1, s.length(), 0);
+            s.setSpan(new ForegroundColorSpan(0xFF757575), text.length() + 1, s.length(), 0);
+            return s;
         }
     }
 
@@ -60,7 +72,7 @@ public class ModelListActivity extends Activity {
                 TextView view = (TextView) super.getView(position, convertView, parent);
                 Row row = getItem(position);
                 boolean heading = row.model == null;
-                view.setText(row.text);
+                view.setText(row.label());
                 view.setTextSize(heading ? 14 : 18);
                 view.setAllCaps(heading);
                 view.setPadding(heading ? 48 : 96, heading ? 40 : 16, 48, heading ? 8 : 16);

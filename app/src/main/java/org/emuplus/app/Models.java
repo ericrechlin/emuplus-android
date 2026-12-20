@@ -38,13 +38,16 @@ final class Models {
 
     static final class Model {
         final String group, name, script;
+        /** The kind of calculator after the name ("RPN Programmable"); empty for none. */
+        final String description;
         final Family family;
         /** A version of another model (New Style, Recessed Bezel ...): not in the model list, a faceplate of the base model (Change KML Script). */
         final boolean variant;
 
-        Model(String group, String name, Family family, String script, boolean variant) {
+        Model(String group, String name, Family family, String script, String description, boolean variant) {
             this.group = group;
             this.name = name;
+            this.description = description;
             this.family = family;
             this.script = script;
             this.variant = variant;
@@ -63,14 +66,16 @@ final class Models {
         }
     }
 
-    /** The lines of models.tsv: group, name, family, script and, for a version of another model, "variant". */
+    /** The lines of models.tsv: group, name, family, script, the description (may be empty) and, for a version of another model, "variant". */
     static List<Model> parse(BufferedReader in) throws IOException {
         List<Model> models = new ArrayList<>();
         for (String line; (line = in.readLine()) != null; ) {
             if (line.isEmpty() || line.startsWith("#")) continue;
             String[] f = line.split("\t");
             Family family = f.length >= 4 ? Family.of(f[2]) : null;
-            if (family != null) models.add(new Model(f[0], f[1], family, f[3], f.length >= 5 && f[4].equals("variant")));
+            boolean variant = f.length >= 5 && (f[4].equals("variant") || f.length >= 6 && f[5].equals("variant"));
+            String description = f.length >= 5 && !f[4].equals("variant") ? f[4].trim() : "";
+            if (family != null) models.add(new Model(f[0], f[1], family, f[3], description, variant));
         }
         return models;
     }

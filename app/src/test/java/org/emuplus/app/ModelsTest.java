@@ -70,6 +70,41 @@ public class ModelsTest {
     }
 
     @Test
+    public void everyModelNamesItsLogicAndProgrammability() throws IOException {
+        for (Models.Model m : bundled()) {
+            assertFalse(m.name, m.description.isEmpty());
+            assertFalse(m.name, m.description.matches(".*(Graphing|Scientific|Business|Financial).*"));
+            assertFalse(m.name, m.name.matches(".*(Graphing|Scientific|Business).*"));
+            assertTrue(m.name + ": " + m.description,
+                    m.description.matches("(Algebraic|RPN/Algebraic|RPN|RPL|BASIC)( Programmable)?"));
+        }
+    }
+
+    @Test
+    public void theDescriptionsFollowHpsOwnLogicOfEachModel() throws IOException {
+        java.util.Map<String, String> byName = new java.util.HashMap<>();
+        for (Models.Model m : bundled()) byName.put(m.name, m.description);
+        assertEquals("Algebraic", byName.get("HP-10B"));
+        assertEquals("RPN/Algebraic", byName.get("HP 17BII"));
+        assertEquals("Algebraic Programmable", byName.get("HP-20S"));
+        assertEquals("RPN Programmable", byName.get("HP-42S"));
+        assertEquals("RPL Programmable", byName.get("HP 50g"));
+        assertEquals("BASIC Programmable", byName.get("HP-71B"));
+        // a version of a calculator is described like the calculator
+        assertEquals(byName.get("HP-42S"), byName.get("HP-42S Recessed Bezel"));
+    }
+
+    @Test
+    public void theDescriptionComesBeforeTheVariantMarker() throws IOException {
+        List<Models.Model> models = Models.parse(new BufferedReader(new StringReader(
+                "Scientific\tHP-42S\tf42\ta.kml\tRPN Programmable\nScientific\tHP-42S Recessed Bezel\tf42\tb.kml\tRPN Programmable\tvariant\n")));
+        assertEquals("RPN Programmable", models.get(0).description);
+        assertFalse(models.get(0).variant);
+        assertEquals("RPN Programmable", models.get(1).description);
+        assertTrue(models.get(1).variant);
+    }
+
+    @Test
     public void aLineWithoutTheMarkerIsAMainVersion() throws IOException {
         List<Models.Model> models = Models.parse(new BufferedReader(new StringReader(
                 "# comment\nFinancial\tHP-10B\tf42\ta.kml\nFinancial\tHP-10B New Style\tf42\tb.kml\tvariant\n\nbad\tline\n")));

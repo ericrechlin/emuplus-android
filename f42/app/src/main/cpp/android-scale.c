@@ -168,6 +168,30 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_renderFace(JNIEnv 
     LeaveCriticalSection(&csGDILock);
 }
 
+/* The dot grid of a digit-cell LCD (the Sacajawea calculators, such as the 32SII) in face bitmap pixels, for the pixel
+   borders: cells, dot columns and rows of a cell, then the first cell's corner, the dot steps and the cell pitch, all
+   in 1/256 pixel.  null for any other LCD. */
+JNIEXPORT jintArray JNICALL Java_org_emulator_calculator_NativeLib_getLcdCellGrid(JNIEnv *env,jclass type) {
+    jint v[8];
+    EnterCriticalSection(&csGDILock);
+    BOOL cells = ScaleIsActive() && frame.lcd.kind == SCALE_LCD_DOTS && frame.lcd.cells > 1;
+    if (cells) {
+        v[0] = frame.lcd.cells;
+        v[1] = frame.lcd.cellCols;
+        v[2] = frame.lcd.cellRows;
+        v[3] = frame.layout.x;
+        v[4] = frame.layout.y;
+        v[5] = frame.layout.stepX;
+        v[6] = frame.layout.stepY;
+        v[7] = frame.layout.pitch;
+    }
+    LeaveCriticalSection(&csGDILock);
+    if (!cells) return NULL;
+    jintArray out = (*env)->NewIntArray(env,8);
+    if (out) (*env)->SetIntArrayRegion(env,out,0,8,v);
+    return out;
+}
+
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setViewport(JNIEnv *env,jclass type,jint w,jint h) {
     if (!FaceFrameSizeValid(w,h)) return;
     viewWidth = w;

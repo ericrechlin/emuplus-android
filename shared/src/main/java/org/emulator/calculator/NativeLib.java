@@ -150,6 +150,8 @@ public class NativeLib {
     public static native int getScreenWidthNative();
 	public static native int getScreenHeightNative();
 	public static native int getLCDBackgroundColor();
+    /** Emu42+: the dot grid of a digit-cell LCD (cells, dot columns, dot rows, x, y, step x, step y, pitch; 1/256 bitmap pixel), or null. */
+    public static native int[] getLcdCellGrid();
 
 
     // Emu71+

@@ -87,13 +87,13 @@ public class KmlChoiceTest {
     @Test
     public void everyCalculatorOfTheFirstStartListHasScripts() throws IOException {
         needTheFamilies();
-        // models.tsv: group, name, family, script, "variant" for a version of another model
+        // models.tsv: group, name, family, script, logic, "variant" for a version of another model
         String tsv = new String(Files.readAllBytes(new File("../app/src/main/assets/models.tsv").toPath()), StandardCharsets.UTF_8);
         TreeSet<String> main = new TreeSet<>();
         for (String line : tsv.split("\n")) {
             if (line.isEmpty() || line.startsWith("#")) continue;
             String[] f = line.split("\t");
-            boolean variant = f.length >= 5 && f[4].equals("variant");
+            boolean variant = f.length >= 5 && f[f.length - 1].equals("variant");
             String calculator = KmlChoice.calculatorOf(f[1]);
             assertTrue(f[1], calculators(f[2]).containsKey(calculator));
             if (!variant) assertTrue("one main version per calculator: " + f[1], main.add(calculator));

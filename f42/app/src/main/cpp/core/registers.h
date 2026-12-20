@@ -7,8 +7,7 @@
  *
  */
 
-// reads nCount nibbles from the Saturn address dwAddress, like Npeek
-typedef VOID (*REGPEEK)(BYTE *pbyDest,DWORD dwAddress,UINT nCount);
+#include "RPLVIEW.H"
 
 // room for the longest text: an HP-42S with all its memory given to registers
 #define REGISTERS_SIZE 262144
@@ -18,4 +17,3 @@ typedef VOID (*REGPEEK)(BYTE *pbyDest,DWORD dwAddress,UINT nCount);
 extern INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeek,LPTSTR cp,INT nSize);
 
 extern LRESULT OnToolRegisters(VOID);
-extern VOID    RegistersClose(VOID);

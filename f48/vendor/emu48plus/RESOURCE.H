@@ -223,6 +223,7 @@
 #define ID_STACK_PASTE                  40020
 #define ID_TOOL_DISASM                  40021
 #define ID_TOOL_DEBUG                   40022
+#define ID_TOOL_STACKVIEW               40074
 #define ID_TOOL_MACRO_RECORD            40023
 #define ID_TOOL_MACRO_PLAY              40024
 #define ID_TOOL_MACRO_STOP              40025
@@ -281,7 +282,7 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        131
-#define _APS_NEXT_COMMAND_VALUE         40074
+#define _APS_NEXT_COMMAND_VALUE         40075
 #define _APS_NEXT_CONTROL_VALUE         1158
 #define _APS_NEXT_SYMED_VALUE           109
 #endif

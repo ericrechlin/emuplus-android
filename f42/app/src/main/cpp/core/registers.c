@@ -21,6 +21,9 @@
 #include "io.h"
 #include "rpl.h"
 #include "registers.h"
+#if !defined REGISTERS_HOST && !defined EMUPLUS_PORT_WEB
+#include "REGWIN.H"
+#endif
 
 #define NIBREAL		16						// a real register: exponent (3), mantissa (12), sign (1)
 #define NIBPACKED	13						// HP-10B: exponent and sign (3), binary mantissa (10)
@@ -117,9 +120,7 @@ static CONST MODEL aModel[] =
 	{ 'O', 0x598B, _T("HP-28S"),     0,         0, 0, 0,       0,       0,       0,  0,   FALSE, FALSE, NULL,   NULL    }
 };
 
-#define O_DSKTOP_	0xC0064					// HP-28S: stack pointer
-#define O_EDITLINE_	0xC0069					// HP-28S: end of the stack
-#define OBJ_REAL	0x02933					// prolog of a real object (HP-42S, HP-28S)
+#define OBJ_REAL	0x02933					// prolog of a real object (HP-42S)
 #define OBJ_NONE	(~(DWORD) 0)
 
 static REGPEEK pPeek;
@@ -510,24 +511,10 @@ INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
 
 	if (pm->cType == 'O')					// HP-28S: all levels of the RPL stack
 	{
-		DWORD dwTop = Rd5(O_DSKTOP_),dwEnd = Rd5(O_EDITLINE_);
-		UINT  uDepth,l;
-
-		uDepth = (dwEnd >= dwTop + 5) ? (UINT) ((dwEnd - dwTop) / 5 - 1) : 0;
-		if (uDepth > 64) uDepth = 64;		// not a stack: stop here
-		for (l = uDepth; l >= 1 && nPos >= 0; --l)
-		{
-			DWORD dwObj = Rd5(dwTop + (l - 1) * 5);
-			LPCTSTR sz = cNum;
-
-			if (!RealAt(dwObj,TRUE,cNum,ARRAYSIZEOF(cNum))) sz = _T("(not a real number)");
-			cLab[0] = 0;
-			Put(cLab,ARRAYSIZEOF(cLab),0,_T("Level "));
-			PutNum(cLab,ARRAYSIZEOF(cLab),6,l);
-			Put(cLab,ARRAYSIZEOF(cLab),lstrlen(cLab),_T(":  "));
-			nPos = Line(cp,nSize,nPos,cLab,sz);
-		}
-		if (uDepth == 0) nPos = Put(cp,nSize,nPos,_T("The stack is empty.\r\n"));
+		pPeek(&byNib,O_USERFLAGS + (O_fnRadix - 1) / 4,1);
+		nPos = RplStack(pPeek,RPL_28S,(TCHAR) ((byNib & (1 << ((O_fnRadix - 1) & 3))) ? _T(',') : _T('.')),
+						O_USERFLAGS,
+						Rd5(O_DSKTOP),Rd5(O_EDITLINE),cp,nSize,nPos);
 		return nPos < 0 ? 0 : nPos;
 	}
 
@@ -602,93 +589,24 @@ INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
 //#
 //################
 
-#define REG_TIMER	1
-static HWND hRegWnd = NULL;
-static HWND hRegEdit = NULL;
-static HFONT hRegFont = NULL;
-static TCHAR cRegLast[REGISTERS_SIZE];
-
 static VOID RegPeek(BYTE *pbyDest,DWORD dwAddress,UINT nCount)
 {
 	Npeek(pbyDest,dwAddress,nCount);
 }
 
-// the text twice, shown only when both reads agree (the calculator keeps running)
-static VOID RegRefresh(VOID)
+static BOOL RegText(LPTSTR cp,INT nSize)
 {
-	static TCHAR c1[REGISTERS_SIZE],c2[REGISTERS_SIZE];
-	LRESULT lTop;
-
-	if (hRegEdit == NULL || nState != SM_RUN || !bDocumentAvail) return;
-	RegistersFormat(cCurrentRomType,wRomCrc,RegPeek,c1,ARRAYSIZEOF(c1));
-	RegistersFormat(cCurrentRomType,wRomCrc,RegPeek,c2,ARRAYSIZEOF(c2));
-	if (lstrcmp(c1,c2) != 0 || lstrcmp(c1,cRegLast) == 0) return;
-	lstrcpy(cRegLast,c1);
-	lTop = SendMessage(hRegEdit,EM_GETFIRSTVISIBLELINE,0,0);
-	SetWindowText(hRegEdit,c1);
-	SendMessage(hRegEdit,EM_LINESCROLL,0,lTop);
-}
-
-static LRESULT CALLBACK RegWndProc(HWND hWnd_,UINT uMsg,WPARAM wParam,LPARAM lParam)
-{
-	switch (uMsg)
+	if (!bDocumentAvail)
 	{
-	case WM_SIZE:
-		if (hRegEdit) MoveWindow(hRegEdit,0,0,LOWORD(lParam),HIWORD(lParam),TRUE);
-		return 0;
-	case WM_TIMER:
-		if (wParam == REG_TIMER) RegRefresh();
-		return 0;
-	case WM_CLOSE:
-		DestroyWindow(hWnd_);
-		return 0;
-	case WM_DESTROY:
-		KillTimer(hWnd_,REG_TIMER);
-		hRegWnd = hRegEdit = NULL;
-		if (hRegFont) { DeleteObject(hRegFont); hRegFont = NULL; }
-		cRegLast[0] = 0;
-		return 0;
+		lstrcpyn(cp,_T("No calculator is open.\r\n"),nSize);
+		return TRUE;
 	}
-	return DefWindowProc(hWnd_,uMsg,wParam,lParam);
+	return RegistersFormat(cCurrentRomType,wRomCrc,RegPeek,cp,nSize) != 0;
 }
 
 LRESULT OnToolRegisters(VOID)
 {
-	static BOOL bClass = FALSE;
-
-	if (hRegWnd)							// already open: bring it to the front
-	{
-		SetForegroundWindow(hRegWnd);
-		return 0;
-	}
-	if (!bClass)
-	{
-		WNDCLASS wc;
-		ZeroMemory(&wc,sizeof(wc));
-		wc.lpfnWndProc = RegWndProc;
-		wc.hInstance = hApp;
-		wc.hCursor = LoadCursor(NULL,IDC_ARROW);
-		wc.hbrBackground = (HBRUSH) (COLOR_WINDOW + 1);
-		wc.lpszClassName = _T("Emu42Registers");
-		if (!RegisterClass(&wc)) return 0;
-		bClass = TRUE;
-	}
-	hRegWnd = CreateWindow(_T("Emu42Registers"),_T("Stack and Registers"),WS_OVERLAPPEDWINDOW,
-						   CW_USEDEFAULT,CW_USEDEFAULT,300,380,hWnd,NULL,hApp,NULL);
-	if (hRegWnd == NULL) return 0;
-	hRegEdit = CreateWindow(_T("EDIT"),_T(""),WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
-							0,0,300,380,hRegWnd,NULL,hApp,NULL);
-	hRegFont = CreateFont(-14,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
-						  CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,FIXED_PITCH | FF_MODERN,_T("Courier New"));
-	if (hRegFont) SendMessage(hRegEdit,WM_SETFONT,(WPARAM) hRegFont,FALSE);
-	ShowWindow(hRegWnd,SW_SHOW);
-	RegRefresh();
-	SetTimer(hRegWnd,REG_TIMER,250,NULL);
+	RegWinOpen(hApp,hWnd,_T("Emu42Registers"),_T("Stack and Registers"),RegText);
 	return 0;
-}
-
-VOID RegistersClose(VOID)
-{
-	if (hRegWnd) DestroyWindow(hRegWnd);
 }
 #endif

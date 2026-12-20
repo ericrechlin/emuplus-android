@@ -58,6 +58,8 @@ get_filename_component(COMMON_DIR ../common ABSOLUTE)
 # You can define multiple libraries, and CMake builds them for you.
 # Gradle automatically packages shared libraries with your APK.
 
+set_source_files_properties(src/main/cpp/core/registers.c PROPERTIES COMPILE_DEFINITIONS REGISTERS_HOST)
+
 add_library( # Sets the name of the library.
         native-f28
 
@@ -90,6 +92,9 @@ add_library( # Sets the name of the library.
 		src/main/cpp/core/pngcrc.c
         src/main/cpp/core/pch.c
         src/main/cpp/core/redeye.c
+        src/main/cpp/core/registers.c
+        src/main/cpp/core/rplview.c
+        src/main/cpp/android-registers.c
         src/main/cpp/core/rpl.c
         src/main/cpp/core/settings.c
 #        src/main/cpp/core/sndenum.c

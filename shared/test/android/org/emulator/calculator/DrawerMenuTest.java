@@ -217,10 +217,11 @@ public class DrawerMenuTest {
         if (Family.is48()) for (String title : titles) assertFalse(title, title.contains("40") || title.contains("39g"));
     }
 
-    /** Emu42+ shows the stack and registers of the open calculator, from the core, and refreshes them. */
+    /** The stack viewer of every Emu+ calculator but the 71: the text comes from the core, and refreshes. */
     @Test public void stackAndRegistersShowTheCalculator() throws Exception {
-        org.junit.Assume.assumeTrue(Family.is42());
+        org.junit.Assume.assumeFalse(Family.is71());
         choose("nav_registers");
+        String marker = Family.is42() ? "X:" : "stack";      // the 42 lists X; the RPL models say "Level n" or "The stack is empty"
         String text = "";
         long deadline = SystemClock.uptimeMillis() + 10000;
         while (SystemClock.uptimeMillis() < deadline) {
@@ -233,10 +234,10 @@ public class DrawerMenuTest {
                 if (scroll == null) return "";
                 return ((TextView) ((ViewGroup) scroll).getChildAt(0)).getText().toString();
             });
-            if (text.contains("X:")) break;
+            if (text.contains(marker) || text.contains("Level 1")) break;
             SystemClock.sleep(100);
         }
-        assertTrue("registers text: " + text, text.contains("X:"));
+        assertTrue("registers text: " + text, text.contains(marker) || text.contains("Level 1"));
         assertTrue(text, !text.contains("\r"));
         assertTrue("no calculator name on top: " + text, !text.startsWith("HP"));
     }

@@ -7,7 +7,7 @@
  *
  */
 
-#include "RPLVIEW.H"
+#include "rplview.h"
 
 // room for the longest text: an HP-42S with all its memory given to registers
 #define REGISTERS_SIZE 262144

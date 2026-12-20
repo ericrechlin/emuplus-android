@@ -57,6 +57,8 @@ registers.h	REGISTERS.H
 resource.h	RESOURCE.H
 rpl.c	RPL.C
 rpl.h	RPL.H
+rplview.c	RPLVIEW.C
+rplview.h	RPLVIEW.H
 scale.c	SCALE.C
 scale.h	SCALE.H
 scaleemu.h	SCALEEMU.H

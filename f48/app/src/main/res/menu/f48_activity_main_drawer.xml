@@ -144,6 +144,10 @@
                 android:id="@+id/nav_debugger"
                 android:icon="@drawable/ic_debugger_black_24dp"
                 android:title="@string/nav_debugger" />
+            <item
+                android:id="@+id/nav_registers"
+                android:icon="@drawable/ic_debugger_black_24dp"
+                android:title="@string/f48_nav_registers" />
         </menu>
     </item>
     <item android:title="@string/nav_help">

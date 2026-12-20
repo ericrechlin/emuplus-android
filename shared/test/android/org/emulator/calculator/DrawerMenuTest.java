@@ -238,6 +238,7 @@ public class DrawerMenuTest {
         }
         assertTrue("registers text: " + text, text.contains("X:"));
         assertTrue(text, !text.contains("\r"));
+        assertTrue("no calculator name on top: " + text, !text.startsWith("HP"));
     }
 
     /** The settings screen of every calculator shows 30 ms for the key vibration until the user moves it. */

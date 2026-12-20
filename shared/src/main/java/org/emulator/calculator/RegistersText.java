@@ -21,12 +21,16 @@ final class RegistersText {
     private RegistersText() {
     }
 
-    /** The core separates lines with CR LF; the screen wants plain line feeds and no blank end. */
+    /** The core separates lines with CR LF; the screen wants plain line feeds, no blank end and no calculator name on top. */
     static String lines(String text) {
         if (text == null) return null;
         String plain = text.replace("\r\n", "\n").replace('\r', '\n');
         int end = plain.length();
         while (end > 0 && plain.charAt(end - 1) == '\n') end--;
-        return plain.substring(0, end);
+        plain = plain.substring(0, end);
+        // the core starts with the name of the calculator and a blank line; the screen already is that calculator's
+        int blank = plain.indexOf("\n\n");
+        if (blank > 0 && plain.indexOf('\n') == blank) plain = plain.substring(blank + 2);
+        return plain;
     }
 }

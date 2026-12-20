@@ -18,7 +18,7 @@ import org.junit.Test;
 public class RegistersTextTest {
     @Test
     public void lineBreaksOfTheCoreBecomeLineFeeds() {
-        assertEquals("T:  0\nZ:  0\nY:  0\nX:  1", RegistersText.lines("T:  0\r\nZ:  0\r\nY:  0\r\nX:  1\r\n"));
+        assertEquals("T:  0\nZ:  0\nY:  0\nX:  1", RegistersText.lines("HP-42S\r\n\r\nT:  0\r\nZ:  0\r\nY:  0\r\nX:  1\r\n"));
     }
 
     @Test
@@ -30,5 +30,17 @@ public class RegistersTextTest {
     @Test
     public void noTextStaysNoText() {
         assertNull(RegistersText.lines(null));
+    }
+
+    @Test
+    public void theNameOfTheCalculatorIsLeftOut() {
+        assertEquals("RPN mode\nT:  0", RegistersText.lines("HP-17B\r\n\r\nRPN mode\r\nT:  0\r\n"));
+    }
+
+    @Test
+    public void aMessageKeepsItsWords() {
+        assertEquals("No stack or registers for this calculator.", RegistersText.lines("No stack or registers for this calculator."));
+        assertEquals("This ROM revision has not been checked,\nso its registers are not shown.",
+                RegistersText.lines("HP-42S\r\n\r\nThis ROM revision has not been checked,\r\nso its registers are not shown."));
     }
 }

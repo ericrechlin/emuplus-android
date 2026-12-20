@@ -714,6 +714,13 @@ public class GestureTraceTest {
 
     private int badFrames, phases, stalePictures, openFailures;
 
+    /** How often the view's copy of the picture was refused (the emulator held the drawing lock) and how often it succeeded. */
+    private static String answersNow() {
+        StringBuilder out = new StringBuilder("[");
+        for (int i = 0; i < FramePublisher.answers.length(); i++) out.append(i > 0 ? "," : "").append(FramePublisher.answers.get(i));
+        return out.append(']').toString();
+    }
+
     /** Waits up to maxMs for the view to hold the emulator's finished picture; returns the state and how long it took. */
     private String[] pictureCatchUp(long maxMs) throws Exception {
         long began = SystemClock.uptimeMillis();
@@ -792,12 +799,15 @@ public class GestureTraceTest {
         long behind = Long.parseLong(first[1]);
         FrameProbe probe = new FrameProbe();
         String typed = probe.type(bursts);
+        String answersBefore = answersNow();
         String[] last = pictureCatchUp(1500);   // a blinking cursor keeps the engine painting; a stale picture stays stale
         String after = last[0];
+        String answersDuring = answersNow();
         phases++;
         if (!(after.equals("current") || after.equals("n/a")) || !(state.equals("current") || state.equals("n/a")))
             Log.i("GestureFrames", "PICTURE-DIAG " + label + " first=" + state + "(+" + behind + "ms) after=" + after
-                    + "(+" + last[1] + "ms) " + diagnosePicture());
+                    + "(+" + last[1] + "ms) copy answers [painting,ok,...] before the wait " + answersBefore
+                    + ", after " + answersDuring + " " + diagnosePicture());
         badFrames += probe.wrongCorner + probe.blankLcd + probe.overlayBlank;
         if (probe.w <= 0 || probe.h <= 0 || !(after.equals("current") || after.equals("n/a"))
                 || !(state.equals("current") || state.equals("n/a"))) stalePictures++;

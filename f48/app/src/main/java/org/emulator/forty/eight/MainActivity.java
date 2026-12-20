@@ -231,6 +231,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         });
 
         AssetManager assetManager = getResources().getAssets();
+        org.emulator.calculator.EngineOwner.claim(this);
         NativeLib.start(assetManager, this);
 
         // By default Port1 is set
@@ -662,7 +663,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     protected void onDestroy() {
         //onDestroy is never called!
         unregisterReceiver(packageChanges);
-        NativeLib.stop();
+        org.emulator.calculator.EngineOwner.release(this);
         super.onDestroy();
     }
 

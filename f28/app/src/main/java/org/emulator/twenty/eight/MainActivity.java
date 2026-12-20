@@ -253,6 +253,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         AssetManager assetManager = getResources().getAssets();
         try { bundledSkins = new BundledSkins(this); }
         catch (IOException e) { throw new IllegalStateException("Cannot install calculator assets", e); }
+        org.emulator.calculator.EngineOwner.claim(this);
         NativeLib.start(assetManager, this, bundledSkins.directory.getAbsolutePath());
         android.content.IntentFilter packages = new android.content.IntentFilter(Intent.ACTION_PACKAGE_ADDED);
         packages.addAction(Intent.ACTION_PACKAGE_REMOVED);
@@ -520,7 +521,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     protected void onDestroy() {
         //onDestroy is never called!
         unregisterReceiver(skinChanges);
-        NativeLib.stop();
+        org.emulator.calculator.EngineOwner.release(this);
         super.onDestroy();
     }
 

@@ -266,6 +266,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         });
 
         AssetManager assetManager = getResources().getAssets();
+        org.emulator.calculator.EngineOwner.claim(this);
         NativeLib.start(assetManager, this);
         refreshSkins();
         android.content.IntentFilter filter = new android.content.IntentFilter();
@@ -525,7 +526,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     protected void onDestroy() {
         //onDestroy is never called!
         unregisterReceiver(photoChange);
-        NativeLib.stop();
+        org.emulator.calculator.EngineOwner.release(this);
         super.onDestroy();
     }
 

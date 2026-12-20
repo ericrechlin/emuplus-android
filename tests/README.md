@@ -24,6 +24,7 @@ instrument output and its logcat there, and `summary.tsv` has one line per scena
 |---|---|---|---|---|
 | Save As and reload | yes | yes | yes | yes |
 | About and Change KML Script items of the side menu, and the key vibration default (30 ms) | yes | yes | yes | yes |
+| Close and reopen at once | yes | yes | yes | yes |
 | Side panel and animated printer (printing, paper, splitter, the setting) | yes | yes | yes | |
 | Model list (the first start and New are one screen: 27 calculators, no versions) | yes | | | |
 | Gesture traces | short pass | short pass | all 193 | all 193 |

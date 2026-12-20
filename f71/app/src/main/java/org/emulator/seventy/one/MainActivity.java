@@ -256,6 +256,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             }
         });
         AssetManager assetManager = getResources().getAssets();
+        org.emulator.calculator.EngineOwner.claim(this);
         NativeLib.start(assetManager, this);
         android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
         NativeLib.setFaceResolution(metrics.widthPixels, metrics.heightPixels);
@@ -553,11 +554,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     protected void onDestroy() {
         unregisterReceiver(photoChanges);
-        NativeLib.setPhotoAssets(null);
+        if (org.emulator.calculator.EngineOwner.isOwner(this)) NativeLib.setPhotoAssets(null);
         if (mainScreenView != null) mainScreenView.closeInput();
         androidx.fragment.app.Fragment editor = getSupportFragmentManager().findFragmentByTag("PortConfigurationFragment");
         if (editor instanceof PortSettingsFragment) ((PortSettingsFragment) editor).closeEditor();
-        NativeLib.stop();
+        org.emulator.calculator.EngineOwner.release(this);
         super.onDestroy();
     }
 

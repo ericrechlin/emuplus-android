@@ -280,6 +280,9 @@ VOID DestroyLcdBitmap(VOID)
 	// set contrast palette to startup colors
 	WORD i = 0; while(i < 32) dwKMLColor[i++] = I;
 
+#ifdef EMUPLUS_PORT_ANDROID
+	EnterCriticalSection(&csGDILock);		// not while the display timer composes into the bitmaps
+#endif
 	if (hLcdDC != NULL)
 	{
 		// destroy background bitmap
@@ -304,6 +307,10 @@ VOID DestroyLcdBitmap(VOID)
 	nLcdYSize = 0;
 	nLcdxZoom = (UINT) -1;
 	WritePixel = NULL;
+#ifdef EMUPLUS_PORT_ANDROID
+	pbyMask = NULL;							// freed with the mask bitmap
+	LeaveCriticalSection(&csGDILock);
+#endif
 	return;
 }
 
@@ -565,7 +572,23 @@ static __inline VOID WriteDisplayCol(BYTE *p, WORD w)
 	return;
 }
 
+#ifdef EMUPLUS_PORT_ANDROID
+// The display timer composes on its own thread; DestroyLcdBitmap() frees the bitmaps on another. Hold the
+// drawing lock (it is recursive) for the whole compose, and compose only while there is a bitmap.
+static VOID UpdateMainDisplayCompose(VOID);
+
 VOID UpdateMainDisplay(VOID)
+{
+	EnterCriticalSection(&csGDILock);
+	if (hLcdDC != NULL && WritePixel != NULL && pbyMask != NULL) UpdateMainDisplayCompose();
+	LeaveCriticalSection(&csGDILock);
+	return;
+}
+
+static VOID UpdateMainDisplayCompose(VOID)
+#else
+VOID UpdateMainDisplay(VOID)
+#endif
 {
 	DWORD d;
 	BYTE  *p;

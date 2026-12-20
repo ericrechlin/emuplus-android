@@ -19,7 +19,7 @@ static VOID RegPeek(BYTE *pbyDest, DWORD dwAddress, UINT nCount)
 // is no calculator or it is not running, or when no two reads agreed; the screen then keeps its last text.
 JNIEXPORT jstring JNICALL Java_org_emulator_calculator_RegistersNative_text(JNIEnv *env, jclass clazz)
 {
-	static TCHAR c1[2048], c2[2048];
+	static TCHAR c1[REGISTERS_SIZE], c2[REGISTERS_SIZE];   // the 42S with a large SIZE has hundreds of lines
 	int attempt;
 
 	(void) clazz;

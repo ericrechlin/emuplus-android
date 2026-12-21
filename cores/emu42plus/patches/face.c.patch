@@ -1,0 +1,21 @@
+diff --git a/face.c b/face.c
+index 151a8c0..0c05fa2 100644
+--- a/face.c
++++ b/face.c
+@@ -441,6 +441,16 @@ static void FacePaintButton(FaceFrame *ff, const ScaleFrame *f, int i, const Sca
+ 	return;
+ }
+ 
++// The face as it was rasterised for the frame's size, with the renderer's own alpha (the straight alpha of the
++// case's coverage: transparent outside it), or NULL when there is none of this size.
++const ScalePixel *FaceFrameBase(const ScaleFrame *f)
++{
++	FaceFrame *ff = f->face;
++
++	if (ff == NULL || ff->pix == NULL || f->out == NULL || ff->w != f->out->w || ff->h != f->out->h) return NULL;
++	return ff->pix;
++}
++
+ void FaceFramePaint(const ScaleFrame *f, const ScaleRect *client)
+ {
+ 	FaceFrame *ff = f->face;

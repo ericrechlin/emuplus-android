@@ -33,6 +33,15 @@ BOOL EqualRect(const RECT *a, const RECT *b) {
 
 /* MainScreenView owns Android zoom, pan and touch coordinates. Use the
    desktop core's fixed-surface drawing path for its backing bitmap. */
+/* A face DIB is BGRX with the case's coverage in the X byte, inverted (0 is opaque, as a Windows
+   DIB has it). The Android canvas takes premultiplied RGBA: the pixels outside the case stay
+   transparent, so the theme shows through the rounded corners. */
+static unsigned FaceDibToRgba(unsigned bgrx) {
+    unsigned a = 255 - (bgrx >> 24), r = (bgrx >> 16) & 255, g = (bgrx >> 8) & 255, b = bgrx & 255;
+    if (a == 0) return 0;
+    if (a < 255) { r = (r * a + 127) / 255; g = (g * a + 127) / 255; b = (b * a + 127) / 255; }
+    return (a << 24) | (b << 16) | (g << 8) | r;
+}
 BOOL bAllowScaling = FALSE;
 BOOL ScaleIsActive(void) { return FALSE; }
 BOOL ScaleKmlStart(LPCTSTR name, INT mul, INT div) {
@@ -41,8 +50,7 @@ BOOL ScaleKmlStart(LPCTSTR name, INT mul, INT div) {
         DWORD *pixels = (DWORD *)bitmap->bitmapBits;
         size_t count = (size_t)bitmap->bitmapInfoHeader->biWidth * bitmap->bitmapInfoHeader->biHeight;
         for (size_t i=0; i<count; i++) {
-            DWORD rgb = pixels[i];
-            pixels[i] = 0xff000000 | ((rgb & 255) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 255);
+            pixels[i] = FaceDibToRgba(pixels[i]);
         }
     }
     return FALSE;

@@ -1,0 +1,233 @@
+package org.emulator.calculator;
+
+import static org.junit.Assert.assertTrue;
+
+import android.app.Instrumentation;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.os.SystemClock;
+import android.view.View;
+
+import androidx.fragment.app.FragmentActivity;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import org.junit.After;
+import org.junit.Assume;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+
+/**
+ * Everything outside a calculator's case is transparent, so the theme's background shows past a rounded corner and
+ * not a black rectangle. For every bundled face (both orientations, and the Compact ones) the four corners of the
+ * picture the emulator paints are read, and the view as it is drawn: a corner the case does not reach has alpha
+ * below 255 and shows the theme's background; no corner is opaque black unless the face is a Compact one (a plain
+ * rectangle by design). Run it in light and dark mode (cmd uimode night yes|no).
+ */
+@RunWith(AndroidJUnit4.class)
+public class FaceCornerTest {
+    private Instrumentation instrumentation;
+    private FragmentActivity activity;
+
+    private <T> T ui(Callable<T> call) throws Exception {
+        FutureTask<T> task = new FutureTask<>(call);
+        instrumentation.runOnMainSync(task);
+        return task.get();
+    }
+
+    @Before public void start() throws Exception {
+        instrumentation = InstrumentationRegistry.getInstrumentation();
+        Assume.assumeTrue("the HP-71B has no round-cornered faces here", true);
+        Intent launch = new Intent().setClassName(instrumentation.getTargetContext().getPackageName(),
+                Family.is28() ? "org.emulator.twenty.eight.MainActivity" : Family.is42()
+                        ? "org.emulator.forty.two.MainActivity" : Family.is71()
+                        ? "org.emulator.seventy.one.MainActivity" : "org.emulator.forty.eight.MainActivity");
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        activity = (FragmentActivity) instrumentation.startActivitySync(launch);
+        long end = SystemClock.uptimeMillis() + 30000;
+        while (!NativeLib.isDocumentAvailable() && SystemClock.uptimeMillis() < end) SystemClock.sleep(100);
+        SystemClock.sleep(1500);
+    }
+
+    @After public void finish() throws Exception {
+        if (activity != null) ui(() -> { activity.finish(); return null; });
+    }
+
+    /** The calculator family of a face by its name (the app's assets hold every family's). */
+    private static boolean mine(String kml) {
+        boolean f28 = kml.startsWith("real28"), f71 = kml.startsWith("real71");
+        boolean f48 = kml.matches("real(38|39|40|48|49|50).*");
+        return Family.is28() ? f28 : Family.is71() ? f71 : Family.is42() ? !(f28 || f71 || f48) : f48;
+    }
+
+    /** The faces this calculator bundles (its own assets: a family cannot open another one's). */
+    private List<String> faces() throws Exception {
+        List<String> out = new ArrayList<>();
+        for (String name : activity.getAssets().list("calculators"))
+            if (name.endsWith(".kml") && mine(name) && !name.contains("terminal") && !name.contains("1x1") && !name.contains("4x5")) out.add(name);
+        java.util.Collections.sort(out);
+        return out;
+    }
+
+    /** Makes a new calculator with a bundled faceplate script, as the picker of New does. */
+    private boolean openFace(String kml) throws Exception {
+        final Throwable[] error = {null};
+        ui(() -> {
+            try {
+                String folder = null;
+                Class<?> type = activity.getClass();
+                try {
+                    Method extract = type.getDeclaredMethod("extractKMLScripts");
+                    extract.setAccessible(true);
+                    extract.invoke(activity);
+                    Field list = type.getDeclaredField("kmlScripts");
+                    list.setAccessible(true);
+                    for (Object item : (List<?>) list.get(activity)) {
+                        if (!kml.equals(item.getClass().getField("filename").get(item))) continue;
+                        folder = (String) item.getClass().getField("folder").get(item);
+                        for (Method m : type.getDeclaredMethods())
+                            if (m.getName().equals("prepareSkin") && m.getParameterTypes().length == 1) {
+                                m.setAccessible(true);
+                                m.invoke(activity, item);
+                            }
+                        break;
+                    }
+                } catch (NoSuchMethodException | NoSuchFieldException none) { /* this family opens a bundled face by name */ }
+                for (Method m : type.getDeclaredMethods()) {
+                    Class<?>[] p = m.getParameterTypes();
+                    boolean two = m.getName().equals("createCalculator") && p.length == 2;
+                    boolean three = m.getName().equals("newFileFromKML") && p.length == 3 && p[2] == boolean.class;
+                    if (!two && !three) continue;
+                    m.setAccessible(true);
+                    if (two) m.invoke(activity, kml, folder); else m.invoke(activity, kml, folder, false);
+                    return null;
+                }
+                error[0] = new IllegalStateException("no new-calculator method in " + type);
+            } catch (Throwable x) { error[0] = x; }
+            return null;
+        });
+        if (error[0] != null) throw new AssertionError(error[0]);
+        long deadline = SystemClock.uptimeMillis() + 12000;
+        boolean opened = false;
+        while (SystemClock.uptimeMillis() < deadline && !opened) {
+            opened = NativeLib.isDocumentAvailable() && kml.equals(KmlChoice.fileName(NativeLib.getCurrentKml()));
+            SystemClock.sleep(100);
+        }
+        if (!opened) {
+            // a face whose ROM this build does not hold shows a dialog: dismiss it and go on
+            for (int i = 0; i < 3; i++) { instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); SystemClock.sleep(300); }
+            return false;
+        }
+        SystemClock.sleep(1500);
+        instrumentation.waitForIdleSync();
+        return true;
+    }
+
+    private static Object get(Object target, String name) throws Exception {
+        for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
+            try {
+                Field field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(target);
+            } catch (NoSuchFieldException next) { /* the superclass */ }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
+    private int theme() {
+        android.util.TypedValue background = new android.util.TypedValue();
+        activity.getTheme().resolveAttribute(android.R.attr.colorBackground, background, true);
+        return background.data | 0xFF000000;
+    }
+
+    private void shot(String name) throws Exception {
+        Bitmap screen = instrumentation.getUiAutomation().takeScreenshot();
+        File folder = new File(activity.getExternalFilesDir(null), "shots");
+        folder.mkdirs();
+        try (FileOutputStream out = new FileOutputStream(new File(folder, name + ".png"))) {
+            screen.compress(Bitmap.CompressFormat.PNG, 90, out);
+        }
+    }
+
+    @Test public void everythingOutsideTheCaseIsTransparent() throws Exception {
+        int theme = theme();
+        boolean night = (activity.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        StringBuilder table = new StringBuilder(), bad = new StringBuilder();
+        int checked = 0, transparent = 0;
+        StringBuilder skipped = new StringBuilder();
+        for (String kml : faces()) {
+            if (!openFace(kml)) { skipped.append(' ').append(kml); continue; }
+            View view = activity.findViewById(activity.getResources().getIdentifier("main_screen_view", "id", activity.getPackageName()));
+            Bitmap[] seen = new Bitmap[2];
+            float[][] where = new float[4][];
+            // the picture the emulator paints (a copy), and the view drawn over the theme's background
+            ui(() -> {
+                view.invalidate();
+                Bitmap drawn = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+                view.draw(new Canvas(drawn));
+                seen[1] = drawn;
+                Bitmap picture = null;
+                try {
+                    Method finished = view.getClass().getDeclaredMethod("finishedPicture");
+                    finished.setAccessible(true);
+                    if (!Family.is42()) picture = (Bitmap) finished.invoke(view);
+                } catch (Exception none) { /* the Emu42+ paints into its one bitmap */ }
+                if (picture == null) picture = (Bitmap) get(view, "bitmapMainScreen");
+                seen[0] = picture.copy(Bitmap.Config.ARGB_8888, false);
+                float scaleX = (Float) get(view, "viewScaleFactorX"), scaleY = (Float) get(view, "viewScaleFactorY");
+                float panX = (Float) get(view, "viewPanOffsetX"), panY = (Float) get(view, "viewPanOffsetY");
+                for (int i = 0; i < 4; i++) {
+                    float x = (i & 1) == 0 ? 0.5f : seen[0].getWidth() - 0.5f, y = (i & 2) == 0 ? 0.5f : seen[0].getHeight() - 0.5f;
+                    where[i] = new float[]{panX + scaleX * x, panY + scaleY * y};
+                }
+                return null;
+            });
+            boolean compact = kml.contains("compact");
+            int middle = seen[0].getPixel(seen[0].getWidth() / 2, seen[0].getHeight() / 2) >>> 24;
+            if (middle != 255) bad.append(kml).append(": the middle of the face is not opaque (alpha ").append(middle).append(")\n");
+            StringBuilder row = new StringBuilder(kml);
+            boolean roundedHere = false;
+            for (int i = 0; i < 4; i++) {
+                int px = seen[0].getPixel((i & 1) == 0 ? 0 : seen[0].getWidth() - 1, (i & 2) == 0 ? 0 : seen[0].getHeight() - 1);
+                int alpha = px >>> 24;
+                int x = Math.max(0, Math.min(seen[1].getWidth() - 1, Math.round(where[i][0])));
+                int y = Math.max(0, Math.min(seen[1].getHeight() - 1, Math.round(where[i][1])));
+                int shown = seen[1].getPixel(x, y) & 0xFFFFFF;
+                row.append(String.format(Locale.ROOT, " a%d/%06x", alpha, shown));
+                checked++;
+                if (alpha < 255) {
+                    transparent++;
+                    roundedHere = true;
+                    if (shown != (theme & 0xFFFFFF))
+                        bad.append(kml).append(" corner ").append(i).append(": transparent but the view shows ").append(Integer.toHexString(shown)).append('\n');
+                } else if (!compact && (px & 0xFFFFFF) == 0) {
+                    bad.append(kml).append(" corner ").append(i).append(": opaque black\n");
+                }
+            }
+            table.append(row).append('\n');
+            if (kml.contains("42s-adaptive.kml") || kml.contains("real48gx-adaptive.kml") || kml.contains("real28c-adaptive.kml") || kml.contains("real71b-adaptive.kml"))
+                shot("corner-" + kml.replace(".kml", "") + (night ? "-dark" : "-light"));
+        }
+        File folder = new File(activity.getExternalFilesDir(null), "shots");
+        folder.mkdirs();
+        try (FileOutputStream out = new FileOutputStream(new File(folder, "corners-" + (night ? "dark" : "light") + ".txt"))) {
+            out.write((table + "\nnot opened (no ROM here):" + skipped + "\n" + bad).getBytes("UTF-8"));
+        }
+        assertTrue("no face opened", checked > 0);
+        assertTrue("corners that are black or not the theme's background (" + (night ? "dark" : "light") + ", "
+                + transparent + " of " + checked + " corners transparent):\n" + bad, bad.length() == 0);
+    }
+}

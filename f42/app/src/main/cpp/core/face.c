@@ -114,7 +114,11 @@ static int FaceFrameResize(FaceFrame *ff, int w, int h)
 		np_face_layout_free(&layout);
 		return 0;
 	}
+#ifdef EMUPLUS_PORT_ANDROID
+	for (i = 0; i < n; ++i) pix[i] = (pix[i] & 0xFFFFFF) | (~pix[i] & 0xFF000000);	// the case's coverage rides in the unused byte, inverted: 0 is opaque, as a DIB has it
+#else
 	for (i = 0; i < n; ++i) pix[i] &= 0xFFFFFF;	// opaque, as a pixel of a 32 bit DIB
+#endif
 	FaceFrameInvalidate(ff);
 	ff->layout = layout;
 	ff->pix = pix;
@@ -439,6 +443,16 @@ static void FacePaintButton(FaceFrame *ff, const ScaleFrame *f, int i, const Sca
 		}
 	}
 	return;
+}
+
+// The face as it was rasterised for the frame's size, with the renderer's own alpha (the straight alpha of the
+// case's coverage: transparent outside it), or NULL when there is none of this size.
+const ScalePixel *FaceFrameBase(const ScaleFrame *f)
+{
+	FaceFrame *ff = f->face;
+
+	if (ff == NULL || ff->pix == NULL || f->out == NULL || ff->w != f->out->w || ff->h != f->out->h) return NULL;
+	return ff->pix;
 }
 
 void FaceFramePaint(const ScaleFrame *f, const ScaleRect *client)

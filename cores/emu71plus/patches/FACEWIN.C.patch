@@ -1,0 +1,13 @@
+diff --git a/FACEWIN.C b/FACEWIN.C
+index 25fae09..eff27c7 100644
+--- a/FACEWIN.C
++++ b/FACEWIN.C
+@@ -836,6 +836,8 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
+ 	}
+ #ifdef EMUPLUS_PORT_WEB
+ 	for (n = 0; n < (UINT) nPicW * nPicH; ++n) pix[n] = (pix[n] & 0xff00ff00u) | ((pix[n] & 0xffu) << 16) | ((pix[n] >> 16) & 0xffu);	// premultiplied RGBA, as the canvas takes it
++#elif defined(EMUPLUS_PORT_ANDROID)
++	for (n = 0; n < (UINT) nPicW * nPicH; ++n) pix[n] = (pix[n] & 0xFFFFFF) | (~pix[n] & 0xFF000000);	// the case's coverage rides in the unused byte, inverted: 0 is opaque, as the DIB of a Windows face has it
+ #else
+ 	for (n = 0; n < (UINT) nPicW * nPicH; ++n) pix[n] &= 0xFFFFFF;	// opaque, as a pixel of a DIB
+ #endif

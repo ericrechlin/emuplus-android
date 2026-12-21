@@ -1,0 +1,12 @@
+diff --git a/face.h b/face.h
+index 299d1ae..896e92e 100644
+--- a/face.h
++++ b/face.h
+@@ -89,6 +89,7 @@ void FaceImportAnnunciators(ScaleAnnunciator *ann, int nAnn, const ScaleFrame *f
+ void FaceFrameLayout(ScaleFrame *f, int smooth);
+ // ScalePaint() for a frame with a face
+ void FaceFramePaint(const ScaleFrame *f, const ScaleRect *client);
++const ScalePixel *FaceFrameBase(const ScaleFrame *f);
+ // Map a changed LCD rectangle from the skin's coordinates to client pixels.
+ ScaleRect FaceLcdRect(const ScaleFrame *f, ScaleRect skin);
+ 

@@ -123,8 +123,17 @@ static void Layout(void) {
 
 extern BOOL AndroidTransparentPixel(DWORD rgba);
 
-static ScalePixel rgba(ScalePixel rgb) {
-    return 0xff000000 | ((rgb & 255) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 255);
+/* One pixel of the Android bitmap (red in the low byte, premultiplied) from the painted 0x00RRGGBB one and the
+   alpha the face renderer gave that place: 255 inside the case, less at its antialiased edge, 0 outside it. */
+static ScalePixel rgba(ScalePixel rgb, unsigned alpha) {
+    unsigned r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
+    if (alpha == 0) return 0;
+    if (alpha < 255) {
+        r = (r * alpha + 127) / 255;
+        g = (g * alpha + 127) / 255;
+        b = (b * alpha + 127) / 255;
+    }
+    return (alpha << 24) | (b << 16) | (g << 8) | r;
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_renderFace(JNIEnv *env,jclass type,jobject bitmap) {
@@ -186,10 +195,12 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_renderFace(JNIEnv 
             }
             free(under);
         }
+        const ScalePixel *base = FaceFrameBase(&frame);
         for (int y = 0; y < surface.h; ++y) {
             ScalePixel *row = surface.pix + y*surface.pitch;
+            const ScalePixel *face = base ? base + (size_t)y*surface.w : NULL;
             for (int x = 0; x < surface.w; ++x) {
-                ScalePixel pixel = rgba(row[x]);
+                ScalePixel pixel = rgba(row[x], face ? 255 - (face[x] >> 24) : 255);
                 row[x] = AndroidTransparentPixel(pixel) ? 0 : pixel;
             }
         }

@@ -19,13 +19,22 @@ void SetFaceResolution(int width, int height) {
     screenLongEdge = width > height ? width : height;
 }
 
+/* A face DIB is BGRX with the case's coverage in the X byte, inverted (0 is opaque, as a Windows
+   DIB has it). The Android canvas takes premultiplied RGBA: the pixels outside the case stay
+   transparent, so the theme shows through the rounded corners. */
+static unsigned FaceDibToRgba(unsigned bgrx) {
+    unsigned a = 255 - (bgrx >> 24), r = (bgrx >> 16) & 255, g = (bgrx >> 8) & 255, b = bgrx & 255;
+    if (a == 0) return 0;
+    if (a < 255) { r = (r * a + 127) / 255; g = (g * a + 127) / 255; b = (b * a + 127) / 255; }
+    return (a << 24) | (b << 16) | (g << 8) | r;
+}
+
 static void convertFaceBitmap(HBITMAP bitmap) {
     if (!bitmap) return;
     uint32_t *pixels = (uint32_t *)bitmap->bitmapBits;
     size_t count = (size_t)bitmap->bitmapInfoHeader->biWidth * bitmap->bitmapInfoHeader->biHeight;
     for (size_t i = 0; i < count; i++) {
-        uint32_t bgr = pixels[i];
-        pixels[i] = 0xff000000U | ((bgr & 255) << 16) | (bgr & 0xff00) | ((bgr >> 16) & 255);
+        pixels[i] = FaceDibToRgba(pixels[i]);
     }
 }
 

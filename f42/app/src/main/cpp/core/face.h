@@ -89,6 +89,7 @@ void FaceImportAnnunciators(ScaleAnnunciator *ann, int nAnn, const ScaleFrame *f
 void FaceFrameLayout(ScaleFrame *f, int smooth);
 // ScalePaint() for a frame with a face
 void FaceFramePaint(const ScaleFrame *f, const ScaleRect *client);
+const ScalePixel *FaceFrameBase(const ScaleFrame *f);
 // Map a changed LCD rectangle from the skin's coordinates to client pixels.
 ScaleRect FaceLcdRect(const ScaleFrame *f, ScaleRect skin);
 

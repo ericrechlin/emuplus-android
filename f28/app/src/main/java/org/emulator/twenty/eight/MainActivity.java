@@ -366,6 +366,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     protected void onResume() {
         super.onResume();
         FaceShortcuts.refreshLabels(this);
+        sidePanel.refresh(EmuApplication.getSettings().getBoolean("settings_side_panel", false),
+                EmuApplication.getSettings().getBoolean("settings_side_panel_left", false));
     }
 
     private void pinFaceShortcut() {

@@ -419,6 +419,20 @@ public class SidePanelTest {
         await("the panel on the right again", () -> centerX(shown(PrinterPaperView.class)) > centerX(shown(MainScreenView.class)));
     }
 
+    @Test public void anotherCalculatorsChoiceIsTakenWhenThisOneComesBack() throws Exception {
+        open(printerFace());
+        await("the panel", () -> tabs().startsWith("Printer"));
+        await("the animated printer", () -> shown(PrinterPaperView.class) != null);
+        // another calculator (another process) changes the settings, which are one value for all of them:
+        // this one is not told, it finds out when it is brought to the front
+        EmuApplication.getSettings().putBoolean("settings_side_panel_left", true);
+        ui(() -> { instrumentation.callActivityOnResume(activity); return null; });
+        await("the panel on the left", () -> centerX(shown(PrinterPaperView.class)) < centerX(shown(MainScreenView.class)));
+        EmuApplication.getSettings().putBoolean("settings_side_panel", false);
+        ui(() -> { instrumentation.callActivityOnResume(activity); return null; });
+        await("no panel", () -> tabs().isEmpty());
+    }
+
     @Test public void offByDefaultTheMenuOpensTheScreens() throws Exception {
         open(printerFace());
         assertEquals("", ui(this::tabs));

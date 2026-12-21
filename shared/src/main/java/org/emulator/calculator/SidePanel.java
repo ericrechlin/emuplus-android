@@ -176,6 +176,15 @@ public final class SidePanel {
         if (view instanceof MainScreenView) ((MainScreenView) view).setThemeBackground(on ? themeColor() : 0);
     }
 
+    /**
+     * The two settings as they are now. They are one value for every calculator, and another calculator
+     * (another process) may have changed them while this one was behind it.
+     */
+    public void refresh(boolean on, boolean onTheLeft) {
+        setLeft(onTheLeft);
+        if (on != enabled) setEnabled(on);
+    }
+
     /** The setting. */
     public void setEnabled(boolean on) {
         enabled = on;

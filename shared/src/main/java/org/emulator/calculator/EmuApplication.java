@@ -23,6 +23,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import androidx.preference.PreferenceManager;
+import android.content.SharedPreferences;
+import java.util.List;
+import java.util.ArrayList;
 
 public class EmuApplication extends Application {
 
@@ -37,6 +40,15 @@ public class EmuApplication extends Application {
 		return customPreferenceDataStore;
 	}
 
+	/** The settings files of the four calculators, from before some settings were shared. */
+	private List<SharedPreferences> olderSettings() {
+		List<SharedPreferences> older = new ArrayList<>();
+		for (String family : new String[]{"f28", "f42", "f48", "f71"})
+			older.add(getSharedPreferences("prefs-" + family, MODE_PRIVATE));
+		older.add(PreferenceManager.getDefaultSharedPreferences(this));
+		return older;
+	}
+
 	@Override
 	public void onCreate() {
 		context = this;
@@ -44,7 +56,10 @@ public class EmuApplication extends Application {
 		// Each family has its own settings file: the processes must not write one file together.
 		customPreferenceDataStore = new Settings(Family.id().isEmpty()
 				? PreferenceManager.getDefaultSharedPreferences(this)
-				: getSharedPreferences("prefs-" + Family.id(), MODE_PRIVATE));
+				: getSharedPreferences("prefs-" + Family.id(), MODE_PRIVATE),
+				// the side panel settings are one value for every calculator (see Settings.SHARED_KEYS); the first
+				// time they are made from the settings files the calculators had of their own
+				new File(getFilesDir(), "app-settings"), olderSettings());
 		// Read embedded settings through the recovery copy of an interrupted save.
 		Settings.setStateFileOpener(StateFile::openRead);
 		if (!Family.id().isEmpty()) {

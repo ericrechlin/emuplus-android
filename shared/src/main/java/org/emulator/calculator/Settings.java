@@ -33,11 +33,16 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.json.JSONTokener;
 
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStreamReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -55,6 +60,15 @@ public class Settings extends PreferenceDataStore {
 	// Defined the setting keys which are only defined at the application level.
 	private static final List<String> APPLICATION_KEYS = Arrays.asList("settings_kml_default", "settings_kml_folder", "lastDocument", "MRU",
 			"settings_side_panel", "settings_side_panel_left"); // a layout of the window, not of one calculator
+
+	/**
+	 * Application keys with one value for every calculator of the app. Each calculator runs in its own process
+	 * with its own settings file, so these live in one small file of their own, read when they are asked for.
+	 * Without that file (a host that gives none) they are plain application keys.
+	 */
+	public static final List<String> SHARED_KEYS = Arrays.asList("settings_side_panel", "settings_side_panel_left");
+
+	private final File sharedFile;
 
 	// The settings only defined at the application level.
 	private final HashMap<String, Object> applicationSettings = new HashMap<>();
@@ -97,10 +111,65 @@ public class Settings extends PreferenceDataStore {
 
 
 	public Settings(@NonNull SharedPreferences sharedPreferences) {
+		this(sharedPreferences, null, Collections.emptyList());
+	}
+
+	/**
+	 * @param sharedFile where the SHARED_KEYS are kept for all calculators; null keeps them with the other settings
+	 * @param older      the settings files of the calculators, as they were before: when sharedFile does not
+	 *                   exist yet, a shared key is on if it was on in any of them (and in sharedPreferences)
+	 */
+	public Settings(@NonNull SharedPreferences sharedPreferences, @Nullable File sharedFile,
+	                @NonNull List<SharedPreferences> older) {
 		if(debug) Log.d(TAG, "Settings()");
 		androidSettings = sharedPreferences;
+		this.sharedFile = sharedFile;
+		if (sharedFile != null && !sharedFile.exists()) {
+			Map<String, String> first = new HashMap<>();
+			for (String key : SHARED_KEYS) {
+				boolean on = sharedPreferences.getBoolean(key, false);
+				for (SharedPreferences other : older) on |= other.getBoolean(key, false);
+				if (on) first.put(key, "true");
+			}
+			writeShared(first);
+		}
 
 		loadApplicationSettings();
+	}
+
+	private boolean isShared(String key) {
+		return sharedFile != null && SHARED_KEYS.contains(key);
+	}
+
+	private Map<String, String> readShared() {
+		Map<String, String> values = new HashMap<>();
+		try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(sharedFile), StandardCharsets.UTF_8))) {
+			for (String line; (line = in.readLine()) != null; ) {
+				int equals = line.indexOf('=');
+				if (equals > 0) values.put(line.substring(0, equals), line.substring(equals + 1));
+			}
+		} catch (IOException ignored) {
+			// no file yet: nothing is set
+		}
+		return values;
+	}
+
+	/** Writes the whole file under another name and renames it, so that a reader never sees half of it. */
+	private void writeShared(Map<String, String> values) {
+		File parent = sharedFile.getAbsoluteFile().getParentFile();
+		if (parent != null) parent.mkdirs();
+		File temporary = new File(parent, sharedFile.getName() + ".new");
+		try (FileOutputStream out = new FileOutputStream(temporary)) {
+			StringBuilder text = new StringBuilder();
+			for (String key : SHARED_KEYS)
+				if (values.containsKey(key)) text.append(key).append('=').append(values.get(key)).append('\n');
+			out.write(text.toString().getBytes(StandardCharsets.UTF_8));
+			out.getFD().sync();
+		} catch (IOException e) {
+			if (debug) Log.d(TAG, "Could not write the shared settings", e);
+			return;
+		}
+		if (!temporary.renameTo(sharedFile)) temporary.delete();
 	}
 
 	public void registerOnOneKeyChangeListener(OnOneKeyChangedListener listener) {
@@ -119,24 +188,38 @@ public class Settings extends PreferenceDataStore {
 	}
 
 	private void putValue(String key, @Nullable Object value) {
-		settingsForKey(key).put(key, value);
+		if (isShared(key)) {
+			Map<String, String> values = readShared();
+			if (value == null) values.remove(key); else values.put(key, String.valueOf(value));
+			writeShared(values);
+		} else
+			settingsForKey(key).put(key, value);
 		if (oneKeyChangedListener != null)
 			oneKeyChangedListener.onOneKeyChanged(key);
 	}
 
 	private Object getValue(String key) {
+		if (isShared(key)) {
+			String text = readShared().get(key);
+			return text == null ? null : Boolean.valueOf(text);
+		}
 		Map<String, Object> settings = settingsForKey(key);
 		Object value = settings.get(key);
 		return value == null && settings == embeddedStateSettings ? commonSettings.get(key) : value;
 	}
 
 	public void removeValue(String key) {
+		if (isShared(key)) {
+			putValue(key, null);
+			return;
+		}
 		settingsForKey(key).remove(key);
 		if (oneKeyChangedListener != null)
 			oneKeyChangedListener.onOneKeyChanged(key);
 	}
 
 	public boolean hasValue(String key) {
+		if (isShared(key)) return readShared().containsKey(key);
 		return settingsForKey(key).containsKey(key);
 	}
 
@@ -381,6 +464,8 @@ public class Settings extends PreferenceDataStore {
 		commonSettings.clear();
 		Map<String, ?> keyValuePairs = androidSettings.getAll();
 		for (String key : keyValuePairs.keySet()) {
+			if (isShared(key))
+				continue;   // kept in the shared file; the old value is dropped when the settings are saved
 			if (APPLICATION_KEYS.contains(key))
 				applicationSettings.put(key, keyValuePairs.get(key));
 			else

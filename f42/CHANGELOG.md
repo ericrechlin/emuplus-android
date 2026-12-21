@@ -7,6 +7,7 @@ All notable changes to Emu42+ for Android. The format follows [Keep a Changelog]
 ### Added
 - The printer screen has an animated HP 82240B as its first page: it prints as the real one does, with its power switch and paper advance, and the paper can be dragged to read it. The text and graphic pages are still there.
 - Settings > Side panel (off at first): the printer or Stack and Registers beside the calculator, on the calculators that have them, for tablets and other large screens.
+- Settings > Side panel on the left: the panel is on the left of the calculator and the calculator on the right (the panel is on the right at first). The splitter works on either side.
 - Stack and Registers, in the side menu: the stack and the storage registers of the open calculator, refreshed while it runs, as in the Windows version. It shows what that version shows for every model it knows.
 
 - The ROM notices say that the ROM images are copyright by HP and that HP has allowed their distribution for decades.
@@ -15,6 +16,7 @@ All notable changes to Emu42+ for Android. The format follows [Keep a Changelog]
 - The ON legend has one style on every Adaptive faceplate: bold, and the same size relative to its key.
 
 ### Fixed
+- With the side panel open, the calculator's background follows the light or dark theme, as the panel does, not always black. The color of the face, if chosen in the settings, still wins.
 - Closing the calculator and opening it again at once no longer crashes the app.
 - A blank display no longer flashes on a busy phone after a key or a face change. The display is held back for 90 ms of the calculator's own time, not of the clock, and the timer of a stopped display task waits the same way (for at most about two seconds).
 - **The side menu opens from the left edge in gesture navigation.** Android's Back gesture took an edge swipe that started within about 20 dp of the left edge and sent the app to the home screen. The middle of the left edge now belongs to the app.

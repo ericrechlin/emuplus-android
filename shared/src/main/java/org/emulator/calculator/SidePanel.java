@@ -43,11 +43,12 @@ public final class SidePanel {
     private final AppCompatActivity activity;
     private final PrinterSimulator printer;
     private final LinearLayout split, panel;
+    private final View calculator;
     private final View splitter;
     private final TabLayout tabs;
     private final SharedPreferences prefs;
     private final List<Integer> tools = new ArrayList<>();
-    private boolean enabled, filling;
+    private boolean enabled, filling, left;
     private int shown;                                  // the tool in the panel, 0: none
 
     private final Runnable poll = new Runnable() {
@@ -86,8 +87,7 @@ public final class SidePanel {
             }
         };
         split.setOrientation(LinearLayout.HORIZONTAL);
-        split.addView(calculator, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-
+        this.calculator = calculator;
         splitter = new View(activity);
         splitter.setBackgroundColor(Color.rgb(68, 76, 84));
         splitter.setContentDescription("Side panel splitter");
@@ -98,12 +98,11 @@ public final class SidePanel {
         panel.setOrientation(LinearLayout.VERTICAL);
         // the keys of a hardware keyboard stay with the calculator
         panel.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-        TypedValue background = new TypedValue();
-        activity.getTheme().resolveAttribute(android.R.attr.colorBackground, background, true);
-        panel.setBackgroundColor(background.data);
+        panel.setBackgroundColor(themeColor());
         ViewCompat.setOnApplyWindowInsetsListener(panel, (v, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-            v.setPadding(0, bars.top, bars.right, bars.bottom);
+            // the side of the window it is on has the bars (the edge it shares with the calculator has none)
+            v.setPadding(left ? bars.left : 0, bars.top, left ? 0 : bars.right, bars.bottom);
             return insets;
         });
         tabs = new TabLayout(activity);
@@ -127,10 +126,54 @@ public final class SidePanel {
         FrameLayout content = new FrameLayout(activity);
         content.setId(R.id.side_panel_content);
         panel.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        split.addView(panel, new LinearLayout.LayoutParams(dp(180), ViewGroup.LayoutParams.MATCH_PARENT));
+        arrange();
         parent.addView(split, index, params);
         splitter.setVisibility(View.GONE);
         panel.setVisibility(View.GONE);
+    }
+
+    /** Calculator, splitter and panel in a row; the panel first when it is on the left. */
+    private void arrange() {
+        split.removeAllViews();
+        LinearLayout.LayoutParams calculatorPlace = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        LinearLayout.LayoutParams splitterPlace = new LinearLayout.LayoutParams(dp(10), ViewGroup.LayoutParams.MATCH_PARENT);
+        LinearLayout.LayoutParams panelPlace = new LinearLayout.LayoutParams(
+                panel.getLayoutParams() == null ? dp(180) : panel.getLayoutParams().width, ViewGroup.LayoutParams.MATCH_PARENT);
+        if (left) {
+            split.addView(panel, panelPlace);
+            split.addView(splitter, splitterPlace);
+            split.addView(calculator, calculatorPlace);
+        } else {
+            split.addView(calculator, calculatorPlace);
+            split.addView(splitter, splitterPlace);
+            split.addView(panel, panelPlace);
+        }
+        ViewCompat.requestApplyInsets(panel);
+    }
+
+    /** True when the panel is on the left of the calculator. */
+    public boolean isLeft() {
+        return left;
+    }
+
+    /** The setting "Side panel on the left": the panel and the calculator change places. */
+    public void setLeft(boolean onTheLeft) {
+        if (left == onTheLeft) return;
+        left = onTheLeft;
+        arrange();
+        split.post(this::resize);
+    }
+
+    /** The color of the window behind the panel, which the calculator takes too while the panel is there. */
+    private int themeColor() {
+        TypedValue background = new TypedValue();
+        activity.getTheme().resolveAttribute(android.R.attr.colorBackground, background, true);
+        return background.data;
+    }
+
+    private void followTheme(boolean on) {
+        View view = calculator.findViewById(R.id.main_screen_view);
+        if (view instanceof MainScreenView) ((MainScreenView) view).setThemeBackground(on ? themeColor() : 0);
     }
 
     /** The setting. */
@@ -200,6 +243,7 @@ public final class SidePanel {
         filling = false;
         splitter.setVisibility(View.VISIBLE);
         panel.setVisibility(View.VISIBLE);
+        followTheme(true);
         resize();
         fill(wanted);
     }
@@ -228,6 +272,7 @@ public final class SidePanel {
         shown = 0;
         splitter.setVisibility(View.GONE);
         panel.setVisibility(View.GONE);
+        followTheme(false);
         FragmentManager manager = activity.getSupportFragmentManager();
         Fragment old = manager.findFragmentByTag(TAG);
         if (old != null && !manager.isStateSaved()) manager.beginTransaction().remove(old).commitNowAllowingStateLoss();
@@ -275,7 +320,8 @@ public final class SidePanel {
                 return true;
             case MotionEvent.ACTION_MOVE: {
                 int window = split.getWidth();
-                int width = width(window, downWidth - Math.round(event.getRawX() - downX), dp(10), dp(180), dp(240));
+                int moved = Math.round(event.getRawX() - downX);
+                int width = width(window, downWidth + (left ? moved : -moved), dp(10), dp(180), dp(240));
                 setWidth(width);
                 prefs.edit().putFloat(shareKey(), width / (float) window).apply();
                 return true;

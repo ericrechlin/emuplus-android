@@ -251,6 +251,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         lcdOverlappingView.setVisibility(View.GONE);
         mainScreenContainer.addView(lcdOverlappingView, 1, new FrameLayout.LayoutParams(0, 0));
         sidePanel = org.emulator.calculator.SidePanel.install(this, mainScreenContainer, printerSimulator);
+        mainScreenView.setOnBackgroundChanged(() -> { if (mainScreenView.getVisibility() == View.VISIBLE) colorMenuButton(); });
 
         imageButtonMenu = findViewById(R.id.button_menu);
         imageButtonMenu.setOnClickListener(v -> {
@@ -1625,14 +1626,19 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         calculatorOrientation.apply(getResources().getConfiguration());
     }
 
+    /** The menu button is white on a dark calculator background and black on a light one. */
+    private void colorMenuButton() {
+        int background = mainScreenView.getBackgroundColor();
+        double luminance = (0.2126 * (background >> 16 & 0xFF) + 0.7152 * (background >> 8 & 0xFF) + 0.0722 * (background & 0xFF)) / 256.0;
+        imageButtonMenu.setColorFilter(luminance < 0.5 ? Color.argb(255, 255, 255, 255) : Color.argb(255, 0, 0, 0));
+    }
+
     private void showCalculatorView(boolean show) {
         if(show) {
             orientCurrentFace();
             mainScreenView.setEnablePanAndScale(true);
             mainScreenView.setVisibility(View.VISIBLE);
-            int background = mainScreenView.getBackgroundColor();
-	        double luminance = (0.2126 * (background >> 16 & 0xFF) + 0.7152 * (background >> 8 & 0xFF) + 0.0722 * (background & 0xFF)) / 256.0;
-	        imageButtonMenu.setColorFilter(luminance < 0.5 ? Color.argb(255, 255, 255, 255) : Color.argb(255, 0, 0, 0));
+            colorMenuButton();
         } else {
             mainScreenView.setEnablePanAndScale(false);
             mainScreenView.setVisibility(View.GONE);
@@ -2143,7 +2149,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     "settings_realspeed", "settings_grayscale", "settings_rotation", "settings_fill_screen", "settings_expand_keys", "settings_allow_pinch_zoom", "settings_lcd_overlapping_mode", "settings_lcd_pixel_borders",
                     "settings_hide_bar", "settings_hide_button_menu", "settings_sound_volume", "settings_haptic_feedback",
                     "settings_background_kml_color", "settings_background_fallback_color",
-					"settings_printer_model", "settings_macro", "settings_side_panel",
+					"settings_printer_model", "settings_macro", "settings_side_panel", "settings_side_panel_left",
                     "settings_kml", "settings_port1", "settings_port2",
                     "settings_flash_port2",
                     "settings_serial_ports_wire", "settings_serial_ports_ir", "settings_serial_slowdown" };
@@ -2226,6 +2232,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     break;
                 case "settings_side_panel":
                     sidePanel.setEnabled(settings.getBoolean("settings_side_panel", false));
+                    break;
+                case "settings_side_panel_left":
+                    sidePanel.setLeft(settings.getBoolean("settings_side_panel_left", false));
                     break;
                 case "settings_printer_model":
                     try {

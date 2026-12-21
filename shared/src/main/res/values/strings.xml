@@ -198,6 +198,8 @@
     <string name="side_panel_registers">Registers</string>
     <string name="settings_side_panel_title">Side panel</string>
     <string name="settings_side_panel_summary">Show the calculator\'s tools beside it, on all calculators</string>
+    <string name="settings_side_panel_left_title">Side panel on the left</string>
+    <string name="settings_side_panel_left_summary">The calculator is on the right. Off: the panel is on the right.</string>
     <string name="title_fragment_info">About</string>
     <string name="title_web_fragment_info">Help</string>
 </resources>

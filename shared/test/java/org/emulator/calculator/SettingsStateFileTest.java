@@ -102,6 +102,15 @@ public class SettingsStateFileTest {
     }
 
     @Test
+    public void theSideOfTheSidePanelIsNotSavedWithACalculator() {
+        // the side panel and its side are a layout of the window: one choice for every calculator
+        Map<String, Object> parsed = Settings.fromJSON(
+                "{\"settings_side_panel\":true,\"settings_side_panel_left\":true,\"settings_lcd_gaps\":true}");
+        assertEquals(1, parsed.size());
+        assertEquals(Boolean.TRUE, parsed.get("settings_lcd_gaps"));
+    }
+
+    @Test
     public void invalidJsonYieldsEmptySettings() {
         assertTrue(Settings.fromJSON("{not json at all").isEmpty());
         // The old broken array format (["a":,"b":]) must not throw either.

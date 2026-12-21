@@ -43,7 +43,7 @@ import java.util.concurrent.FutureTask;
 public class SidePanelTest {
     private Instrumentation instrumentation;
     private FragmentActivity activity;
-    private boolean before;
+    private boolean before, beforeLeft;
     @Rule public final TestName test = new TestName();
 
     private <T> T ui(Callable<T> call) throws Exception {
@@ -56,6 +56,10 @@ public class SidePanelTest {
         instrumentation = InstrumentationRegistry.getInstrumentation();
         Assume.assumeTrue("the HP-71B has no infrared printer", !Family.is71());
         before = EmuApplication.getSettings().getBoolean("settings_side_panel", false);
+        // the width the last test dragged the splitter to is not this test's start
+        instrumentation.getTargetContext().getSharedPreferences("side-panel", android.content.Context.MODE_PRIVATE).edit().clear().commit();
+        beforeLeft = EmuApplication.getSettings().getBoolean("settings_side_panel_left", false);
+        EmuApplication.getSettings().putBoolean("settings_side_panel_left", false);
         // a calculator starts once per test: the setting has to be there first
         EmuApplication.getSettings().putBoolean("settings_side_panel", !test.getMethodName().startsWith("offByDefault"));
         Intent launch = new Intent().setClassName(instrumentation.getTargetContext().getPackageName(),
@@ -69,6 +73,7 @@ public class SidePanelTest {
 
     @After public void finish() throws Exception {
         EmuApplication.getSettings().putBoolean("settings_side_panel", before);
+        EmuApplication.getSettings().putBoolean("settings_side_panel_left", beforeLeft);
         if (activity != null) ui(() -> { activity.finish(); return null; });
     }
 
@@ -347,6 +352,73 @@ public class SidePanelTest {
         picture("menu");
     }
 
+    /** Changes a setting the way the settings screen does when it is closed: the key is stored, then the activity is told. */
+    private void change(String key, boolean value) throws Exception {
+        ui(() -> {
+            EmuApplication.getSettings().putBoolean(key, value);
+            java.lang.reflect.Method update = activity.getClass().getDeclaredMethod("updateFromPreferences", String.class, boolean.class);
+            update.setAccessible(true);
+            update.invoke(activity, key, true);
+            return null;
+        });
+    }
+
+    /** The window's own background, which the printer and the other tools are drawn on. */
+    private int themeBackground() {
+        android.util.TypedValue background = new android.util.TypedValue();
+        activity.getTheme().resolveAttribute(android.R.attr.colorBackground, background, true);
+        return background.data;
+    }
+
+    private int centerX(View view) {
+        int[] at = new int[2];
+        view.getLocationOnScreen(at);
+        return at[0] + view.getWidth() / 2;
+    }
+
+    @Test public void theCalculatorFollowsTheThemeWhileThePanelIsOpen() throws Exception {
+        open(printerFace());
+        await("the panel", () -> tabs().startsWith("Printer"));
+        MainScreenView calculator = ui(() -> shown(MainScreenView.class));
+        assertEquals("the calculator's background is the panel's", themeBackground(), (int) ui(calculator::getBackgroundColor));
+        picture("theme-background");
+        // with no panel the setting, black at first, is back
+        change("settings_side_panel", false);
+        await("no panel", () -> tabs().isEmpty());
+        assertEquals(0xFF000000, (int) ui(calculator::getBackgroundColor));
+    }
+
+    @Test public void thePanelCanBeOnTheLeft() throws Exception {
+        open(printerFace());
+        await("the panel", () -> tabs().startsWith("Printer"));
+        await("the animated printer", () -> shown(PrinterPaperView.class) != null);
+        MainScreenView calculator = ui(() -> shown(MainScreenView.class));
+        PrinterPaperView paper = ui(() -> shown(PrinterPaperView.class));
+        assertTrue("on the right at first", ui(() -> centerX(paper) > centerX(calculator)));
+
+        change("settings_side_panel_left", true);
+        await("the panel on the left", () -> centerX(shown(PrinterPaperView.class)) < centerX(shown(MainScreenView.class)));
+        SystemClock.sleep(700);
+        picture("left");
+        // the splitter is between them, and dragging it toward the calculator makes the panel wider
+        View splitter = ui(() -> described(activity.getWindow().getDecorView(), "Side panel splitter"));
+        assertTrue(ui(() -> centerX(shown(PrinterPaperView.class)) < centerX(splitter) && centerX(splitter) < centerX(shown(MainScreenView.class))));
+        int width = ui(() -> shown(PrinterPaperView.class).getWidth());
+        ui(() -> { slide(splitter, 5, 50, 150, 0); return null; });
+        try {
+            await("a wider panel", () -> shown(PrinterPaperView.class).getWidth() > width);
+        } catch (AssertionError failed) {
+            picture("left-failed");
+            throw new AssertionError("a wider panel: was " + width + ", is " + ui(() -> shown(PrinterPaperView.class).getWidth())
+                    + " of " + ui(() -> activity.getWindow().getDecorView().getWidth()), failed);
+        }
+        SystemClock.sleep(500);
+        picture("left-wide");
+
+        change("settings_side_panel_left", false);
+        await("the panel on the right again", () -> centerX(shown(PrinterPaperView.class)) > centerX(shown(MainScreenView.class)));
+    }
+
     @Test public void offByDefaultTheMenuOpensTheScreens() throws Exception {
         open(printerFace());
         assertEquals("", ui(this::tabs));
@@ -377,5 +449,13 @@ public class SidePanelTest {
             return false;
         });
         picture("settings");
+        String left = activity.getString(R.string.settings_side_panel_left_title);
+        await("the Side panel on the left setting", () -> {
+            List<androidx.recyclerview.widget.RecyclerView> lists = new ArrayList<>();
+            collect(root, androidx.recyclerview.widget.RecyclerView.class, lists);
+            if (found(root, left)) return true;
+            for (androidx.recyclerview.widget.RecyclerView list : lists) list.scrollBy(0, list.getHeight() / 3);
+            return false;
+        });
     }
 }

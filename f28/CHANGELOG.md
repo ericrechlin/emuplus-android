@@ -8,10 +8,12 @@ All notable changes to Emu28+ for Android. The format follows [Keep a Changelog]
 ### Added
 - The printer screen has an animated HP 82240B as its first page: it prints as the real one does, with its power switch and paper advance, and the paper can be dragged to read it. The text and graphic pages are still there.
 - Settings > Side panel (off at first): the printer beside the calculator, on the calculators that have it, for tablets and other large screens.
+- Settings > Side panel on the left: the panel is on the left of the calculator and the calculator on the right (the panel is on the right at first). The splitter works on either side.
 ### Changed
 - The ON legend has one style on every Adaptive faceplate: bold, and the same size relative to its key.
 
 ### Fixed
+- With the side panel open, the calculator's background follows the light or dark theme, as the panel does, not always black. The color of the face, if chosen in the settings, still wins.
 - Closing the calculator and opening it again at once no longer crashes the app.
 - **The corners and the display no longer flash while you type fast.** The emulator paints the calculator in steps and the screen could show it half painted: the corners of a rounded face flashed in the face's transparent color and the display went blank for a moment. The screen now shows only finished pictures, taken between two repaints.
 - **The side menu opens from the left edge in gesture navigation.** Android's Back gesture took an edge swipe that started within about 20 dp of the left edge and sent the app to the home screen. The middle of the left edge now belongs to the app.

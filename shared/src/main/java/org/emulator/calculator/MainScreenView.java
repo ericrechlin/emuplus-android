@@ -70,6 +70,8 @@ public class MainScreenView extends PanAndScaleView {
     private int kmlBackgroundColor = Color.BLACK;
     private boolean useKmlBackgroundColor = false;
     private int fallbackBackgroundColorType = 0;
+    private int themeBackgroundColor = 0;                   // the side panel is open: the calculator follows the theme
+    private Runnable onBackgroundChanged;
     private int statusBarColor = 0;
     private boolean viewSized = false;
     private int rotationMode = 0;
@@ -864,6 +866,22 @@ public class MainScreenView extends PanAndScaleView {
         postInvalidate();
     }
 
+    /**
+     * The color behind the calculator while the side panel is beside it: the panel's own, so the window has one
+     * background in light and in dark. 0 gives it back to the settings. The KML color, if chosen, still wins.
+     */
+    public void setThemeBackground(int color) {
+        if (themeBackgroundColor == color) return;
+        themeBackgroundColor = color;
+        if (onBackgroundChanged != null) onBackgroundChanged.run();
+        postInvalidate();
+    }
+
+    /** Called when getBackgroundColor() may have changed (the menu button's color follows it). */
+    public void setOnBackgroundChanged(Runnable listener) {
+        onBackgroundChanged = listener;
+    }
+
     public void setStatusBarColor(int statusBarColor) {
         this.statusBarColor = statusBarColor;
     }
@@ -879,6 +897,8 @@ public class MainScreenView extends PanAndScaleView {
     public int getBackgroundColor() {
         if(useKmlBackgroundColor) {
             return kmlBackgroundColor;
+        } else if (themeBackgroundColor != 0) {
+            return themeBackgroundColor;
         } else switch(fallbackBackgroundColorType) {
             case 0:
                 return 0xFF000000;

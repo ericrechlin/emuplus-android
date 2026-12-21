@@ -57,6 +57,12 @@
             android:title="@string/settings_side_panel_title"
             android:summary="@string/settings_side_panel_summary"
             android:defaultValue="false" />
+        <SwitchPreference
+            android:key="settings_side_panel_left"
+            android:title="@string/settings_side_panel_left_title"
+            android:summary="@string/settings_side_panel_left_summary"
+            android:dependency="settings_side_panel"
+            android:defaultValue="false" />
         <ListPreference
             android:key="settings_lcd_overlapping_mode"
             android:title="@string/settings_lcd_overlapping_mode_title"

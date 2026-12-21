@@ -110,6 +110,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private CalculatorOrientation calculatorOrientation;
     private NavigationView navigationView;
     private DrawerLayout drawer;
+    private org.emulator.calculator.MenuSwipe menuSwipe;
     private MainScreenView mainScreenView;
     private LCDOverlappingView lcdOverlappingView;
     private ImageButton imageButtonMenu;
@@ -189,6 +190,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         setContentView(R.layout.f28_activity_main);
         drawer = findViewById(R.id.drawer_layout);
         org.emulator.calculator.EdgeGesture.keepLeftEdgeForTheSideMenu(drawer);
+        menuSwipe = new org.emulator.calculator.MenuSwipe(this, drawer);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ViewCompat.setOnApplyWindowInsetsListener(drawer, (view, windowInsets) -> {
                 Insets insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars()
@@ -360,6 +362,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 }
             });
         }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        // a swipe from the left edge opens the side menu, also where the drawer's own edge cannot be reached
+        if (menuSwipe != null && menuSwipe.onTouch(event, super::dispatchTouchEvent)) return true;
+        return super.dispatchTouchEvent(event);
     }
 
     @Override

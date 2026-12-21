@@ -403,6 +403,69 @@ public class SidePanelTest {
         ui(() -> { calculator.setBackgroundFallbackColor(0); return null; });
     }
 
+    /** A finger from the left edge of the window, startDp from it, a third of the way across, as the touchscreen gives it to the activity. */
+    private void swipeFromTheLeftEdge(float startDp) throws Exception {
+        android.util.DisplayMetrics screen = activity.getResources().getDisplayMetrics();
+        float y = screen.heightPixels / 2f, x0 = Math.max(1, startDp * screen.density);
+        long start = SystemClock.uptimeMillis();
+        for (int i = 0; i <= 12; i++) {
+            int action = i == 0 ? MotionEvent.ACTION_DOWN : i == 12 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
+            float x = x0 + i * screen.widthPixels / 3f / 12;
+            long now = start + i * 25;
+            ui(() -> {
+                MotionEvent event = MotionEvent.obtain(start, now, action, x, y, 0);
+                activity.dispatchTouchEvent(event);
+                event.recycle();
+                return null;
+            });
+            SystemClock.sleep(25);
+        }
+    }
+
+    private boolean menuIsOpen() throws Exception {
+        androidx.drawerlayout.widget.DrawerLayout drawer = activity.findViewById(
+                activity.getResources().getIdentifier("drawer_layout", "id", activity.getPackageName()));
+        return ui(() -> drawer.isDrawerOpen(androidx.core.view.GravityCompat.START));
+    }
+
+    @Test public void theMenuOpensFromTheLeftEdgeWhereverThePanelIs() throws Exception {
+        open(printerFace());
+        await("the panel", () -> tabs().startsWith("Printer"));
+        change("settings_hide_button_menu", true);
+        android.app.UiAutomation automation = instrumentation.getUiAutomation();
+        StringBuilder failures = new StringBuilder();
+        try {
+            for (boolean landscape : new boolean[]{false, true})
+                for (boolean left : new boolean[]{false, true}) {
+                    change("settings_side_panel_left", left);
+                    // landscape: the phone turned so that its top, with the camera, is on the left
+                    automation.setRotation(landscape ? android.app.UiAutomation.ROTATION_FREEZE_90
+                            : android.app.UiAutomation.ROTATION_FREEZE_0);
+                    SystemClock.sleep(3000);
+                    await("the panel", () -> tabs().startsWith("Printer"));
+                    // from the very edge, and from 30 dp in, where the drawer's own edge (20 dp) has ended
+                    for (float startDp : new float[]{0, 30}) {
+                        String name = (landscape ? "landscape" : "portrait") + (left ? "-left" : "-right") + "-from" + (int) startDp;
+                        swipeFromTheLeftEdge(startDp);
+                        SystemClock.sleep(1000);
+                        picture("menu-" + name);
+                        if (!menuIsOpen()) failures.append(' ').append(name);
+                        ui(() -> {
+                            ((androidx.drawerlayout.widget.DrawerLayout) activity.findViewById(activity.getResources()
+                                    .getIdentifier("drawer_layout", "id", activity.getPackageName()))).closeDrawers();
+                            return null;
+                        });
+                        SystemClock.sleep(700);
+                    }
+                }
+        } finally {
+            change("settings_hide_button_menu", false);
+            change("settings_side_panel_left", false);
+            automation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE);
+        }
+        assertEquals("the side menu did not open from the left edge with:", "", failures.toString());
+    }
+
     @Test public void thePrinterIsNotBlankWhileTheSplitterIsDragged() throws Exception {
         open(printerFace());
         await("the panel", () -> tabs().startsWith("Printer"));

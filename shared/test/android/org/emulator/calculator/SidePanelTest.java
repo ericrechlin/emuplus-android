@@ -191,10 +191,10 @@ public class SidePanelTest {
     private void tap(PrinterPaperView view, float x, float y) throws Exception {
         ui(() -> {
             float unit = Math.min(view.getWidth(), view.getHeight() * 800 / 1644) / 800f;
-            float left = (view.getWidth() - unit * 800) / 2;
+            float left = (view.getWidth() - unit * 800) / 2, top = view.pictureForTest()[1];
             for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
                 long now = SystemClock.uptimeMillis();
-                MotionEvent event = MotionEvent.obtain(now, now, action, left + x * unit, y * unit, 0);
+                MotionEvent event = MotionEvent.obtain(now, now, action, left + x * unit, top + y * unit, 0);
                 view.dispatchTouchEvent(event);
                 event.recycle();
             }
@@ -333,7 +333,7 @@ public class SidePanelTest {
         Bitmap end = drawn(paper);
         ui(() -> {
             float unit = Math.min(paper.getWidth(), paper.getHeight() * 800 / 1644) / 800f;
-            slide(paper, paper.getWidth() / 2f, 200 * unit, 0, 500 * unit);
+            slide(paper, paper.getWidth() / 2f, paper.pictureForTest()[1] + 200 * unit, 0, 500 * unit);
             return null;
         });
         SystemClock.sleep(500);
@@ -401,6 +401,48 @@ public class SidePanelTest {
         ui(() -> { calculator.setBackgroundFallbackColor(2); return null; });
         assertEquals(0xFF000000, (int) ui(calculator::getBackgroundColor));
         ui(() -> { calculator.setBackgroundFallbackColor(0); return null; });
+    }
+
+    @Test public void thePrinterIsNotBlankWhileTheSplitterIsDragged() throws Exception {
+        open(printerFace());
+        await("the panel", () -> tabs().startsWith("Printer"));
+        await("the animated printer", () -> shown(PrinterPaperView.class) != null);
+        PrinterPaperView paper = ui(() -> shown(PrinterPaperView.class));
+        SystemClock.sleep(800);
+        // a new size, drawn at once, as the next frame of a drag would: it must show the printer, not an empty picture
+        Bitmap frame = ui(() -> {
+            paper.layout(paper.getLeft(), paper.getTop(), paper.getRight() - 40, paper.getBottom());
+            Bitmap out = Bitmap.createBitmap(paper.getWidth(), paper.getHeight(), Bitmap.Config.ARGB_8888);
+            paper.draw(new android.graphics.Canvas(out));
+            return out;
+        });
+        int painted = 0;
+        for (int y = 0; y < frame.getHeight(); y += 8)
+            for (int x = 0; x < frame.getWidth(); x += 8)
+                if (frame.getPixel(x, y) != 0) painted++;
+        assertTrue("painted samples: " + painted, painted > frame.getWidth() * frame.getHeight() / 64 / 3);
+    }
+
+    @Test public void thePrinterIsCenteredLikeTheCalculator() throws Exception {
+        open(printerFace());
+        await("the panel", () -> tabs().startsWith("Printer"));
+        await("the animated printer", () -> shown(PrinterPaperView.class) != null);
+        PrinterPaperView paper = ui(() -> shown(PrinterPaperView.class));
+        MainScreenView calculator = ui(() -> shown(MainScreenView.class));
+        SystemClock.sleep(800);
+        picture("printer-centered");
+        float[] where = ui(paper::pictureForTest);
+        float room = ui(() -> paper.getHeight() - where[3]);
+        int[] paperAt = new int[2], calculatorAt = new int[2];
+        ui(() -> { paper.getLocationInWindow(paperAt); calculator.getLocationInWindow(calculatorAt); return null; });
+        float printerCenter = paperAt[1] + where[1] + where[3] / 2;
+        float calculatorCenter = calculatorAt[1] + ui(calculator::getHeight) / 2f;
+        if (room > 0 && where[1] > 0 && where[1] < room)
+            assertEquals("the printer's center is the calculator's", calculatorCenter, printerCenter, 2f);
+        else
+            assertTrue("as near as it can get: top " + where[1] + " of room " + room, where[1] >= 0 && where[1] <= Math.max(0, room));
+        // the picture sits clear of the top of the view when there is room, which it did not before
+        if (room > 4) assertTrue("not at the top: " + where[1], where[1] > 0 || printerCenter > calculatorCenter);
     }
 
     @Test public void thePanelCanBeOnTheLeft() throws Exception {

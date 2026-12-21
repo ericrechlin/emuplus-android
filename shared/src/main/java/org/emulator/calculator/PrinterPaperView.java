@@ -49,9 +49,9 @@ public class PrinterPaperView extends View {
     private final PrinterSimulator printer;
     private long renderer;
     private Bitmap picture;
-    private float left;                                 // of the picture in the view
+    private float left, top;                            // of the picture in the view
     private int row = -1, column, paper, rows, scroll;
-    private boolean moving, dirty = true, running, powered;
+    private boolean moving, dirty = true, running, powered, repaint;
     private long lastTick, switchedAt;
     private double switchFrom;
     private float dragY;
@@ -117,7 +117,29 @@ public class PrinterPaperView extends View {
         int height = Math.round(width * (float) HEIGHT / WIDTH);
         picture = width >= 2 && height >= 4 ? Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) : null;
         left = (w - width) / 2;
+        top = 0;
         dirty = true;
+        repaint = picture != null;
+    }
+
+    /**
+     * Where the picture is in the view: centered like the calculator, which is centered in the window, so the
+     * two line up whatever tabs and bars the panel has above the printer. Where the picture fills the height
+     * of the view, or the calculator's center is out of reach, it is as near as it can get.
+     */
+    private float pictureTop() {
+        if (picture == null) return 0;
+        float room = getHeight() - picture.getHeight();
+        if (room <= 0) return 0;
+        float wanted = room / 2;
+        View calculator = getRootView().findViewById(R.id.main_screen_view);
+        if (calculator != null && calculator.isShown() && calculator != this) {
+            int[] there = new int[2], here = new int[2];
+            calculator.getLocationInWindow(there);
+            getLocationInWindow(here);
+            wanted = there[1] + calculator.getHeight() / 2f - here[1] - picture.getHeight() / 2f;
+        }
+        return Math.max(0, Math.min(room, wanted));
     }
 
     private double switchPosition(long now) {
@@ -160,7 +182,16 @@ public class PrinterPaperView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (picture != null) canvas.drawBitmap(picture, left, 0, null);
+        if (picture == null) return;
+        if (repaint && renderer != 0) {
+            // A new size has a new, empty picture: paint it now, not at the next step, which would show
+            // it blank for a frame (the printer flickered while the splitter was dragged).
+            repaint = false;
+            int[] bounds = PrinterRenderer.paint(renderer, picture, powered, switchPosition(SystemClock.uptimeMillis()), scroll);
+            if (bounds != null) paperBounds = bounds;
+        }
+        top = pictureTop();
+        canvas.drawBitmap(picture, left, top, null);
     }
 
     private void togglePower() {
@@ -180,7 +211,7 @@ public class PrinterPaperView extends View {
     public boolean onTouchEvent(MotionEvent event) {
         if (picture == null) return false;
         float unit = picture.getWidth() / (float) WIDTH;
-        float x = (event.getX() - left) / unit, y = event.getY() / unit;
+        float x = (event.getX() - left) / unit, y = (event.getY() - top) / unit;
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 if (SWITCH.contains(x, y)) togglePower();
@@ -214,6 +245,11 @@ public class PrinterPaperView extends View {
     // for the tests of this package
     int[] paperBoundsForTest() {
         return paperBounds;
+    }
+
+    /** The picture in the view: left, top, width, height; for the tests. */
+    float[] pictureForTest() {
+        return picture == null ? null : new float[]{left, top, picture.getWidth(), picture.getHeight()};
     }
 
     boolean movingForTest() {

@@ -128,9 +128,9 @@
     <string name="settings_autosave_title">Automatically Save Files</string>
     <string name="settings_background_custom_color_summary">Used when selecting the \'Custom color\' in the \'Other possible colors\'</string>
     <string name="settings_background_custom_color_title">Custom color</string>
-	<string name="settings_background_fallback_color_item_0">Black (default)</string>
+	<string name="settings_background_fallback_color_item_0">Theme (default)</string>
 	<string name="settings_background_fallback_color_item_1">Status bar color</string>
-	<string name="settings_background_fallback_color_item_2">Custom color</string>
+	<string name="settings_background_fallback_color_item_2">Black</string>
 	<string name="settings_background_fallback_color_summary">Else if the KML color is not used</string>
     <string name="settings_background_fallback_color_title">Other possible colors</string>
     <string name="settings_background_kml_color_summary">Use default KML transparency color of the background bitmap (if exist)</string>

@@ -15,6 +15,7 @@ All notable changes to Emu48+ for Android. The format follows [Keep a Changelog]
 - The ON legend has one style on every Adaptive faceplate: bold, and the same size relative to its key.
 
 ### Fixed
+- The calculator is drawn on the light or dark theme's background, with or without the side panel, not on black, and what the face leaves transparent shows that background (the picture the emulator paints is transparent there; it was black). Settings > Other possible colors has Theme (the default) and Black.
 - With the side panel open, the calculator's background follows the light or dark theme, as the panel does, not always black. The color of the face, if chosen in the settings, still wins.
 - Closing the calculator and opening it again at once no longer crashes the app.
 - **The corners and the display no longer flash while you type fast.** The emulator paints the calculator in steps and the screen could show it half painted: the corners of a rounded face flashed in the face's transparent color and the display went blank for a moment. The screen now shows only finished pictures, taken between two repaints.

@@ -16,6 +16,7 @@ All notable changes to Emu42+ for Android. The format follows [Keep a Changelog]
 - The ON legend has one style on every Adaptive faceplate: bold, and the same size relative to its key.
 
 ### Fixed
+- The calculator is drawn on the light or dark theme's background, with or without the side panel, not on black, and what the face leaves transparent shows that background (the picture the emulator paints is transparent there; it was black). Settings > Other possible colors has Theme (the default) and Black.
 - With the side panel open, the calculator's background follows the light or dark theme, as the panel does, not always black. The color of the face, if chosen in the settings, still wins.
 - Closing the calculator and opening it again at once no longer crashes the app.
 - A blank display no longer flashes on a busy phone after a key or a face change. The display is held back for 90 ms of the calculator's own time, not of the clock, and the timer of a stopped display task waits the same way (for at most about two seconds).

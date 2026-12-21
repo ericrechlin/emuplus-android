@@ -70,7 +70,6 @@ public class MainScreenView extends PanAndScaleView {
     private int kmlBackgroundColor = Color.BLACK;
     private boolean useKmlBackgroundColor = false;
     private int fallbackBackgroundColorType = 0;
-    private int themeBackgroundColor = 0;                   // the side panel is open: the calculator follows the theme
     private Runnable onBackgroundChanged;
     private int statusBarColor = 0;
     private boolean viewSized = false;
@@ -179,7 +178,7 @@ public class MainScreenView extends PanAndScaleView {
         DisplayMetrics displayMetrics = new DisplayMetrics();
         ((Activity)context).getWindowManager().getDefaultDisplay().getMetrics(displayMetrics);
         bitmapMainScreen = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
-        bitmapMainScreen.eraseColor(Color.BLACK);
+        bitmapMainScreen.eraseColor(Color.TRANSPARENT);
         enableZoomKeyboard = false;
 
         charmap = new HashMap<>();
@@ -807,7 +806,9 @@ public class MainScreenView extends PanAndScaleView {
 						else
 							kmlBackgroundColor = Color.argb(255, (globalColor & 0x00FF0000) >> 16, (globalColor & 0x0000FF00) >> 8, globalColor & 0x000000FF);
 
-						bitmapMainScreen.eraseColor(getBackgroundColor());
+						// transparent, not the background color: what the face leaves transparent shows the background
+						// the view draws behind the picture, which can change (theme, settings)
+						bitmapMainScreen.eraseColor(Color.TRANSPARENT);
 						NativeLib.changeBitmap(bitmapMainScreen);
 						if (!Family.is42()) {
 							// the emulator paints one of four bitmaps and publishes it when a repaint is finished
@@ -815,7 +816,7 @@ public class MainScreenView extends PanAndScaleView {
 							buffers[0] = bitmapMainScreen;
 							for (int i = 1; i < buffers.length; i++) {
 								buffers[i] = Bitmap.createBitmap(bitmapMainScreen.getWidth(), bitmapMainScreen.getHeight(), Bitmap.Config.ARGB_8888);
-								buffers[i].eraseColor(getBackgroundColor());
+								buffers[i].eraseColor(Color.TRANSPARENT);
 							}
 							finished = null;
 							frames.setBuffers(buffers);
@@ -858,21 +859,12 @@ public class MainScreenView extends PanAndScaleView {
 
     public void setBackgroundKmlColor(boolean useKmlBackgroundColor) {
         this.useKmlBackgroundColor = useKmlBackgroundColor;
+        if (onBackgroundChanged != null) onBackgroundChanged.run();
         postInvalidate();
     }
 
     public void setBackgroundFallbackColor(int fallbackBackgroundColorType) {
         this.fallbackBackgroundColorType = fallbackBackgroundColorType;
-        postInvalidate();
-    }
-
-    /**
-     * The color behind the calculator while the side panel is beside it: the panel's own, so the window has one
-     * background in light and in dark. 0 gives it back to the settings. The KML color, if chosen, still wins.
-     */
-    public void setThemeBackground(int color) {
-        if (themeBackgroundColor == color) return;
-        themeBackgroundColor = color;
         if (onBackgroundChanged != null) onBackgroundChanged.run();
         postInvalidate();
     }
@@ -897,15 +889,21 @@ public class MainScreenView extends PanAndScaleView {
     public int getBackgroundColor() {
         if(useKmlBackgroundColor) {
             return kmlBackgroundColor;
-        } else if (themeBackgroundColor != 0) {
-            return themeBackgroundColor;
         } else switch(fallbackBackgroundColorType) {
-            case 0:
-                return 0xFF000000;
             case 1:
                 return statusBarColor;
+            case 2:
+                return 0xFF000000;
+            default:
+                return themeColor();
         }
-        return 0;
+    }
+
+    /** The window's background in the light or the dark theme: what the panels beside the calculator are drawn on. */
+    private int themeColor() {
+        android.util.TypedValue background = new android.util.TypedValue();
+        getContext().getTheme().resolveAttribute(android.R.attr.colorBackground, background, true);
+        return background.data | 0xFF000000;
     }
 
     /** What the calculator shows: the latest finished picture (Emu42+: its bitmap, painted on demand). */

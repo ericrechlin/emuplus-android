@@ -164,16 +164,11 @@ public final class SidePanel {
         split.post(this::resize);
     }
 
-    /** The color of the window behind the panel, which the calculator takes too while the panel is there. */
+    /** The color of the window behind the panel. */
     private int themeColor() {
         TypedValue background = new TypedValue();
         activity.getTheme().resolveAttribute(android.R.attr.colorBackground, background, true);
         return background.data;
-    }
-
-    private void followTheme(boolean on) {
-        View view = calculator.findViewById(R.id.main_screen_view);
-        if (view instanceof MainScreenView) ((MainScreenView) view).setThemeBackground(on ? themeColor() : 0);
     }
 
     /**
@@ -252,7 +247,6 @@ public final class SidePanel {
         filling = false;
         splitter.setVisibility(View.VISIBLE);
         panel.setVisibility(View.VISIBLE);
-        followTheme(true);
         resize();
         fill(wanted);
     }
@@ -281,7 +275,6 @@ public final class SidePanel {
         shown = 0;
         splitter.setVisibility(View.GONE);
         panel.setVisibility(View.GONE);
-        followTheme(false);
         FragmentManager manager = activity.getSupportFragmentManager();
         Fragment old = manager.findFragmentByTag(TAG);
         if (old != null && !manager.isStateSaved()) manager.beginTransaction().remove(old).commitNowAllowingStateLoss();

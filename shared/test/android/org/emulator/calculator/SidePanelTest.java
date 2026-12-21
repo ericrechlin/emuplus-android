@@ -376,16 +376,31 @@ public class SidePanelTest {
         return at[0] + view.getWidth() / 2;
     }
 
-    @Test public void theCalculatorFollowsTheThemeWhileThePanelIsOpen() throws Exception {
+    @Test public void theCalculatorFollowsTheTheme() throws Exception {
         open(printerFace());
         await("the panel", () -> tabs().startsWith("Printer"));
         MainScreenView calculator = ui(() -> shown(MainScreenView.class));
-        assertEquals("the calculator's background is the panel's", themeBackground(), (int) ui(calculator::getBackgroundColor));
+        assertEquals("with the panel the calculator's background is the panel's", themeBackground(), (int) ui(calculator::getBackgroundColor));
         picture("theme-background");
-        // with no panel the setting, black at first, is back
+        // without the panel it is the theme's too, not black
         change("settings_side_panel", false);
         await("no panel", () -> tabs().isEmpty());
+        assertEquals(themeBackground(), (int) ui(calculator::getBackgroundColor));
+        SystemClock.sleep(500);
+        picture("theme-background-no-panel");
+        // what is drawn behind the face is that color: the picture the emulator paints is transparent where
+        // the face is, so no black rectangle is left around the calculator
+        Bitmap seen = drawn(calculator);
+        int theme = 0;
+        for (int y = 0; y < seen.getHeight(); y += 4)
+            for (int x = 0; x < seen.getWidth(); x += 4)
+                if (seen.getPixel(x, y) == themeBackground()) theme++;
+        assertTrue("the area around the face is the theme's background, not black: " + theme + " samples", theme > 50);
+        assertEquals("the corner", themeBackground(), seen.getPixel(2, 2));
+        // the user can still ask for black
+        ui(() -> { calculator.setBackgroundFallbackColor(2); return null; });
         assertEquals(0xFF000000, (int) ui(calculator::getBackgroundColor));
+        ui(() -> { calculator.setBackgroundFallbackColor(0); return null; });
     }
 
     @Test public void thePanelCanBeOnTheLeft() throws Exception {

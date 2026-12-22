@@ -382,11 +382,12 @@ public class MainScreenView extends PanAndScaleView {
             Integer windowsKeycode = charmap.get(pressedKey);
             if(windowsKeycode == null)
                 windowsKeycode = vkmap.get(keyCode);
+            // a held key that repeats stays the key it was, also when Shift was let go since
+            windowsKeycode = keyboardKeys.down(keyCode, windowsKeycode, event.getRepeatCount() > 0);
             if(debug) Log.d(TAG, String.format("onKeyDown keyCode: 0x%x (%d), unicodeChar: '%c' 0x%x (%d) -> windowsKeycode: 0x%x (%d)",
                     keyCode, keyCode, pressedKey, (int)pressedKey, (int)pressedKey, windowsKeycode, windowsKeycode));
             if (windowsKeycode != null && windowsKeycode != 0) {
                 heldWindowsKeys.add(windowsKeycode);
-                keyboardKeys.down(keyCode, windowsKeycode);
                 NativeLib.keyDown(windowsKeycode);
                 if (Family.is71()) return true; // consumed; do not also invoke the View/IME default action
             } else if(debug) Log.e(TAG, String.format("Unknown keyCode: %d", keyCode));

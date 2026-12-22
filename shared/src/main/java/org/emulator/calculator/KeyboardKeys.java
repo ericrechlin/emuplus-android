@@ -17,9 +17,15 @@ import java.util.Map;
 final class KeyboardKeys {
     private final Map<Integer, Integer> pressed = new HashMap<>();
 
-    /** A keyboard key went down (or repeats) and presses this calculator key. */
-    void down(int keyCode, int calculatorKey) {
-        pressed.put(keyCode, calculatorKey);
+    /**
+     * The calculator key to press for a keyboard key that went down; "now" is what the key types now, null for
+     * nothing. A repeat of a key that is held presses what the key pressed first, also when Shift changed since.
+     */
+    Integer down(int keyCode, Integer now, boolean repeat) {
+        Integer held = pressed.get(keyCode);
+        if (repeat && held != null) return held;
+        if (now != null) pressed.put(keyCode, now); else pressed.remove(keyCode);
+        return now;
     }
 
     /** The calculator key to release for a keyboard key that came up; "now" is what the key would press now. */

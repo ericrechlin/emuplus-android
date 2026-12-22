@@ -46,7 +46,10 @@ sh shared/tools/check
 step 'Emu28+: debugger JNI, bitmap decoder, face switch (ASan, UBSan)'
 make -C f28/tests/native
 step 'Emu28+: replay of the fixed crash inputs of the bitmap decoder'
-if command -v clang >/dev/null 2>&1; then make -C f28/tests/fuzz replay; else echo 'skipped: no clang'; fi
+if echo 'int LLVMFuzzerTestOneInput(const char *d, long n) { return 0; }' |
+    clang -fsanitize=fuzzer,address -x c - -o /dev/null >/dev/null 2>&1
+then make -C f28/tests/fuzz replay
+else echo 'skipped: no clang with the libFuzzer runtime'; fi
 step 'Emu28+: skins and their files'
 python3 f28/tests/check-assets.py
 

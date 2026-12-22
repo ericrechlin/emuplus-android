@@ -100,6 +100,7 @@ for F in ${families//,/ }; do
     run saveload -e class org.emulator.calculator.SaveReloadTest
     run reopen -e class org.emulator.calculator.ReopenTest
     run unsaved -e class org.emulator.calculator.UnsavedCalculatorTest
+    run hardware-keys -e class org.emulator.calculator.HardwareKeysTest
     run start-request -e class org.emulator.calculator.StartRequestTest
     run drawer-menu -e class org.emulator.calculator.DrawerMenuTest
     if [ $F != f71 ]; then run side-panel -e class org.emulator.calculator.SidePanelTest; fi

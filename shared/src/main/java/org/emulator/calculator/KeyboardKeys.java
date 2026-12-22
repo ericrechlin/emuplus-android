@@ -34,6 +34,45 @@ final class KeyboardKeys {
         return held != null ? held : now;
     }
 
+    /**
+     * What to do with a press. A soft keyboard that is just starting can hand a key's press back late, after its
+     * release went straight to the calculator: the key stayed down for good, and repeated.
+     */
+    enum Press { HOLD, RELEASE_AT_ONCE, IGNORE }
+
+    /** A release that came before its press: the time of that press, and whether the press has come since. */
+    private static final class EarlyRelease {
+        final long downTime;
+        boolean pressCame;
+        EarlyRelease(long downTime) { this.downTime = downTime; }
+    }
+    private final Map<Integer, EarlyRelease> early = new HashMap<>();
+
+    boolean isDown(int keyCode) {
+        return pressed.containsKey(keyCode);
+    }
+
+    /**
+     * A key that is not down came up; downTime is the time of its press (KeyEvent.getDownTime()). Its release must
+     * not reach the calculator now: there a release can be a key of its own (the letters of the HP-42S).
+     */
+    void cameUpFirst(int keyCode, long downTime) {
+        if (downTime != 0) early.put(keyCode, new EarlyRelease(downTime));
+    }
+
+    /** A key goes down, or repeats. */
+    Press wentDown(int keyCode, long downTime) {
+        EarlyRelease release = early.get(keyCode);
+        if (release == null) return Press.HOLD;
+        if (release.downTime != downTime) {
+            early.remove(keyCode);
+            return Press.HOLD;
+        }
+        if (release.pressCame) return Press.IGNORE;    // a repeat of a key that is up again
+        release.pressCame = true;
+        return Press.RELEASE_AT_ONCE;
+    }
+
     void clear() {
         pressed.clear();
     }

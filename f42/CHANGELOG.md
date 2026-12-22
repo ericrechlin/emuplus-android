@@ -23,6 +23,7 @@ All notable changes to Emu42+ for Android. The format follows [Keep a Changelog]
 - The app no longer crashes when that happens with the printer screen open.
 - Reset to default settings holds: the old values came back with the next start.
 - Hardware keyboard: a key no longer stays down when Shift is let go before it.
+- Hardware keyboard: the first key typed after the start no longer stays down and repeats when the soft keyboard is just starting.
 - Saving over a longer file (a program, an object, a macro) no longer leaves the end of the old file.
 - A home-screen shortcut goes on with the calculator that was open last when it has that faceplate, instead of starting an empty one.
 - HP-32S and HP-32SII: Save Object lists each program by its own label.

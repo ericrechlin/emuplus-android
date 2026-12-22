@@ -18,6 +18,7 @@ All notable changes to Emu71+ for Android. The format follows
 - The app no longer crashes when that happens with the printer screen open.
 - Reset to default settings holds: the old values came back with the next start.
 - Hardware keyboard: a key no longer stays down when Shift is let go before it.
+- Hardware keyboard: the first key typed after the start no longer stays down and repeats when the soft keyboard is just starting.
 - Hardware keyboard: keys are no longer lost when the device is busy. A key now stays down until the HP-71B has read it, for up to 2 seconds. Keys of a hardware and of a soft keyboard stay in the order they were typed.
 - Saving over a longer file (a program, an object, a macro) no longer leaves the end of the old file.
 - A home-screen shortcut goes on with the calculator that was open last when it has that faceplate, instead of starting an empty one.

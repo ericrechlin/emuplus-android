@@ -1,7 +1,9 @@
 package org.emulator.calculator;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -43,5 +45,32 @@ public class KeyboardKeysTest {
         keys.down(KEYCODE_8, VK_MULTIPLY, false);
         keys.clear();
         assertEquals(Integer.valueOf(VK_8), keys.up(KEYCODE_8, VK_8));
+    }
+
+    @Test public void aReleaseThatOvertookItsPressIsMadeUpFor() {
+        KeyboardKeys keys = new KeyboardKeys();
+        assertFalse(keys.isDown(KEYCODE_8));
+        keys.cameUpFirst(KEYCODE_8, 1000);                   // the release of the press made at 1000 comes first
+        assertEquals(KeyboardKeys.Press.RELEASE_AT_ONCE, keys.wentDown(KEYCODE_8, 1000));
+        assertEquals(KeyboardKeys.Press.IGNORE, keys.wentDown(KEYCODE_8, 1000));     // its repeats, late as well
+        assertEquals(KeyboardKeys.Press.IGNORE, keys.wentDown(KEYCODE_8, 1000));
+        assertEquals(KeyboardKeys.Press.HOLD, keys.wentDown(KEYCODE_8, 2000));       // the next press, as usual
+        assertEquals(KeyboardKeys.Press.HOLD, keys.wentDown(KEYCODE_8, 2000));       // and its repeats
+    }
+
+    @Test public void aReleaseWithoutAPressDoesNotEndALaterPress() {
+        KeyboardKeys keys = new KeyboardKeys();
+        keys.cameUpFirst(KEYCODE_8, 1000);
+        assertEquals(KeyboardKeys.Press.HOLD, keys.wentDown(KEYCODE_8, 1500));
+        keys.cameUpFirst(KEYCODE_8, 0);                      // events without a time do not tell
+        assertEquals(KeyboardKeys.Press.HOLD, keys.wentDown(KEYCODE_8, 0));
+    }
+
+    @Test public void aKeyIsDownUntilItComesUp() {
+        KeyboardKeys keys = new KeyboardKeys();
+        keys.down(KEYCODE_8, VK_8, false);
+        assertTrue(keys.isDown(KEYCODE_8));
+        keys.up(KEYCODE_8, VK_8);
+        assertFalse(keys.isDown(KEYCODE_8));
     }
 }

@@ -361,6 +361,18 @@ public class MainScreenView extends PanAndScaleView {
 
 	@Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        KeyboardKeys.Press press = keyboardKeys.wentDown(keyCode, event.getDownTime());
+        if (press == KeyboardKeys.Press.IGNORE) return true;
+        boolean handled = keyWentDown(keyCode, event);
+        if (press == KeyboardKeys.Press.RELEASE_AT_ONCE) {
+            KeyEvent release = KeyEvent.changeAction(event, KeyEvent.ACTION_UP);
+            if (keyboardKeys.isDown(keyCode)) keyCameUp(keyCode, release);
+            else if (dosKeyboard()) postDelayed(() -> LargeScreen.keyUp(keyCode), 60);   // as tapDosKey
+        }
+        return handled;
+    }
+
+    private boolean keyWentDown(int keyCode, KeyEvent event) {
         if (!nativeInputEnabled) return false;
         if((event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) == 0
         && (((event.getSource() & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD) || event.getSource() == InputDevice.SOURCE_UNKNOWN || event.getSource() == 0)) {
@@ -407,6 +419,10 @@ public class MainScreenView extends PanAndScaleView {
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
+        return keyCameUp(keyCode, event);
+    }
+
+    private boolean keyCameUp(int keyCode, KeyEvent event) {
         if (!nativeInputEnabled) return false;
         if((event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) == 0
         && (((event.getSource() & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD) || event.getSource() == InputDevice.SOURCE_UNKNOWN || event.getSource() == 0)) {
@@ -418,6 +434,11 @@ public class MainScreenView extends PanAndScaleView {
             Integer windowsKeycode = charmap.get(pressedKey);
             if(windowsKeycode == null)
                 windowsKeycode = vkmap.get(keyCode);
+            if (!keyboardKeys.isDown(keyCode)) {
+                keyboardKeys.cameUpFirst(keyCode, event.getDownTime());
+                if (windowsKeycode != null && Family.is71()) return true;
+                windowsKeycode = null;
+            }
             // the key that went down, also when Shift was let go before it (Shift+8 is the multiply key)
             windowsKeycode = keyboardKeys.up(keyCode, windowsKeycode);
             if(debug) Log.d(TAG, String.format("onKeyUp keyCode: 0x%x (%d), unicodeChar: '%c' 0x%x (%d) -> windowsKeycode: 0x%x (%d)",

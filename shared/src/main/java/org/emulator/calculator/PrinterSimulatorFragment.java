@@ -127,7 +127,7 @@ public class PrinterSimulatorFragment extends AppCompatDialogFragment {
             if(item.getItemId() == Utils.resId(PrinterSimulatorFragment.this, "id", "menu_printer_simulator_share_text")) {
                 Intent intent = new Intent(Intent.ACTION_SEND);
                 intent.setType("text/plain");
-                intent.putExtra(Intent.EXTRA_SUBJECT, Utils.resId(PrinterSimulatorFragment.this, "string", "message_printer_share_text"));
+                intent.putExtra(Intent.EXTRA_SUBJECT, getString(Utils.resId(PrinterSimulatorFragment.this, "string", "message_printer_share_text")));
                 intent.putExtra(Intent.EXTRA_TEXT, printerSimulator.getText());
                 startActivity(Intent.createChooser(intent, getString(Utils.resId(PrinterSimulatorFragment.this, "string", "message_printer_share_text"))));
             } else if(item.getItemId() == Utils.resId(PrinterSimulatorFragment.this, "id", "menu_printer_simulator_share_graphic")) {

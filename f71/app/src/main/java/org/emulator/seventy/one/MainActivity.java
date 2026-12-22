@@ -814,6 +814,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	}
 
     private static final String PHOTO_PACKAGE = "org.emuplus.photos";
+    private static final String PHOTO_ASSETS = "f71/";   // our folder in the photo package
     private AssetManager photoAssets;
     private AlertDialog skinPicker;
     private boolean changingSkin;
@@ -852,10 +853,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         }
     }
 
-    private void addBundledSkins(AssetManager assets, String group) {
+    private void addBundledSkins(AssetManager assets, String prefix, String group) {
         String[] entries;
         try {
-            entries = assets.list("calculators");
+            entries = assets.list(prefix + "calculators");
         } catch (IOException e) {
             Log.w(TAG, "Cannot list " + group + " skins", e);
             return;
@@ -864,7 +865,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         for (String entry : entries) {
             if (!entry.toLowerCase(Locale.ROOT).endsWith(".kml")) continue;
             try {
-                addScript(assets.open("calculators/" + entry), entry, null, group);
+                addScript(assets.open(prefix + "calculators/" + entry), entry, null, group);
             } catch (IOException e) {
                 Log.w(TAG, "Cannot read " + entry, e);
             }
@@ -891,8 +892,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         kmlFolderChange = false;
         kmlScripts = new ArrayList<>();
         if (kmlFolderUseDefault) {
-            addBundledSkins(getAssets(), "Adaptive");
-            if (photoAssets != null) addBundledSkins(photoAssets, "Photo");
+            addBundledSkins(getAssets(), "", "Adaptive");
+            if (photoAssets != null) addBundledSkins(photoAssets, PHOTO_ASSETS, "Photo");
         } else {
             addFolderSkins();
         }

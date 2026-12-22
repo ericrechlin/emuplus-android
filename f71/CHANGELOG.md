@@ -5,6 +5,8 @@ All notable changes to Emu71+ for Android. The format follows
 
 ## [Unreleased]
 
+- The calculator core and the Adaptive faceplates are those of Emu71+ 1.20.0.0 for Windows.
+- The photo faceplates for all four calculators come in one package, Emu+ Photo Faceplates.
 - The ROM notices say that the ROM images are copyright by HP and that HP has allowed their distribution for decades.
 ### Changed
 - The ON legend has one style on every Adaptive faceplate: bold, and the same size relative to its key.

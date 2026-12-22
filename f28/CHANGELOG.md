@@ -4,6 +4,8 @@ All notable changes to Emu28+ for Android. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+- The calculator core and the Adaptive faceplates are those of Emu28+ 1.40.0.0 for Windows.
+- The photo faceplates for all four calculators come in one package, Emu+ Photo Faceplates.
 - The ROM notices say that the ROM images are copyright by HP and that HP has allowed their distribution for decades.
 ### Added
 - The printer screen has an animated HP 82240B as its first page: it prints as the real one does, with its power switch and paper advance, and the paper can be dragged to read it. The text and graphic pages are still there.

@@ -12,12 +12,13 @@ import java.util.List;
 final class BundledSkins {
     static final String PHOTO = "org.emuplus.photos";
     static final String PHOTO_FOLDER = "assets/photofaces/";
+    private static final String PHOTO_ASSETS = "f42/";   // our folder in the photo package
     private final Context app;
     private Context photo;
 
     BundledSkins(Context app) { this.app = app; }
 
-    private static File install(Context source, File root) throws IOException, PackageManager.NameNotFoundException {
+    private static File install(Context source, String prefix, File root) throws IOException, PackageManager.NameNotFoundException {
         String version = Long.toString(source.getPackageManager()
                 .getPackageInfo(source.getPackageName(), 0).lastUpdateTime);
         File target = new File(root, version);
@@ -27,8 +28,8 @@ final class BundledSkins {
         if (!temp.isDirectory() && !temp.mkdir()) throw new IOException(temp.toString());
         AssetManager assets = source.getAssets();
         byte[] buffer = new byte[65536];
-        for (String name : assets.list("calculators")) {
-            try (InputStream in = assets.open("calculators/" + name);
+        for (String name : assets.list(prefix + "calculators")) {
+            try (InputStream in = assets.open(prefix + "calculators/" + name);
                  OutputStream out = new FileOutputStream(new File(temp, name))) {
                 for (int n; (n = in.read(buffer)) != -1;) out.write(buffer, 0, n);
             }
@@ -53,13 +54,13 @@ final class BundledSkins {
         try {
             File adaptiveCache = new File(app.getNoBackupFilesDir(), "adaptive");
             File photoCache = new File(app.getNoBackupFilesDir(), "photo");
-            File main = install(app, adaptiveCache);
+            File main = install(app, "", adaptiveCache);
             photo = null;
             File photos = null;
             if (packages.checkSignatures(app.getPackageName(), PHOTO) == PackageManager.SIGNATURE_MATCH) {
                 try {
                     Context signed = app.createPackageContext(PHOTO, 0);
-                    photos = install(signed, photoCache);
+                    photos = install(signed, PHOTO_ASSETS, photoCache);
                     photo = signed;
                 } catch (PackageManager.NameNotFoundException removedDuringInstall) {
                     photos = null;
@@ -80,7 +81,7 @@ final class BundledSkins {
 
     private static void read(Context source, List<KMLScriptItem> list, boolean photo) throws IOException {
         try (BufferedReader in = new BufferedReader(new InputStreamReader(
-                source.getAssets().open("catalog.tsv"), StandardCharsets.UTF_8))) {
+                source.getAssets().open((photo ? PHOTO_ASSETS : "") + "catalog.tsv"), StandardCharsets.UTF_8))) {
             for (String line; (line = in.readLine()) != null;) {
                 String[] fields = line.split("\t", 3);
                 list.add(new KMLScriptItem(fields[0], photo ? PHOTO_FOLDER : null,

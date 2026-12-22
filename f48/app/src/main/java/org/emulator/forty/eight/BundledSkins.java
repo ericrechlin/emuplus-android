@@ -14,6 +14,7 @@ import java.util.Set;
 /** Materializes the files named by a KML together, as required by the native face parser. */
 final class BundledSkins {
     static final String PHOTO = "org.emuplus.photos";
+    private static final String PHOTO_ASSETS = "f48/";   // our folder in the photo package
 
     static Context photo(Context app) {
         PackageManager pm = app.getPackageManager();
@@ -31,7 +32,7 @@ final class BundledSkins {
 
     static void list(Context app, Context pack, boolean photo, ArrayList<MainActivity.KMLScriptItem> items) throws IOException {
         if (pack == null) return;
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(pack.getAssets().open("skins.tsv"), StandardCharsets.UTF_8))) {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(pack.getAssets().open(photo ? PHOTO_ASSETS + "skins.tsv" : "skins.tsv"), StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 String[] fields = line.split("\t");
@@ -96,7 +97,7 @@ final class BundledSkins {
         if (!temp.delete() || !temp.mkdir()) throw new IOException("Cannot prepare skin.");
         try {
             for (String name : item.dependencies) {
-                copy(pack.getAssets(), "calculators/" + name, new File(temp, name));
+                copy(pack.getAssets(), (item.photo ? PHOTO_ASSETS : "") + "calculators/" + name, new File(temp, name));
             }
             File rom = new File(temp, item.rom);
             copy(app.getAssets(), "firmware/" + item.firmware, rom);

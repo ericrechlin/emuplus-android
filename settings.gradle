@@ -1,4 +1,4 @@
-include ':app', ':shared', ':f28', ':f42', ':f48', ':f71'
+include ':app', ':shared', ':f28', ':f42', ':f48', ':f71', ':photos'
 project(':f28').projectDir = file('f28/app')
 project(':f42').projectDir = file('f42/app')
 project(':f48').projectDir = file('f48/app')

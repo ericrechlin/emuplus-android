@@ -56,8 +56,8 @@ final class BundledSkins {
             return;
         }
         Set<String> files = new HashSet<>();
-        install(context.getAssets(), files, first);
-        if (photo != null) install(photo.getAssets(), files, true);
+        install(context.getAssets(), "calculators", files, first);
+        if (photo != null) install(photo.getAssets(), "f28/calculators", files, true);
         File[] installed = directory.listFiles();
         if (installed == null) throw new IOException("Cannot list installed skins");
         for (File file : installed) {
@@ -68,8 +68,8 @@ final class BundledSkins {
         if (!prefs.edit().putString(STAMP, stamp).commit()) throw new IOException("Cannot record installed skins");
     }
 
-    private void install(AssetManager assets, Set<String> files, boolean copy) throws IOException {
-        String[] entries = assets.list("calculators");
+    private void install(AssetManager assets, String folder, Set<String> files, boolean copy) throws IOException {
+        String[] entries = assets.list(folder);
         if (entries == null) throw new IOException("Cannot list calculator assets");
         Arrays.sort(entries);
         byte[] buf = new byte[32768];
@@ -78,7 +78,7 @@ final class BundledSkins {
             File target = new File(directory, name);
             File tmp = File.createTempFile("asset-", ".tmp", directory);
             try {
-                try (InputStream in = assets.open("calculators/" + name);
+                try (InputStream in = assets.open(folder + "/" + name);
                      FileOutputStream out = new FileOutputStream(tmp)) {
                     int count;
                     while ((count = in.read(buf)) != -1) out.write(buf, 0, count);

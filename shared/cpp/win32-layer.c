@@ -280,7 +280,10 @@ HANDLE CreateFile(LPCTSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMode,
 #if COMMON_PHOTO_ASSET_MANAGER
 			if (!asset) {
 				pthread_mutex_lock(&photoLock);
-				if (photoManager) asset = AAssetManager_open(photoManager, szFileName, AASSET_MODE_STREAMING);
+				// its folder of the one photo package (only the 71 reads it from here)
+				char photoName[MAX_PATH];
+				if (photoManager && snprintf(photoName, sizeof(photoName), "f71/%s", szFileName) < (int) sizeof(photoName))
+					asset = AAssetManager_open(photoManager, photoName, AASSET_MODE_STREAMING);
 				pthread_mutex_unlock(&photoLock);
 			}
 #endif

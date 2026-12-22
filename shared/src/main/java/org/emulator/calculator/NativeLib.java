@@ -20,6 +20,8 @@ import android.graphics.Bitmap;
 import android.os.ParcelFileDescriptor;
 import android.util.Log;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 
 /**
@@ -104,6 +106,34 @@ public class NativeLib {
         return 1;
     }
 
+    /** Writes the calculator, which has no file name, to a private file. It stays unnamed. */
+    static synchronized boolean keepUnsavedState(String path) {
+        byte[] tail = EmuApplication.getSettings().stateFileTail();
+        if (tail == null) return false;
+        if (Family.opensStateFromDescriptor()) return StateFile.save(EmuApplication.getContext(), path, tail);
+        File staged = new File(path + ".tmp");
+        staged.delete();
+        try {
+            if (!writeStateCopy(staged.getPath())) return false;
+            try (FileOutputStream out = new FileOutputStream(staged, true)) {
+                out.write(tail);
+                out.getFD().sync();
+            }
+            return staged.renameTo(new File(path));
+        } catch (IOException e) {
+            Log.w("NativeLib", "Could not keep the unsaved calculator", e);
+            return false;
+        } finally {
+            staged.delete();
+        }
+    }
+
+    /** After opening the private copy: the calculator has no file name, as before. */
+    public static void forgetStateFilename() {
+        if (Family.opensStateFromDescriptor()) setSavedStateFilename("");
+        else forgetStatePath();
+    }
+
     public static boolean hasStateFileRecovery(String filename) {
         return filename != null && StateFile.hasRecovery(EmuApplication.getContext(), filename);
     }
@@ -112,6 +142,8 @@ public class NativeLib {
     private static native int openStateByPath(String filename, String kmlFolder);
     private static native int saveStateByPath();
     private static native int saveStateAsByPath(String newFilename);
+    private static native boolean writeStateCopy(String filename);
+    private static native void forgetStatePath();
     // Emu71+: the file is handed over as a descriptor.
     private static native int openStateFromFd(String filename, String kmlFolder, int fd);
     static native boolean writeStateToFd(int fd);

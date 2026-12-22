@@ -13,6 +13,7 @@ All notable changes to Emu28+ for Android. The format follows [Keep a Changelog]
 - The ON legend has one style on every Adaptive faceplate: bold, and the same size relative to its key.
 
 ### Fixed
+- **A calculator you never saved is no longer lost** when Android closes the app in the background: it is there again, unsaved as before, the next time you start the app.
 - Everything outside the calculator's case is transparent on every faceplate: the rounded corners no longer show a black rectangle, and the app's light or dark theme shows through behind the case.
 - The side menu opens with a swipe from the left edge also when the drawer's own edge cannot be reached: in landscape (with a camera on the left), or with the side panel on the left. The strip is 32 dp wide plus the cutout.
 - Dragging the splitter no longer makes the printer flicker (a resized printer was drawn empty for a frame). The printer is centered vertically like the calculator, lining up with it, ignoring the tabs above it where there is room.

@@ -76,6 +76,7 @@ import org.emulator.calculator.PrinterSimulator;
 import org.emulator.calculator.PrinterSimulatorFragment;
 import org.emulator.calculator.Settings;
 import org.emulator.calculator.Utils;
+import org.emulator.calculator.UnsavedState;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -293,11 +294,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
         mainScreenContainer.post(() -> {
             if (isDestroyed() || isFinishing()) return;
-            openInitialDocument();
+            openInitialDocument(savedInstanceState);
         });
     }
 
-    private void openInitialDocument() {
+    private void openInitialDocument(Bundle savedInstanceState) {
         String documentToOpenUrl = settings.getString("lastDocument", "");
         Uri documentToOpenUri;
         Intent intent = getIntent();
@@ -322,7 +323,18 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             }
         }
 
-        if (documentToOpenUrl != null && !documentToOpenUrl.isEmpty()) {
+        if (UnsavedState.file(this).isFile()) {
+            // The calculator that was never saved comes back first. What this start asks for is
+            // then handled as in the running app, which offers to save it.
+            try {
+                onFileOpen(UnsavedState.file(this).getAbsolutePath(), null, null);
+            } catch (Exception e) {
+                if(debug && e.getMessage() != null) Log.e(TAG, e.getMessage());
+            }
+            if (savedInstanceState == null && intent != null
+                    && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0)
+                onNewIntent(intent);
+        } else if (documentToOpenUrl != null && !documentToOpenUrl.isEmpty()) {
             try {
             	// FileOpen auto-open.
                 boolean shortcut = intent != null && FaceShortcuts.OPEN_FACE.equals(intent.getAction());
@@ -506,6 +518,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onPause() {
+        UnsavedState.keep(this);
         org.emulator.calculator.DebuggerFragment.dismissIfShowing(getSupportFragmentManager());
     	// Following the Activity lifecycle (https://developer.android.com/reference/android/app/Activity),
 	    // the data must be saved in the onPause() event instead of onStop() simply because the onStop
@@ -853,6 +866,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	    updateFromPreferences(null, false);
 
 	    // Create a new genuine state file
+	    UnsavedState.discard(this);
 	    int result = NativeLib.onFileNew(kmlScriptFilename, kmlScriptFolder);
         if(result > 0) {
             showCalculatorView(true);
@@ -1626,6 +1640,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 	private void saveLastDocument(String url) {
 	    settings.putString("lastDocument", url);
+	    UnsavedState.discard(this);
 
         if(url != null && !url.isEmpty())
             mruLinkedHashMap.put(url, null);
@@ -1782,8 +1797,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 			settings.putString("settings_kml_folder_embedded", kmlScriptFolder);
 			changeKMLFolder(kmlScriptFolder);
 	        showCalculatorView(true);
-	        displayFilename(url);
-			saveLastDocument(url);
+            if (UnsavedState.isFile(this, url)) {
+                NativeLib.forgetStateFilename();
+                displayFilename("");
+            } else {
+                displayFilename(url);
+                saveLastDocument(url);
+            }
 	        showKMLLog();
 	    } else {
 		    // Because the state file failed to load, we switch to the default settings.

@@ -804,6 +804,25 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_saveStateAsByPath(
     return result;
 }
 
+// A calculator that was never saved: write it to a private file and leave it without a name
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy(JNIEnv *env, jobject thisz, jstring filename) {
+    TCHAR path[MAX_PATH];
+    if (!bDocumentAvail || szCurrentFilename[0] || (*env)->GetStringUTFLength(env, filename) >= MAX_PATH) return JNI_FALSE;
+    const char *utf8 = (*env)->GetStringUTFChars(env, filename, NULL);
+    if (!utf8) return JNI_FALSE;
+    strcpy(path, utf8);
+    (*env)->ReleaseStringUTFChars(env, filename, utf8);
+    UINT previous = SwitchToState(SM_INVALID);
+    BOOL result = SaveDocumentAs(path);
+    szCurrentFilename[0] = 0;
+    SwitchToState(previous);
+    return result ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_forgetStatePath(JNIEnv *env, jobject thisz) {
+    szCurrentFilename[0] = 0;
+}
+
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileClose(JNIEnv *env, jobject thisz) {
     if (bDocumentAvail)
     {
@@ -1345,4 +1364,4 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_orientFace(JNIEnv 
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_commEvent(JNIEnv *env, jclass clazz, jint commId, jint eventMask) {
 	commEvent(commId, eventMask);
-}
+}

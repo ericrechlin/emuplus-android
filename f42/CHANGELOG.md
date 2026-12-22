@@ -16,6 +16,7 @@ All notable changes to Emu42+ for Android. The format follows [Keep a Changelog]
 - The ON legend has one style on every Adaptive faceplate: bold, and the same size relative to its key.
 
 ### Fixed
+- **A calculator you never saved is no longer lost** when Android closes the app in the background: it is there again, unsaved as before, the next time you start the app.
 - **HP-42S complex numbers:** Stack and Registers shows a complex number on the stack or in LAST X as `x iy` instead of a dash.
 - **HP 32SII fractions:** while a fraction is typed (2.3.5, shown as 2 3/5), the X row of Stack and Registers shows it as the calculator does instead of stopping before the second period.
 - Everything outside the calculator's case is transparent on every faceplate: the rounded corners no longer show a black rectangle, and the app's light or dark theme shows through behind the case.

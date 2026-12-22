@@ -322,7 +322,19 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             }
         }
 
-        if (UnsavedState.file(this).isFile()) {
+        // A home-screen shortcut goes on with the calculator that was open last when that shows the
+        // shortcut's faceplate; only another faceplate makes a new calculator.
+        boolean unsaved = UnsavedState.file(this).isFile(), lastShown = false;
+        if (!unsaved && intent != null && FaceShortcuts.OPEN_FACE.equals(intent.getAction())
+                && documentToOpenUrl != null && !documentToOpenUrl.isEmpty()) {
+            try {
+                onFileOpen(documentToOpenUrl, null, null);
+            } catch (Exception e) {
+                if(debug && e.getMessage() != null) Log.e(TAG, e.getMessage());
+            }
+            lastShown = NativeLib.isDocumentAvailable();
+        }
+        if (unsaved) {
             // The calculator that was never saved comes back first. What this start asks for is
             // then handled as in the running app, which offers to save it.
             try {
@@ -331,8 +343,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 if(debug && e.getMessage() != null) Log.e(TAG, e.getMessage());
             }
             if (intent != null) onNewIntent(intent);
-        } else if (openFaceShortcut(intent, false)) {
+        } else if (openFaceShortcut(intent, lastShown)) {
             documentToOpenUrl = null;
+        } else if (lastShown) {
+            // not a shortcut this app pinned: the last calculator stays
         } else if(documentToOpenUrl != null && !documentToOpenUrl.isEmpty())
             try {
             	// FileOpen auto-open.

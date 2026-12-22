@@ -45,6 +45,17 @@ static LPBYTE pIORam[] = { Chipset.IORamM, Chipset.IORamS };
 
 static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_PTR dw1, DWORD_PTR dw2);
 
+#ifdef EMUPLUS_PORT_ANDROID
+// A new HP-28C measures its speed: it takes a byte of the timer, subtracts 32 and counts until it reads
+// that value, which stays for 2 ms and comes back every half second. A phone stops the emulation for some
+// ms now and then, and when it did so in step with the half second, the value was jumped over each time
+// and the display stayed blank for good. So two reads close together in the calculator's own time never
+// see such a jump: the timer goes on from the value read before, and it is right again once the processor
+// has made up the time, or at a read later on.
+#define POLL_TICKS	4						// so close: less than this many timer ticks of processor time
+static BOOL bPolled = FALSE;				// the calculator reads the timer now
+#endif
+
 static DWORD CalcT(enum CHIP eChip)			// calculate timer value
 {
 	DWORD dwT = *pT[eChip];					// get value from chipset
@@ -69,7 +80,12 @@ static DWORD CalcT(enum CHIP eChip)			// calculate timer value
 		_ASSERT((DWORD) tc.wPeriodMax < ((1<<(sizeof(dwTDif)*8-1))/8192)*1000);
 
 		// 2nd timer call in a 32ms time frame or elapsed time is negative (Win2k bug)
-		if (!Chipset.Shutdn && ((dwTDif > 0x01 && dwTDif <= 0x100) || (dwTDif & 0x80000000) != 0))
+		if (!Chipset.Shutdn && ((dwTDif > 0x01 && dwTDif <= 0x100) || (dwTDif & 0x80000000) != 0
+#ifdef EMUPLUS_PORT_ANDROID
+			|| (bPolled && dwTDif > 0x100
+				&& (DWORD) (Chipset.cycles & 0xFFFFFFFF) - dwTCyc[eChip] < POLL_TICKS * dwCycPerTick)
+#endif
+			))
 		{
 			DWORD dwTTicks = ((DWORD) (Chipset.cycles & 0xFFFFFFFF) - dwTCyc[eChip]) / dwCycPerTick;
 
@@ -333,7 +349,13 @@ DWORD ReadT(enum CHIP eChip)
 	DWORD dwT;
 	EnterCriticalSection(&csTLock);
 	{
+#ifdef EMUPLUS_PORT_ANDROID
+		bPolled = TRUE;
+#endif
 		dwT = CalcT(eChip);					// calculate timer value or if stopped last timer value
+#ifdef EMUPLUS_PORT_ANDROID
+		bPolled = FALSE;
+#endif
 		CheckT(eChip,dwT);					// update timer control bits
 	}
 	LeaveCriticalSection(&csTLock);

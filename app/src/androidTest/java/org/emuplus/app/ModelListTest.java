@@ -55,9 +55,12 @@ public class ModelListTest {
         List<String> shown = rows();
         // four group headings (shown in capitals) and the 27 main versions
         assertEquals(shown.toString(), 4 + 27, shown.size());
-        assertTrue(shown.contains("HP-10B"));
-        assertTrue(shown.contains("HP 50g"));
-        assertTrue(shown.contains("HP-71B"));
+        // a row is the calculator's name, with what sets it apart on a second line
+        List<String> names = new ArrayList<>();
+        for (String row : shown) names.add(row.split("\n")[0]);
+        assertTrue(shown.toString(), names.contains("HP-10B"));
+        assertTrue(shown.toString(), names.contains("HP 50g"));
+        assertTrue(shown.toString(), names.contains("HP-71B"));
         for (String row : shown)
             assertFalse(row, row.matches(".* (New Style|50th Anniversary|Recessed Bezel|International)"));
     }

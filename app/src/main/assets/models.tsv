@@ -14,8 +14,6 @@ Scientific	HP-22S	f42	real22s-adaptive.kml	Algebraic
 Scientific	HP-22S Recessed Bezel	f42	real22s-recessed-adaptive.kml	Algebraic	variant
 Scientific	HP-27S	f42	real27s-adaptive.kml	Algebraic
 Scientific	HP-27S Recessed Bezel	f42	real27s-recessed-adaptive.kml	Algebraic	variant
-Scientific	HP-28C	f28	real28c-adaptive.kml	RPL Programmable
-Scientific	HP-28S	f42	real28s-adaptive.kml	RPL Programmable
 Scientific	HP 32SII	f42	real32sii-adaptive.kml	RPN Programmable
 Scientific	HP 32SII New Style	f42	real32sii-new-adaptive.kml	RPN Programmable	variant
 Scientific	HP-32S	f42	real32s-adaptive.kml	RPN Programmable
@@ -23,6 +21,8 @@ Scientific	HP-32S 50th Anniversary	f42	real32s-50th-adaptive.kml	RPN Programmabl
 Scientific	HP-32S Recessed Bezel	f42	real32s-recessed-adaptive.kml	RPN Programmable	variant
 Scientific	HP-42S	f42	real42s-adaptive.kml	RPN Programmable
 Scientific	HP-42S Recessed Bezel	f42	real42s-recessed-adaptive.kml	RPN Programmable	variant
+Graphing	HP-28C	f28	real28c-adaptive.kml	RPL Programmable
+Graphing	HP-28S	f42	real28s-adaptive.kml	RPL Programmable
 Graphing	HP 38G	f48	real38g-adaptive.kml	Algebraic Programmable
 Graphing	HP 39G	f48	real39g-adaptive.kml	Algebraic Programmable
 Graphing	HP 39g+	f48	real39gp-adaptive.kml	Algebraic Programmable

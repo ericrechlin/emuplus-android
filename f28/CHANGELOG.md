@@ -13,6 +13,7 @@ All notable changes to Emu28+ for Android. The format follows [Keep a Changelog]
 - Settings > Side panel (off at first): the printer beside the calculator, on the calculators that have it, for tablets and other large screens.
 - Settings > Side panel on the left: the panel is on the left of the calculator and the calculator on the right (the panel is on the right at first). The splitter works on either side.
 ### Changed
+- The list of calculators shows the HP-28C and HP-28S under Graphing.
 - The ON legend has one style on every Adaptive faceplate: bold, and the same size relative to its key.
 
 ### Fixed

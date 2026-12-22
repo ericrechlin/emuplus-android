@@ -64,4 +64,25 @@ public class ModelListTest {
         for (String row : shown)
             assertFalse(row, row.matches(".* (New Style|50th Anniversary|Recessed Bezel|International)"));
     }
+
+    @Test public void theHp28sStandUnderGraphing() throws Exception {
+        List<String> names = new ArrayList<>();
+        for (String row : rows()) names.add(row.split("\n")[0]);
+        int graphing = -1;
+        for (int i = 0; i < names.size(); i++) if (names.get(i).equalsIgnoreCase("Graphing")) graphing = i;
+        assertTrue(names.toString(), graphing >= 0);
+        assertEquals(java.util.Arrays.asList("HP-28C", "HP-28S", "HP 38G"), names.subList(graphing + 1, graphing + 4));
+        final int first = graphing - 4;
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        try (ActivityScenario<ModelListActivity> scenario = ActivityScenario.launch(new Intent(context, ModelListActivity.class))) {
+            scenario.onActivity(activity -> find(activity.getWindow().getDecorView()).setSelection(first));
+            android.os.SystemClock.sleep(1500);
+            java.io.File folder = new java.io.File(context.getExternalFilesDir(null), "shots");
+            folder.mkdirs();
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(folder, "model-list.png"))) {
+                InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot()
+                        .compress(android.graphics.Bitmap.CompressFormat.PNG, 90, out);
+            }
+        }
+    }
 }

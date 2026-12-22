@@ -58,6 +58,21 @@ public class ModelsTest {
     }
 
     @Test
+    public void theHp28sAreTheFirstGraphingCalculators() throws IOException {
+        List<String> graphing = new java.util.ArrayList<>();
+        Set<String> closed = new HashSet<>();
+        String group = null;
+        for (Models.Model m : bundled()) {
+            if (!m.group.equals(group)) {
+                assertTrue("one heading for " + m.group, closed.add(m.group));
+                group = m.group;
+            }
+            if (group.equals("Graphing")) graphing.add(m.name);
+        }
+        assertEquals(java.util.Arrays.asList("HP-28C", "HP-28S", "HP 38G"), graphing.subList(0, 3));
+    }
+
+    @Test
     public void everyVersionHasItsMainVersionInTheSameGroupAndFamily() throws IOException {
         List<Models.Model> all = bundled();
         for (Models.Model v : all) {

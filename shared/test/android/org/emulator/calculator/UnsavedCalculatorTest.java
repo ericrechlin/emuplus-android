@@ -43,6 +43,8 @@ public class UnsavedCalculatorTest {
     @After public void finish() throws Exception {
         close();
         UnsavedState.discard(instrumentation.getTargetContext());
+        // the next test must not look for this one's file
+        EmuApplication.getSettings().putString("lastDocument", "");
     }
 
     private void launch(String kml) {

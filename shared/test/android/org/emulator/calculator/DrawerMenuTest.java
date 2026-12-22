@@ -333,7 +333,7 @@ public class DrawerMenuTest {
         openFace("real42s-adaptive.kml");
         typeKeys(117);                                     // F6 is the top right key, XEQ
         shot("xeq");
-        typeKeys(9, 'S', 'I', 'Z', 'E', 13);               // ALPHA S I Z E ENTER
+        typeKeys(9, 13, 'S', 'I', 'Z', 'E', 13);           // Shift ENTER is ALPHA, then S I Z E ENTER
         shot("size");
         typeKeys('0', '4', '0', '0');                      // SIZE 0400
         shot("typed");

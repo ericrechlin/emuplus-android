@@ -37,6 +37,7 @@ static pthread_mutex_t dbg_lock = PTHREAD_MUTEX_INITIALIZER;
 typedef int BOOL,INT; typedef unsigned UINT,DWORD; typedef unsigned short WORD;
 typedef short SWORD; typedef unsigned char BYTE,*LPBYTE; typedef char *LPSTR;
 typedef void *HANDLE;
+typedef const char *LPCTSTR;
 #define JNIEXPORT
 #define JNICALL
 typedef int JNIEnv,jboolean,jint;
@@ -103,7 +104,7 @@ static DWORD SetFilePointer(HANDLE f,int n,void *h,int origin){
 static DWORD HpilVideoStateSize(void){return 100;}
 static DWORD HpilVideoSaveState(BYTE *p,DWORD n){memset(p,'x',n);return n;}
 static BOOL SetEndOfFile(HANDLE f){return !fail_truncate;}
-static void GetWindowPlacement(HANDLE w,WINDOWPLACEMENT *p){p->rcNormalPosition.left=p->rcNormalPosition.top=0;}
+static BOOL GetWindowPlacement(HANDLE w,WINDOWPLACEMENT *p){p->rcNormalPosition.left=p->rcNormalPosition.top=0;return 1;}
 static void AbortMessage(const char *s){}
 static void CrcRom(WORD *p){*p=0;}
 static int WideCharToMultiByte(int cp,int flags,const char *s,int n,char *out,int len,void *a,void *b){memcpy(out,s,n);return n;}

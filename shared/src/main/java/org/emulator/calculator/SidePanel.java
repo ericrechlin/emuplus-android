@@ -55,6 +55,8 @@ public final class SidePanel {
         @Override
         public void run() {
             if (!enabled || activity.isDestroyed()) return;
+            // not in the background: refresh() starts it again when the calculator comes back
+            if (!activity.getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return;
             update();
             split.postDelayed(this, POLL_MS);
         }
@@ -178,6 +180,10 @@ public final class SidePanel {
     public void refresh(boolean on, boolean onTheLeft) {
         setLeft(onTheLeft);
         if (on != enabled) setEnabled(on);
+        else if (enabled) {
+            split.removeCallbacks(poll);
+            poll.run();
+        }
     }
 
     /** The setting. */

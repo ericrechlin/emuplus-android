@@ -62,7 +62,7 @@ public class PrinterPaperView extends View {
     private final Runnable frame = new Runnable() {
         @Override
         public void run() {
-            if (!running) return;
+            if (!running || getWindowVisibility() != VISIBLE) return;
             step();
             postOnAnimationDelayed(this, 0);
         }
@@ -99,7 +99,18 @@ public class PrinterPaperView extends View {
         }
         row = -1;                                       // take all the paper again
         running = renderer != 0;
+        removeCallbacks(frame);
         if (running) post(frame);
+    }
+
+    // No frames while the app is in the background: the loop ran at the display's rate for as long as
+    // the printer was open, also when nobody could see it.
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        removeCallbacks(frame);
+        lastTick = 0;
+        if (running && visibility == VISIBLE) post(frame);
     }
 
     @Override

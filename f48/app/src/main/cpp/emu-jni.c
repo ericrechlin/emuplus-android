@@ -356,12 +356,19 @@ int readSerialPort(int serialPortId, LPBYTE buffer, int nNumberOfBytesToRead) {
 		if(mainActivityClass) {
 			jmethodID midStr = (*jniEnv)->GetMethodID(jniEnv, mainActivityClass, "readSerialPort", "(II)[B");
 			jbyteArray readBytes = (jbyteArray)(*jniEnv)->CallObjectMethod(jniEnv, mainActivity, midStr, serialPortId, nNumberOfBytesToRead);
-			nNumberOfReadBytes = (*jniEnv)->GetArrayLength(jniEnv, readBytes);
-			jbyte* elements = (*jniEnv)->GetByteArrayElements(jniEnv, readBytes, NULL);
-			if (elements) {
-				for(int i = 0; i < nNumberOfReadBytes; i++)
-					buffer[i] = elements[i];
-				(*jniEnv)->ReleaseByteArrayElements(jniEnv, readBytes, elements, JNI_ABORT);
+			if (readBytes) {
+				nNumberOfReadBytes = (*jniEnv)->GetArrayLength(jniEnv, readBytes);
+				if (nNumberOfReadBytes > nNumberOfBytesToRead) nNumberOfReadBytes = nNumberOfBytesToRead;
+				jbyte* elements = (*jniEnv)->GetByteArrayElements(jniEnv, readBytes, NULL);
+				if (elements) {
+					for(int i = 0; i < nNumberOfReadBytes; i++)
+						buffer[i] = elements[i];
+					(*jniEnv)->ReleaseByteArrayElements(jniEnv, readBytes, elements, JNI_ABORT);
+				} else
+					nNumberOfReadBytes = 0;
+				// The core's serial threads never return to Java, so nothing frees their local
+				// references: one array per call filled the table during a file transfer.
+				(*jniEnv)->DeleteLocalRef(jniEnv, readBytes);
 			}
 			(*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass);
 		}
@@ -383,6 +390,7 @@ int writeSerialPort(int serialPortId, LPBYTE buffer, int bufferSize) {
 				(*jniEnv)->SetByteArrayRegion(jniEnv, javaBuffer, 0, bufferSize, (jbyte *) buffer);
 			}
 			result = (*jniEnv)->CallIntMethod(jniEnv, mainActivity, midStr, serialPortId, javaBuffer);
+			if (javaBuffer) (*jniEnv)->DeleteLocalRef(jniEnv, javaBuffer);
 			(*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass);
 		}
 	}

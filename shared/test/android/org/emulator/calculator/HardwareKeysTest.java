@@ -163,7 +163,6 @@ public class HardwareKeysTest {
         await("the same as in the usual order", () -> picture().sameAs(typed));    // (the HP-71B's cursor blinks)
     }
 
-    /** Ten keys a second, each still down when the next one goes down. */
     /** The on-screen keyboard is asked after the calculator, so it can neither delay a key nor keep Esc. */
     @Test public void keysReachTheCalculatorBeforeTheOnScreenKeyboard() throws Exception {
         open();
@@ -186,6 +185,7 @@ public class HardwareKeysTest {
                 android.view.InputDevice.SOURCE_KEYBOARD);
     }
 
+    /** Ten keys a second, each still down when the next one goes down. */
     @Test public void fastTypingLosesNothing() throws Exception {
         open();
         Bitmap empty = TestDisplay.settled(this::lcd);

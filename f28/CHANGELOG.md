@@ -4,6 +4,7 @@ All notable changes to Emu28+ for Android. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+- **A connected keyboard types into the calculator** after a new or reopened Emu28+ appears: the menu button could keep the keys.
 - The calculator core and the Adaptive faceplates are those of Emu28+ 1.40.0.0 for Windows.
 - The photo faceplates for all four calculators come in one package, Emu+ Photo Faceplates.
 - The ROM notices say that the ROM images are copyright by HP and that HP has allowed their distribution for decades.

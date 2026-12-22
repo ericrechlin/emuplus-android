@@ -60,10 +60,14 @@ public class ModelListActivity extends Activity {
             Toast.makeText(this, e.toString(), Toast.LENGTH_LONG).show();
         }
         ListView list = new ListView(this);
-        // The window draws under the status and navigation bars: keep the list out from under them.
+        // The window draws under the status and navigation bars. The list begins below the clock, also when it is
+        // scrolled; at the bottom it goes on under the navigation bar, and its last line can be moved out from there.
+        android.widget.FrameLayout page = new android.widget.FrameLayout(this);
+        page.addView(list);
         list.setClipToPadding(false);
-        list.setOnApplyWindowInsetsListener((v, insets) -> {
-            v.setPadding(0, insets.getSystemWindowInsetTop(), 0, insets.getSystemWindowInsetBottom());
+        page.setOnApplyWindowInsetsListener((v, insets) -> {
+            page.setPadding(0, insets.getSystemWindowInsetTop(), 0, 0);
+            list.setPadding(0, 0, 0, insets.getSystemWindowInsetBottom());
             return insets;
         });
         list.setAdapter(new ArrayAdapter<Row>(this, android.R.layout.simple_list_item_1, rows) {
@@ -90,6 +94,6 @@ public class ModelListActivity extends Activity {
             startActivity(Models.openNew(this, row.model));
             finish();
         });
-        setContentView(list);
+        setContentView(page);
     }
 }

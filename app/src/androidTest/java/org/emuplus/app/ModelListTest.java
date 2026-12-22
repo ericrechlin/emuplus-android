@@ -85,4 +85,25 @@ public class ModelListTest {
             }
         }
     }
+
+    @Test public void aScrolledListStaysBelowTheClock() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        try (ActivityScenario<ModelListActivity> scenario = ActivityScenario.launch(new Intent(context, ModelListActivity.class))) {
+            android.os.SystemClock.sleep(1500);
+            scenario.onActivity(activity -> find(activity.getWindow().getDecorView()).setSelectionFromTop(5, -20));
+            android.os.SystemClock.sleep(1500);
+            scenario.onActivity(activity -> {
+                View decor = activity.getWindow().getDecorView();
+                int clock = decor.getRootWindowInsets().getSystemWindowInsetTop();
+                assertTrue("the phone shows a status bar", clock > 0);
+                ListView list = find(decor);
+                assertEquals("the list is scrolled", 5, list.getFirstVisiblePosition());
+                for (int i = 0; i < list.getChildCount(); i++) {
+                    android.graphics.Rect seen = new android.graphics.Rect();
+                    if (list.getChildAt(i).getGlobalVisibleRect(seen))
+                        assertTrue("row " + i + " is drawn from " + seen.top + ", the clock ends at " + clock, seen.top >= clock);
+                }
+            });
+        }
+    }
 }

@@ -77,7 +77,11 @@ public class Port2CardTest {
     private android.app.Activity activity;
 
     private void launch(boolean forget) throws Exception {
-        if (forget) EmuApplication.getSettings().putString("lastDocument", "");
+        if (forget) {
+            EmuApplication.getSettings().putString("lastDocument", "");
+            // nor the calculator another test left unsaved: it may be a model without card slots
+            UnsavedState.discard(instrumentation.getTargetContext());
+        }
         Intent launch = new Intent().setClassName(instrumentation.getTargetContext().getPackageName(), "org.emulator.forty.eight.MainActivity");
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         activity = instrumentation.startActivitySync(launch);

@@ -17,6 +17,12 @@ All notable changes to Emu28+ for Android. The format follows [Keep a Changelog]
 
 ### Fixed
 - **New in the list of calculators gives a new calculator** also when the Emu28+ was not running: it could open the last one instead.
+- New makes a new calculator also when you choose the model that is open.
+- The calculator in use, or the one you opened last, stays when Android builds the screen anew (dark theme, a keyboard, a new font size). Before, the file or the new calculator the app was started with could take its place.
+- The app no longer crashes when that happens with the printer screen open.
+- Reset to default settings holds: the old values came back with the next start.
+- Hardware keyboard: a key no longer stays down when Shift is let go before it.
+- Saving over a longer file (a program, an object, a macro) no longer leaves the end of the old file.
 - **A calculator you never saved is no longer lost** when Android closes the app in the background: it is there again, unsaved as before, the next time you start the app.
 - Everything outside the calculator's case is transparent on every faceplate: the rounded corners no longer show a black rectangle, and the app's light or dark theme shows through behind the case.
 - The side menu opens with a swipe from the left edge also when the drawer's own edge cannot be reached: in landscape (with a camera on the left), or with the side panel on the left. The strip is 32 dp wide plus the cutout.

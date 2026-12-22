@@ -13,6 +13,13 @@ All notable changes to Emu71+ for Android. The format follows
 - The ON legend has one style on every Adaptive faceplate: bold, and the same size relative to its key.
 
 ### Fixed
+- New makes a new calculator also when you choose the model that is open.
+- The calculator in use, or the one you opened last, stays when Android builds the screen anew (dark theme, a keyboard, a new font size). Before, the file or the new calculator the app was started with could take its place.
+- The app no longer crashes when that happens with the printer screen open.
+- Reset to default settings holds: the old values came back with the next start.
+- Hardware keyboard: a key no longer stays down when Shift is let go before it.
+- Saving over a longer file (a program, an object, a macro) no longer leaves the end of the old file.
+- A home-screen shortcut goes on with the calculator that was open last when it has that faceplate, instead of starting an empty one.
 - **A calculator you never saved is no longer lost** when Android closes the app in the background: it is there again, unsaved as before, the next time you start the app.
 - Everything outside the calculator's case is transparent on every faceplate: the rounded corners no longer show a black rectangle, and the app's light or dark theme shows through behind the case.
 - Closing the calculator and opening it again at once no longer crashes the app.

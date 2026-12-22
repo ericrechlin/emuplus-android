@@ -791,6 +791,57 @@ static BOOL RomCall(DWORD entry,DWORD *pdwR1,BOOL *pbCarry,DWORD *pdwCode,LPSTR 
 //#
 //################
 
+// The calculator as it is before a file is purged or made, to put it back
+// when that does not work out: the chipset with the built-in RAM, and behind
+// it the RAM of the modules, which is main memory as well when it is
+// configured so
+typedef struct
+{
+	CHIPSET sChipset;
+	BYTE    abyRam[1];						// the RAM modules, one after another
+} SNAPSHOT;
+
+static SNAPSHOT *TakeSnapshot(VOID)
+{
+	SNAPSHOT *pSnap;
+	PPORTDATA psData;
+	DWORD dwSize = 0;
+	UINT i;
+
+	for (i = 0; i < ARRAYSIZEOF(psExtPortData); ++i)
+		for (psData = psExtPortData[i]; psData != NULL; psData = psData->pNext)
+			if (psData->sInfo.nType == TYPE_RAM && psData->pbyData != NULL)
+				dwSize += psData->sInfo.dwSize;
+	if ((pSnap = (SNAPSHOT *) malloc(sizeof(*pSnap) + dwSize)) == NULL) return NULL;
+	pSnap->sChipset = Chipset;
+	dwSize = 0;
+	for (i = 0; i < ARRAYSIZEOF(psExtPortData); ++i)
+		for (psData = psExtPortData[i]; psData != NULL; psData = psData->pNext)
+			if (psData->sInfo.nType == TYPE_RAM && psData->pbyData != NULL)
+			{
+				CopyMemory(pSnap->abyRam + dwSize,psData->pbyData,psData->sInfo.dwSize);
+				dwSize += psData->sInfo.dwSize;
+			}
+	return pSnap;
+}
+
+static VOID PutBack(const SNAPSHOT *pSnap)
+{
+	PPORTDATA psData;
+	DWORD dwSize = 0;
+	UINT i;
+
+	Chipset = pSnap->sChipset;
+	for (i = 0; i < ARRAYSIZEOF(psExtPortData); ++i)
+		for (psData = psExtPortData[i]; psData != NULL; psData = psData->pNext)
+			if (psData->sInfo.nType == TYPE_RAM && psData->pbyData != NULL)
+			{
+				CopyMemory(psData->pbyData,pSnap->abyRam + dwSize,psData->sInfo.dwSize);
+				dwSize += psData->sInfo.dwSize;
+			}
+	return;
+}
+
 // The file as HP71FILE.H describes it, with its nibbles, goes into the main
 // memory. CREATF makes room for it as the operating system does for a COPY: it
 // moves what is in the way and keeps its pointers right. FALSE with szWhy: then
@@ -798,7 +849,7 @@ static BOOL RomCall(DWORD entry,DWORD *pdwR1,BOOL *pbCarry,DWORD *pdwCode,LPSTR 
 // *pdwStart: where the file is.
 static BOOL PutInMemory(const HP71FILE *pFile,BOOL *pbNoRoom,DWORD *pdwStart,LPSTR szWhy,UINT nWhy)
 {
-	CHIPSET *pBefore = (CHIPSET *) malloc(sizeof(*pBefore));
+	SNAPSHOT *pBefore = TakeSnapshot();
 	RAMFILE aRam[MAX_RAMFILES];
 	BYTE aHdr[HP71_HEADER], aDsp[N_DSPVARS];
 	DWORD dwStart, dwCode;
@@ -820,7 +871,6 @@ static BOOL PutInMemory(const HP71FILE *pFile,BOOL *pbNoRoom,DWORD *pdwStart,LPS
 		free(pBefore);
 		return FALSE;
 	}
-	*pBefore = Chipset;
 
 	// the header of 37 nibbles as a file has it in the RAM. CREATF stamps the
 	// time and the date and closes the chain: the name, the type, the flags and
@@ -873,7 +923,7 @@ static BOOL PutInMemory(const HP71FILE *pFile,BOOL *pbNoRoom,DWORD *pdwStart,LPS
 	bOK = TRUE;
 
 fail:
-	if (!bOK) Chipset = *pBefore;				// nothing changed
+	if (!bOK) PutBack(pBefore);					// nothing changed
 	free(pBefore);
 	return bOK;
 }
@@ -890,7 +940,7 @@ static UINT LoadBinary(HP71FILE *pFile,LPCSTR szBase)
 	CHAR szWhy[MAX_WHY], szAsk[512], szTrace[MAX_PATH + 128];
 	BYTE aId[2];
 	BOOL bNoRoom;
-	CHIPSET *pBefore = NULL;
+	SNAPSHOT *pBefore = NULL;
 	UINT i, nRam;
 	DWORD dwLen, dwStart;
 	int nId;
@@ -939,17 +989,16 @@ static UINT LoadBinary(HP71FILE *pFile,LPCSTR szBase)
 			bFault = TRUE;
 			return 0;
 		}
-		pBefore = (CHIPSET *) malloc(sizeof(*pBefore));
+		pBefore = TakeSnapshot();
 		if (pBefore == NULL)
 		{
 			Report("%s was not loaded: out of memory.\n",szBase);
 			bFault = TRUE;
 			return 0;
 		}
-		*pBefore = Chipset;
 		if (!PurgeRam(pFile->name,szWhy,sizeof(szWhy)))
 		{
-			Chipset = *pBefore;					// nothing changed
+			PutBack(pBefore);					// nothing changed
 			free(pBefore);
 			Report("%s was not loaded: %s.\n",szBase,szWhy);
 			bFault = TRUE;
@@ -958,7 +1007,7 @@ static UINT LoadBinary(HP71FILE *pFile,LPCSTR szBase)
 	}
 	if (!PutInMemory(pFile,&bNoRoom,&dwStart,szWhy,sizeof(szWhy)))
 	{
-		if (pBefore != NULL) Chipset = *pBefore;	// the old file is back
+		if (pBefore != NULL) PutBack(pBefore);		// the old file is back
 		free(pBefore);
 		if (bNoRoom && pFile->kind == HP71_LIF) return 2;	// the disk goes into a drive
 		Report("%s was not loaded: %s. Nothing was changed.\n",szBase,szWhy);
@@ -991,7 +1040,7 @@ static VOID LoadText(HP71FILE *pFile,LPCSTR szBase)
 	const RAMFILE *pThere = NULL;
 	const uint8_t *pLine;
 	CHAR szWhy[MAX_WHY], szAsk[512], szLine[HP71_LINE + 1], szTrace[MAX_PATH + 128];
-	CHIPSET *pBefore = NULL;
+	SNAPSHOT *pBefore = NULL;
 	BOOL bWhole = TRUE;
 	size_t k, n;
 	UINT i, nRam;
@@ -1025,7 +1074,7 @@ static VOID LoadText(HP71FILE *pFile,LPCSTR szBase)
 	{
 		// the old file goes first; should the calculator not make the new one,
 		// the RAM as it is now brings it back
-		pBefore = (CHIPSET *) malloc(sizeof(*pBefore));
+		pBefore = TakeSnapshot();
 		if (pBefore == NULL)
 		{
 			Report("%s was not loaded: out of memory.\n",szBase);
@@ -1033,16 +1082,15 @@ static VOID LoadText(HP71FILE *pFile,LPCSTR szBase)
 		}
 		else
 		{
-			*pBefore = Chipset;
 			if (!PurgeRam(pFile->name,szWhy,sizeof(szWhy)))
 			{
-				Chipset = *pBefore;				// nothing changed
+				PutBack(pBefore);				// nothing changed
 				Report("%s was not loaded: %s.\n",szBase,szWhy);
 				bWhole = FALSE;
 			}
 			else if (!EditFile(pFile->name,szWhy,sizeof(szWhy)))
 			{
-				Chipset = *pBefore;				// the old file is back
+				PutBack(pBefore);				// the old file is back
 				Report("%s was not loaded: %s. Nothing was changed.\n",szBase,szWhy);
 				bWhole = FALSE;
 			}

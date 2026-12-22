@@ -1627,7 +1627,3 @@ compact-group none
 
 compact 48 22 1440 1858
 compact-collapse y 264 170
-compact-move top-left-corner 48 22
-compact-move top-right-corner -48 22
-compact-move bottom-left-corner 48 -50
-compact-move bottom-right-corner -48 -50

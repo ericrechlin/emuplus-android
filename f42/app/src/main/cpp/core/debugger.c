@@ -3463,7 +3463,13 @@ static BOOL LoadMemData(LPCTSTR lpszFilename,DWORD dwStartAddr,UINT uBitMode)
 
 	if ((pbyData = (LPBYTE) malloc(dwFileSize)) != NULL)
 	{
-		ReadFile(hFile,pbyData,dwFileSize,&dwRead,NULL);
+		// data that was not read must not get into the calculator
+		if (!ReadFile(hFile,pbyData,dwFileSize,&dwRead,NULL) || dwRead != dwFileSize)
+		{
+			free(pbyData);
+			CloseHandle(hFile);
+			return FALSE;
+		}
 
 		if (uBitMode == 2)					// auto mode (0=8-bit, 1=4-bit, 2=auto)
 		{
@@ -3535,12 +3541,13 @@ static BOOL SaveMemData(LPCTSTR lpszFilename,DWORD dwStartAddr,DWORD dwEndAddr,U
 	HANDLE hFile;
 	DWORD  dwAddr,dwSend,dwWritten;
 	BYTE   byData[2];
+	BOOL   bSucc = TRUE;
 
 	hFile = CreateFile(lpszFilename, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)		// error, couldn't create a new file
 		return FALSE;
 
-	for (dwAddr = dwStartAddr; dwAddr <= dwEndAddr; dwAddr += 2)
+	for (dwAddr = dwStartAddr; bSucc && dwAddr <= dwEndAddr; dwAddr += 2)
 	{
 		_ASSERT(dwAddr <= 0xFFFFF);
 		Npeek(byData,dwAddr,2);				// read two nibble in map mode
@@ -3552,11 +3559,12 @@ static BOOL SaveMemData(LPCTSTR lpszFilename,DWORD dwStartAddr,DWORD dwEndAddr,U
 			dwSend = 1;						// send 1 byte
 		}
 
-		WriteFile(hFile,&byData,dwSend,&dwWritten,NULL);
+		bSucc = WriteFile(hFile,&byData,dwSend,&dwWritten,NULL) && dwWritten == dwSend;
 	}
 
-	CloseHandle(hFile);
-	return TRUE;
+	// a file that is not complete does not count as saved
+	if (!CloseHandle(hFile)) bSucc = FALSE;
+	return bSucc;
 }
 
 //

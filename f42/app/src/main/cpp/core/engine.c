@@ -530,7 +530,7 @@ loop:
 		if (nState != SM_RUN)
 		{
 			nState = SM_RUN;
-			fnMap(0x00,(1<<dwPageBits)-1);// update memory mapping
+			fnMap(0x00,(WORD) ((1<<dwPageBits)-1)); // update memory mapping
 			UpdateContrast();
 			// CPU speed depending on RATE content
 			dwCyclesRate = (nCurrentHardware != HDW_LEWIS)

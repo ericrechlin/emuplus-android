@@ -212,6 +212,13 @@ enum STG_ERRCODE SteganoDecodeDib(LPBYTE *ppbyData, DWORD *pdwDataSize, INT nOut
 	StegDataRead(&sBmpDim,pbyData,&lTargetPos,nBitPerByte,(LPBYTE) pdwDataSize,sizeof(*pdwDataSize),8,&wCrc);
 	_ASSERT((DWORD) lTargetPos == dwAllSize);
 
+	// the data cannot be longer than the bitmap that carries it, and a
+	// length near 4 GB must not wrap in the calculation that follows
+	if (*pdwDataSize > dwBmpSize)
+	{
+		return STG_ERR_DATALENGTH;			// illegal data length
+	}
+
 	// check for main data and crc inside BMP file
 	dwAllSize += CodingLength(*pdwDataSize,nBitPerByte)
 			  +  CodingLength(sizeof(WORD),nBitPerByte);

@@ -371,40 +371,13 @@ static LPCTSTR Operator(BYTE byCode)
 	return NULL;
 }
 
-// Parentheses in front of the next number: the nibbles 7 at dwPos, at most nMax. A number
-// whose exponent ends in 7 starts alike, so take the most that leave a number with an
-// operator behind it (nLeft: operators and parentheses still to come).
-static INT Parens(CONST CHAIN *pc,DWORD dwPos,DWORD dwEnd,INT nMax,INT nLeft)
-{
-	TCHAR cNum[40];
-	INT   k;
-
-	for (k = 0; k < nMax && Nib(dwPos + k) == 7; ++k) { }
-	for (; k > 0; --k)
-	{
-		DWORD dwNext = dwPos + k + NIBREAL;	// behind the number
-
-		if (pc->byKind == CHAIN_LENGTH && dwNext + pc->byPad > dwEnd) continue;
-		if (!RealAt(dwPos + k,FALSE,cNum,ARRAYSIZEOF(cNum))) continue;
-		if (pc->byPad != 0 && Nib(dwNext) != 0) continue;
-		if (nLeft > k)
-		{
-			BYTE byCode = Nib(dwNext + pc->byPad);
-
-			if (byCode != 8 && Operator(byCode) == NULL) continue;
-		}
-		break;
-	}
-	return k;
-}
-
 // Reads the chain of the model. FALSE: it cannot be read, show X at its usual place.
 static BOOL ReadChain(CONST CHAIN *pc,PENDING *pp)
 {
 	TCHAR cLast[40];
-	DWORD dwBase = ChainBase(pc),dwPos = dwBase,dwEnd;
-	INT   nOps,nNums,nUsed = 0,nRead = 0,nStep;
-	BOOL  bWantNum = TRUE;
+	DWORD dwElement[2 * CHAIN_MAX + 2];
+	DWORD dwBase = ChainBase(pc),dwPos,dwEnd;
+	INT   nOps,nNums,n = 0;
 
 	pp->dwX = 0;
 	pp->dwInput = 0;
@@ -412,52 +385,54 @@ static BOOL ReadChain(CONST CHAIN *pc,PENDING *pp)
 	pp->szPending[0] = 0;
 	cLast[0] = 0;
 	if (!CountChain(pc,dwBase,&nOps,&nNums)) return FALSE;
-	dwEnd = dwBase + nOps;					// CHAIN_LENGTH only
-	if (nNums < 0) nOps = nNums = CHAIN_MAX;
+	// where the chain ends; on the HP-22S nOps is its whole length
+	dwEnd = dwBase + nOps;
+	if (pc->byKind != CHAIN_LENGTH) dwEnd += nNums * (NIBREAL + pc->byPad);
+	dwPos = dwEnd;
 
-	for (nStep = 0; nStep < 2 * CHAIN_MAX; ++nStep)
+	// Read from the end, where nothing is in doubt: a number ends with its sign or the
+	// nibble behind it, 0 or 9, which no operator and no parenthesis is. (From the front
+	// a number whose exponent ends in 7 starts like a parenthesis.)
+	while (dwPos > dwBase)
 	{
-		if (pc->byKind == CHAIN_LENGTH && dwPos >= dwEnd) break;
-		if (bWantNum)
-		{
-			INT nMax = nOps - nUsed;
-			INT k;
+		BYTE byCode = Nib(dwPos - 1);
+		BOOL bNum = byCode == 0 || (byCode == 9 && pc->byPad == 0);
+		DWORD dwSize = bNum ? NIBREAL + pc->byPad : 1;
 
-			if (pc->byKind == CHAIN_LENGTH && nMax > (INT) (dwEnd - dwPos)) nMax = (INT) (dwEnd - dwPos);
-			if (nRead < nNums)
-				k = Parens(pc,dwPos,dwEnd,nMax,nOps - nUsed);
-			else							// no number follows: only parentheses
-				for (k = 0; k < nMax && Nib(dwPos + k) == 7; ++k) { }
-			for (; k > 0; --k,++dwPos,++nUsed) AddWord(pp,_T("("));
-			if (pc->byKind == CHAIN_LENGTH && dwPos >= dwEnd) break;
-			if (nRead >= nNums) break;
+		if (dwPos - dwBase < dwSize || n == (INT) ARRAYSIZEOF(dwElement)) return FALSE;
+		dwPos -= dwSize;
+		dwElement[n++] = dwPos;
+	}
+
+	while (n > 0)
+	{
+		BYTE byCode;
+
+		dwPos = dwElement[--n];
+		byCode = Nib(dwPos);
+		// one nibble, or a whole number: by the distance to the next element
+		if ((n > 0 ? dwElement[n - 1] : dwEnd) - dwPos > 1)
+		{
 			if (!RealAt(dwPos,FALSE,cLast,ARRAYSIZEOF(cLast))) return FALSE;
 			pp->dwX = dwPos;
 			pp->bEntry = TRUE;
-			dwPos += NIBREAL + pc->byPad;
-			++nRead;
-			bWantNum = FALSE;
+		}
+		else if (byCode == 7)
+		{
+			AddWord(pp,_T("("));
+		}
+		else if (byCode == 8)				// INPUT: a number set aside, no operation
+		{
+			pp->dwInput = pp->dwX;
 		}
 		else
 		{
-			BYTE byCode;
-			LPCTSTR sz;
+			LPCTSTR sz = Operator(byCode);
 
-			if (nUsed >= nOps) break;
-			byCode = Nib(dwPos++);
-			++nUsed;
-			if (byCode == 8 && nUsed == 1)	// INPUT: a number set aside, no operation
-			{
-				pp->dwInput = pp->dwX;
-			}
-			else
-			{
-				if ((sz = Operator(byCode)) == NULL) return FALSE;
-				AddWord(pp,cLast);
-				AddWord(pp,sz);
-				pp->bEntry = FALSE;			// X is (again) what waits
-			}
-			bWantNum = TRUE;
+			if (sz == NULL || pp->dwX == 0) return FALSE;
+			AddWord(pp,cLast);
+			AddWord(pp,sz);
+			pp->bEntry = FALSE;				// X is (again) what waits
 		}
 	}
 	return pp->dwX != 0;

@@ -485,5 +485,6 @@ static __inline LPTSTR DuplicateString(LPCTSTR szString)
 
 #define SCREENHEIGHT (cCurrentRomType=='Q' ? 80 : 64)   // CdB for HP: add apples display management
 #define SCREENHEIGHTREAL ((cCurrentRomType=='Q') ? (80-Chipset.d0size) : 64)
-#define MAINSCREENHEIGHT	(((Chipset.lcounter) == 0) ? SCREENHEIGHTREAL : SCREENHEIGHTREAL-64+((Chipset.lcounter)+1))
-#define MENUHEIGHT (Chipset.lcounter==0?0:64-(Chipset.lcounter+1))
+// a header may reach into the menu: then there are no main lines, and the menu has the lines the header leaves
+#define MAINSCREENHEIGHT	(((Chipset.lcounter) == 0) ? SCREENHEIGHTREAL : (SCREENHEIGHTREAL+(Chipset.lcounter)+1 > 64 ? SCREENHEIGHTREAL+(Chipset.lcounter)+1-64 : 0))
+#define MENUHEIGHT (SCREENHEIGHTREAL-MAINSCREENHEIGHT)

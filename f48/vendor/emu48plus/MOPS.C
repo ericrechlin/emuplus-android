@@ -389,8 +389,13 @@ VOID Map(BYTE a, BYTE b)					// maps 2KB pages with priority
 	// @todo cg, bug if display header area is mapped to addr 0
 	if (Chipset.d0address!=0)
 	{
-	  RMap[Chipset.d0address]=&(Chipset.d0memory[0]); RMap[Chipset.d0address+1]=&(Chipset.d0memory[2048*2]);
-	  WMap[Chipset.d0address]=&(Chipset.d0memory[0]); WMap[Chipset.d0address+1]=&(Chipset.d0memory[2048*2]);
+	  RMap[Chipset.d0address]=&(Chipset.d0memory[0]);
+	  WMap[Chipset.d0address]=&(Chipset.d0memory[0]);
+	  if (Chipset.d0address < 0xFF)			// the second page is inside the address space
+	  {
+	    RMap[Chipset.d0address+1]=&(Chipset.d0memory[2048*2]);
+	    WMap[Chipset.d0address+1]=&(Chipset.d0memory[2048*2]);
+	  }
 	}
 	return;
 }

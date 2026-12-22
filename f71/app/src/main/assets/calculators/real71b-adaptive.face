@@ -1768,17 +1768,6 @@ stretch-anchor none
 text 2173.09 979.00 24.65 orange center "CONT"
 text 208.31 1120.00 25.27 white center "ATTN"
 
-# Outside the rounded body: the transparent colour again
-compact-group top-left-corner
-path clear M 54 0 C 24.1812 0 0 24.1812 0 54 L 0 0
-compact-group top-right-corner
-path clear M 2337 0 C 2366.82 0 2391 24.1812 2391 54 L 2391 0
-compact-group bottom-left-corner
-path clear M 54 1219 C 24.1812 1219 0 1194.82 0 1165 L 0 1219
-compact-group bottom-right-corner
-path clear M 2337 1219 C 2366.82 1219 2391 1194.82 2391 1165 L 2391 1219
-compact-group none
-
 # Compact removes the separator and joins the display panel to the keyboard.
 compact 140 128 2110 1005
 compact-hide separator
@@ -1786,7 +1775,3 @@ compact-move lcd 0 15
 compact-move nameplate 0 15
 compact-move reader-foot 0 -40
 compact-collapse y 361 118
-compact-move top-left-corner 140 128
-compact-move top-right-corner -141 128
-compact-move bottom-left-corner 140 -86
-compact-move bottom-right-corner -141 -86

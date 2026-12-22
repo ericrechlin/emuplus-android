@@ -606,7 +606,7 @@ VOID WriteToMenuDisplay(LPBYTE a, DWORD d, UINT s)
 		{
 			x = 0;							// first coloumn
 			y++;							// next row
-			if (y == SCREENHEIGHTREAL) break;
+			if (y >= (UINT)SCREENHEIGHT) break;	// end of the LCD bitmap
 			// recalculate bitmap memory position of new line
 			p=(DWORD*)(pbyLcd+y*LCD_ROW);  // CdB for HP: add 64/80 ligne display for apples
 		} else p++;
@@ -834,7 +834,8 @@ VOID GetScaledDots(LPBYTE pbyDots,LPBYTE pbyAnn)
 
 		for (x = 0; x < 131; ++x)
 		{
-			pbyDots[x] = (BYTE) nShade[pbySrc[x] & 7];
+			// the header can begin right of the bitmap: no dots there
+			pbyDots[x] = nOffset + x < LCD_ROW ? (BYTE) nShade[pbySrc[x] & 7] : 0;
 		}
 		pbyDots += 131;
 	}

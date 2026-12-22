@@ -273,7 +273,9 @@ static __inline WORD class_doe(PHPILMEM pMem,WORD wFrame)
 
 						if (p->byPtSxx < pbyData[0])
 						{
-							wFrame = pbyData[++p->byPtSxx];
+							// the I/O processor has one page of RAM
+							++p->byPtSxx;
+							wFrame = p->byRAM[(BYTE) (p->byPtOff + p->byPtSxx)];
 						}
 						else				// end of multiple byte status
 						{

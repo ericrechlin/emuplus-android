@@ -264,34 +264,29 @@ HANDLE CreateFile(LPCTSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMode,
 		TCHAR szFileName[MAX_PATH];
 		AAsset *asset = NULL;
 		szFileName[0] = _T('\0');
-		if (_tcsncmp(lpFileName, assetsPrefix, assetsPrefixLength) == 0) {
-			// An absolute asset path ("assets/calculators/MATHROM.BIN", a bundled
-			// module ROM chosen in Port Settings) is never relative to the current
-			// asset folder; MapFile() always sets one before opening.
-			asset = AAssetManager_open(assetManager,
-			                           lpFileName + assetsPrefixLength * sizeof(TCHAR),
-			                           AASSET_MODE_STREAMING);
-		} else if (szCurrentAssetDirectory) {
+		// The path in the asset folders: an absolute one ("assets/calculators/MATHROM.BIN", a bundled
+		// module ROM chosen in Port Settings, or a faceplate file the core joined to its folder) is
+		// never relative to the current asset folder; MapFile() always sets one before opening.
+		LPCTSTR assetPath = lpFileName + assetsPrefixLength * sizeof(TCHAR);
+		if (_tcsncmp(lpFileName, assetsPrefix, assetsPrefixLength) != 0 && szCurrentAssetDirectory) {
 			if (_tcslen(szCurrentAssetDirectory) + _tcslen(lpFileName) >= MAX_PATH)
 				return (HANDLE) INVALID_HANDLE_VALUE;
 			_tcscpy(szFileName, szCurrentAssetDirectory);
 			_tcscat(szFileName, lpFileName);
-			asset = AAssetManager_open(assetManager, szFileName, AASSET_MODE_STREAMING);
+			assetPath = szFileName;
+		}
+		asset = AAssetManager_open(assetManager, assetPath, AASSET_MODE_STREAMING);
 #if COMMON_PHOTO_ASSET_MANAGER
-			if (!asset) {
+		if (!asset) {
+			// its folder of the one photo package (only the 71 reads it from here)
+			char photoName[MAX_PATH];
+			if (snprintf(photoName, sizeof(photoName), "f71/%s", assetPath) < (int) sizeof(photoName)) {
 				pthread_mutex_lock(&photoLock);
-				// its folder of the one photo package (only the 71 reads it from here)
-				char photoName[MAX_PATH];
-				if (photoManager && snprintf(photoName, sizeof(photoName), "f71/%s", szFileName) < (int) sizeof(photoName))
-					asset = AAssetManager_open(photoManager, photoName, AASSET_MODE_STREAMING);
+				if (photoManager) asset = AAssetManager_open(photoManager, photoName, AASSET_MODE_STREAMING);
 				pthread_mutex_unlock(&photoLock);
 			}
-#endif
-		} else {
-			asset = AAssetManager_open(assetManager,
-			                           lpFileName + assetsPrefixLength * sizeof(TCHAR),
-			                           AASSET_MODE_STREAMING);
 		}
+#endif
 		if (asset) {
 			HANDLE handle = malloc(sizeof(struct _HANDLE));
 			memset(handle, 0, sizeof(struct _HANDLE));

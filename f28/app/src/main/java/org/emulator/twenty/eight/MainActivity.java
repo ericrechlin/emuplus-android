@@ -292,16 +292,18 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         //android.os.Debug.waitForDebugger();
 
 
+        boolean restored = savedInstanceState != null;
         mainScreenContainer.post(() -> {
             if (isDestroyed() || isFinishing()) return;
-            openInitialDocument(savedInstanceState);
+            openInitialDocument(restored);
         });
     }
 
-    private void openInitialDocument(Bundle savedInstanceState) {
+    private void openInitialDocument(boolean restored) {
         String documentToOpenUrl = settings.getString("lastDocument", "");
         Uri documentToOpenUri;
-        Intent intent = getIntent();
+        // Not again when Android creates the activity anew: then the calculator that was open last comes back.
+        Intent intent = org.emulator.calculator.LaunchIntent.toCarryOut(getIntent(), restored);
         if(intent != null) {
             String action = intent.getAction();
             if(action != null) {
@@ -331,12 +333,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             } catch (Exception e) {
                 if(debug && e.getMessage() != null) Log.e(TAG, e.getMessage());
             }
-            if (savedInstanceState == null && intent != null
-                    && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0)
-                onNewIntent(intent);
-        } else if (savedInstanceState == null && intent != null
-                && "org.emuplus.action.NEW_FACE".equals(intent.getAction())
-                && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
+            if (intent != null) onNewIntent(intent);
+        } else if (intent != null && "org.emuplus.action.NEW_FACE".equals(intent.getAction())
                 && openFaceShortcut(intent, false)) {
             // New in the list of calculators: a new one, whatever was open last.
             return;

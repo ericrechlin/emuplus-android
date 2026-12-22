@@ -299,7 +299,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
         String documentToOpenUrl = settings.getString("lastDocument", "");
         Uri documentToOpenUri;
-        Intent intent = getIntent();
+        // Not again when Android creates the activity anew: then the calculator that was open last comes back.
+        Intent intent = org.emulator.calculator.LaunchIntent.toCarryOut(getIntent(), savedInstanceState != null);
         if(intent != null) {
             String action = intent.getAction();
             if(action != null) {
@@ -329,9 +330,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             } catch (Exception e) {
                 if(debug && e.getMessage() != null) Log.e(TAG, e.getMessage());
             }
-            if (savedInstanceState == null && intent != null
-                    && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0)
-                onNewIntent(intent);
+            if (intent != null) onNewIntent(intent);
         } else if (openFaceShortcut(intent, false)) {
             documentToOpenUrl = null;
         } else if(documentToOpenUrl != null && !documentToOpenUrl.isEmpty())

@@ -372,6 +372,31 @@ public class MainScreenView extends PanAndScaleView {
         return super.onTouchEvent(event);
     }
 
+    /**
+     * Android offers a key of a connected keyboard to the on-screen keyboard first. That one hands a press back
+     * late when it is just starting, after the next key ("21" for "12"), and it takes Esc for itself. The
+     * calculator needs none of its help for these keys, so they are taken before it sees them.
+     */
+    @Override
+    public boolean onKeyPreIme(int keyCode, KeyEvent event) {
+        int action = event.getAction();
+        if (!isForCalculator(keyCode, event) || (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP))
+            return super.onKeyPreIme(keyCode, event);
+        if (action == KeyEvent.ACTION_DOWN) onKeyDown(keyCode, event);
+        else onKeyUp(keyCode, event);
+        return true;
+    }
+
+    /** A key of a connected keyboard that is a calculator key, or a PC key of the Large Screen. */
+    private boolean isForCalculator(int keyCode, KeyEvent event) {
+        if (!nativeInputEnabled || event.isSystem()
+                || (event.getFlags() & (KeyEvent.FLAG_VIRTUAL_HARD_KEY | KeyEvent.FLAG_SOFT_KEYBOARD)) != 0
+                || (event.getSource() & InputDevice.SOURCE_KEYBOARD) != InputDevice.SOURCE_KEYBOARD
+                || (!event.isNumLockOn() && numpadKey.indexOf(keyCode) != -1)) return false;
+        return dosKeyboard() || keyboardKeys.isDown(keyCode)
+                || charmap.get((char) event.getUnicodeChar()) != null || vkmap.get(keyCode) != 0;
+    }
+
 	@Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         KeyboardKeys.Press press = keyboardKeys.wentDown(keyCode, event.getDownTime());

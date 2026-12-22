@@ -1930,6 +1930,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             orientCurrentFace();
             mainScreenView.setEnablePanAndScale(true);
             mainScreenView.setVisibility(View.VISIBLE);
+            // The calculator takes the keys of a connected keyboard from the start: without the focus they
+            // would go to the on-screen keyboard first, or to the menu button.
+            mainScreenView.post(mainScreenView::requestFocus);
             int background = mainScreenView.getBackgroundColor();
 	        double luminance = (0.2126 * (background >> 16 & 0xFF) + 0.7152 * (background >> 8 & 0xFF) + 0.0722 * (background & 0xFF)) / 256.0;
 	        imageButtonMenu.setColorFilter(luminance < 0.5 ? Color.argb(255, 255, 255, 255) : Color.argb(255, 0, 0, 0));

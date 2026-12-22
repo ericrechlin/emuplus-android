@@ -1684,6 +1684,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             mainScreenView.setEnablePanAndScale(true);
             mainScreenView.setVisibility(View.VISIBLE);
             colorMenuButton();
+            // The calculator takes the keys of a connected keyboard from the start: without the focus they
+            // would go to the on-screen keyboard first, or to the menu button.
+            mainScreenView.post(mainScreenView::requestFocus);
         } else {
             mainScreenView.setEnablePanAndScale(false);
             mainScreenView.setVisibility(View.GONE);

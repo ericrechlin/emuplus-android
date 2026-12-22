@@ -1,5 +1,6 @@
 package org.emulator.calculator;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -163,13 +164,39 @@ public class HardwareKeysTest {
     }
 
     /** Ten keys a second, each still down when the next one goes down. */
+    /** The on-screen keyboard is asked after the calculator, so it can neither delay a key nor keep Esc. */
+    @Test public void keysReachTheCalculatorBeforeTheOnScreenKeyboard() throws Exception {
+        open();
+        await("the calculator has the focus", () -> activity.getCurrentFocus() instanceof MainScreenView);
+        View view = ui(() -> activity.getCurrentFocus());
+        for (int code : new int[] {KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK}) {
+            boolean ours = code != KeyEvent.KEYCODE_BACK;
+            for (int action : new int[] {KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+                assertEquals("key " + code + " action " + action, ours, ui(() -> view.dispatchKeyEventPreIme(event(action, code, 0))));
+                SystemClock.sleep(200);
+            }
+        }
+        assertFalse("a key of the on-screen keyboard itself", ui(() -> view.dispatchKeyEventPreIme(
+                event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5, KeyEvent.FLAG_SOFT_KEYBOARD))));
+    }
+
+    private static KeyEvent event(int action, int code, int flags) {
+        long now = SystemClock.uptimeMillis();
+        return new KeyEvent(now, now, action, code, 0, 0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags,
+                android.view.InputDevice.SOURCE_KEYBOARD);
+    }
+
     @Test public void fastTypingLosesNothing() throws Exception {
         open();
+        Bitmap empty = TestDisplay.settled(this::lcd);
         int[] codes = new int[10];
         for (int i = 0; i < 10; i++) codes[i] = i == 9 ? KeyEvent.KEYCODE_0 : KeyEvent.KEYCODE_1 + i;
         type(codes);
-        Bitmap typed = lcd();
+        Bitmap typed = TestDisplay.settled(this::lcd);          // a busy device may still be at the last keys
+        TestDisplay.save(activity, "typed-slowly", typed);
+        assertFalse("typing shows on the display", typed.sameAs(empty));
         erase(10);
+        assertFalse("the display is erased", TestDisplay.settled(this::lcd).sameAs(typed));
 
         Handler handler = new Handler(Looper.getMainLooper());
         long start = SystemClock.uptimeMillis() + 300;
@@ -185,7 +212,12 @@ public class HardwareKeysTest {
         }
         long end = start + (codes.length - 1) * 100L + 130;
         SystemClock.sleep(end - SystemClock.uptimeMillis());
-        await("every digit, in order", () -> picture().sameAs(typed));
+        try {
+            await("every digit, in order", () -> picture().sameAs(typed));
+        } catch (AssertionError e) {
+            TestDisplay.save(activity, "typed-fast", lcd());
+            throw e;
+        }
         Log.i("HardwareKeysTest", "shown " + (SystemClock.uptimeMillis() - end) + " ms after the last key, events up to "
                 + late[0] + " ms late");
     }

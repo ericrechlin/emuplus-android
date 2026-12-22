@@ -4,6 +4,7 @@ All notable changes to Emu28+ for Android. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+- **Keys of a connected keyboard** go straight to the calculator, before the on-screen keyboard: while that one was starting, two keys could change places, and Esc did not reach the calculator.
 - **A new HP-28C could stay blank** on a busy phone: at its first start it waits for one value of its timer, and regular pauses of the phone hid it.
 - **"Open..." with a file of another calculator** (28, 42, 48 or 71) opens it in that calculator. A file that is no saved calculator, cannot be read or is damaged leaves the open calculator as it is; before, it was closed.
 - **A connected keyboard types into the calculator** after a new or reopened Emu28+ appears: the menu button could keep the keys.

@@ -450,7 +450,12 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_start(JNIEnv *env,
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
     szChosenCurrentKml[0] = '\0';
 
+    // The activity that had the engine before is let go: every start kept one more activity,
+    // with its views and pictures, alive for as long as the process lived. Its engine was
+    // stopped before this start, so no thread of it still calls into that activity.
+    jobject previousActivity = mainActivity;
     mainActivity = (*env)->NewGlobalRef(env, activity);
+    if (previousActivity) (*env)->DeleteGlobalRef(env, previousActivity);
 
     assetManager = AAssetManager_fromJava(env, assetMgr);
 

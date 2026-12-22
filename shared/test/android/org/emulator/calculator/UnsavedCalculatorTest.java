@@ -118,6 +118,7 @@ public class UnsavedCalculatorTest {
                 new java.io.File(instrumentation.getTargetContext().getFilesDir(), "earlier-state").getAbsolutePath());
         launch(kml);
         awaitCalculator(kml);
+        if (Family.is48()) press(117);     // F6 is OK: a new HP 39G shows "Memory Clear" and takes no digits before
         Bitmap empty = lcd();
         press('1', '2', '3', '4', '5');
         Bitmap typed = lcd();

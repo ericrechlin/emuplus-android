@@ -619,7 +619,26 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_keyUp(JNIEnv *env,
     if (AndroidReloadBusy()) return;
     keyUp(virtKey);
 }
-
+// Has the ROM taken the keyboard as it is now? Its key scan, KEYSCN, stores the keys it found at KEYSAV. A read
+// of a key's row alone does not say so: the ROM's debounce wait reads the rows too, and stores nothing.
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_keyboardTaken(JNIEnv *env, jobject thisz) {
+    if (AndroidReloadBusy() || nState != SM_RUN || !bDocumentAvail || !KeyscnRom()) return JNI_TRUE;
+    for (UINT col = 0; col < 14; ++col) {
+        BYTE saved, down = 0;
+        for (UINT row = 0; row < 4; ++row)
+            if (Chipset.Keyboard_Row[row] & (1u << col)) down |= (BYTE) (1u << row);
+        Npeek(&saved, 0x2f46f - col, 1);
+        if ((saved & 0xF) != down) return JNI_FALSE;
+    }
+    return JNI_TRUE;
+}
+// Is the ROM on its way to take the keyboard? It is then in the wait for a steady keyboard before KEYSCN (from
+// 00CF7) or in KEYSCN itself (to 010FE), which on a slow device can last long.
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_keyboardScanning(JNIEnv *env, jobject thisz) {
+    if (AndroidReloadBusy() || nState != SM_RUN || !bDocumentAvail || Chipset.Shutdn) return JNI_FALSE;
+    DWORD pc = Chipset.pc;
+    return pc >= 0x00CF7 && pc < 0x010FE && KeyscnRom() ? JNI_TRUE : JNI_FALSE;
+}
 
 
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_isDocumentAvailable(JNIEnv *env, jobject thisz) {

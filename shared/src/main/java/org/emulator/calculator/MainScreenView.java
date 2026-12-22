@@ -130,10 +130,11 @@ public class MainScreenView extends PanAndScaleView {
     private final KeyboardKeys keyboardKeys = new KeyboardKeys();
     private boolean nativeInputEnabled = true;
     private final android.os.Handler inputHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-    private final UiInputQueue imeInput = new UiInputQueue(action -> inputHandler.post(action));
+    private final KeyInputQueue keyInput = new KeyInputQueue(inputHandler::postDelayed,
+            android.os.SystemClock::uptimeMillis, NativeLib::keyboardTaken, NativeLib::keyboardScanning);
 
     public void releaseHeldInput() {
-        imeInput.cancel();
+        keyInput.cancel();
         if (nativeInputEnabled && NativeLib.isDocumentAvailable()) {
             for (int key : heldWindowsKeys) NativeLib.keyUp(key);
             NativeLib.buttonUp(0, 0); // core releases all held calculator buttons
@@ -387,9 +388,16 @@ public class MainScreenView extends PanAndScaleView {
             if(debug) Log.d(TAG, String.format("onKeyDown keyCode: 0x%x (%d), unicodeChar: '%c' 0x%x (%d) -> windowsKeycode: 0x%x (%d)",
                     keyCode, keyCode, pressedKey, (int)pressedKey, (int)pressedKey, windowsKeycode, windowsKeycode));
             if (windowsKeycode != null && windowsKeycode != 0) {
-                heldWindowsKeys.add(windowsKeycode);
-                NativeLib.keyDown(windowsKeycode);
-                if (Family.is71()) return true; // consumed; do not also invoke the View/IME default action
+                final int key = windowsKeycode;
+                if (Family.is71()) {
+                    keyInput.press(() -> {
+                        heldWindowsKeys.add(key);
+                        NativeLib.keyDown(key);
+                    });
+                    return true; // consumed; do not also invoke the View/IME default action
+                }
+                heldWindowsKeys.add(key);
+                NativeLib.keyDown(key);
             } else if(debug) Log.e(TAG, String.format("Unknown keyCode: %d", keyCode));
             if(keyCode == KeyEvent.KEYCODE_ESCAPE /*KEYCODE_BACK*/ || keyCode == KeyEvent.KEYCODE_TAB)
                 return true;
@@ -415,9 +423,16 @@ public class MainScreenView extends PanAndScaleView {
             if(debug) Log.d(TAG, String.format("onKeyUp keyCode: 0x%x (%d), unicodeChar: '%c' 0x%x (%d) -> windowsKeycode: 0x%x (%d)",
                     keyCode, keyCode, pressedKey, (int)pressedKey, (int)pressedKey, windowsKeycode, windowsKeycode));
             if (windowsKeycode != null && windowsKeycode != 0) {
-                heldWindowsKeys.remove(windowsKeycode);
-                NativeLib.keyUp(windowsKeycode);
-                if (Family.is71()) return true;
+                final int key = windowsKeycode;
+                if (Family.is71()) {
+                    keyInput.release(() -> {
+                        heldWindowsKeys.remove(key);
+                        NativeLib.keyUp(key);
+                    });
+                    return true;
+                }
+                heldWindowsKeys.remove(key);
+                NativeLib.keyUp(key);
             } else if(debug) Log.e(TAG, String.format("Unknown keyCode: %d", keyCode));
             if(keyCode == KeyEvent.KEYCODE_ESCAPE /*KEYCODE_BACK*/ || keyCode == KeyEvent.KEYCODE_TAB)
                 return true;
@@ -484,9 +499,9 @@ public class MainScreenView extends PanAndScaleView {
     }
 
     private void queueKeyTap(int vk, boolean shift) {
-        imeInput.add(() -> {
+        keyInput.text(() -> {
             if (!NativeLib.keyTap(vk, shift)) {
-                imeInput.cancel();
+                keyInput.cancelText();
                 android.widget.Toast.makeText(getContext(),
                         Utils.resId(getContext(), "string", "message_input_not_accepted"),
                         android.widget.Toast.LENGTH_SHORT).show();

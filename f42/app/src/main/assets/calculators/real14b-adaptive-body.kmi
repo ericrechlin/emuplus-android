@@ -45,7 +45,7 @@ End
 
 Button 14
 	Type 0
-	OutIn 2 64
+	OutIn 5 16
 End
 
 Button 15
@@ -208,4 +208,4 @@ Button 75
 	OutIn 3 64
 End
 
-Include "keyb32s.kmi"
+Include "keyb14b.kmi"

@@ -11,8 +11,7 @@ FONT = re.compile(r'^font\s+\w+\s+"([^"]+)"', re.M)
 VARIANTS = {'49g': 'rom-1196.49g', '48gii': 'rom-215.49g', '49gp': 'rom-215.49g', '50g': 'rom-210.49g'}
 
 
-def catalog(module):
-    assets = ROOT / module / 'src/main/assets'
+def catalog(assets):
     files = assets / 'calculators'
     rows = []
     for kml in sorted(files.glob('*.kml')):
@@ -52,8 +51,10 @@ if __name__ == '__main__':
     args = parser.parse_args()
     stale = []
     firmware = set()
-    for module, expected in (('app', 48),):
-        path, content = catalog(module)
+    # the app's own faceplates, and ours in the one Photo Faceplates package of Emu+
+    for module, assets, expected in (('app', ROOT / 'app/src/main/assets', 48),
+                                     ('photos', ROOT.parent / 'photos/src/main/assets/f48', 13)):
+        path, content = catalog(assets)
         if args.check:
             if path.read_text() != content:
                 stale.append(path)
@@ -71,7 +72,7 @@ if __name__ == '__main__':
         else:
             path.write_text(content)
     if stale:
-        raise SystemExit('Out of date; run tools/skin_catalog.py: ' + ', '.join(str(p.relative_to(ROOT)) for p in stale))
+        raise SystemExit('Out of date; run tools/skin_catalog.py: ' + ', '.join(str(p.relative_to(ROOT.parent)) for p in stale))
     if args.check:
         if len(firmware) != 7:
             raise SystemExit(f'Expected 7 firmware images, found {len(firmware)}')

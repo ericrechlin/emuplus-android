@@ -55,10 +55,10 @@ background clear
 rect 0 0 1536 1930 radius 16 fill rim_top texture grain 22 6 5917 adaptive
 rect 6 4 1524 1922 radius 13 gradient #332d26 #484648 horizontal texture grain 22 6 5917 adaptive
 rect 26 5 1484 1918 radius 8 fill #211d1b texture grain 22 6 5917 adaptive
-rect 34 8 1468 415 gradient #c5ae92 #d7c3a6 horizontal texture brushed 0 6 1 4202
-rect 34 18 1468 405 fill #e5d5c2 texture brushed 0 6 1 4202
-rect 92 24 1353 233 radius 14 fill #b5a48d texture brushed 0 6 1 4202
-rect 97 26 1344 227 radius 13 gradient #c5ae92 #d7c3a6 horizontal texture brushed 0 6 1 4202
+rect 34 8 1468 415 gradient #c5ae92 #d7c3a6 horizontal texture brushed 0 6 1 4202 phase item
+rect 34 18 1468 405 fill #e5d5c2 texture brushed 0 6 1 4202 phase item
+rect 92 24 1353 233 radius 14 fill #b5a48d texture brushed 0 6 1 4202 phase item
+rect 97 26 1344 227 radius 13 gradient #c5ae92 #d7c3a6 horizontal texture brushed 0 6 1 4202 phase item
 rect 150 46 1238 194 radius 13 gradient #60605b #8b8a80 horizontal
 rect 150 46 1238 29 radius 13 gradient #0b0908 #0b090800 vertical
 
@@ -188,8 +188,8 @@ stretch-anchor none
 stretch-anchor 761 328.5
 text 679.40 328.50 58.17 plate_text center bold uniform 678.5 328.5 "71B"
 stretch-anchor none
-rect 774 272 564 114 radius 11 fill #645950 texture brushed 0 6 1 4202
-rect 780 276 552 106 radius 8 fill #e5d5c2 texture brushed 0 6 1 4202
+rect 774 272 564 114 radius 11 fill #645950 texture brushed 0 6 1 4202 phase item
+rect 780 276 552 106 radius 8 fill #e5d5c2 texture brushed 0 6 1 4202 phase item
 compact-group none
 rect 34 403 1468 22 gradient #423d3c #12100e vertical
 rect 34 425 1468 1473 fill #e9e1db
@@ -1614,5 +1614,20 @@ when key 414 1 text 1336.00 1770.38 58.41 wide_ink center ""
 stretch-anchor none
 text 1335.59 1716.00 24.65 orange center "CONT"
 
+# Outside the rounded body: the transparent colour again
+compact-group top-left-corner
+path clear M 44 0 C 19.7032 0 0 19.7032 0 44 L 0 0
+compact-group top-right-corner
+path clear M 1492 0 C 1516.3 0 1536 19.7032 1536 44 L 1536 0
+compact-group bottom-left-corner
+path clear M 44 1930 C 19.7032 1930 0 1910.3 0 1886 L 0 1930
+compact-group bottom-right-corner
+path clear M 1492 1930 C 1516.3 1930 1536 1910.3 1536 1886 L 1536 1930
+compact-group none
+
 compact 48 22 1440 1858
 compact-collapse y 264 170
+compact-move top-left-corner 48 22
+compact-move top-right-corner -48 22
+compact-move bottom-left-corner 48 -50
+compact-move bottom-right-corner -48 -50

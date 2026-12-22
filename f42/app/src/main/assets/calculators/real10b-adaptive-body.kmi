@@ -194,4 +194,4 @@ Button 75
 	OutIn 0 1
 End
 
-Include "keyb10b.kmi"
+Include "keyb10b-single-shift.kmi"

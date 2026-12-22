@@ -26,6 +26,8 @@ step 'cores: every vendored tree is the pinned commit plus our patches'
 python3 tools/cores.py verify --offline
 if [ -n "${EMU28PLUS_REPO-}${EMU42PLUS_REPO-}${EMU48PLUS_REPO-}${EMU71PLUS_REPO-}" ]; then
     python3 tools/cores.py verify --upstream
+    step 'faceplates and key maps: the files of the same commits'
+    python3 tools/skins.py verify
 fi
 
 step 'About screen: the component versions match the cores'
@@ -72,8 +74,9 @@ lock ./gradlew --max-workers="${HPSLOT_J:-2}" :shared:testReleaseUnitTest \
 [ "$mode" = --full ] || { printf '\nAll checks passed.\n'; exit 0; }
 
 step 'release build and 16 KB pages'
-lock ./gradlew --no-build-cache --max-workers="${HPSLOT_J:-2}" :app:assembleRelease
+lock ./gradlew --no-build-cache --max-workers="${HPSLOT_J:-2}" :app:assembleRelease :photos:assembleRelease
 shared/tools/check-16k-pages app/build/outputs/apk/release/*.apk
 step 'no build or home folder inside the APK'
 python3 -I tools/check-apk-paths app/build/outputs/apk/release/app-release.apk
+python3 -I tools/check-apk-paths photos/build/outputs/apk/release/photos-release.apk
 printf '\nAll checks passed.\n'

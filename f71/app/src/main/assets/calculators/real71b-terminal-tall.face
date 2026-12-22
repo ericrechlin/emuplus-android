@@ -67,8 +67,8 @@ rect 90 0 9 3697 fill #251e19 texture grain 22 6 5917 adaptive
 rect 96 0 16 3697 fill #3e3a37 texture grain 22 6 5917 adaptive
 rect 108 0 8 304 gradient #6e655a #554e46 vertical texture grain 22 6 5917 adaptive
 rect 108 300 6 2627 gradient #3c342c #2a231f vertical texture grain 22 6 5917 adaptive
-rect 2274 0 6 2925 fill #eee1d0 texture brushed 0 6 1 4202
-rect 2280 0 6 2925 fill #967f70 texture brushed 0 6 1 4202
+rect 2274 0 6 2925 fill #eee1d0 texture brushed 0 6 1 4202 phase item
+rect 2280 0 6 2925 fill #967f70 texture brushed 0 6 1 4202 phase item
 rect 2286 0 6 2925 fill #1e1811 texture grain 22 6 5917 adaptive
 rect 2292 0 6 2925 fill #383634 texture grain 22 6 5917 adaptive
 rect 2296 0 8 2925 fill #424043 texture grain 22 6 5917 adaptive
@@ -86,9 +86,9 @@ rect 2286 2925 6 772 fill #090503 texture grain 22 6 5917 adaptive
 rect 2292 2925 4 772 fill #0d0b06 texture grain 22 6 5917 adaptive
 
 # The champagne surround, and the screen where the LCD and the nameplate were
-rect 113 0 2165 52 gradient #c5ae92 #d7c3a6 horizontal texture brushed 0 6 1 4202
-rect 113 48 2165 2880 fill #e5d5c2 texture brushed 0 6 1 4202
-rect 138 90 2104 2817 radius 19 fill #aa967c texture brushed 0 6 1 4202
+rect 113 0 2165 52 gradient #c5ae92 #d7c3a6 horizontal texture brushed 0 6 1 4202 phase item
+rect 113 48 2165 2880 fill #e5d5c2 texture brushed 0 6 1 4202 phase item
+rect 138 90 2104 2817 radius 19 fill #aa967c texture brushed 0 6 1 4202 phase item
 rect 144 96 2092 2805 radius 13 fill #61584c
 rect 194 104 1992 2535 radius 8 fill #231f1a
 rect 200 2690 1980 160 fill #d9c8b1

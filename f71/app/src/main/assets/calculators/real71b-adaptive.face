@@ -67,8 +67,8 @@ rect 90 0 6 1219 fill #251e19 texture grain 22 6 5917 adaptive
 rect 96 0 12 1219 fill #3e3a37 texture grain 22 6 5917 adaptive
 rect 108 0 6 300 gradient #6e655a #554e46 vertical texture grain 22 6 5917 adaptive
 rect 108 300 6 149 gradient #3c342c #2a231f vertical texture grain 22 6 5917 adaptive
-rect 2274 0 6 447 fill #eee1d0 texture brushed 0 6 1 4202
-rect 2280 0 6 447 fill #967f70 texture brushed 0 6 1 4202
+rect 2274 0 6 447 fill #eee1d0 texture brushed 0 6 1 4202 phase item
+rect 2280 0 6 447 fill #967f70 texture brushed 0 6 1 4202 phase item
 rect 2286 0 6 447 fill #1e1811 texture grain 22 6 5917 adaptive
 rect 2292 0 6 447 fill #383634 texture grain 22 6 5917 adaptive
 rect 2296 0 8 447 fill #424043 texture grain 22 6 5917 adaptive
@@ -86,11 +86,11 @@ rect 2286 447 6 772 fill #090503 texture grain 22 6 5917 adaptive
 rect 2292 447 4 772 fill #0d0b06 texture grain 22 6 5917 adaptive
 
 # The champagne surround and the glass inside its window
-rect 113 0 2165 48 gradient #c5ae92 #d7c3a6 horizontal texture brushed 0 6 1 4202
-rect 113 48 2165 399 fill #e5d5c2 texture brushed 0 6 1 4202
+rect 113 0 2165 48 gradient #c5ae92 #d7c3a6 horizontal texture brushed 0 6 1 4202 phase item
+rect 113 48 2165 399 fill #e5d5c2 texture brushed 0 6 1 4202 phase item
 compact-group lcd
-rect 244 116 1353 233 radius 14 fill #b5a48d texture brushed 0 6 1 4202
-rect 249 118 1344 227 radius 13 gradient #c5ae92 #d7c3a6 horizontal texture brushed 0 6 1 4202
+rect 244 116 1353 233 radius 14 fill #b5a48d texture brushed 0 6 1 4202 phase item
+rect 249 118 1344 227 radius 13 gradient #c5ae92 #d7c3a6 horizontal texture brushed 0 6 1 4202 phase item
 rect 302 138 1238 194 radius 13 gradient #60605b #8b8a80 horizontal
 rect 302 138 1238 29 radius 13 gradient #0b0908 #0b090800 vertical
 
@@ -102,17 +102,17 @@ compact-group reader-foot
 rect 1656 308 572 76 fill #211d1b
 rect 1656 370 572 28 radius 14 fill #211d1b
 compact-group nameplate
-rect 1660 238 564 22 radius 11 fill #645950 texture brushed 0 6 1 4202
-rect 1660 249 564 59 fill #645950 texture brushed 0 6 1 4202
+rect 1660 238 564 22 radius 11 fill #645950 texture brushed 0 6 1 4202 phase item
+rect 1660 249 564 59 fill #645950 texture brushed 0 6 1 4202 phase item
 compact-group reader-foot
-rect 1660 308 564 75 fill #645950 texture brushed 0 6 1 4202
-rect 1660 372 564 22 radius 11 fill #645950 texture brushed 0 6 1 4202
+rect 1660 308 564 75 fill #645950 texture brushed 0 6 1 4202 phase item
+rect 1660 372 564 22 radius 11 fill #645950 texture brushed 0 6 1 4202 phase item
 compact-group nameplate
-rect 1666 244 552 16 radius 8 fill #e5d5c2 texture brushed 0 6 1 4202
-rect 1666 252 552 56 fill #e5d5c2 texture brushed 0 6 1 4202
+rect 1666 244 552 16 radius 8 fill #e5d5c2 texture brushed 0 6 1 4202 phase item
+rect 1666 252 552 56 fill #e5d5c2 texture brushed 0 6 1 4202 phase item
 compact-group reader-foot
-rect 1666 308 552 72 fill #e5d5c2 texture brushed 0 6 1 4202
-rect 1666 372 552 16 radius 8 fill #e5d5c2 texture brushed 0 6 1 4202
+rect 1666 308 552 72 fill #e5d5c2 texture brushed 0 6 1 4202 phase item
+rect 1666 372 552 16 radius 8 fill #e5d5c2 texture brushed 0 6 1 4202 phase item
 compact-group nameplate
 rect 1660 120 564 114 radius 11 fill #625a55
 rect 1665 126 554 102 radius 8 gradient #4c4949 #373334 vertical
@@ -156,12 +156,6 @@ rect 0 1205 1500 10 gradient #6a6866 #4f4e4d horizontal texture grain 22 6 5917 
 rect 1500 1205 891 10 gradient #4f4e4d #6e6c6e horizontal texture grain 22 6 5917 adaptive
 rect 0 1205 2391 7 gradient #00000030 #00000000 vertical texture grain 22 6 5917 adaptive
 rect 0 1215 2391 4 fill #2e2a26 texture grain 22 6 5917 adaptive
-
-# Outside the rounded body: the transparent colour again
-path clear M 15.00 0.00 L 12.07 0.29 L 9.26 1.14 L 6.67 2.53 L 4.39 4.39 L 2.53 6.67 L 1.14 9.26 L 0.29 12.07 L 0.00 15.00
-path clear M 2376.00 0.00 L 2378.93 0.29 L 2381.74 1.14 L 2384.33 2.53 L 2386.61 4.39 L 2388.47 6.67 L 2389.86 9.26 L 2390.71 12.07 L 2391.00 15.00
-path clear M 15.00 1219.00 L 12.07 1218.71 L 9.26 1217.86 L 6.67 1216.47 L 4.39 1214.61 L 2.53 1212.33 L 1.14 1209.74 L 0.29 1206.93 L 0.00 1204.00
-path clear M 2376.00 1219.00 L 2378.93 1218.71 L 2381.74 1217.86 L 2384.33 1216.47 L 2386.61 1214.61 L 2388.47 1212.33 L 2389.86 1209.74 L 2390.71 1206.93 L 2391.00 1204.00
 
 # The display: 132 x 8 dots in the glass, as the Lcd block of the KML has them
 compact-group lcd
@@ -1397,63 +1391,63 @@ stretch-anchor none
 text 2173.34 820.00 26.85 orange center "LOG"
 
 # key 401: ON, OFF above it
-key 401 158 1003 99 83 cover 138 968 139 142 travel -5
-rect 151 996 113 97 radius 15 fill well
-when key 401 0 rect 158 1003 99 83 radius 8 fill cap
-when key 401 0 rect 159 1005 97 6 radius 6 fill cap_hi
-when key 401 0 rect 159 1005 3 79 radius 2 fill cap_side
-when key 401 0 rect 253 1005 3 79 radius 2 fill cap_right
+key 401 156 1003 99 83 cover 136 968 139 142 travel -5
+rect 149 996 113 97 radius 15 fill well
+when key 401 0 rect 156 1003 99 83 radius 8 fill cap
+when key 401 0 rect 157 1005 97 6 radius 6 fill cap_hi
+when key 401 0 rect 157 1005 3 79 radius 2 fill cap_side
+when key 401 0 rect 251 1005 3 79 radius 2 fill cap_right
 # artwork primary
-stretch-anchor 207.5 1044.5
-when key 401 0 text 207.870 1045.500 31.978 white center bold yscale 1.15 "ON"
+stretch-anchor 205.5 1044.5
+when key 401 0 text 205.870 1045.500 31.978 white center bold yscale 1.15 "ON"
 stretch-anchor none
-when key 401 1 rect 158 1003 99 83 radius 8 fill cap
-when key 401 1 rect 159 1005 97 6 radius 6 fill cap_hi
-when key 401 1 rect 159 1005 3 79 radius 2 fill cap_side
-when key 401 1 rect 253 1005 3 79 radius 2 fill cap_right
+when key 401 1 rect 156 1003 99 83 radius 8 fill cap
+when key 401 1 rect 157 1005 97 6 radius 6 fill cap_hi
+when key 401 1 rect 157 1005 3 79 radius 2 fill cap_side
+when key 401 1 rect 251 1005 3 79 radius 2 fill cap_right
 # artwork primary
-stretch-anchor 207.5 1044.5
-when key 401 1 text 207.870 1045.500 31.978 white center bold yscale 1.15 "ON"
+stretch-anchor 205.5 1044.5
+when key 401 1 text 205.870 1045.500 31.978 white center bold yscale 1.15 "ON"
 stretch-anchor none
-text 207.41 979.00 24.49 orange center "OFF"
+text 205.41 979.00 24.49 orange center "OFF"
 
 # key 402: f
-key 402 300 1003 99 83 cover 280 968 139 142 travel -5
-rect 293 996 113 97 radius 15 fill well
-when key 402 0 rect 300 1003 99 83 radius 8 fill okey
-when key 402 0 rect 301 1005 97 6 radius 6 fill #efb461
-when key 402 0 rect 301 1005 3 79 radius 2 fill #9a5d28
-when key 402 0 rect 395 1005 3 79 radius 2 fill #e5a655
-when key 402 0 rect 301 1054 97 32 radius 6 fill #c68038
-when key 402 0 path oink M 354.90 1029.74 L 351.37 1029.74 L 351.37 1046.50 L 346.93 1046.50 L 346.93 1029.74 L 344.10 1029.74 L 344.10 1026.14 L 346.93 1026.14 L 346.93 1023.42 Q 346.93 1021.11 348.40 1019.80 Q 349.87 1018.50 352.44 1018.50 Q 352.99 1018.50 353.41 1018.54 Q 353.84 1018.57 354.90 1018.79 L 354.90 1022.36
-path+ Q 353.76 1022.28 353.56 1022.28 Q 353.36 1022.28 353.17 1022.28 Q 351.37 1022.28 351.37 1023.68 L 351.37 1026.14 L 354.90 1026.14
-when key 402 1 rect 300 1003 99 83 radius 8 fill okey
-when key 402 1 rect 301 1005 97 6 radius 6 fill #efb461
-when key 402 1 rect 301 1005 3 79 radius 2 fill #9a5d28
-when key 402 1 rect 395 1005 3 79 radius 2 fill #e5a655
-when key 402 1 rect 301 1054 97 32 radius 6 fill #c68038
-when key 402 1 path oink M 354.90 1029.74 L 351.37 1029.74 L 351.37 1046.50 L 346.93 1046.50 L 346.93 1029.74 L 344.10 1029.74 L 344.10 1026.14 L 346.93 1026.14 L 346.93 1023.42 Q 346.93 1021.11 348.40 1019.80 Q 349.87 1018.50 352.44 1018.50 Q 352.99 1018.50 353.41 1018.54 Q 353.84 1018.57 354.90 1018.79 L 354.90 1022.36
-path+ Q 353.76 1022.28 353.56 1022.28 Q 353.36 1022.28 353.17 1022.28 Q 351.37 1022.28 351.37 1023.68 L 351.37 1026.14 L 354.90 1026.14
+key 402 298 1003 99 83 cover 278 968 139 142 travel -5
+rect 291 996 113 97 radius 15 fill well
+when key 402 0 rect 298 1003 99 83 radius 8 fill okey
+when key 402 0 rect 299 1005 97 6 radius 6 fill #efb461
+when key 402 0 rect 299 1005 3 79 radius 2 fill #9a5d28
+when key 402 0 rect 393 1005 3 79 radius 2 fill #e5a655
+when key 402 0 rect 299 1054 97 32 radius 6 fill #c68038
+when key 402 0 path oink M 352.90 1029.74 L 349.37 1029.74 L 349.37 1046.50 L 344.93 1046.50 L 344.93 1029.74 L 342.10 1029.74 L 342.10 1026.14 L 344.93 1026.14 L 344.93 1023.42 Q 344.93 1021.11 346.40 1019.80 Q 347.87 1018.50 350.44 1018.50 Q 350.99 1018.50 351.41 1018.54 Q 351.84 1018.57 352.90 1018.79 L 352.90 1022.36
+path+ Q 351.76 1022.28 351.56 1022.28 Q 351.36 1022.28 351.17 1022.28 Q 349.37 1022.28 349.37 1023.68 L 349.37 1026.14 L 352.90 1026.14
+when key 402 1 rect 298 1003 99 83 radius 8 fill okey
+when key 402 1 rect 299 1005 97 6 radius 6 fill #efb461
+when key 402 1 rect 299 1005 3 79 radius 2 fill #9a5d28
+when key 402 1 rect 393 1005 3 79 radius 2 fill #e5a655
+when key 402 1 rect 299 1054 97 32 radius 6 fill #c68038
+when key 402 1 path oink M 352.90 1029.74 L 349.37 1029.74 L 349.37 1046.50 L 344.93 1046.50 L 344.93 1029.74 L 342.10 1029.74 L 342.10 1026.14 L 344.93 1026.14 L 344.93 1023.42 Q 344.93 1021.11 346.40 1019.80 Q 347.87 1018.50 350.44 1018.50 Q 350.99 1018.50 351.41 1018.54 Q 351.84 1018.57 352.90 1018.79 L 352.90 1022.36
+path+ Q 351.76 1022.28 351.56 1022.28 Q 351.36 1022.28 351.17 1022.28 Q 349.37 1022.28 349.37 1023.68 L 349.37 1026.14 L 352.90 1026.14
 
 # key 403: g
-key 403 442 1003 99 83 cover 422 968 139 142 travel -5
-rect 435 996 113 97 radius 15 fill well
-when key 403 0 rect 442 1003 99 83 radius 8 fill bkey
-when key 403 0 rect 443 1005 97 6 radius 6 fill #86b7db
-when key 403 0 rect 443 1005 3 79 radius 2 fill #325d80
-when key 403 0 rect 537 1005 3 79 radius 2 fill #73aacf
-when key 403 0 rect 443 1054 97 32 radius 6 fill #4d83ac
-when key 403 0 path bink M 500.50 1035.00 Q 500.50 1038.96 499.54 1041.33 Q 498.59 1043.70 496.55 1044.71 Q 494.52 1045.71 491.37 1045.71 Q 487.77 1045.71 485.59 1044.19 Q 483.41 1042.66 483.10 1039.40 L 487.17 1039.40 Q 487.50 1041.18 488.65 1041.77 Q 489.79 1042.36 491.47 1042.36 Q 493.95 1042.36 495.29 1041.03 Q 496.64 1039.70 496.64 1036.41 L 496.67 1036.41
-path+ Q 495.93 1037.29 494.46 1038.09 Q 492.98 1038.90 491.00 1038.90 Q 488.58 1038.90 486.66 1037.71 Q 484.75 1036.51 483.62 1034.33 Q 482.50 1032.15 482.50 1029.26 Q 482.50 1026.30 483.59 1024.05 Q 484.68 1021.80 486.68 1020.54 Q 488.68 1019.29 491.23 1019.29 Q 495.13 1019.29 496.64 1021.33 L 496.64 1019.79 L 500.50 1019.79 M 496.34 1029.19 Q 496.34 1026.17 495.09 1024.52
-path+ Q 493.85 1022.88 491.57 1022.88 Q 489.32 1022.88 488.02 1024.47 Q 486.73 1026.07 486.73 1029.09 Q 486.73 1032.11 488.02 1033.71 Q 489.32 1035.30 491.60 1035.30 Q 493.82 1035.30 495.08 1033.74 Q 496.34 1032.18 496.34 1029.19
-when key 403 1 rect 442 1003 99 83 radius 8 fill bkey
-when key 403 1 rect 443 1005 97 6 radius 6 fill #86b7db
-when key 403 1 rect 443 1005 3 79 radius 2 fill #325d80
-when key 403 1 rect 537 1005 3 79 radius 2 fill #73aacf
-when key 403 1 rect 443 1054 97 32 radius 6 fill #4d83ac
-when key 403 1 path bink M 500.50 1035.00 Q 500.50 1038.96 499.54 1041.33 Q 498.59 1043.70 496.55 1044.71 Q 494.52 1045.71 491.37 1045.71 Q 487.77 1045.71 485.59 1044.19 Q 483.41 1042.66 483.10 1039.40 L 487.17 1039.40 Q 487.50 1041.18 488.65 1041.77 Q 489.79 1042.36 491.47 1042.36 Q 493.95 1042.36 495.29 1041.03 Q 496.64 1039.70 496.64 1036.41 L 496.67 1036.41
-path+ Q 495.93 1037.29 494.46 1038.09 Q 492.98 1038.90 491.00 1038.90 Q 488.58 1038.90 486.66 1037.71 Q 484.75 1036.51 483.62 1034.33 Q 482.50 1032.15 482.50 1029.26 Q 482.50 1026.30 483.59 1024.05 Q 484.68 1021.80 486.68 1020.54 Q 488.68 1019.29 491.23 1019.29 Q 495.13 1019.29 496.64 1021.33 L 496.64 1019.79 L 500.50 1019.79 M 496.34 1029.19 Q 496.34 1026.17 495.09 1024.52
-path+ Q 493.85 1022.88 491.57 1022.88 Q 489.32 1022.88 488.02 1024.47 Q 486.73 1026.07 486.73 1029.09 Q 486.73 1032.11 488.02 1033.71 Q 489.32 1035.30 491.60 1035.30 Q 493.82 1035.30 495.08 1033.74 Q 496.34 1032.18 496.34 1029.19
+key 403 440 1003 99 83 cover 420 968 139 142 travel -5
+rect 433 996 113 97 radius 15 fill well
+when key 403 0 rect 440 1003 99 83 radius 8 fill bkey
+when key 403 0 rect 441 1005 97 6 radius 6 fill #86b7db
+when key 403 0 rect 441 1005 3 79 radius 2 fill #325d80
+when key 403 0 rect 535 1005 3 79 radius 2 fill #73aacf
+when key 403 0 rect 441 1054 97 32 radius 6 fill #4d83ac
+when key 403 0 path bink M 498.50 1035.00 Q 498.50 1038.96 497.54 1041.33 Q 496.59 1043.70 494.55 1044.71 Q 492.52 1045.71 489.37 1045.71 Q 485.77 1045.71 483.59 1044.19 Q 481.41 1042.66 481.10 1039.40 L 485.17 1039.40 Q 485.50 1041.18 486.65 1041.77 Q 487.79 1042.36 489.47 1042.36 Q 491.95 1042.36 493.29 1041.03 Q 494.64 1039.70 494.64 1036.41 L 494.67 1036.41
+path+ Q 493.93 1037.29 492.46 1038.09 Q 490.98 1038.90 489.00 1038.90 Q 486.58 1038.90 484.66 1037.71 Q 482.75 1036.51 481.62 1034.33 Q 480.50 1032.15 480.50 1029.26 Q 480.50 1026.30 481.59 1024.05 Q 482.68 1021.80 484.68 1020.54 Q 486.68 1019.29 489.23 1019.29 Q 493.13 1019.29 494.64 1021.33 L 494.64 1019.79 L 498.50 1019.79 M 494.34 1029.19 Q 494.34 1026.17 493.09 1024.52
+path+ Q 491.85 1022.88 489.57 1022.88 Q 487.32 1022.88 486.02 1024.47 Q 484.73 1026.07 484.73 1029.09 Q 484.73 1032.11 486.02 1033.71 Q 487.32 1035.30 489.60 1035.30 Q 491.82 1035.30 493.08 1033.74 Q 494.34 1032.18 494.34 1029.19
+when key 403 1 rect 440 1003 99 83 radius 8 fill bkey
+when key 403 1 rect 441 1005 97 6 radius 6 fill #86b7db
+when key 403 1 rect 441 1005 3 79 radius 2 fill #325d80
+when key 403 1 rect 535 1005 3 79 radius 2 fill #73aacf
+when key 403 1 rect 441 1054 97 32 radius 6 fill #4d83ac
+when key 403 1 path bink M 498.50 1035.00 Q 498.50 1038.96 497.54 1041.33 Q 496.59 1043.70 494.55 1044.71 Q 492.52 1045.71 489.37 1045.71 Q 485.77 1045.71 483.59 1044.19 Q 481.41 1042.66 481.10 1039.40 L 485.17 1039.40 Q 485.50 1041.18 486.65 1041.77 Q 487.79 1042.36 489.47 1042.36 Q 491.95 1042.36 493.29 1041.03 Q 494.64 1039.70 494.64 1036.41 L 494.67 1036.41
+path+ Q 493.93 1037.29 492.46 1038.09 Q 490.98 1038.90 489.00 1038.90 Q 486.58 1038.90 484.66 1037.71 Q 482.75 1036.51 481.62 1034.33 Q 480.50 1032.15 480.50 1029.26 Q 480.50 1026.30 481.59 1024.05 Q 482.68 1021.80 484.68 1020.54 Q 486.68 1019.29 489.23 1019.29 Q 493.13 1019.29 494.64 1021.33 L 494.64 1019.79 L 498.50 1019.79 M 494.34 1029.19 Q 494.34 1026.17 493.09 1024.52
+path+ Q 491.85 1022.88 489.57 1022.88 Q 487.32 1022.88 486.02 1024.47 Q 484.73 1026.07 484.73 1029.09 Q 484.73 1032.11 486.02 1033.71 Q 487.32 1035.30 489.60 1035.30 Q 491.82 1035.30 493.08 1033.74 Q 494.34 1032.18 494.34 1029.19
 
 # key 404: RUN, SST above it
 key 404 585 1003 99 83 cover 565 968 139 142 travel -5
@@ -1774,6 +1768,17 @@ stretch-anchor none
 text 2173.09 979.00 24.65 orange center "CONT"
 text 208.31 1120.00 25.27 white center "ATTN"
 
+# Outside the rounded body: the transparent colour again
+compact-group top-left-corner
+path clear M 54 0 C 24.1812 0 0 24.1812 0 54 L 0 0
+compact-group top-right-corner
+path clear M 2337 0 C 2366.82 0 2391 24.1812 2391 54 L 2391 0
+compact-group bottom-left-corner
+path clear M 54 1219 C 24.1812 1219 0 1194.82 0 1165 L 0 1219
+compact-group bottom-right-corner
+path clear M 2337 1219 C 2366.82 1219 2391 1194.82 2391 1165 L 2391 1219
+compact-group none
+
 # Compact removes the separator and joins the display panel to the keyboard.
 compact 140 128 2110 1005
 compact-hide separator
@@ -1781,3 +1786,7 @@ compact-move lcd 0 15
 compact-move nameplate 0 15
 compact-move reader-foot 0 -40
 compact-collapse y 361 118
+compact-move top-left-corner 140 128
+compact-move top-right-corner -141 128
+compact-move bottom-left-corner 140 -86
+compact-move bottom-right-corner -141 -86

@@ -56,18 +56,18 @@ color plate_text #f0eadf
 background clear
 compact 0 0 3013 2329
 rect 0 0 3013 2329 radius 32 fill #282221 texture grain 22 6 5917 adaptive
-rect 40 26 2933 2279 radius 19 fill #d7c3a6 texture brushed 0 6 1 4202
+rect 40 26 2933 2279 radius 19 fill #d7c3a6 texture brushed 0 6 1 4202 phase item
 compact-group hints
 rect 0 0 3013 2529 radius 32 fill #282221 texture grain 22 6 5917 adaptive
-rect 40 26 2933 2479 radius 19 fill #d7c3a6 texture brushed 0 6 1 4202
+rect 40 26 2933 2479 radius 19 fill #d7c3a6 texture brushed 0 6 1 4202 phase item
 compact-group none
 display 148 75 2000 2150 #9c9b8f #0a0a0a
 matrix 1 1
-rect 86 55 2124 2239 radius 19 fill #aa967c texture brushed 0 6 1 4202
+rect 86 55 2124 2239 radius 19 fill #aa967c texture brushed 0 6 1 4202 phase item
 rect 92 61 2112 2227 radius 13 fill #61584c
 rect 142 69 2012 2157 radius 8 fill #231f1a
 compact-group hints
-rect 86 55 2124 2439 radius 19 fill #aa967c texture brushed 0 6 1 4202
+rect 86 55 2124 2439 radius 19 fill #aa967c texture brushed 0 6 1 4202 phase item
 rect 92 61 2112 2427 radius 13 fill #61584c
 rect 142 69 2012 2157 radius 8 fill #231f1a
 rect 148 2277 2000 160 fill #d9c8b1
@@ -93,8 +93,8 @@ annunciator 32 2026 2238 81 25 27.4 bold "CALC"
 rect 2305 55 572 254 radius 14 fill #211d1b
 rect 2309 59 564 114 radius 11 fill #625a55
 rect 2314 65 554 102 radius 8 gradient #4c4949 #373334 vertical
-rect 2309 177 564 128 radius 11 fill #645950 texture brushed 0 6 1 4202
-rect 2315 183 552 116 radius 8 fill #e5d5c2 texture brushed 0 6 1 4202
+rect 2309 177 564 128 radius 11 fill #645950 texture brushed 0 6 1 4202 phase item
+rect 2315 183 552 116 radius 8 fill #e5d5c2 texture brushed 0 6 1 4202 phase item
 # HP mark and wordmark from the 1979 SVG, and the model designation.
 # artwork emblem
 stretch-anchor 2314 116

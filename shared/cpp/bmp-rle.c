@@ -67,8 +67,8 @@ BOOL DecodeRleBmp(LPBYTE ppvBits, BITMAPINFOHEADER CONST *lpbi, LPBMPFILE pBmp) 
 
 		if (byLength)                        // length information
 		{
-			// check for buffer overflow
-			if (dwPos + byLength > dwSizeImage) {
+			// check for buffer overflow (deltas can carry dwPos up to 2^32, so the sum may wrap)
+			if (dwPos > dwSizeImage || byLength > dwSizeImage - dwPos) {
 				// write rest of data until buffer full
 				byLength = (dwPos > dwSizeImage) ? 0 : (BYTE) (dwSizeImage - dwPos);
 				bDecoding = FALSE;            // abort
@@ -117,8 +117,8 @@ BOOL DecodeRleBmp(LPBYTE ppvBits, BITMAPINFOHEADER CONST *lpbi, LPBMPFILE pBmp) 
 					dwPos += dwPixelPerLine * byColorIndex;
 					break;
 				default: // absolute mode
-					// check for buffer overflow
-					if (dwPos + byColorIndex > dwSizeImage) {
+					// check for buffer overflow (as above, without a sum that can wrap)
+					if (dwPos > dwSizeImage || byColorIndex > dwSizeImage - dwPos) {
 						// write rest of data until buffer full
 						byColorIndex = (dwPos > dwSizeImage) ? 0 : (BYTE) (dwSizeImage - dwPos);
 						bDecoding = FALSE;        // abort

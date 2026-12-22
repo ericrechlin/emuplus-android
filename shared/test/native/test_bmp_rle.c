@@ -85,6 +85,27 @@ int main(void) {
 		CHECK(decode(header(2, 2, 8), truncated, 0, NULL), "an empty stream fails");
 	}
 
+	// --- deltas that carry the position to just below 2^32: the run after them must not be written ---
+	{
+		// 4096 pixels in one row; the deltas add up to 2^32 - 2 = 4096 * (255 * 4112 + 15) + 255 * 16 + 14
+		enum { DELTAS = 4113 };
+		static BYTE stream[DELTAS * 4 + 4];
+		BYTE *p = stream;
+		for (int i = 0; i < DELTAS; ++i) {
+			*p++ = 0; *p++ = 2;
+			*p++ = i < 16 ? 255 : i == 16 ? 14 : 0;     // columns
+			*p++ = i < DELTAS - 1 ? 255 : 15;            // rows
+		}
+		*p++ = 4; *p++ = 9;                              // a run of four pixels
+		*p++ = 0; *p++ = 1;
+		decode(header(4096, 1, 8), stream, sizeof stream, NULL);
+		BYTE *absolute = malloc(sizeof stream + 4);
+		memcpy(absolute, stream, DELTAS * 4);
+		memcpy(absolute + DELTAS * 4, (BYTE[]){ 0, 4, 1, 2, 3, 4, 0, 1 }, 8);   // four literal pixels
+		decode(header(4096, 1, 8), absolute, DELTAS * 4 + 8, NULL);
+		free(absolute);
+	}
+
 	if (failures) {
 		fprintf(stderr, "bmp-rle: %d check(s) failed\n", failures);
 		return 1;

@@ -1,5 +1,7 @@
 // Host regression checks for the production Win32 layer. GPL-2.0-or-later.
 #include <assert.h>
+#include <fcntl.h>
+#include <string.h>
 #include <unistd.h>
 #include <time.h>
 #include "core/pch.h"
@@ -11,7 +13,14 @@ BOOL securityExceptionOccured;
 enum ChooseKmlMode chooseCurrentKmlMode;
 int openSerialPort(const TCHAR *port) { return -1; }
 TCHAR szEmuDirectory[MAX_PATH];
-int openFileFromContentResolver(const TCHAR *url, int access) { return -1; }
+// A document provider with one document, kept in the local file providerFile. Android opens a
+// document for writing with "w" or "rw", and neither shortens the file (since Android 10).
+static const char *providerFile;
+#define PROVIDER_DOCUMENT "content://test/document"
+int openFileFromContentResolver(const TCHAR *url, int access) {
+	if (!providerFile || strcmp(url, PROVIDER_DOCUMENT) != 0) return -1;
+	return open(providerFile, access == GENERIC_READ ? O_RDONLY : (access & GENERIC_READ) ? O_RDWR : O_WRONLY);
+}
 int openFileInFolderFromContentResolver(const TCHAR *name, const TCHAR *folder, int access) { return -1; }
 
 static void test_events(void) {
@@ -228,6 +237,32 @@ static void test_open_always(void) {
 	assert(file == INVALID_HANDLE_VALUE);
 }
 
+static void test_create_always_on_a_provider(void) {
+	// after test_open_always, which starts the layer
+	char name[] = "/tmp/win32-provider-XXXXXX";
+	int fd = mkstemp(name);
+	assert(fd >= 0 && write(fd, "0123456789", 10) == 10);
+	close(fd);
+	providerFile = name;
+	// A macro, an object or a program saved over a longer file of the user: nothing of the old file stays
+	HANDLE file = CreateFile(PROVIDER_DOCUMENT, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+	assert(file != INVALID_HANDLE_VALUE);
+	DWORD written;
+	assert(WriteFile(file, "abc", 3, &written, NULL) && written == 3);
+	CloseHandle(file);
+	file = CreateFile(PROVIDER_DOCUMENT, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	assert(file != INVALID_HANDLE_VALUE);
+	assert(GetFileSize(file, NULL) == 3);
+	CloseHandle(file);
+	// opening it to change it in place keeps it
+	file = CreateFile(PROVIDER_DOCUMENT, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+	assert(file != INVALID_HANDLE_VALUE);
+	assert(GetFileSize(file, NULL) == 3);
+	CloseHandle(file);
+	providerFile = NULL;
+	unlink(name);
+}
+
 static void test_destroy_window_without_window(void) {
 	// the app's stop() runs DestroyWindow on the calculator's window, which does not exist yet when the
 	// activity is closed right after it started
@@ -316,6 +351,7 @@ int main(void) {
 	test_picture_without_drawing_lock();
 	test_destroy_window_without_window();
 	test_open_always();
+	test_create_always_on_a_provider();
 	test_rle_bitmap();
 	test_transfers();
 	test_indexed_pixels();

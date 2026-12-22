@@ -358,6 +358,13 @@ HANDLE CreateFile(LPCTSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMode,
 				FILE_LOGD("CreateFile() open() %d", errno);
 			}
 		}
+		// A document of a provider is opened by Android with "w" or "rw", and neither empties it.
+		// CREATE_ALWAYS replaces the file: without this a macro, object or program saved over a
+		// longer file kept the end of the old one. (A provider without a real file refuses; then
+		// the file is as the provider made it.)
+		if (fd >= 0 && useOpenFileFromContentResolver && CREATE_ALWAYS == dwCreationDisposition
+		    && GENERIC_READ != dwDesiredAccess)
+			(void) ftruncate64(fd, 0);
 		if (fd >= 0) {
 			HANDLE handle = malloc(sizeof(struct _HANDLE));
 			memset(handle, 0, sizeof(struct _HANDLE));

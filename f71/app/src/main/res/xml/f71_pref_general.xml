@@ -168,7 +168,7 @@
             android:title="@string/settings_hpil_loop_timeout_title"
             android:summary="@string/settings_hpil_loop_timeout_summary"
             android:defaultValue="500"
-            android:min="100"
+            app:min="100"
             android:max="5000"
             app:showSeekBarValue="true" />
         <SeekBarPreference
@@ -176,7 +176,7 @@
             android:title="@string/settings_hpil_connect_timeout_title"
             android:summary="@string/settings_hpil_connect_timeout_summary"
             android:defaultValue="10000"
-            android:min="1000"
+            app:min="1000"
             android:max="1000000"
             app:showSeekBarValue="true" />
     </PreferenceCategory>

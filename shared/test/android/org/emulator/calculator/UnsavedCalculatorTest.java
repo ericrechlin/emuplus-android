@@ -98,7 +98,13 @@ public class UnsavedCalculatorTest {
     }
 
     private Bitmap lcd() throws Exception {
-        return ui(() -> screen(activity.getWindow().getDecorView()).copyLcd());
+        return ui(this::picture);
+    }
+
+    /** On the main thread. Only the Emu42+ has a picture of the display alone; the others give the whole face. */
+    private Bitmap picture() {
+        MainScreenView screen = screen(activity.getWindow().getDecorView());
+        return Family.is42() ? screen.copyLcd() : screen.getBitmap().copy(Bitmap.Config.ARGB_8888, false);
     }
 
     @Test public void neverSavedCalculatorComesBack() throws Exception {
@@ -122,6 +128,6 @@ public class UnsavedCalculatorTest {
         awaitCalculator(kml);
         assertEquals("still without a file", "", NativeLib.getCurrentFilename());
         // (the HP-71B's cursor blinks)
-        await("the display is as it was left", () -> screen(activity.getWindow().getDecorView()).copyLcd().sameAs(typed));
+        await("the display is as it was left", () -> picture().sameAs(typed));
     }
 }

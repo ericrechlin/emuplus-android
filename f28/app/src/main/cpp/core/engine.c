@@ -559,6 +559,9 @@ loop:
 			if (Chipset.bShutdnWake)		// waked up by timer, keyboard or serial
 			{
 				Chipset.bShutdnWake = FALSE;
+#ifdef EMUPLUS_PORT_ANDROID
+				TimerSlept();				// much time went by without a cycle, and rightly so
+#endif
 				Chipset.Shutdn = FALSE;
 				// init speed reference
 				dwOldCyc = (DWORD) (Chipset.cycles & 0xFFFFFFFF);

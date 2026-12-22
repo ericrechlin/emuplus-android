@@ -1,8 +1,18 @@
 diff --git a/Emu28.h b/Emu28.h
-index fff81f6..8b8aae0 100644
+index fff81f6..6b82646 100644
 --- a/Emu28.h
 +++ b/Emu28.h
-@@ -293,6 +293,18 @@ extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
+@@ -266,6 +266,9 @@ extern VOID  StartTimers(enum CHIP eChip);
+ extern VOID  StopTimers(enum CHIP eChip);
+ extern DWORD ReadT(enum CHIP eChip);
+ extern VOID  SetT(enum CHIP eChip, DWORD dwValue);
++#ifdef EMUPLUS_PORT_ANDROID
++extern VOID  TimerSlept(VOID);
++#endif
+ 
+ // MOps.c
+ extern BOOL        bLowBatDisable;
+@@ -293,6 +296,18 @@ extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
  extern VOID  KeyboardEvent(BOOL bPress, UINT out, UINT in);
  extern BOOL  PcKeyOrder(BYTE nId, BOOL bPress);
  extern VOID  KeyboardSettle(VOID);

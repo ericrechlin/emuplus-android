@@ -51,9 +51,11 @@ static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_
 // ms now and then, and when it did so in step with the half second, the value was jumped over each time
 // and the display stayed blank for good. So two reads close together in the calculator's own time never
 // see such a jump: the timer goes on from the value read before, and it is right again once the processor
-// has made up the time, or at a read later on.
+// has made up the time, or at a read later on. A sleep is no such pause: after it the time is taken as it
+// is, until the timer is right again.
 #define POLL_TICKS	4						// so close: less than this many timer ticks of processor time
 static BOOL bPolled = FALSE;				// the calculator reads the timer now
+static BOOL bSlept[] = { FALSE, FALSE };	// the calculator has slept and the timer was not right since
 #endif
 
 static DWORD CalcT(enum CHIP eChip)			// calculate timer value
@@ -82,7 +84,7 @@ static DWORD CalcT(enum CHIP eChip)			// calculate timer value
 		// 2nd timer call in a 32ms time frame or elapsed time is negative (Win2k bug)
 		if (!Chipset.Shutdn && ((dwTDif > 0x01 && dwTDif <= 0x100) || (dwTDif & 0x80000000) != 0
 #ifdef EMUPLUS_PORT_ANDROID
-			|| (bPolled && dwTDif > 0x100
+			|| (bPolled && !bSlept[eChip] && dwTDif > 0x100
 				&& (DWORD) (Chipset.cycles & 0xFFFFFFFF) - dwTCyc[eChip] < POLL_TICKS * dwCycPerTick)
 #endif
 			))
@@ -100,12 +102,18 @@ static DWORD CalcT(enum CHIP eChip)			// calculate timer value
 			{
 				// reached actual time -> new synchronizing
 				dwTCyc[eChip] = (DWORD) (Chipset.cycles & 0xFFFFFFFF) - dwCycPerTick;
+#ifdef EMUPLUS_PORT_ANDROID
+				bSlept[eChip] = FALSE;
+#endif
 			}
 		}
 		else
 		{
 			// valid actual time -> new synchronizing
 			dwTCyc[eChip] = (DWORD) (Chipset.cycles & 0xFFFFFFFF) - dwCycPerTick;
+#ifdef EMUPLUS_PORT_ANDROID
+			bSlept[eChip] = FALSE;
+#endif
 		}
 
 		// check if timer interrupt is active -> no timer value below 0xFFFFFFFF
@@ -343,6 +351,18 @@ VOID StopTimers(enum CHIP eChip)
 	}
 	return;
 }
+
+#ifdef EMUPLUS_PORT_ANDROID
+VOID TimerSlept(VOID)						// the calculator wakes up from SHUTDN
+{
+	EnterCriticalSection(&csTLock);
+	{
+		bSlept[MASTER] = bSlept[SLAVE] = TRUE;
+	}
+	LeaveCriticalSection(&csTLock);
+	return;
+}
+#endif
 
 DWORD ReadT(enum CHIP eChip)
 {

@@ -266,6 +266,9 @@ extern VOID  StartTimers(enum CHIP eChip);
 extern VOID  StopTimers(enum CHIP eChip);
 extern DWORD ReadT(enum CHIP eChip);
 extern VOID  SetT(enum CHIP eChip, DWORD dwValue);
+#ifdef EMUPLUS_PORT_ANDROID
+extern VOID  TimerSlept(VOID);
+#endif
 
 // MOps.c
 extern BOOL        bLowBatDisable;

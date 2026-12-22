@@ -53,6 +53,54 @@ static BOOL Finds(BYTE want, DWORD start, int pause, int ms)
 	return FALSE;
 }
 
+// The calculator reads the timer and falls asleep, a key wakes it, and it reads the timer `cycles` later. SHUTDN reads
+// the timer itself just before; a key wakes the processor without a read, as engine.c does it.
+static void Sleep28(enum CHIP eChip, int ms, int cycles)
+{
+	now += 200000;
+	Chipset.cycles += 128000;
+	ReadT(eChip);
+	Chipset.cycles += 5;
+	Chipset.Shutdn = TRUE;
+	now += ms * 1000LL;
+#ifndef NOT_TOLD							// (to see that the checks below find it)
+	TimerSlept();
+#endif
+	Chipset.Shutdn = FALSE;
+	Chipset.cycles += cycles;
+	now += cycles * 1000 / 640;
+}
+
+static void TestSleep(enum CHIP eChip)
+{
+	static const int asleep[] = { 40, 100, 5000, 60000 }, after[] = { 0, 20, 60, 120, 180, 240, 400 };
+	const DWORD start = 0x00100000;			// 128 s
+	int i, j, k;
+
+	for (i = 0; i < 4; i++) for (j = 0; j < 7; j++)
+	{
+		StopTimers(MASTER);
+		now = 0;
+		Chipset.tM = Chipset.tS = start;
+		StartTimers(MASTER);
+		StartTimers(SLAVE);
+		Sleep28(eChip,asleep[i],after[j]);
+		for (k = 0; k < 20; k++)			// the first read is right, and so are the next ones
+		{
+			CHECK(ReadT(eChip) - real(start) <= 1);
+			Chipset.cycles += 40;
+			now += 62;
+		}
+	}
+
+	// A sleep of less than 32 ms is made up slowly, as ever. A pause of the phone right after it ends that.
+	Sleep28(eChip,20,20);
+	CHECK(ReadT(eChip) - real(start) <= 0x100);
+	now += 20000;
+	Chipset.cycles += 36;
+	CHECK(ReadT(eChip) - real(start) <= 1);
+}
+
 int main(void)
 {
 	const DWORD start = 0xFFFFFF80;
@@ -76,7 +124,7 @@ int main(void)
 	now += 200000;
 	Chipset.cycles += 128000;
 	CHECK(ReadT(MASTER) - real(start) <= 1);
-	// also after the calculator has slept, however little it did since,
+	// also while the calculator sleeps,
 	now += 5000000;
 	Chipset.Shutdn = TRUE;
 	CHECK(ReadT(MASTER) == real(start));
@@ -87,6 +135,13 @@ int main(void)
 	StopTimers(MASTER);
 	CHECK(Chipset.tM == real(start));
 
-	if (failures == 0) printf("PASS: a pause of the phone does not hide a timer value\n");
+	// The time asleep counts at once when a key has woken the calculator, and a pause still hides nothing then.
+	Chipset.IORamS[TIMERCTL] = RUN;
+	TestSleep(MASTER);
+	TestSleep(SLAVE);
+	Sleep28(MASTER,5000,20);
+	CHECK(Finds(0x40,0x00100000,50,1100));
+
+	if (failures == 0) printf("PASS: a pause of the phone does not hide a timer value, and a sleep is not taken for one\n");
 	return failures != 0;
 }

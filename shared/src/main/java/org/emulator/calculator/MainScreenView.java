@@ -127,6 +127,7 @@ public class MainScreenView extends PanAndScaleView {
     // A separate input queue can release a later key or execute an old paste
     // after the activity has replaced (or destroyed) the native document.
     private final Set<Integer> heldWindowsKeys = new HashSet<>();
+    private final KeyboardKeys keyboardKeys = new KeyboardKeys();
     private boolean nativeInputEnabled = true;
     private final android.os.Handler inputHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final UiInputQueue imeInput = new UiInputQueue(action -> inputHandler.post(action));
@@ -139,6 +140,7 @@ public class MainScreenView extends PanAndScaleView {
             if (Family.is71()) LargeScreen.releaseKeys();
         }
         heldWindowsKeys.clear();
+        keyboardKeys.clear();
         touchKeys.clear();
         preventToScroll = false;
     }
@@ -384,6 +386,7 @@ public class MainScreenView extends PanAndScaleView {
                     keyCode, keyCode, pressedKey, (int)pressedKey, (int)pressedKey, windowsKeycode, windowsKeycode));
             if (windowsKeycode != null && windowsKeycode != 0) {
                 heldWindowsKeys.add(windowsKeycode);
+                keyboardKeys.down(keyCode, windowsKeycode);
                 NativeLib.keyDown(windowsKeycode);
                 if (Family.is71()) return true; // consumed; do not also invoke the View/IME default action
             } else if(debug) Log.e(TAG, String.format("Unknown keyCode: %d", keyCode));
@@ -406,6 +409,8 @@ public class MainScreenView extends PanAndScaleView {
             Integer windowsKeycode = charmap.get(pressedKey);
             if(windowsKeycode == null)
                 windowsKeycode = vkmap.get(keyCode);
+            // the key that went down, also when Shift was let go before it (Shift+8 is the multiply key)
+            windowsKeycode = keyboardKeys.up(keyCode, windowsKeycode);
             if(debug) Log.d(TAG, String.format("onKeyUp keyCode: 0x%x (%d), unicodeChar: '%c' 0x%x (%d) -> windowsKeycode: 0x%x (%d)",
                     keyCode, keyCode, pressedKey, (int)pressedKey, (int)pressedKey, windowsKeycode, windowsKeycode));
             if (windowsKeycode != null && windowsKeycode != 0) {

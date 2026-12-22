@@ -111,6 +111,15 @@ public class SettingsStateFileTest {
     }
 
     @Test
+    public void theBarsAndTheMenuButtonAreNotSavedWithACalculator() {
+        // an older state file has them: its values are ignored
+        Map<String, Object> parsed = Settings.fromJSON("{\"settings_hide_bar_status\":true,"
+                + "\"settings_hide_bar_nav\":true,\"settings_hide_button_menu\":true,\"settings_lcd_gaps\":true}");
+        assertEquals(1, parsed.size());
+        assertEquals(Boolean.TRUE, parsed.get("settings_lcd_gaps"));
+    }
+
+    @Test
     public void invalidJsonYieldsEmptySettings() {
         assertTrue(Settings.fromJSON("{not json at all").isEmpty());
         // The old broken array format (["a":,"b":]) must not throw either.

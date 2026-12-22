@@ -418,6 +418,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         largeScreenTimer.removeCallbacks(largeScreenTick);
         largeScreenTimer.postDelayed(largeScreenTick, 500);
         FaceShortcuts.refreshLabels(this);
+        updateFromPreferences("settings_hide_button_menu", true);    // another calculator may have changed it
     }
 
     private void pinFaceShortcut() {

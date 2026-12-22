@@ -377,6 +377,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     protected void onResume() {
         super.onResume();
         FaceShortcuts.refreshLabels(this);
+        updateFromPreferences("settings_hide_button_menu", true);    // another calculator may have changed it
         sidePanel.refresh(EmuApplication.getSettings().getBoolean("settings_side_panel", false),
                 EmuApplication.getSettings().getBoolean("settings_side_panel_left", false));
     }

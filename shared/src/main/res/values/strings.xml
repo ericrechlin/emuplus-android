@@ -14,7 +14,7 @@
     <string name="button_main_menu_content_description">Open the main menu</string>
 	<string name="dialog_common_settings_title">Common Settings</string>
     <string name="dialog_printer_simulator_title">Printer Simulator</string>
-	<string name="dialog_state_settings_title">Settings (Saved in state file)</string>
+	<string name="dialog_state_settings_title">Settings</string>
     <string name="load_custom_kml">[Select a Custom KML script folder...]</string>
     <string name="load_default_kml">[Default KML script folder]</string>
     <string name="menu_printer_simulator_change_paper">Change Paper (Erase)</string>
@@ -140,6 +140,9 @@
     <string name="settings_category_macro_title">Macro</string>
     <string name="settings_category_memory_cards_hp48_title">Memory Cards HP48</string>
 	<string name="settings_category_memory_cards_hp49_title">Memory Cards HP49/50</string>
+    <string name="settings_part_app_title">For all calculators</string>
+    <string name="settings_part_state_title">Saved in this calculator\'s state file</string>
+    <string name="settings_part_common_title">For calculators without settings of their own</string>
     <string name="settings_category_printer_title">Printer Simulator</string>
 	<string name="settings_category_serial_ports_title">Serial Ports (Please allow USB OTG)</string>
     <string name="settings_category_ui_title">UI</string>

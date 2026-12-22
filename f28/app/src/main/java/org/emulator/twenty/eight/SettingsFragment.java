@@ -192,6 +192,9 @@ public class SettingsFragment extends AppCompatDialogFragment {
                 displaySettings.putBoolean("settings_stretch_lcd", displaySettings.getBoolean("settings_stretch_lcd", true));
             }
             setPreferencesFromResource(R.xml.f28_pref_general, rootKey);
+            Preference statePart = findPreference("settings_part_state");
+            if (statePart != null && displaySettings.getIsDefaultSettings())      // no calculator is open
+                statePart.setTitle(R.string.settings_part_common_title);
 
 
 			// Sound settings

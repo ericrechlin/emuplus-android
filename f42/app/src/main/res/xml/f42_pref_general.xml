@@ -2,6 +2,39 @@
 	xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <PreferenceCategory
+        android:key="settings_part_app"
+        android:layout="@layout/settings_part"
+        android:title="@string/settings_part_app_title">
+        <SwitchPreference
+            android:key="settings_side_panel"
+            android:title="@string/settings_side_panel_title"
+            android:summary="@string/settings_side_panel_summary"
+            android:defaultValue="false" />
+        <SwitchPreference
+            android:key="settings_side_panel_left"
+            android:title="@string/settings_side_panel_left_title"
+            android:summary="@string/settings_side_panel_left_summary"
+            android:dependency="settings_side_panel"
+            android:defaultValue="false" />
+        <SwitchPreference
+            android:key="settings_hide_bar_status"
+            android:title="@string/settings_hide_bar_status"
+            android:defaultValue="false" />
+        <SwitchPreference
+            android:key="settings_hide_bar_nav"
+            android:title="@string/settings_hide_bar_nav"
+            android:defaultValue="false" />
+        <SwitchPreference
+            android:key="settings_hide_button_menu"
+            android:title="@string/settings_hide_button_menu"
+            android:defaultValue="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="settings_part_state"
+        android:layout="@layout/settings_part"
+        android:title="@string/settings_part_state_title">
     <PreferenceCategory android:title="@string/settings_category_general_title">
         <SwitchPreference
             android:key="settings_realspeed"
@@ -48,17 +81,6 @@
             android:key="settings_allow_pinch_zoom"
             android:title="@string/settings_allow_pinch_zoom_title"
             android:defaultValue="true" />
-        <SwitchPreference
-            android:key="settings_side_panel"
-            android:title="@string/settings_side_panel_title"
-            android:summary="@string/settings_side_panel_summary"
-            android:defaultValue="false" />
-        <SwitchPreference
-            android:key="settings_side_panel_left"
-            android:title="@string/settings_side_panel_left_title"
-            android:summary="@string/settings_side_panel_left_summary"
-            android:dependency="settings_side_panel"
-            android:defaultValue="false" />
         <ListPreference
             android:key="settings_lcd_overlapping_mode"
             android:title="@string/settings_lcd_overlapping_mode_title"
@@ -74,18 +96,6 @@
 	        android:summary="@string/settings_lcd_pixel_borders_summary"
 	        android:defaultValue="false" />
 
-        <SwitchPreference
-            android:key="settings_hide_bar_status"
-            android:title="@string/settings_hide_bar_status"
-            android:defaultValue="false" />
-        <SwitchPreference
-            android:key="settings_hide_bar_nav"
-            android:title="@string/settings_hide_bar_nav"
-            android:defaultValue="false" />
-        <SwitchPreference
-            android:key="settings_hide_button_menu"
-            android:title="@string/settings_hide_button_menu"
-            android:defaultValue="false" />
         <SeekBarPreference
             android:key="settings_sound_volume"
             android:title="@string/settings_sound_volume_title"
@@ -151,5 +161,5 @@
             android:max="500"
             app:showSeekBarValue="true" />
     </PreferenceCategory>
-
+    </PreferenceCategory>
 </PreferenceScreen>

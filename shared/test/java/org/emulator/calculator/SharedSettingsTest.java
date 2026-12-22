@@ -108,4 +108,37 @@ public class SharedSettingsTest {
         assertEquals(Arrays.asList("settings_side_panel=true", "settings_side_panel_left=true"), lines);
         assertFalse("no half-written file is left", new File(folder.getRoot(), "app-settings.new").exists());
     }
+
+    @Test public void theBarsAndTheMenuButtonAreOneChoiceForAllCalculators() throws Exception {
+        File shared = new File(folder.getRoot(), "app-settings");
+        Settings f28 = family(shared, new Memory()), f48 = family(shared, new Memory());
+        f48.setIsDefaultSettings(false);                       // a calculator is open
+        for (String key : new String[]{"settings_hide_bar_status", "settings_hide_bar_nav", "settings_hide_button_menu"}) {
+            f48.putBoolean(key, true);
+            assertTrue(key, f28.getBoolean(key, false));
+            assertFalse(key, new String(f48.stateFileTail(), java.nio.charset.StandardCharsets.UTF_8).contains(key));
+        }
+    }
+
+    /** The settings screen of every family shows each setting in the part where it is stored. */
+    @Test public void theSettingsScreenHasEachKeyWhereItIsStored() throws Exception {
+        for (String family : new String[]{"f28", "f42", "f48", "f71"}) {
+            org.w3c.dom.Document screen = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                    .parse(new File("../" + family + "/app/src/main/res/xml/" + family + "_pref_general.xml"));
+            org.w3c.dom.NodeList all = screen.getElementsByTagName("*");
+            int app = 0, state = 0;
+            for (int i = 0; i < all.getLength(); i++) {
+                org.w3c.dom.Element e = (org.w3c.dom.Element) all.item(i);
+                String key = e.getAttribute("android:key");
+                if (key.isEmpty() || key.startsWith("settings_part_")) continue;
+                org.w3c.dom.Element part = e;
+                while (!part.getAttribute("android:key").startsWith("settings_part_")) part = (org.w3c.dom.Element) part.getParentNode();
+                boolean forAll = part.getAttribute("android:key").equals("settings_part_app");
+                assertEquals(family + " " + key, Settings.SHARED_KEYS.contains(key), forAll);
+                if (forAll) app++; else state++;
+            }
+            assertEquals(family, family.equals("f71") ? 3 : 5, app);
+            assertTrue(family, state > 10);
+        }
+    }
 }

@@ -59,14 +59,16 @@ public class Settings extends PreferenceDataStore {
 
 	// Defined the setting keys which are only defined at the application level.
 	private static final List<String> APPLICATION_KEYS = Arrays.asList("settings_kml_default", "settings_kml_folder", "lastDocument", "MRU",
-			"settings_side_panel", "settings_side_panel_left"); // a layout of the window, not of one calculator
+			"settings_side_panel", "settings_side_panel_left", // a layout of the window, not of one calculator
+			"settings_hide_bar_status", "settings_hide_bar_nav", "settings_hide_button_menu");
 
 	/**
 	 * Application keys with one value for every calculator of the app. Each calculator runs in its own process
 	 * with its own settings file, so these live in one small file of their own, read when they are asked for.
 	 * Without that file (a host that gives none) they are plain application keys.
 	 */
-	public static final List<String> SHARED_KEYS = Arrays.asList("settings_side_panel", "settings_side_panel_left");
+	public static final List<String> SHARED_KEYS = Arrays.asList("settings_side_panel", "settings_side_panel_left",
+			"settings_hide_bar_status", "settings_hide_bar_nav", "settings_hide_button_menu");
 
 	private final File sharedFile;
 

@@ -53,7 +53,7 @@ if(CMAKE_BUILD_TYPE STREQUAL Release)
 endif()
 
 # The shared Android layer (common/) and this app's own Win32 headers.
-include_directories(../../shared/cpp/win32 src/main/cpp/win32)
+include_directories(../../shared/cpp/win32 ../../shared/cpp src/main/cpp/win32)
 include(src/main/cpp/plus-core.cmake)
 
 # Creates and names a library, sets it as either STATIC

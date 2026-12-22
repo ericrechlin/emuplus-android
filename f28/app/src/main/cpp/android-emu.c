@@ -307,11 +307,17 @@ void draw() {
 }
 
 BOOL buttonDown(int x, int y) {
-    return OnLButtonDown(MK_LBUTTON, x, y);
+    BOOL hit;
+    KeyboardUserBegin();
+    hit = OnLButtonDown(MK_LBUTTON, x, y);
+    KeyboardUserEnd();
+    return hit;
 }
 
 void buttonUp(int x, int y) {
+    KeyboardUserBegin();
     OnLButtonUp(MK_LBUTTON, x, y);
+    KeyboardUserEnd();
 }
 
 // One finger on the faceplate (TouchKeys): press what is at (x, y) as buttonDown does, and say
@@ -320,7 +326,11 @@ void buttonUp(int x, int y) {
 int touchDown(int x, int y) {
 	WORD wx = (WORD) x, wy = (WORD) y;
 	int button;
-	if (!OnLButtonDown(MK_LBUTTON, wx, wy)) return -1;
+	BOOL hit;
+	KeyboardUserBegin();
+	hit = OnLButtonDown(MK_LBUTTON, wx, wy);
+	KeyboardUserEnd();
+	if (!hit) return -1;
 	ExpandTouch(&wx, &wy);					// the point OnLButtonDown pressed
 	button = KmlButtonAt(wx, wy);
 	return button >= 0 ? button : -2;
@@ -329,12 +339,18 @@ int touchDown(int x, int y) {
 void releaseButton(int button) {
 	if (button < 0) return;
 	if (nMacroState == MACRO_PLAY) return;	// playing macro
+	KeyboardUserBegin();
 	if (nState == SM_RUN && button >= 0) KmlReleaseButton((UINT) button);
+	KeyboardUserEnd();
 }
 
 void keyDown(int virtKey) {
+    KeyboardUserBegin();
     OnKeyDown(virtKey, 0);
+    KeyboardUserEnd();
 }
 void keyUp(int virtKey) {
+    KeyboardUserBegin();
     OnKeyUp(virtKey, 0);
+    KeyboardUserEnd();
 }

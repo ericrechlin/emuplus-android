@@ -192,6 +192,8 @@ public class NativeLib {
     public static native boolean keyTap(int virtKey, boolean shift);
     /** Emu71+: the ROM's key scan has stored the keyboard as it is now. */
     public static native boolean keyboardTaken();
+    /** Emu28+, Emu42+, Emu48+: goes on with the keys that wait for the calculator; true if some are left. */
+    public static native boolean keyboardStep();
     /** Emu71+: the ROM is about to scan the keyboard, or does it now. */
     public static native boolean keyboardScanning();
     // Emu42+

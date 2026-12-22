@@ -23,6 +23,7 @@ All notable changes to Emu28+ for Android. The format follows [Keep a Changelog]
 - Reset to default settings holds: the old values came back with the next start.
 - Hardware keyboard: a key no longer stays down when Shift is let go before it.
 - Hardware keyboard: the first key typed after the start no longer stays down and repeats when the soft keyboard is just starting.
+- Hardware keyboard: far fewer keys are lost when the device is busy. A key now stays down until the calculator has taken it, and keys typed meanwhile wait their turn without holding up the screen.
 - Saving over a longer file (a program, an object, a macro) no longer leaves the end of the old file.
 - **A calculator you never saved is no longer lost** when Android closes the app in the background: it is there again, unsaved as before, the next time you start the app.
 - Everything outside the calculator's case is transparent on every faceplate: the rounded corners no longer show a black rectangle, and the app's light or dark theme shows through behind the case.

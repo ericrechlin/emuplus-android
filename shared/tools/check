@@ -20,6 +20,11 @@ $cc -std=c99 -Wall -Werror -I "$root/cpp" -o "$out/socket-test" \
     "$root/test/native/test_win32_socket.c" "$root/cpp/win32-socket.c"
 "$out/socket-test"
 
+echo "== key-queue (ASan/UBSan)"
+$cc -std=gnu11 -Wall -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -I "$root/cpp" -o "$out/key-queue-test" "$root/test/native/test_key_queue.c"
+"$out/key-queue-test"
+
 # Build the decoder once for both tests. Separate objects also let ccache
 # reuse the large Win32 layer when only the tests change.
 cache=

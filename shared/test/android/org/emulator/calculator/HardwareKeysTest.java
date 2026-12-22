@@ -82,6 +82,11 @@ public class HardwareKeysTest {
         await(kml + " is open", () -> NativeLib.isDocumentAvailable()
                 && kml.equals(KmlChoice.fileName(NativeLib.getCurrentKml())));
         SystemClock.sleep(3000);
+        // the 28C offers to save the new calculator: that window would take the keys
+        for (int i = 0; i < 3 && !ui(() -> activity.hasWindowFocus()); i++) {
+            instrumentation.getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+            SystemClock.sleep(1000);
+        }
     }
 
     private boolean key(int action, int code, long downTime) {

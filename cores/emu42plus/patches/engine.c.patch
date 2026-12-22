@@ -1,0 +1,14 @@
+diff --git a/engine.c b/engine.c
+index 0ba4b1e..d08e13d 100644
+--- a/engine.c
++++ b/engine.c
+@@ -413,6 +413,9 @@ UINT SwitchToState(UINT nNewState)
+ 	UINT nOldState = nState;
+ 
+ 	if (nState == nNewState) return nOldState;
++#ifdef EMUPLUS_PORT_ANDROID
++	if (nState == SM_RUN) KeyboardFinish();	// the keys that wait belong to this calculator
++#endif
+ 	switch (nState)
+ 	{
+ 	case SM_RUN: // Run

@@ -100,6 +100,7 @@ for F in ${families//,/ }; do
     run saveload -e class org.emulator.calculator.SaveReloadTest
     run reopen -e class org.emulator.calculator.ReopenTest
     run unsaved -e class org.emulator.calculator.UnsavedCalculatorTest
+    # types on a clock of its own: run it without other load on the machine, or it fails for the load
     run hardware-keys -e class org.emulator.calculator.HardwareKeysTest
     run start-request -e class org.emulator.calculator.StartRequestTest
     run drawer-menu -e class org.emulator.calculator.DrawerMenuTest

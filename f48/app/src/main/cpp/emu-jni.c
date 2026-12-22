@@ -616,6 +616,10 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_keyDown(JNIEnv *en
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_keyUp(JNIEnv *env, jobject thisz, jint virtKey) {
     keyUp(virtKey);
 }
+// Goes on with the keys that wait for the calculator. True: some are left, call again in a few ms.
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_keyboardStep(JNIEnv *env, jobject thisz) {
+    return KeyboardStep() ? JNI_TRUE : JNI_FALSE;
+}
 
 
 
@@ -1207,6 +1211,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onToolMacroPlay(JN
     _tcscpy(getSaveObjectFilenameResult, filenameUTF8);
     (*env)->ReleaseStringUTFChars(env, filename, filenameUTF8);
     currentDialogBoxMode = DialogBoxMode_OPEN_MACRO;
+    KeyboardFinish();     // the typed keys first: the player has a thread of its own
     OnToolMacroPlay();
     getSaveObjectFilenameResult[0] = 0;
     currentDialogBoxMode = DialogBoxMode_UNKNOWN;

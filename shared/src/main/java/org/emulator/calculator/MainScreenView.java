@@ -133,12 +133,25 @@ public class MainScreenView extends PanAndScaleView {
     private final KeyInputQueue keyInput = new KeyInputQueue(inputHandler::postDelayed,
             android.os.SystemClock::uptimeMillis, NativeLib::keyboardTaken, NativeLib::keyboardScanning);
 
+    // Emu28+, Emu42+, Emu48+: the engine keeps the keys in a queue until the calculator has taken them.
+    private static final long KEY_STEP = 5;    // ms
+    private boolean stepping;
+    private void stepKeys() {
+        if (Family.is71() || stepping || !NativeLib.keyboardStep()) return;
+        stepping = true;
+        inputHandler.postDelayed(() -> {
+            stepping = false;
+            stepKeys();
+        }, KEY_STEP);
+    }
+
     public void releaseHeldInput() {
         keyInput.cancel();
         if (nativeInputEnabled && NativeLib.isDocumentAvailable()) {
             for (int key : heldWindowsKeys) NativeLib.keyUp(key);
             NativeLib.buttonUp(0, 0); // core releases all held calculator buttons
             if (Family.is71()) LargeScreen.releaseKeys();
+            stepKeys();
         }
         heldWindowsKeys.clear();
         keyboardKeys.clear();
@@ -299,9 +312,9 @@ public class MainScreenView extends PanAndScaleView {
     // Each finger on the faceplate holds its own key until it lifts (hold ALPHA with one finger,
     // tap keys with another), told apart by pointer id.
     protected final TouchKeys touchKeys = new TouchKeys(new TouchKeys.Calculator() {
-        @Override public int touchDown(int x, int y) { return NativeLib.touchDown(x, y); }
-        @Override public void releaseButton(int button) { NativeLib.releaseButton(button); }
-        @Override public void buttonUp(int x, int y) { NativeLib.buttonUp(x, y); }
+        @Override public int touchDown(int x, int y) { int button = NativeLib.touchDown(x, y); stepKeys(); return button; }
+        @Override public void releaseButton(int button) { NativeLib.releaseButton(button); stepKeys(); }
+        @Override public void buttonUp(int x, int y) { NativeLib.buttonUp(x, y); stepKeys(); }
     });
     @SuppressLint("ClickableViewAccessibility")
     public boolean onTouchEvent(MotionEvent event) {
@@ -410,6 +423,7 @@ public class MainScreenView extends PanAndScaleView {
                 }
                 heldWindowsKeys.add(key);
                 NativeLib.keyDown(key);
+                stepKeys();
             } else if(debug) Log.e(TAG, String.format("Unknown keyCode: %d", keyCode));
             if(keyCode == KeyEvent.KEYCODE_ESCAPE /*KEYCODE_BACK*/ || keyCode == KeyEvent.KEYCODE_TAB)
                 return true;
@@ -454,6 +468,7 @@ public class MainScreenView extends PanAndScaleView {
                 }
                 heldWindowsKeys.remove(key);
                 NativeLib.keyUp(key);
+                stepKeys();
             } else if(debug) Log.e(TAG, String.format("Unknown keyCode: %d", keyCode));
             if(keyCode == KeyEvent.KEYCODE_ESCAPE /*KEYCODE_BACK*/ || keyCode == KeyEvent.KEYCODE_TAB)
                 return true;
@@ -597,6 +612,7 @@ public class MainScreenView extends PanAndScaleView {
         if (windowsKeycode != 0) {
             NativeLib.keyDown(windowsKeycode);
             NativeLib.keyUp(windowsKeycode);
+            stepKeys();
         } else if (debug) {
             Log.e(TAG, String.format("Unknown char input: '%c' (0x%x)", c, (int) c));
         }
@@ -607,6 +623,7 @@ public class MainScreenView extends PanAndScaleView {
         if (windowsKeycode != 0) {
             NativeLib.keyDown(windowsKeycode);
             NativeLib.keyUp(windowsKeycode);
+            stepKeys();
         } else if (debug) {
             Log.e(TAG, String.format("Unknown keyCode input: %d", keyCode));
         }

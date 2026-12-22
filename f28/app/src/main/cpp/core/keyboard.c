@@ -10,6 +10,15 @@
 #include "Emu28.h"
 #include "io.h"								// I/O definitions
 
+#if defined(EMUPLUS_PORT_WEB) || defined(EMUPLUS_PORT_ANDROID)
+#define EMUPLUS_KEY_RULE					// a key stays until the calculator has taken it
+#endif
+#ifdef EMUPLUS_PORT_ANDROID
+static BOOL  bStepping = FALSE;				// key-queue.inc: no waits here
+static BOOL  bKeyAgain = FALSE;				// and one key at a time
+static DWORD dwKeyTime = 0;					// when the key was typed
+#endif
+
 DWORD dwKeyMinDelay = 50;					// minimum time for key hold
 
 // Plus: one key at a time applies to the PC keyboard, where keys
@@ -45,10 +54,28 @@ static WORD wFaceHeld[ARRAYSIZEOF(Chipset.Keyboard_Row)];	// keys held on the fa
 #define KeyHoldMin		dwKeyMinDelay
 #endif
 #define KeyReadSettle	24			// the key stays so long after the first read, for the ROM's debounce
+#ifdef EMUPLUS_KEY_RULE
+// On a slow computer the calculator gets little time in those 24 ms, and a key was lost: the ROM reads a
+// key that went down about once in a millisecond until it takes it, and a press read twice was lost. So
+// a press stays until the ROM has read it often enough.
+#define KeyReadsLeast	12
+// A program can read the keyboard itself, say once in a frame of a game, and makes no such scans: it gets
+// the key as it always did, KeyReadSettle ms after its first read. It runs in RAM or on a card, or
+// calls a short routine of the ROM for the read, and the ROM's own scan does neither.
+#define KeyScanMs		500			// calculator time; the ROM waits for a timer between two scans, and a slow computer is late with it
+#define KeyWaitScans	500			// PC time, for a calculator that stands still
+#define KeyCycles(ms)	((ms) * 16 * (DWORD) T2CYCLES)	// CPU cycles in so many ms (2% less)
+#endif
 #define KeyDeafMs		2000		// after a wait ran out, the ROM is not looking: do not wait for this long
 static HANDLE hKeyRead = NULL;				// a read of the watched row
 static volatile LONG lWatchRows = 0;		// the rows watched, one bit each; 0: none
 static volatile DWORD dwReadTick = 0;		// when the watched row was first read
+#ifdef EMUPLUS_KEY_RULE
+static volatile LONG lReads = 0;			// reads of the watched row since then
+static volatile BOOL bScansDone = FALSE;	// and they were enough
+static volatile BOOL bProgram = FALSE;		// it was read by a program, not by the ROM
+static volatile DWORD dwReadCycles = 0;		// calculator time of the first read
+#endif
 static volatile BOOL bReadSeen = FALSE;		// it has been read since the key changed
 static BOOL bDeaf = FALSE;					// a wait ran out: no waiting until dwDeafUntil (tested only while set,
 static DWORD dwDeafUntil = 0;				// as a tick of 2^31 or more, 24.8 days after a boot, is negative as an int)
@@ -63,6 +90,9 @@ static VOID KeyboardWatch(UINT out, UINT in)
 		{
 			ResetEvent(hKeyRead);
 			bReadSeen = FALSE;
+#ifdef EMUPLUS_KEY_RULE
+			bScansDone = bProgram = FALSE;
+#endif
 			lWatchRows = 1L << out;
 		}
 		else
@@ -74,13 +104,57 @@ static VOID KeyboardWatch(UINT out, UINT in)
 	return;
 }
 
+#ifdef EMUPLUS_KEY_RULE
+static BOOL InProgram(DWORD d)
+{
+	enum MMUMAP eMap = MapData(d);
+
+	return eMap != M_ROM && eMap != M_NONE;
+}
+
+// The code that reads the keyboard now is a program's, or a program has called it with GOSBVL, not the ROM.
+// The top of the return stack alone does not tell: in the ROM's interrupt routine, which scans the keyboard
+// too, it is the code that was interrupted. So the call must be there, and lead to just before the read.
+static BOOL ProgramReads(VOID)
+{
+	DWORD dwReturn = Chipset.rstk[(Chipset.rstkp - 1) & 7];
+	DWORD dwCalled = 0;
+	BYTE byCall[7];							// 8F and the address, its lowest digit first
+	UINT i;
+
+	if (InProgram(Chipset.pc)) return TRUE;
+	if (!InProgram(dwReturn)) return FALSE;
+	Npeek(byCall,(dwReturn - ARRAYSIZEOF(byCall)) & 0xFFFFF,ARRAYSIZEOF(byCall));
+	if (byCall[0] != 0x8 || byCall[1] != 0xF) return FALSE;
+	for (i = ARRAYSIZEOF(byCall); i-- > 2; ) dwCalled = (dwCalled << 4) | byCall[i];
+	return Chipset.pc - dwCalled < 0x40;
+}
+
+// Has the calculator taken the last change of a key, whose row it has read? Only asks, never waits.
+static BOOL KeyTaken(VOID)
+{
+	DWORD dwUsed = (DWORD) (Chipset.cycles & 0xFFFFFFFF) - dwReadCycles;
+
+	return bScansDone || bProgram
+		|| dwUsed >= KeyCycles(KeyScanMs)
+		|| GetTickCount() - dwReadTick >= KeyWaitScans;
+}
+#endif
+
 // Hold the key at least KeyHoldMin (dwKeyMinDelay), and until its row was read.
+#ifdef EMUPLUS_PORT_ANDROID
+static VOID KeyboardHoldBegin(BOOL bPress);
+#endif
+
 static VOID KeyboardHold(BOOL bPress)
 {
 	DWORD dwStart = GetTickCount();
 	DWORD dwMax = bPress ? KeyWaitPress : KeyWaitRelease;
 	DWORD dwUsed;
 
+#ifdef EMUPLUS_PORT_ANDROID
+	if (bStepping) { KeyboardHoldBegin(bPress); return; }
+#endif
 	Sleep(KeyHoldMin);
 	if (lWatchRows != 0 && nState == SM_RUN && (bPress || !Chipset.Shutdn))
 	{
@@ -101,6 +175,11 @@ static VOID KeyboardHold(BOOL bPress)
 			}
 		}
 	}
+#ifdef EMUPLUS_KEY_RULE
+	while (   bPress && lWatchRows != 0 && bReadSeen && !KeyTaken()
+		   && nState == SM_RUN && !Chipset.Shutdn)
+		Sleep(1);
+#endif
 	lWatchRows = 0;
 	return;
 }
@@ -152,9 +231,27 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
 		WORD wOldIn = Chipset.in;			// save old Chipset.in state
 
 		Chipset.in = Keyboard_GetIR();		// update Chipset.in register
+#ifdef EMUPLUS_KEY_RULE
+		if (bActive && !bReset && lWatchRows != 0)
+		{
+			LONG lNow = Chipset.out & 0x3FF;
+
+			if (!bReadSeen) dwReadCycles = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
+			if ((lNow & lWatchRows) != 0 && ProgramReads())
+			{
+				bProgram = TRUE;			// a program may also read all rows at once, and never this one alone
+				if (!bReadSeen) { dwReadTick = GetTickCount(); bReadSeen = TRUE; }
+				SetEvent(hKeyRead);
+			}
+		}
+#endif
 		if (bActive && !bReset && ((LONG) (Chipset.out & 0x3FF) == lWatchRows))
 		{
-			if (!bReadSeen) { bReadSeen = TRUE; dwReadTick = GetTickCount(); }
+#ifdef EMUPLUS_KEY_RULE
+			if (!bReadSeen) lReads = 0;
+			if (++lReads >= KeyReadsLeast) bScansDone = TRUE;
+#endif
+			if (!bReadSeen) { dwReadTick = GetTickCount(); bReadSeen = TRUE; }
 			SetEvent(hKeyRead);		// the calculator looked at this row alone, as its key scan does
 		}
 		Chipset.in |= Chipset.IR15X;		// add ON key
@@ -231,7 +328,11 @@ static VOID ApplyKey(BOOL bPress, UINT out, UINT in)
 // that one first, so each reaches the calculator on its own; its own release
 // later is then ignored. The ON key is apart: ON+C and the like are held on
 // purpose.
+#ifdef EMUPLUS_PORT_ANDROID
+static VOID KeyboardEventNow(BOOL bPress, UINT out, UINT in)
+#else
 VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
+#endif
 {
 	UINT row;
 
@@ -259,7 +360,11 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
 			{
 				UINT held = Chipset.Keyboard_Row[row] & ~wFaceHeld[row];
 				if (row == out) held &= ~in;
-				if (held) ApplyKey(FALSE,row,held);
+				if (!held) continue;
+				ApplyKey(FALSE,row,held);
+#ifdef EMUPLUS_PORT_ANDROID
+				if (bStepping) { bKeyAgain = TRUE; return; }
+#endif
 			}
 		}
 		else if (!(Chipset.Keyboard_Row[out] & in) || (wFaceHeld[out] & in))
@@ -278,6 +383,26 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
 // speed of the typing or of the calculator. KML.C tells what a release does.
 static BYTE byPcDown[256];					// PC keys that went down and are not yet up
 static BYTE byPcDone[256];					// their release has been done early
+
+#ifdef EMUPLUS_PORT_ANDROID
+// The first step of PcKeyOrder() on its own: do one release that has to come before this key goes down. FALSE: none
+// is left. The keys it sends reach the calculator before the script of this key looks into the memory.
+BOOL PcKeyReleaseOne(BYTE nId)
+{
+	UINT i;
+
+	for (i = 0; i < ARRAYSIZEOF(byPcDown); ++i)
+	{
+		if (i != nId && byPcDown[i] && !byPcDone[i] && KmlReleasePresses((BYTE) i))
+		{
+			byPcDone[i] = TRUE;
+			KmlRunRelease((BYTE) i);
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+#endif
 
 // Called by RunKey for a PC key that has a script. FALSE: its release was already done, do nothing.
 BOOL PcKeyOrder(BYTE nId, BOOL bPress)
@@ -337,3 +462,13 @@ VOID KeyboardSettle(VOID)
 		Sleep(2);
 	}
 }
+
+#ifdef EMUPLUS_PORT_ANDROID
+#define KeyRuleFor(bPress)	(bPress)
+#define KeyHoldEnd(bPress)
+#define KeyUnseen(bPress,o,i)	FALSE
+#define KeyRun				0
+#define KeyRunSet(d)		((void) (d))
+#define KeyScansOver()	(bScansDone || bProgram)
+#include "key-queue.inc"
+#endif

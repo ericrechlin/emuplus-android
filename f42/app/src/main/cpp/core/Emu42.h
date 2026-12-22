@@ -344,6 +344,18 @@ extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
 extern VOID  KeyboardEvent(BOOL bPress, UINT out, UINT in);
 extern BOOL  PcKeyOrder(BYTE nId, BOOL bPress);
 extern VOID  KeyboardSettle(VOID);
+#ifdef EMUPLUS_PORT_ANDROID					// key-queue.inc: the user's keys wait in a queue, not on the UI thread
+extern VOID  KeyboardUserBegin(VOID);
+extern VOID  KeyboardUserEnd(VOID);
+extern BOOL  KeyboardQueuePc(BYTE nId, BOOL bPress);
+extern VOID  KeyboardQueueEvent(BOOL bPress, UINT out, UINT in);
+extern BOOL  KeyboardStep(VOID);
+extern VOID  KeyboardFinish(VOID);
+extern VOID  RunKeyNow(BYTE nId, BOOL bPressed);
+extern BOOL  KmlKeyLooks(BYTE nId, BOOL bPressed);
+extern BOOL  KmlReleaseBefore(BYTE nId);
+extern BOOL  PcKeyReleaseOne(BYTE nId);
+#endif
 extern BOOL  KmlReleasePresses(BYTE nId);					// KML.C: would releasing this PC key press a calculator key
 extern VOID  KmlRunRelease(BYTE nId);						// KML.C: release this PC key now
 

@@ -177,6 +177,9 @@ BOOL CloseHandle(HANDLE hObject) {
 	return TRUE;
 }
 
+#ifdef EMUPLUS_PORT_ANDROID
+VOID KeyboardFinish(VOID) {}		// no keys wait here
+#endif
 void Sleep(int ms) {
 	if (ms <= 0) {
 		sched_yield();

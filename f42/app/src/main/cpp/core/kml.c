@@ -1935,6 +1935,10 @@ static BOOL bPcScript = FALSE;		// a PC key's script is running
 static BOOL bSettled = FALSE;		// and the calculator has caught up with the keys before
 static UINT uDryPress = 0;
 
+#ifdef EMUPLUS_PORT_ANDROID
+static BOOL bLooks = FALSE;					// a script has looked into the memory
+#endif
+
 static KmlLine* RunLine(KmlLine* pLine)
 {
 	BYTE byVal;
@@ -1985,10 +1989,15 @@ static KmlLine* RunLine(KmlLine* pLine)
 	case TOK_IFFLAG:
 		return If(pLine,(nKMLFlags>>(pLine->nParam[0]&0x1F))&1);
 	case TOK_IFMEM:
+#ifdef EMUPLUS_PORT_ANDROID
+		bLooks = TRUE;
+#endif
 		if (bPcScript && !bDryRun && !bSettled)
 		{
 			bSettled = TRUE;			// once for a script: its own keys come after
+#ifndef EMUPLUS_PORT_ANDROID					// there key-queue.inc has waited before the script began
 			KeyboardSettle();
+#endif
 		}
 		Npeek(&byVal,(DWORD) pLine->nParam[0],1);
 		return If(pLine,(byVal & pLine->nParam[1]) == pLine->nParam[2]);
@@ -2476,7 +2485,11 @@ static VOID PressButton(UINT nId)
 		DrawButton(nId);
 		if (pButton[nId].nIn)
 		{
+#ifdef EMUPLUS_PORT_ANDROID
+			KeyboardQueueEvent(TRUE,pButton[nId].nOut,pButton[nId].nIn);
+#else
 			KeyboardEvent(TRUE,pButton[nId].nOut,pButton[nId].nIn);
+#endif
 		}
 		else
 		{
@@ -2498,7 +2511,11 @@ static VOID ReleaseButton(UINT nId)
 		DrawButton(nId);
 		if (pButton[nId].nIn)
 		{
+#ifdef EMUPLUS_PORT_ANDROID
+			KeyboardQueueEvent(FALSE,pButton[nId].nOut,pButton[nId].nIn);
+#else
 			KeyboardEvent(FALSE,pButton[nId].nOut,pButton[nId].nIn);
+#endif
 		}
 		else
 		{
@@ -2914,7 +2931,39 @@ VOID KmlRunRelease(BYTE nId)
 	if (pVKey[nId]) RunKeyScript(nId,FALSE);
 }
 
+#ifdef EMUPLUS_PORT_ANDROID
+// Would the script of this PC key look into the calculator's memory? A dry run, as KmlReleasePresses.
+BOOL KmlKeyLooks(BYTE nId, BOOL bPressed)
+{
+	KmlLine* pLine;
+	BYTE byDown;
+
+	if (!pVKey[nId]) return FALSE;
+	byDown = byVKeyMap[nId];
+	byVKeyMap[nId] = (BYTE) bPressed;
+	bDryRun = TRUE;
+	bLooks = FALSE;
+	for (pLine = pVKey[nId]->pFirstLine; pLine; ) pLine = RunLine(pLine);
+	bDryRun = FALSE;
+	byVKeyMap[nId] = byDown;
+	return bLooks;
+}
+
+// Before this PC key goes down: is there another whose release comes first? Then do it, and ask again.
+BOOL KmlReleaseBefore(BYTE nId)
+{
+	return pVKey[nId] && PcKeyReleaseOne(nId);
+}
+
 VOID RunKey(BYTE nId, BOOL bPressed)
+{
+	if (!KeyboardQueuePc(nId,bPressed)) RunKeyNow(nId,bPressed);
+}
+
+VOID RunKeyNow(BYTE nId, BOOL bPressed)
+#else
+VOID RunKey(BYTE nId, BOOL bPressed)
+#endif
 {
 	if (pVKey[nId])
 	{

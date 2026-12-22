@@ -444,6 +444,9 @@ UINT SwitchToState(UINT nNewState)
 	UINT nOldState = nState;
 
 	if (nState == nNewState) return nOldState;
+#ifdef EMUPLUS_PORT_ANDROID
+	if (nState == SM_RUN) KeyboardFinish();	// the keys that wait belong to this calculator
+#endif
 	switch (nState)
 	{
 	case SM_RUN: // Run

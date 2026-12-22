@@ -28,12 +28,11 @@ class Manifest(unittest.TestCase):
         names = [e['install_as'].lower() for e in entries]
         self.assertEqual(len(names), len(set(names)))           # unique ignoring case
         kinds = [e['kind'] for e in entries]
-        # HP71B.ROM, the four rom71.zip files, the files of the HP-71
-        # Compendium modules (14 files) and J-F Garnier's three
-        self.assertEqual(kinds.count('rom') + kinds.count('module-rom'), 22)
+        # HP71B.ROM and the four module files of rom71.zip
+        self.assertEqual(kinds.count('rom') + kinds.count('module-rom'), 5)
         modules = {e['install_as']: e.get('module_name') for e in entries if e['kind'] == 'module-rom'}
         self.assertTrue(all(modules.values()), modules)
-        self.assertEqual(len(set(modules.values())), 19)
+        self.assertEqual(len(set(modules.values())), 3)
         self.assertEqual([e['install_as'] for e in entries if e['kind'] == 'rom'], ['HP71B.ROM'])
         self.assertEqual(len(list((ROOT / manifest['install_dir']).glob('*.kml'))), 9)
         for archive in manifest['archives']:
@@ -49,6 +48,12 @@ class Manifest(unittest.TestCase):
                 self.assertGreater(member['bytes'], 0)
         self.assertIn('copyright by HP', manifest['provenance']['statement'])
         self.assertIn('not independently verified', manifest['provenance']['status'])
+
+    def test_the_app_carries_no_rom_the_manifest_does_not_list(self):
+        manifest, entries = fba.load()
+        files = {p.name for p in (ROOT / manifest['install_dir']).iterdir()
+                 if p.suffix.lower() in ('.rom', '.bin')}
+        self.assertEqual(files, {e['install_as'] for e in entries})
 
     def test_notice_is_shipped_and_says_who_owns_the_roms(self):
         self.assertEqual(fba.ASSET_NOTICE.read_bytes(), fba.NOTICE.read_bytes())

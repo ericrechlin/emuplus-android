@@ -6,23 +6,7 @@ Hpilrom.bin, and MATHROM.BIN from https://www.hpcalc.org/other/pc/rom71.zip.
 The ROM images are copyright by HP, and HP has allowed their distribution
 for decades.
 
-It also includes these plug-in module images, which Port Configuration
-lists by name (Modules):
-
-- From Sylvain Côté's HP-71 Compendium: HP 5061-7246 Diagnostic ROM,
-  HP 5953-5622 Demonstration ROM, HP 82479A Data Acquisition Pac, HP 82481A Circuit Analysis Pac,
-  HP 82482A Finance Pac, HP 82483A Surveying Pac, HP 82484A Curve Fitting
-  Pac, HP 82485A Text Editor, HP 82488A Data Communications Pac, HP 82489A
-  AMPI Statistics Library, HP 82490A HP-41 Translator Pac, CMT Tools and
-  Zengrange Zenwand.
-- From J-F Garnier's site, https://www.jeffcalc.hp41.eu/emu71/index.html,
-  which offers them as module images for Emu71: JPC ROM Version F
-  (JPCF05.BIN), Joe Horn's Symbolix ROM (SYMBOLIX.BIN) and Scott Adams's
-  Pirate Adventure ROM (PIRATE.BIN). The Pirate Adventure readme says:
-  "The Scott Adams original text Adventure games are still copyrighted by
-  Scott Adams and are not Public Domain. They may be freely downloaded and
-  enjoyed though."
-
-The HP images remain HP's copyright, the third-party images their authors'.
+Port Configuration lists the three plug-in modules by name (Modules): the HP 82401A
+HP-IL Interface, the HP 82441A FORTH/Assembler ROM and the HP 82480A Math Pac.
 
 File hashes appear in tools/bundled-assets.json.

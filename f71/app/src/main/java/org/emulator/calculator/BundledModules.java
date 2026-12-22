@@ -10,9 +10,9 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * The HP-71B plug-in modules bundled in assets/calculators, by name, with
- * where each image comes from (tools/bundled-assets.json, doc/bundled-roms.md).
- * Port Settings offers them by name; one choice adds every part of a module
+ * HP-71B plug-in modules known by name, with where each image comes from.
+ * Port Settings offers those whose files are in assets/calculators
+ * (tools/bundled-assets.json, doc/bundled-roms.md); one choice adds every part of a module
  * to the port, set up as the Emu71 manual (9.1.2.7-9.1.2.11) says.
  * The names and the list are those of emu-web's Ports dialog.
  */

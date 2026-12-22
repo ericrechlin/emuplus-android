@@ -68,6 +68,7 @@ for t in test_state_save_failures test_port_images test_timer_oneshot test_bundl
     python3 -I "f71/tools/$t.py"
 done
 python3 -I f71/tools/test_lcd_zoomxy.py --sanitize
+python3 -I f71/tools/fetch-bundled-assets.py --check
 
 [ "$mode" = --quick ] && exit 0
 

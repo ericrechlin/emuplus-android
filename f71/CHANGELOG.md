@@ -5,6 +5,7 @@ All notable changes to Emu71+ for Android. The format follows
 
 ## [Unreleased]
 
+- **Included modules:** this app includes three HP-71B plug-in modules, the HP 82401A HP-IL Interface, the HP 82441A FORTH/Assembler ROM and the HP 82480A Math Pac. The other modules named under 1.20.20.1 below are not in it; you can load your own module image files in Port Configuration.
 - The calculator core and the Adaptive faceplates are those of Emu71+ 1.20.0.0 for Windows.
 - The photo faceplates for all four calculators come in one package, Emu+ Photo Faceplates.
 - The ROM notices say that the ROM images are copyright by HP and that HP has allowed their distribution for decades.

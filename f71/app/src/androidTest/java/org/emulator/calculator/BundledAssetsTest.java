@@ -31,10 +31,9 @@ public class BundledAssetsTest {
         List<String> names = Arrays.asList(assets.list(BundledModuleRoms.ASSET_FOLDER));
         assertTrue(names.containsAll(Arrays.asList("HP71B.ROM", "real71b-adaptive.kml", "real71b-adaptive-portrait.kml", "Keyb71b.kmi", "kbd-us.kmi")));
         List<String> modules = BundledModuleRoms.moduleNames(names.toArray(new String[0]));
-        assertEquals(21, modules.size());          // the files of the 19 included modules
-        assertEquals(19, BundledModules.available(modules).size());
-        assertTrue(modules.containsAll(Arrays.asList("FORTHROM.BIN", "Hpilrom.bin", "HRDFORTH.BIN", "MATHROM.BIN",
-                "JPCF05.BIN", "SYMBOLIX.BIN", "PIRATE.BIN", "HP-82490A_HP-41-TRANSLATOR_HRD.BIN")));
+        assertEquals(4, modules.size());           // the files of the three included modules
+        assertEquals(3, BundledModules.available(modules).size());
+        assertTrue(modules.containsAll(Arrays.asList("FORTHROM.BIN", "Hpilrom.bin", "HRDFORTH.BIN", "MATHROM.BIN")));
         assertEquals(65536, length(assets, "HP71B.ROM"));
         assertEquals(32768, length(assets, "MATHROM.BIN"));
         assertEquals(16384, length(assets, "Hpilrom.bin"));

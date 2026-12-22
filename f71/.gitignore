@@ -14,22 +14,3 @@
 *.keystore
 
 **/build/
-
-# HP-71B module images that tools/fetch-bundled-assets.py installs (not committed)
-/app/src/main/assets/calculators/HP-5061-7246_DIAGNOSTIC_ROM.BIN
-/app/src/main/assets/calculators/CMT_CMTTOOLS_ROM.BIN
-/app/src/main/assets/calculators/HP-5953-5622_DEMONSTRATION_ROM.BIN
-/app/src/main/assets/calculators/HP-82479A_DATA-ACQUISITION_ROM.BIN
-/app/src/main/assets/calculators/HP-82481A_AC-CIRCUIT_ROM.BIN
-/app/src/main/assets/calculators/HP-82482A_FINANCE_ROM.BIN
-/app/src/main/assets/calculators/HP-82483A_SURVEYING_ROM.BIN
-/app/src/main/assets/calculators/HP-82484A_CURVE-FITTING_ROM.BIN
-/app/src/main/assets/calculators/HP-82485A_TEXT-EDITOR_ROM.BIN
-/app/src/main/assets/calculators/HP-82488A_DATA-COMMUNICATIONS_ROM.BIN
-/app/src/main/assets/calculators/HP-82489A_AMPI-STATISTICS_ROM.BIN
-/app/src/main/assets/calculators/HP-82490A_HP-41-TRANSLATOR_ROM.BIN
-/app/src/main/assets/calculators/HP-82490A_HP-41-TRANSLATOR_HRD.BIN
-/app/src/main/assets/calculators/ZENGRANGE_ZENWAND-71_ROM.BIN
-/app/src/main/assets/calculators/JPCF05.BIN
-/app/src/main/assets/calculators/SYMBOLIX.BIN
-/app/src/main/assets/calculators/PIRATE.BIN

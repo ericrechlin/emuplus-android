@@ -463,7 +463,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             List<KmlScript> scripts = scriptsIn(folder.isEmpty() ? null : folder);
             for (KmlScript item : scripts) {
                 if (!script.equals(item.filename)) continue;
-                CalculatorLaunch.FaceAction action = CalculatorLaunch.shortcut(
+                // A shortcut keeps a calculator it fits. New always makes a new calculator.
+                CalculatorLaunch.FaceAction action = fresh ? CalculatorLaunch.FaceAction.NEW : CalculatorLaunch.shortcut(
                         available ? (char) NativeLib.getCurrentModel() : 0,
                         available ? NativeLib.getCurrentKml() : null,
                         available ? activeKmlFolder() : null,

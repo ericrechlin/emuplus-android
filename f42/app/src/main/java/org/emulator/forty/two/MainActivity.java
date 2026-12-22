@@ -460,7 +460,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             Log.w(TAG, "Ignoring a face shortcut that is not pinned by this app");
             return false;
         }
-        if (running && NativeLib.isDocumentAvailable() && script.equals(NativeLib.getCurrentKml())
+        // A shortcut to the faceplate that is shown has nothing to do. New always makes a new calculator.
+        if (!fresh && running && NativeLib.isDocumentAvailable() && script.equals(NativeLib.getCurrentKml())
                 && (kmlFolderUseDefault ? folder.isEmpty() : folder.equals(kmlFolderURL))) return true;
         Runnable open = () -> {
             if (!folder.isEmpty() && !canReadFaceFolder(folder)) {

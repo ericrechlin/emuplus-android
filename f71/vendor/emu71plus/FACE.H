@@ -20,14 +20,7 @@
 #define _FACE_H
 
 #include "SCALE.H"
-#if defined EMUPLUS_VC6 || defined EMUPLUS_FACE89
-#define FACE_HEADER "face89/face.h"			// the renderer in C89 (tools/face89.py), which Visual C++ 6 compiles
-#define FACE_RASTER_HEADER "face89/face_raster.h"
-#else
-#define FACE_HEADER "face/face.h"
-#define FACE_RASTER_HEADER "face/face_raster.h"
-#endif
-#include FACE_HEADER
+#include "face/face.h"
 
 typedef struct
 {

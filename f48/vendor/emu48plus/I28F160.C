@@ -207,6 +207,10 @@ static __inline void EraseBlock(DWORD d,DWORD dwNibSize)
 {
 	LPBYTE pbyAddr = pbyRom + d;
 
+	// a ROM image smaller than the flash chip has no memory here
+	if (d >= dwRomSize) return;
+	if (dwNibSize > dwRomSize - d) dwNibSize = dwRomSize - d;
+
 	while (dwNibSize--)
 	{
 		WrDirtyPage(d++);					// make page dirty
@@ -217,9 +221,10 @@ static __inline void EraseBlock(DWORD d,DWORD dwNibSize)
 
 static __inline void WriteByte(DWORD d,BYTE byData)
 {
-	WrDirtyPage(d);							// make page dirty
+	// a ROM image smaller than the flash chip has no memory here
+	if (d+1 >= dwRomSize) return;
 
-	_ASSERT(d+1 < dwRomSize);				// address valid?
+	WrDirtyPage(d);							// make page dirty
 	*(pbyRom+d)   &= (byData & 0x0F);		// write LSB
 	*(pbyRom+d+1) &= (byData >> 4);			// write MSB
 	return;
@@ -227,7 +232,8 @@ static __inline void WriteByte(DWORD d,BYTE byData)
 
 static __inline BYTE ReadByte(DWORD d)
 {
-	_ASSERT(d+1 < dwRomSize);				// address valid?
+	// a ROM image smaller than the flash chip reads as erased here
+	if (d+1 >= dwRomSize) return 0xFF;
 	return *(pbyRom+d)|(*(pbyRom+d+1)<<4);	// get byte
 }
 

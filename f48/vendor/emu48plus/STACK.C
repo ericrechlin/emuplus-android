@@ -200,6 +200,9 @@ static __inline INT SetZInt(LPCTSTR cp,LPBYTE pbyNum,INT nSize)
 		--nStrLen;
 	}
 
+	if (nStrLen == 0)						// a sign without digits
+		return 0;
+
 	if (nStrLen == 1 && *cp == _T('0'))		// special code for zero
 	{
 		*pbyNum = 0;						// zero data
@@ -217,7 +220,7 @@ static __inline INT SetZInt(LPCTSTR cp,LPBYTE pbyNum,INT nSize)
 		TCHAR c = cp[nStrLen];
 
 		// only '0' .. '9' are valid here
-		if (!((c >= _T('0')) || (c <= _T('9'))))
+		if (c < _T('0') || c > _T('9'))
 			return 0;
 
 		c -= _T('0');
@@ -383,6 +386,8 @@ static __inline INT SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,
 		while (*cp >= _T('0') && *cp <= _T('9'))
 			byNum[nIp + ++nDp] = *cp++ - _T('0');
 	}
+
+	if (nIp + nDp == 0) return 0;			// a decimal point without a digit is no number
 
 	// count number of heading zeros in mantissa
 	for (i = 0; byNum[i+1] == 0 && i + 1 < nIp + nDp; ++i) { }
@@ -631,6 +636,7 @@ static INT DoComplex(DWORD dwAddress,LPTSTR cp,INT nSize)
 LRESULT OnStackCopy(VOID)					// copy data from stack
 {
 	TCHAR  cBuffer[128];
+	LPTSTR lpszText = cBuffer;				// the decoded number
 	HANDLE hClipObj;
 	LPBYTE lpbyData;
 	DWORD  dwAddress,dwObject,dwSize;
@@ -661,8 +667,27 @@ LRESULT OnStackCopy(VOID)					// copy data from stack
 		switch (dwObject)
 		{
 		case DOINT: // Precision Integer (HP49G)
+			// an integer has as many digits as memory holds: sign, digits and EOS
+			dwSize = Read5(dwAddress);
+			if (dwSize > ARRAYSIZEOF(cBuffer))
+			{
+				if ((lpszText = (LPTSTR) malloc(dwSize * sizeof(*lpszText))) == NULL)
+				{
+					lpszText = cBuffer;
+					goto error;
+				}
+			}
+			else
+			{
+				dwSize = ARRAYSIZEOF(cBuffer);
+			}
 			// get precision integer object content and decode it
-			dwSize = DoInt(dwAddress,cBuffer,ARRAYSIZEOF(cBuffer));
+			dwSize = DoInt(dwAddress,lpszText,(INT) dwSize);
+			if (dwSize == 0)				// no integer, nothing to copy
+			{
+				MessageBeep(MB_OK);			// error beep
+				goto error;
+			}
 			break;
 		case DOREAL: // real object
 			// get real object content and decode it
@@ -684,7 +709,7 @@ LRESULT OnStackCopy(VOID)					// copy data from stack
 		if ((lpbyData = (LPBYTE) GlobalLock(hClipObj)))
 		{
 			// copy data to memory
-			CopyMemory(lpbyData,cBuffer,dwSize);
+			CopyMemory(lpbyData,lpszText,dwSize);
 			GlobalUnlock(hClipObj);			// unlock memory
 		}
 
@@ -732,6 +757,7 @@ LRESULT OnStackCopy(VOID)					// copy data from stack
 	}
 
 error:
+	if (lpszText != cBuffer) free(lpszText);
 	SwitchToState(SM_RUN);
 	return 0;
 }
@@ -880,6 +906,13 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 					// any other format
 					{
 						DWORD dwSize = lstrlen(lpstrClipdata);
+						#if defined _UNICODE
+							// the string has the size of the converted text, which a composed
+							// character or a multibyte code page makes different from the source
+							DWORD dwChars = dwSize;
+							dwSize = WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
+															 lpstrClipdata, dwChars, NULL, 0, NULL, NULL);
+						#endif
 						if ((lpbyData = (LPBYTE) malloc(dwSize * 2)))
 						{
 							LPBYTE lpbySrc,lpbyDest;
@@ -888,7 +921,7 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 							#if defined _UNICODE
 								// copy data UNICODE -> ASCII
 								WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
-													lpstrClipdata, dwSize,
+													lpstrClipdata, dwChars,
 													(LPSTR) lpbyData+dwSize, dwSize, NULL, NULL);
 							#else
 								// copy data

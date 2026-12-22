@@ -342,6 +342,19 @@ static DWORD WINAPI IoThread(LPVOID pParam)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+// The two frame buffers of a saved I/O processor are the ones InitIoMem()
+// sets up, with their pointers inside them. The sizes are used as divisors
+// and the pointers as indexes: a state file must not set others.
+static BOOL IsIoMemValid(CONST HPILDATA *p)
+{
+	return p->byRAM[0x74] == 65 && p->byRAM[0x75] == 66 && p->byRAM[0x79] == 0xBE
+		&& p->byRAM[0x76] >= 0x7D && p->byRAM[0x76] <= 0xBD
+		&& p->byRAM[0x77] >= 0x7D && p->byRAM[0x77] <= 0xBD
+		&& p->byRAM[0x7A] >= 0xBE && p->byRAM[0x7B] >= 0xBE
+		&& p->byWrBufPos <= ARRAYSIZEOF(p->nBuffer)
+		&& p->byRdBufPos <= ARRAYSIZEOF(p->nBuffer);
+}
+
 HANDLE AllocHpilMem(UINT nType,LPDWORD pdwSize,LPBYTE *ppbyMem,PSATCFG psCfg,LPCSTR pszAddrOut,WORD wPortOut,WORD wPortIn)
 {
 	PHPILMEM psHpilMem = NULL;
@@ -352,6 +365,7 @@ HANDLE AllocHpilMem(UINT nType,LPDWORD pdwSize,LPBYTE *ppbyMem,PSATCFG psCfg,LPC
 		|| (   *pdwSize >= offsetof(HPILDATA,wVersion) + sizeof(((PHPILDATA)0)->wVersion)
 			&& *(LPWORD) (*ppbyMem + offsetof(HPILDATA,wVersion)) != MEMVERSION
 		   )
+		|| !IsIoMemValid((PHPILDATA) *ppbyMem)
 	   )
 	{
 		free(*ppbyMem);						// create a new compatible dataset

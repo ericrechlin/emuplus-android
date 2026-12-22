@@ -66,39 +66,6 @@ static CONST BYTE bySignature[] = "Emu71 Document\xFE";
 static CONST BYTE byScreenTag[] = "Emu71+ Screen\x01";
 static HANDLE hCurrentFile = NULL;
 
-#ifdef EMUPLUS_PORT_ANDROID
-// Android: the document is saved into a file of a document provider, and a write
-// that fails (or is short), or a seek or a cut that fails, must fail the save: the
-// app then keeps the file it had. All writes, seeks and cuts of this file go through these.
-static BOOL bWriteFailed = FALSE;
-static BOOL WriteChecked(HANDLE hFile,LPCVOID lpBuffer,DWORD nBytes,LPDWORD lpWritten,LPOVERLAPPED lpOverlapped)
-{
-	DWORD dwWritten = 0;
-	BOOL  bOk = WriteFile(hFile,lpBuffer,nBytes,&dwWritten,lpOverlapped) && dwWritten == nBytes;
-
-	if (lpWritten) *lpWritten = dwWritten;
-	if (!bOk) bWriteFailed = TRUE;
-	return bOk;
-}
-static DWORD SetFilePointerChecked(HANDLE hFile,LONG lDistance,PLONG lpHigh,DWORD dwMethod)
-{
-	DWORD dwPosition = SetFilePointer(hFile,lDistance,lpHigh,dwMethod);
-
-	if (dwPosition == INVALID_SET_FILE_POINTER) bWriteFailed = TRUE;
-	return dwPosition;
-}
-static BOOL SetEndOfFileChecked(HANDLE hFile)
-{
-	BOOL bOk = SetEndOfFile(hFile);
-
-	if (!bOk) bWriteFailed = TRUE;
-	return bOk;
-}
-#define WriteFile WriteChecked
-#define SetFilePointer SetFilePointerChecked
-#define SetEndOfFile SetEndOfFileChecked
-#endif
-
 static CHIPSET   BackupChipset;
 static PPORTDATA psExtPortDataBackup[NOEXTPORTS]; // port data
 
@@ -244,22 +211,15 @@ BOOL MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize)
 
 	// get file size
 	dwFileSize = GetFileSize(hFile, NULL);
-#ifdef EMUPLUS_PORT_ANDROID
-	// A failed read may also arrive as (DWORD)-1 from the file shim, and a file of a
-	// document provider can be cut short: every read is checked
-	if (dwFileSize == INVALID_FILE_SIZE || dwFileSize < sizeof(qwData) ||
-		!ReadFile(hFile,&qwData,sizeof(qwData),&dwRead,NULL) || dwRead != sizeof(qwData))
-	{
-		CloseHandle(hFile);
-		return FALSE;
-	}
-	if ((qwData & CLL(0xF0F0F0F0F0F0F0F0)) != 0 && dwFileSize > MAXDWORD / 2)
-	{
-		CloseHandle(hFile);
-		return FALSE;
-	}
-#else
 	if (dwFileSize == INVALID_FILE_SIZE && GetLastError() != NO_ERROR)
+	{
+		CloseHandle(hFile);
+		return FALSE;
+	}
+
+	// No module has more than 16 MB. The size is doubled for a packed image:
+	// that must not overflow, the buffer would be too small for the file.
+	if (dwFileSize > 0x1000000)
 	{
 		CloseHandle(hFile);
 		return FALSE;
@@ -272,7 +232,6 @@ BOOL MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize)
 		CloseHandle(hFile);
 		return FALSE;
 	}
-#endif
 
 	*pdwFileSize = dwFileSize;				// calculate image buffer size
 	if ((qwData & CLL(0xF0F0F0F0F0F0F0F0)) != 0) // packed image ->
@@ -291,21 +250,15 @@ BOOL MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize)
 		*((QWORD *)(*ppbyData)) = qwData;	// save first 8 bytes
 
 		// load rest of file content
-#ifdef EMUPLUS_PORT_ANDROID
-		if (dwFileSize > sizeof(qwData) &&
-			(!ReadFile(hFile,&(*ppbyData)[sizeof(qwData)],dwFileSize - sizeof(qwData),&dwRead,NULL) ||
-			 dwRead != dwFileSize - sizeof(qwData)))
+		if (   !ReadFile(hFile,&(*ppbyData)[sizeof(qwData)],dwFileSize - sizeof(qwData),&dwRead,NULL)
+			|| dwRead != dwFileSize - sizeof(qwData))
 		{
-			free(*ppbyData);
+			free(*ppbyData);				// the image is not complete
 			*ppbyData = NULL;
-			*pdwFileSize = 0;
 			CloseHandle(hFile);
+			*pdwFileSize = 0;
 			return FALSE;
 		}
-#else
-		ReadFile(hFile,&(*ppbyData)[sizeof(qwData)],dwFileSize - sizeof(qwData),&dwRead,NULL);
-		_ASSERT(dwFileSize - sizeof(qwData) == dwRead);
-#endif
 
 		if (*pdwFileSize != dwFileSize)		// packed ROM image
 		{
@@ -573,7 +526,17 @@ BOOL CrcRom(WORD *pwChk)					// calculate fingerprint of ROM
 BOOL MapRom(LPCTSTR szFilename)
 {
 	if (pbyRom != NULL) return FALSE;
-	return MapFile(szFilename,&pbyRom,&dwRomSize);
+	if (!MapFile(szFilename,&pbyRom,&dwRomSize)) return FALSE;
+
+	// The memory mapping mirrors the ROM with its size as mask. A size that
+	// is no power of two, or below one page, is no ROM image: a file that
+	// was cut short would be read behind its end.
+	if (dwRomSize < ADDR_SIZE || (dwRomSize & (dwRomSize - 1)) != 0)
+	{
+		UnmapRom();
+		return FALSE;
+	}
+	return TRUE;
 }
 
 VOID UnmapRom(VOID)
@@ -781,13 +744,34 @@ BOOL EnsureTerminalHpil(VOID)
 	return bOk;
 }
 
+// Only roll back a document that this operation actually backed up.
+static BOOL BeginDocumentChange(BOOL *pbHadDocument)
+{
+	*pbHadDocument = bDocumentAvail;
+	if (*pbHadDocument && !SaveBackup())
+	{
+		AbortMessage(_T("Not enough memory to back up the current document."));
+		return FALSE;
+	}
+	ResetDocument();
+	return TRUE;
+}
+
+static VOID CancelDocumentChange(BOOL bHadDocument)
+{
+	if (!bHadDocument)
+		ResetDocument();
+	else if (RestoreBackup())
+		ResetBackup();
+}
+
 BOOL NewDocument(VOID)
 {
+	BOOL  bHadDocument;
 	TCHAR selected[MAX_PATH] = _T("");
 	// Cancel leaves the current ROM, window and saved zoom intact.
 	if (!DisplayChooseKml(0,selected)) return FALSE;
-	SaveBackup();
-	ResetDocument();
+	if (!BeginDocumentChange(&bHadDocument)) return FALSE;
 	lstrcpy(szCurrentKml,selected);
 	if (!InitKML(szCurrentKml,FALSE)) goto restore;
 	Chipset.type = cCurrentRomType;
@@ -798,36 +782,92 @@ BOOL NewDocument(VOID)
 	bDocumentAvail = TRUE;					// document available
 	return TRUE;
 restore:
-	RestoreBackup();
-	ResetBackup();
+	CancelDocumentChange(bHadDocument);
 	return FALSE;
+}
+
+static BOOL WriteBlock(HANDLE hFile,CONST VOID *pData,DWORD dwSize)
+{
+	DWORD dwWritten;
+
+	return WriteFile(hFile,pData,dwSize,&dwWritten,NULL) && dwWritten == dwSize;
+}
+
+// A name as the file holds it: its length in bytes, then its ANSI characters
+static BOOL WriteName(HANDLE hFile,LPCTSTR szName)
+{
+	#if defined _UNICODE
+	{
+		BOOL  bOk = FALSE;
+		LPSTR szTmp;
+		DWORD dwLength;
+		INT   nSize = WideCharToMultiByte(CP_ACP,WC_COMPOSITECHECK,szName,-1,NULL,0,NULL,NULL);
+
+		if (nSize <= 0 || (szTmp = (LPSTR) malloc(nSize)) == NULL) return FALSE;
+		if (WideCharToMultiByte(CP_ACP,WC_COMPOSITECHECK,szName,-1,szTmp,nSize,NULL,NULL) == nSize)
+		{
+			dwLength = nSize - 1;			// without the terminator
+			bOk = WriteBlock(hFile,&dwLength,sizeof(dwLength)) && WriteBlock(hFile,szTmp,dwLength);
+		}
+		free(szTmp);
+		return bOk;
+	}
+	#else
+	{
+		DWORD dwLength = lstrlen(szName);
+
+		return WriteBlock(hFile,&dwLength,sizeof(dwLength)) && WriteBlock(hFile,szName,dwLength);
+	}
+	#endif
 }
 
 // The screen of the Large Screen behind the breakpoint list. When the list
 // is empty, SaveBreakpointList writes nothing: an empty list (no breakpoints,
 // a breakpoint size no version has) is written then, so that a version
 // without the screen reads no breakpoints from it
-static VOID SaveScreenState(HANDLE hFile,DWORD dwBreakpoints)
+static BOOL SaveScreenState(HANDLE hFile,DWORD dwBreakpoints)
 {
-	DWORD dwSize = HpilVideoStateSize(), dwWritten;
+	DWORD dwSize = HpilVideoStateSize();
 	BYTE *pbyData;
+	BOOL bOk = TRUE;
 
-	if (dwSize == 0) return;				// no Large Screen
-	if ((pbyData = (BYTE *) malloc(dwSize)) == NULL) return;
+	if (dwSize == 0) return TRUE;			// no Large Screen
+	if ((pbyData = (BYTE *) malloc(dwSize)) == NULL) return FALSE;
 	dwSize = HpilVideoSaveState(pbyData,dwSize);
 	if (dwSize != 0)
 	{
 		if (SetFilePointer(hFile,0,NULL,FILE_CURRENT) == dwBreakpoints)
 		{
 			WORD wEmpty[2] = { 0, 0xFFFF };	// count, size of one breakpoint
-			WriteFile(hFile,wEmpty,sizeof(wEmpty),&dwWritten,NULL);
+			bOk = WriteBlock(hFile,wEmpty,sizeof(wEmpty));
 		}
-		WriteFile(hFile,byScreenTag,sizeof(byScreenTag),&dwWritten,NULL);
-		WriteFile(hFile,&dwSize,sizeof(dwSize),&dwWritten,NULL);
-		WriteFile(hFile,pbyData,dwSize,&dwWritten,NULL);
+		bOk = bOk
+		   && WriteBlock(hFile,byScreenTag,sizeof(byScreenTag))
+		   && WriteBlock(hFile,&dwSize,sizeof(dwSize))
+		   && WriteBlock(hFile,pbyData,dwSize);
 	}
 	free(pbyData);
-	return;
+	return bOk;
+}
+
+static BOOL ReadBlock(HANDLE hFile,VOID *pData,DWORD dwSize)
+{
+	DWORD dwRead;
+
+	return ReadFile(hFile,pData,dwSize,&dwRead,NULL) && dwRead == dwSize;
+}
+
+// The module of a state file fits the memory mapping: its chips have the
+// same size, a power of two of at least one page. The HP-IL mailbox is one chip
+static BOOL IsModuleValid(CONST PORTDATAINFO *psInfo)
+{
+	DWORD dwChipSize;
+
+	if (psInfo->nType == TYPE_HPIL) return psInfo->dwChips == 1;
+	if (psInfo->dwChips == 0 || psInfo->dwSize > 0x1000000) return FALSE;
+	if ((psInfo->dwSize % psInfo->dwChips) != 0) return FALSE;
+	dwChipSize = psInfo->dwSize / psInfo->dwChips;
+	return dwChipSize >= ADDR_SIZE && (dwChipSize & (dwChipSize - 1)) == 0;
 }
 
 static VOID LoadScreenState(HANDLE hFile)
@@ -857,11 +897,13 @@ BOOL OpenDocument(LPCTSTR szFilename)
 {
 	#define CHECKAREA(s,e) (offsetof(CHIPSET,e)-offsetof(CHIPSET,s)+sizeof(((CHIPSET *)NULL)->e))
 
+	BOOL   bHadDocument;
 #ifndef EMUPLUS_PORT_ANDROID
 	HANDLE hFile = INVALID_HANDLE_VALUE;
 #endif
 	DWORD  lBytesRead,lSizeofChipset,dwLength;
 	BYTE   byFileSignature[sizeof(bySignature)];
+	LPBYTE pbyPlugData = NULL;				// the module types of the ports
 	UINT   i;
 
 	// Open file
@@ -871,8 +913,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 			return TRUE;
 	}
 
-	SaveBackup();
-	ResetDocument();
+	if (!BeginDocumentChange(&bHadDocument)) return FALSE;
 
 #ifndef EMUPLUS_PORT_ANDROID
 	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
@@ -884,15 +925,15 @@ BOOL OpenDocument(LPCTSTR szFilename)
 #endif
 
 	// Read and Compare Emu71 1.0 format signature
-	ReadFile(hFile, byFileSignature, sizeof(byFileSignature), &lBytesRead, NULL);
-	if (memcmp(byFileSignature,bySignature,sizeof(byFileSignature)) != 0)
+	if (   !ReadBlock(hFile,byFileSignature,sizeof(byFileSignature))
+		|| memcmp(byFileSignature,bySignature,sizeof(byFileSignature)) != 0)
 	{
 		AbortMessage(_T("This file is not a valid Emu71+ document."));
 		goto restore;
 	}
 
 	// read length of KML script name
-	ReadFile(hFile,&dwLength,sizeof(dwLength),&lBytesRead,NULL);
+	if (!ReadBlock(hFile,&dwLength,sizeof(dwLength))) goto read_err;
 
 	// KML script name too long for file buffer
 	if (dwLength >= ARRAYSIZEOF(szCurrentKml))
@@ -905,24 +946,21 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	}
 	#if defined _UNICODE
 	{
-		LPSTR szTmp = (LPSTR) malloc(dwLength);
-		if (szTmp == NULL)
-		{
-			AbortMessage(_T("Memory Allocation Failure."));
-			goto restore;
-		}
-		ReadFile(hFile, szTmp, dwLength, &lBytesRead, NULL);
-		MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, szTmp, lBytesRead,
-							szCurrentKml, ARRAYSIZEOF(szCurrentKml));
-		free(szTmp);
+		CHAR szTmp[MAX_PATH];
+		INT  nChars;
+
+		if (!ReadBlock(hFile,szTmp,dwLength)) goto read_err;
+		nChars = MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, szTmp, dwLength,
+									 szCurrentKml, ARRAYSIZEOF(szCurrentKml)-1);
+		if (dwLength && !nChars) goto read_err;
+		szCurrentKml[nChars] = 0;
 	}
 	#else
 	{
-		ReadFile(hFile, szCurrentKml, dwLength, &lBytesRead, NULL);
+		if (!ReadBlock(hFile,szCurrentKml,dwLength)) goto read_err;
+		szCurrentKml[dwLength] = 0;
 	}
 	#endif
-	if (dwLength != lBytesRead) goto read_err;
-	szCurrentKml[dwLength] = 0;
 	{	// a saved calculator may name the skin folder by its old name
 		LPTSTR p = _tcsstr(szCurrentKml,_T("real71b-xl\\"));
 		if (p && lstrlen(szCurrentKml) + 6 < ARRAYSIZEOF(szCurrentKml))
@@ -958,6 +996,14 @@ BOOL OpenDocument(LPCTSTR szFilename)
 		goto restore;
 	}
 
+	// The file sets these pointers and indexes. A damaged one must not
+	// reach memory outside the return stack and the registers.
+	Chipset.pc &= 0xFFFFF;
+	Chipset.d0 &= 0xFFFFF;
+	Chipset.d1 &= 0xFFFFF;
+	Chipset.rstkp &= 7;
+	Chipset.P &= 0xF;
+
 	SetWindowLocation(hWnd,Chipset.nPosX,Chipset.nPosY);
 
 	while (TRUE)
@@ -976,23 +1022,25 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	if (Chipset.bExtModulesPlugged)			// ports plugged
 	{
 		PORTPLUG sExtPlugInfo;				// port plugged info
-		LPBYTE   pbyPlugData;
 		DWORD    dwModules,dwIndex;
 		BYTE     byType;
 		BOOL     bSucc;
 
 		// port plug info structure
-		ReadFile(hFile,&sExtPlugInfo,sizeof(PORTPLUG),&lBytesRead,NULL);
+		if (!ReadBlock(hFile,&sExtPlugInfo,sizeof(PORTPLUG))) goto read_err;
 
 		switch (sExtPlugInfo.dwPortRev)
 		{
 		case 0: // 2nd generation since v0.10
 			// no. of module types
+			if (   sExtPlugInfo.dwStructSize < sizeof(sExtPlugInfo)
+				|| sExtPlugInfo.dwStructSize > 0x10000)
+				goto read_err;
 			dwModules = sExtPlugInfo.dwStructSize - sizeof(sExtPlugInfo);
 
 			// read the module types
-			pbyPlugData = (LPBYTE) malloc(dwModules);
-			ReadFile(hFile,pbyPlugData,dwModules,&lBytesRead,NULL);
+			if ((pbyPlugData = (LPBYTE) malloc(dwModules + 1)) == NULL) goto alloc_err;
+			if (!ReadBlock(hFile,pbyPlugData,dwModules)) goto read_err;
 			break;
 		case 6:	// 1st generation until v0.09
 			{
@@ -1001,8 +1049,11 @@ BOOL OpenDocument(LPCTSTR szFilename)
 				_ASSERT(sExtPlugInfo.dwStructSize == 32);
 
 				// read the module type area
-				ReadFile(hFile,&nType,sizeof(nType),&lBytesRead,NULL);
-				pbyPlugData = (LPBYTE) malloc(sizeof(nType)*2);
+				if (!ReadBlock(hFile,&nType,sizeof(nType))) goto read_err;
+
+				// a port holds up to 8 modules, one in each nibble, and its delimiter
+				pbyPlugData = (LPBYTE) malloc(sizeof(nType)*2 + ARRAYSIZEOF(nType));
+				if (pbyPlugData == NULL) goto alloc_err;
 
 				// read the module data
 				for (dwModules = 0, i = 0; i < ARRAYSIZEOF(nType); ++i)
@@ -1016,8 +1067,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 			}
 			break;
 		default:
-			_ASSERT(FALSE);
-			goto restore;					// error exit
+			goto read_err;					// error exit
 		}
 
 		// read the module data
@@ -1027,46 +1077,57 @@ BOOL OpenDocument(LPCTSTR szFilename)
 
 			while (dwIndex < dwModules && (byType = pbyPlugData[dwIndex++]) != TYPE_EMPTY)
 			{
+				if (byType != TYPE_HRD && byType != TYPE_ROM && byType != TYPE_RAM && byType != TYPE_HPIL)
+					goto read_err;			// no module of this version
+
+				if ((*ppsData = (PPORTDATA) calloc(1,sizeof(*psExtPortData[0]))) == NULL)
+					goto alloc_err;
+
+				// read the port data info block, it describes a module of this type
+				if (!ReadBlock(hFile,&(*ppsData)->sInfo,sizeof(psExtPortData[0]->sInfo))) goto read_err;
+				if ((*ppsData)->sInfo.nType != byType || !IsModuleValid(&(*ppsData)->sInfo)) goto read_err;
+
+				// read chip configuration data
+				dwLength = sizeof(*psExtPortData[0]->psCfg) * (*ppsData)->sInfo.dwChips;
+				if (((*ppsData)->psCfg = (PSATCFG) malloc(dwLength)) == NULL)
+					goto alloc_err;
+				if (!ReadBlock(hFile,(*ppsData)->psCfg,dwLength)) goto read_err;
+
 				switch (byType)
 				{
 				case TYPE_HRD:
 				case TYPE_ROM:
-					if ((*ppsData = (PPORTDATA) calloc(1,sizeof(*psExtPortData[0]))) == NULL)
-						goto restore;
-
-					// read the port data info block
-					ReadFile(hFile,&(*ppsData)->sInfo,sizeof(psExtPortData[0]->sInfo),&lBytesRead,NULL);
-
-					// read chip configuration data
-					dwLength = sizeof(*psExtPortData[0]->psCfg) * (*ppsData)->sInfo.dwChips;
-					if (((*ppsData)->psCfg = (PSATCFG) malloc(dwLength)) == NULL)
-						goto restore;
-					ReadFile(hFile,(*ppsData)->psCfg,dwLength,&lBytesRead,NULL);
-
 					// length of filename
-					ReadFile(hFile,&(*ppsData)->dwNameSize,sizeof((*ppsData)->dwNameSize),&lBytesRead,NULL);
+					if (   !ReadBlock(hFile,&(*ppsData)->dwNameSize,sizeof((*ppsData)->dwNameSize))
+						|| (*ppsData)->dwNameSize >= 0x8000)
+						goto read_err;
 
 					// filename target buffer length
 					dwLength = sizeof(TCHAR) * ((*ppsData)->dwNameSize + 1);
 
 					// read the filename
 					if (((*ppsData)->pszName = (LPTSTR) calloc(dwLength,1)) == NULL)
-						goto restore;
+						goto alloc_err;
 
 					#if defined _UNICODE
 					{
-						LPSTR szTmp = (LPSTR) malloc((*ppsData)->dwNameSize);
-						if (szTmp != NULL)
+						LPSTR szTmp = (LPSTR) malloc((*ppsData)->dwNameSize + 1);
+						BOOL  bRead;
+
+						if (szTmp == NULL) goto alloc_err;
+						bRead = ReadBlock(hFile,szTmp,(*ppsData)->dwNameSize);
+						if (bRead)
 						{
-							ReadFile(hFile, szTmp, (*ppsData)->dwNameSize, &lBytesRead, NULL);
-							MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, szTmp, lBytesRead,
-												(*ppsData)->pszName, dwLength);
-							free(szTmp);
+							MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, szTmp, (*ppsData)->dwNameSize,
+												(*ppsData)->pszName, (*ppsData)->dwNameSize);
+							(*ppsData)->dwNameSize = lstrlen((*ppsData)->pszName);
 						}
+						free(szTmp);
+						if (!bRead) goto read_err;
 					}
 					#else
 					{
-						ReadFile(hFile,(*ppsData)->pszName,(*ppsData)->dwNameSize,&lBytesRead,NULL);
+						if (!ReadBlock(hFile,(*ppsData)->pszName,(*ppsData)->dwNameSize)) goto read_err;
 					}
 					#endif
 
@@ -1109,66 +1170,42 @@ BOOL OpenDocument(LPCTSTR szFilename)
 					while (!bSucc);
 					break;
 				case TYPE_RAM:
-					if ((*ppsData = (PPORTDATA) calloc(1,sizeof(*psExtPortData[0]))) == NULL)
-						goto restore;
-
-					// read the port data info block
-					ReadFile(hFile,&(*ppsData)->sInfo,sizeof(psExtPortData[0]->sInfo),&lBytesRead,NULL);
-
-					// read chip configuration data
-					dwLength = sizeof(*psExtPortData[0]->psCfg) * (*ppsData)->sInfo.dwChips;
-					if (((*ppsData)->psCfg = (PSATCFG) malloc(dwLength)) == NULL)
-						goto restore;
-					ReadFile(hFile,(*ppsData)->psCfg,dwLength,&lBytesRead,NULL);
-
 					(*ppsData)->pszName = NULL;
 
 					// alloc the module memory
 					if (((*ppsData)->pbyData = (LPBYTE) malloc((*ppsData)->sInfo.dwSize)) == NULL)
-						goto restore;
+						goto alloc_err;
 
 					// read the port data block
-					ReadFile(hFile,(*ppsData)->pbyData,(*ppsData)->sInfo.dwSize,&lBytesRead,NULL);
+					if (!ReadBlock(hFile,(*ppsData)->pbyData,(*ppsData)->sInfo.dwSize)) goto read_err;
 					break;
 				case TYPE_HPIL:
-					// MM I/O buffer
-					if ((*ppsData = (PPORTDATA) calloc(1,sizeof(*psExtPortData[0]))) == NULL)
-						goto restore;
-
-					// read the port data info block
-					ReadFile(hFile,&(*ppsData)->sInfo,sizeof(psExtPortData[0]->sInfo),&lBytesRead,NULL);
-
-					// read chip configuration data
-					dwLength = sizeof(*psExtPortData[0]->psCfg) * (*ppsData)->sInfo.dwChips;
-					if (((*ppsData)->psCfg = (PSATCFG) malloc(dwLength)) == NULL)
-						goto restore;
-					ReadFile(hFile,(*ppsData)->psCfg,dwLength,&lBytesRead,NULL);
-
 					// read length of TCP/IP server name
-					if (((*ppsData)->psTcp = (PPORTTCPIP) malloc(sizeof(*(*ppsData)->psTcp))) == NULL)
-						goto restore;
-					ReadFile(hFile,&(*ppsData)->psTcp->dwAddrSize,sizeof((*ppsData)->psTcp->dwAddrSize),&lBytesRead,NULL);
+					if (((*ppsData)->psTcp = (PPORTTCPIP) calloc(1,sizeof(*(*ppsData)->psTcp))) == NULL)
+						goto alloc_err;
+					if (   !ReadBlock(hFile,&(*ppsData)->psTcp->dwAddrSize,sizeof((*ppsData)->psTcp->dwAddrSize))
+						|| (*ppsData)->psTcp->dwAddrSize >= 0x8000)
+						goto read_err;
 
 					// read the TCP/IP server name (always ANSI string)
 					if (((*ppsData)->psTcp->lpszAddrOut = (LPSTR) malloc((*ppsData)->psTcp->dwAddrSize+1)) == NULL)
-						goto restore;
-					ReadFile(hFile,(*ppsData)->psTcp->lpszAddrOut,(*ppsData)->psTcp->dwAddrSize,&lBytesRead,NULL);
+						goto alloc_err;
+					if (!ReadBlock(hFile,(*ppsData)->psTcp->lpszAddrOut,(*ppsData)->psTcp->dwAddrSize)) goto read_err;
 					(*ppsData)->psTcp->lpszAddrOut[(*ppsData)->psTcp->dwAddrSize] = 0; // EOS
 
-					// read the TCP/IP server out port
-					ReadFile(hFile,&(*ppsData)->psTcp->wPortOut,sizeof((*ppsData)->psTcp->wPortOut),&lBytesRead,NULL);
-
-					// read the TCP/IP server in port
-					ReadFile(hFile,&(*ppsData)->psTcp->wPortIn,sizeof((*ppsData)->psTcp->wPortIn),&lBytesRead,NULL);
+					// read the TCP/IP server out port and in port
+					if (   !ReadBlock(hFile,&(*ppsData)->psTcp->wPortOut,sizeof((*ppsData)->psTcp->wPortOut))
+						|| !ReadBlock(hFile,&(*ppsData)->psTcp->wPortIn,sizeof((*ppsData)->psTcp->wPortIn)))
+						goto read_err;
 
 					// alloc the MM I/O buffer data
-					if (((*ppsData)->pbyData = (LPBYTE) malloc((*ppsData)->sInfo.dwSize)) == NULL)
-						goto restore;
+					if (   (*ppsData)->sInfo.dwSize > 0x100000
+						|| ((*ppsData)->pbyData = (LPBYTE) malloc((*ppsData)->sInfo.dwSize + 1)) == NULL)
+						goto read_err;
 
 					// read the MM I/O buffer data
-					ReadFile(hFile,(*ppsData)->pbyData,(*ppsData)->sInfo.dwSize,&lBytesRead,NULL);
+					if (!ReadBlock(hFile,(*ppsData)->pbyData,(*ppsData)->sInfo.dwSize)) goto read_err;
 					break;
-				default: _ASSERT(FALSE);
 				}
 
 				ppsData = &(*ppsData)->pNext;
@@ -1176,6 +1213,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 			_ASSERT(*ppsData == NULL);
 		}
 		free(pbyPlugData);
+		pbyPlugData = NULL;
 		_ASSERT(dwIndex == dwModules);
 	}
 
@@ -1244,6 +1282,9 @@ BOOL OpenDocument(LPCTSTR szFilename)
 	bDocumentAvail = TRUE;					// document available
 	return TRUE;
 
+alloc_err:
+	AbortMessage(_T("Memory Allocation Failure."));
+	goto restore;
 read_err:
 	AbortMessage(_T("This file must be truncated, and cannot be loaded."));
 restore:
@@ -1251,6 +1292,7 @@ restore:
 	if (INVALID_HANDLE_VALUE != hFile)		// close if valid handle
 		CloseHandle(hFile);
 #endif
+	if (pbyPlugData != NULL) free(pbyPlugData);
 
 	// reset external port data
 	for (i = 0; i < ARRAYSIZEOF(psExtPortData); ++i)
@@ -1258,49 +1300,34 @@ restore:
 		ResetPortData(&psExtPortData[i]);
 	}
 
-	RestoreBackup();
-	ResetBackup();
+	CancelDocumentChange(bHadDocument);
 	return FALSE;
 	#undef CHECKAREA
 }
 
-#ifdef EMUPLUS_PORT_ANDROID
-// Android: the app saves into the file descriptor it opened for the document
-// (the parameter shadows the file the Windows program keeps open)
-BOOL SaveDocumentToHandle(HANDLE hCurrentFile)
-#else
-BOOL SaveDocument(VOID)
-#endif
+// Write the document into the file. Every part is checked: a save that
+// did not reach the disk completely must not be reported as done
+static BOOL WriteDocument(HANDLE hFile)
 {
 	PORTPLUG        sExtPlugInfo;			// port plugged info
 	PPORTDATA       psData;
-	DWORD           lBytesWritten;
 	DWORD           lSizeofChipset;
 	DWORD           dwModules;
 	DWORD           dwBreakpoints;
 	UINT            i,nLength;
 	WINDOWPLACEMENT wndpl;
 
-	if (hCurrentFile == NULL) return FALSE;
-
 	_ASSERT(hWnd);							// window open
 	wndpl.length = sizeof(wndpl);			// update saved window position
-	GetWindowPlacement(hWnd, &wndpl);
-	Chipset.nPosX = (SWORD) wndpl.rcNormalPosition.left;
-	Chipset.nPosY = (SWORD) wndpl.rcNormalPosition.top;
-
-#ifdef EMUPLUS_PORT_ANDROID
-	bWriteFailed = FALSE;
-	if (SetFilePointer(hCurrentFile,0,NULL,FILE_BEGIN) == INVALID_SET_FILE_POINTER) return FALSE;
-#else
-	SetFilePointer(hCurrentFile,0,NULL,FILE_BEGIN);
-#endif
-
-	if (!WriteFile(hCurrentFile, bySignature, sizeof(bySignature), &lBytesWritten, NULL))
+	if (GetWindowPlacement(hWnd, &wndpl))
 	{
-		AbortMessage(_T("Could not write into file !"));
-		return FALSE;
+		Chipset.nPosX = (SWORD) wndpl.rcNormalPosition.left;
+		Chipset.nPosY = (SWORD) wndpl.rcNormalPosition.top;
 	}
+
+	if (SetFilePointer(hFile,0,NULL,FILE_BEGIN) != 0) return FALSE;
+
+	if (!WriteBlock(hFile,bySignature,sizeof(bySignature))) return FALSE;
 
 	CrcRom(&Chipset.wRomCrc);				// save fingerprint of ROM
 
@@ -1317,32 +1344,16 @@ BOOL SaveDocument(VOID)
 	// any external module plugged
 	Chipset.bExtModulesPlugged = (dwModules != 0);
 
-	nLength = lstrlen(szCurrentKml);
-	WriteFile(hCurrentFile, &nLength, sizeof(nLength), &lBytesWritten, NULL);
-	#if defined _UNICODE
-	{
-		LPSTR szTmp = (LPSTR) malloc(nLength);
-		if (szTmp != NULL)
-		{
-			WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
-								szCurrentKml, nLength,
-								szTmp, nLength, NULL, NULL);
-			WriteFile(hCurrentFile, szTmp, nLength, &lBytesWritten, NULL);
-			free(szTmp);
-		}
-	}
-	#else
-	{
-		WriteFile(hCurrentFile, szCurrentKml, nLength, &lBytesWritten, NULL);
-	}
-	#endif
+	if (!WriteName(hFile,szCurrentKml)) return FALSE;
 	lSizeofChipset = sizeof(Chipset);
-	WriteFile(hCurrentFile,&lSizeofChipset,sizeof(lSizeofChipset),&lBytesWritten,NULL);
-	WriteFile(hCurrentFile,&Chipset,lSizeofChipset,&lBytesWritten,NULL);
+	if (   !WriteBlock(hFile,&lSizeofChipset,sizeof(lSizeofChipset))
+		|| !WriteBlock(hFile,&Chipset,lSizeofChipset))
+		return FALSE;
 
 	if (Chipset.bExtModulesPlugged)			// ports plugged
 	{
 		LPBYTE	pbyPlugData;
+		BOOL	bOk;
 
 		// add the TYPE_EMPTY delimiter for each port slot
 		dwModules += ARRAYSIZEOF(psExtPortData);
@@ -1350,13 +1361,10 @@ BOOL SaveDocument(VOID)
 		// write port plug info structure head
 		sExtPlugInfo.dwStructSize = sizeof(sExtPlugInfo) + dwModules;
 		sExtPlugInfo.dwPortRev = 0;
-		WriteFile(hCurrentFile,&sExtPlugInfo,sizeof(sExtPlugInfo),&lBytesWritten,NULL);
+		if (!WriteBlock(hFile,&sExtPlugInfo,sizeof(sExtPlugInfo))) return FALSE;
 
 		// allocate the module type buffer
-		pbyPlugData = (LPBYTE) malloc(dwModules);
-#ifdef EMUPLUS_PORT_ANDROID
-		if (pbyPlugData == NULL) return FALSE;
-#endif
+		if ((pbyPlugData = (LPBYTE) malloc(dwModules)) == NULL) return FALSE;
 
 		// build port plug info structure body
 		for (nLength = 0, i = 0; i < ARRAYSIZEOF(psExtPortData); ++i)
@@ -1371,8 +1379,9 @@ BOOL SaveDocument(VOID)
 		_ASSERT(nLength == dwModules);
 
 		// write port plug info structure body
-		WriteFile(hCurrentFile,pbyPlugData,dwModules,&lBytesWritten,NULL);
+		bOk = WriteBlock(hFile,pbyPlugData,dwModules);
 		free(pbyPlugData);
+		if (!bOk) return FALSE;
 
 		// save the module data
 		for (i = 0; i < ARRAYSIZEOF(psExtPortData); ++i)
@@ -1381,82 +1390,33 @@ BOOL SaveDocument(VOID)
 
 			while (psData != NULL)			// walk through all modules
 			{
+				// write the port data info block and the chip configuration data
+				if (   !WriteBlock(hFile,&psData->sInfo,sizeof(psExtPortData[0]->sInfo))
+					|| !WriteBlock(hFile,psData->psCfg,
+								   sizeof(*psExtPortData[0]->psCfg) * psData->sInfo.dwChips))
+					return FALSE;
+
 				switch (psData->sInfo.nType)
 				{
 				case TYPE_HRD:
 				case TYPE_ROM:
-					// write the port data info block
-					WriteFile(hCurrentFile,&psData->sInfo,sizeof(psExtPortData[0]->sInfo),&lBytesWritten,NULL);
-
-					// write chip configuration data
-					WriteFile(hCurrentFile,
-							  psData->psCfg,
-							  sizeof(*psExtPortData[0]->psCfg) * psData->sInfo.dwChips,
-							  &lBytesWritten,
-							  NULL);
-
-					// length of filename
-					WriteFile(hCurrentFile,&psData->dwNameSize,sizeof(psData->dwNameSize),&lBytesWritten,NULL);
-
-					// write the filename
-					#if defined _UNICODE
-					{
-						LPSTR szTmp = (LPSTR) malloc(psData->dwNameSize);
-						if (szTmp != NULL)
-						{
-							WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
-												psData->pszName, psData->dwNameSize,
-												szTmp, psData->dwNameSize, NULL, NULL);
-							WriteFile(hCurrentFile,szTmp,psData->dwNameSize, &lBytesWritten,NULL);
-							free(szTmp);
-						}
-					}
-					#else
-					{
-						WriteFile(hCurrentFile,psData->pszName,psData->dwNameSize,&lBytesWritten,NULL);
-					}
-					#endif
+					// length of filename and the filename
+					if (!WriteName(hFile,psData->pszName)) return FALSE;
 					break;
 				case TYPE_RAM:
-					// write the port data info block
-					WriteFile(hCurrentFile,&psData->sInfo,sizeof(psExtPortData[0]->sInfo),&lBytesWritten,NULL);
-
-					// write chip configuration data
-					WriteFile(hCurrentFile,
-							  psData->psCfg,
-							  sizeof(*psExtPortData[0]->psCfg) * psData->sInfo.dwChips,
-							  &lBytesWritten,
-							  NULL);
-
 					// write the port data block
-					WriteFile(hCurrentFile,psData->pbyData,psData->sInfo.dwSize,&lBytesWritten,NULL);
+					if (!WriteBlock(hFile,psData->pbyData,psData->sInfo.dwSize)) return FALSE;
 					break;
 				case TYPE_HPIL:
-					// write the port data info block
-					WriteFile(hCurrentFile,&psData->sInfo,sizeof(psExtPortData[0]->sInfo),&lBytesWritten,NULL);
-
-					// write chip configuration data
-					WriteFile(hCurrentFile,
-							  psData->psCfg,
-							  sizeof(*psExtPortData[0]->psCfg) * psData->sInfo.dwChips,
-							  &lBytesWritten,
-							  NULL);
-
-					// write length of TCP/IP server name
 					_ASSERT(psData->psTcp != NULL);
-					WriteFile(hCurrentFile,&psData->psTcp->dwAddrSize,sizeof(psData->psTcp->dwAddrSize),&lBytesWritten,NULL);
-
-					// write the TCP/IP server name (always ANSI string)
-					WriteFile(hCurrentFile,psData->psTcp->lpszAddrOut,psData->psTcp->dwAddrSize,&lBytesWritten,NULL);
-
-					// write the TCP/IP server out port
-					WriteFile(hCurrentFile,&psData->psTcp->wPortOut,sizeof(psData->psTcp->wPortOut),&lBytesWritten,NULL);
-
-					// write the TCP/IP server in port
-					WriteFile(hCurrentFile,&psData->psTcp->wPortIn,sizeof(psData->psTcp->wPortIn),&lBytesWritten,NULL);
-
-					// write the MM I/O buffer data
-					WriteFile(hCurrentFile,psData->pbyData,psData->sInfo.dwSize,&lBytesWritten,NULL);
+					// write length of TCP/IP server name, the name (always ANSI string),
+					// the TCP/IP server out and in port and the MM I/O buffer data
+					if (   !WriteBlock(hFile,&psData->psTcp->dwAddrSize,sizeof(psData->psTcp->dwAddrSize))
+						|| !WriteBlock(hFile,psData->psTcp->lpszAddrOut,psData->psTcp->dwAddrSize)
+						|| !WriteBlock(hFile,&psData->psTcp->wPortOut,sizeof(psData->psTcp->wPortOut))
+						|| !WriteBlock(hFile,&psData->psTcp->wPortIn,sizeof(psData->psTcp->wPortIn))
+						|| !WriteBlock(hFile,psData->pbyData,psData->sInfo.dwSize))
+						return FALSE;
 					break;
 				default: _ASSERT(FALSE);
 				}
@@ -1467,37 +1427,61 @@ BOOL SaveDocument(VOID)
 		}
 	}
 
-	dwBreakpoints = SetFilePointer(hCurrentFile,0,NULL,FILE_CURRENT);
-#ifdef EMUPLUS_PORT_ANDROID
-	if (!SaveBreakpointList(hCurrentFile)) bWriteFailed = TRUE; // save debugger breakpoint list
-#else
-	SaveBreakpointList(hCurrentFile);		// save debugger breakpoint list
-#endif
-	SaveScreenState(hCurrentFile,dwBreakpoints); // what the Large Screen shows
-	SetEndOfFile(hCurrentFile);				// cut the rest
-#ifdef EMUPLUS_PORT_ANDROID
-	return !bWriteFailed;
-#else
-	return TRUE;
-#endif
+	dwBreakpoints = SetFilePointer(hFile,0,NULL,FILE_CURRENT);
+	return SaveBreakpointList(hFile)		// save debugger breakpoint list
+		&& SaveScreenState(hFile,dwBreakpoints) // what the Large Screen shows
+		&& SetEndOfFile(hFile);				// cut the rest
 }
 
-#ifndef EMUPLUS_PORT_ANDROID
+#ifdef EMUPLUS_PORT_ANDROID
+// Android: the app saves into the file descriptor it opened for the document,
+// and reports a failure itself
+BOOL SaveDocumentToHandle(HANDLE hFile)
+{
+	return WriteDocument(hFile);
+}
+#else
+BOOL SaveDocument(VOID)
+{
+	if (hCurrentFile == NULL) return FALSE;
+	if (WriteDocument(hCurrentFile)) return TRUE;
+	AbortMessage(_T("Could not write into file !"));
+	return FALSE;
+}
+
 BOOL SaveDocumentAs(LPCTSTR szFilename)
 {
 	HANDLE hFile;
 
-	if (hCurrentFile)						// already file in use
+	// Keep the current document open until its replacement has been written. (not in the browser: the
+	// page writes its saves to a temporary file it removes again, so a save to the same
+	// name starts the file anew)
+#ifndef EMUPLUS_PORT_WEB
+	// The open file denies other writers, including a second handle of our own:
+	// its name may be a relative one, as the command line gave it.
+	if (hCurrentFile)
 	{
-		CloseHandle(hCurrentFile);			// close it, even it's same, so data always will be saved
-		hCurrentFile = NULL;
+		TCHAR path[MAX_PATH];
+		DWORD n = GetFullPathName(szCurrentFilename,ARRAYSIZEOF(path),path,NULL);
+
+		if (lstrcmpi(szCurrentFilename,szFilename) == 0 ||
+			(n && n < ARRAYSIZEOF(path) && lstrcmpi(path,szFilename) == 0))
+			return SaveDocument();
 	}
-	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, 0, NULL);
+#endif
+	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)		// error, couldn't create a new file
 	{
 		AbortMessage(_T("This file must be currently used by another instance of Emu71+."));
 		return FALSE;
 	}
+	if (!WriteDocument(hFile))				// the document in use stays as it is
+	{
+		CloseHandle(hFile);
+		AbortMessage(_T("Could not write into file !"));
+		return FALSE;
+	}
+	if (hCurrentFile) CloseHandle(hCurrentFile);
 	lstrcpy(szCurrentFilename, szFilename);	// save new file name
 	hCurrentFile = hFile;					// and the corresponding handle
 	#if defined _USRDLL						// DLL version
@@ -1505,7 +1489,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
 		if (pEmuDocumentNotify) pEmuDocumentNotify(szCurrentFilename);
 	#endif
 	SetWindowPathTitle(szCurrentFilename);	// update window title line
-	return SaveDocument();					// save current content
+	return TRUE;
 }
 #endif
 
@@ -2188,7 +2172,10 @@ static HBITMAP DecodeGif(LPBMPFILE pBmp,DWORD *pdwTransparentColor,BOOL bPalette
 					|| ReadGifByte(pBmp,&nInfo))
 					goto quit;
 
-				if (   nTop + nHeight > labs(bmi.bmiHeader.biHeight)
+				// an image without a width or a height never completes a row or
+				// the image, and its dots would be written behind the bitmap
+				if (   nWidth == 0 || nHeight == 0
+					|| nTop + nHeight > labs(bmi.bmiHeader.biHeight)
 					|| nLeft + nWidth > bmi.bmiHeader.biWidth)
 					goto quit;
 
@@ -2234,6 +2221,9 @@ static HBITMAP DecodeGif(LPBMPFILE pBmp,DWORD *pdwTransparentColor,BOOL bPalette
 				if (   ReadGifByte(pBmp,&nCodesize)
 					|| ReadGifByte(pBmp,&nBytecount))
 					goto quit;
+
+				// the LZW tables hold 4096 codes of at most 12 bits
+				if (nCodesize > 11) goto quit;
 
 				nMaxcode = (1 << nCodesize);
 
@@ -2868,7 +2858,8 @@ HRGN CreateRgnFromBitmap(HBITMAP hBmp,COLORREF color,DWORD dwTol)
 				bIsMask = (*(LPWORD)pbyColor != (WORD) color);
 				break;
 			case 24:
-				bIsMask = fnColorCmp((*(LPDWORD)pbyColor & 0x00ffffff),color,dwTol);
+				// three bytes: a fourth is behind the buffer at the last dot
+				bIsMask = fnColorCmp(pbyColor[0] | (pbyColor[1] << 8) | ((DWORD) pbyColor[2] << 16),color,dwTol);
 				break;
 			default: // 32 bpp, checked above
 				bIsMask = fnColorCmp(*(LPDWORD)pbyColor,color,dwTol);

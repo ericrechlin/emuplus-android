@@ -166,7 +166,12 @@ static VOID BaseName(LPCTSTR szFile,LPSTR szName,UINT nName)
 }
 
 // A line of what became of the files
-static VOID Report(LPCSTR szFormat,...)
+#ifdef _MSC_VER
+static VOID __cdecl Report(
+#else
+static VOID Report(
+#endif
+	LPCSTR szFormat,...)
 {
 	UINT n = (UINT) strlen(szReport);
 	va_list args;
@@ -313,12 +318,8 @@ static BOOL MainFiles(RAMFILE *aRam,UINT nMax,UINT *pnRam)
 	DWORD addr = Read5(A_MAINST), end = Read5(A_MAINEN), ramEnd = Read5(A_RAMEND), total;
 	UINT n = 0;
 
-#ifdef EMUPLUS_PORT_WEB
 	// MAIN can extend into port RAM. The firmware supplies the actual upper limit.
 	if (addr <= A_RAMEND || addr + 2 > end || end > ramEnd) return FALSE;
-#else
-	if (addr <= A_RAMEND || addr + 2 > end || end > ramEnd || ramEnd > 0x40000) return FALSE;
-#endif
 	while (Read2(addr) != 0)
 	{
 		BYTE aNib[HP71_HEADER];
@@ -810,6 +811,15 @@ static BOOL PutInMemory(const HP71FILE *pFile,BOOL *pbNoRoom,DWORD *pdwStart,LPS
 		lstrcpynA(szWhy,"out of memory",nWhy);
 		return FALSE;
 	}
+	// CREATF takes the size in five nibbles. A larger file would get the room
+	// of what is left of its size, and its body would then be written over
+	// everything else in the memory, the RAM modules included
+	if (pFile->body > 0xFFFFFu - HP71_HEADER)
+	{
+		lstrcpynA(szWhy,"it is larger than a file of the HP-71B can be",nWhy);
+		free(pBefore);
+		return FALSE;
+	}
 	*pBefore = Chipset;
 
 	// the header of 37 nibbles as a file has it in the RAM. CREATF stamps the
@@ -877,7 +887,7 @@ static UINT LoadBinary(HP71FILE *pFile,LPCSTR szBase)
 {
 	RAMFILE aRam[MAX_RAMFILES];
 	const RAMFILE *pThere = NULL;
-	CHAR szWhy[MAX_WHY], szAsk[512], szTrace[256];
+	CHAR szWhy[MAX_WHY], szAsk[512], szTrace[MAX_PATH + 128];
 	BYTE aId[2];
 	BOOL bNoRoom;
 	CHIPSET *pBefore = NULL;
@@ -980,7 +990,7 @@ static VOID LoadText(HP71FILE *pFile,LPCSTR szBase)
 	RAMFILE aRam[MAX_RAMFILES];
 	const RAMFILE *pThere = NULL;
 	const uint8_t *pLine;
-	CHAR szWhy[MAX_WHY], szAsk[512], szLine[HP71_LINE + 1], szTrace[256];
+	CHAR szWhy[MAX_WHY], szAsk[512], szLine[HP71_LINE + 1], szTrace[MAX_PATH + 128];
 	CHIPSET *pBefore = NULL;
 	BOOL bWhole = TRUE;
 	size_t k, n;
@@ -1106,7 +1116,7 @@ static BOOL HpilLoop(VOID)
 static VOID MountVolume(LPCTSTR szFile,const HP71FILE *pFile,LPCSTR szBase)
 {
 	TCHAR szErr[256];
-	CHAR szWhy[MAX_WHY], szAsk[512], szTrace[256];
+	CHAR szWhy[MAX_WHY], szAsk[512], szTrace[MAX_PATH + 128];
 	BOOL bAgain = FALSE;
 	UINT i, nDrive = HPIL_DISK_DRIVES;
 
@@ -1431,7 +1441,7 @@ static VOID LoadDialogFiles(LPCTSTR szList)
 	}
 	if (i == n) (void) LoadProgramFiles((const LPCTSTR *) apszFile,n);
 	while (i-- > 0) free(apszFile[i]);
-	free(apszFile);
+	free((void *) apszFile);
 	return;
 }
 
@@ -1493,7 +1503,7 @@ LRESULT OnDropFiles(HDROP hDrop)
 	DragFinish(hDrop);
 	if (i == n) (void) LoadProgramFiles(apszFile,n);
 	while (i-- > 0) free((void *) apszFile[i]);
-	free(apszFile);
+	free((void *) apszFile);
 	return 0;
 }
 

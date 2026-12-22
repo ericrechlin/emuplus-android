@@ -1,5 +1,5 @@
 diff --git a/ANNUNC.C b/ANNUNC.C
-index b98b97d..cf695b0 100644
+index 048298b..e7d43f6 100644
 --- a/ANNUNC.C
 +++ b/ANNUNC.C
 @@ -235,6 +235,8 @@ static VOID PaintAnnunciator(UINT i)

@@ -281,6 +281,8 @@ static __inline INT SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,
 			byNum[nIp + ++nDp] = *cp++ - _T('0');
 	}
 
+	if (nIp + nDp == 0) return 0;			// a decimal point without a digit is no number
+
 	// count number of heading zeros in mantissa
 	for (i = 0; byNum[i+1] == 0 && i + 1 < nIp + nDp; ++i) { }
 
@@ -1010,6 +1012,13 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 						|| cCurrentRomType == 'O')	// HP28S (Orlando)
 					{
 						DWORD dwSize = lstrlen(lpstrClipdata);
+						#if defined _UNICODE
+							// the string has the size of the converted text, which a composed
+							// character or a multibyte code page makes different from the source
+							DWORD dwChars = dwSize;
+							dwSize = WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
+															 lpstrClipdata, dwChars, NULL, 0, NULL, NULL);
+						#endif
 						if ((lpbyData = (LPBYTE) malloc(dwSize * 2)))
 						{
 							LPBYTE lpbySrc,lpbyDest;
@@ -1018,7 +1027,7 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 							#if defined _UNICODE
 								// copy data UNICODE -> ASCII
 								WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
-													lpstrClipdata, dwSize,
+													lpstrClipdata, dwChars,
 													(LPSTR) lpbyData+dwSize, dwSize, NULL, NULL);
 							#else
 								// copy data

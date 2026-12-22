@@ -24,11 +24,14 @@
  * the bezel. Everything a face had before reads as before. */
 #ifndef NP_FACE_H
 #define NP_FACE_H
-#include <stdbool.h>
+#include "face_compat.h"
 #include <stddef.h>
-#include <stdint.h>
+#ifdef NP_FACE_INT_BOOL
+#define bool int
+#endif
 
 #define NP_FACE_MAX_KEYS 96
+#define NP_FACE_CAP_KEYS 4        /* the keys one "cap" item can move with: a four-way key */
 #define NP_FACE_MAX_ANN 64
 #define NP_FACE_MAX_SEGMENTS 17      /* KML_MAX_SEGMENT */
 #define NP_FACE_MAX_POINTS 60        /* per segment outline and per hole (the HP-19C roundel is 57; a line holds 62) */
@@ -64,7 +67,8 @@ enum {
   NP_FACE_TAG_OVERLAY_UP, NP_FACE_TAG_OVERLAY_DOWN, NP_FACE_TAG_KEY_LEGEND,
   NP_FACE_TAG_WORDMARK, NP_FACE_TAG_KEY_FRONT
 };
-#if defined(NP_LITE_CORE) || defined(__EMSCRIPTEN__) || defined(__ANDROID__)
+/* NP_FACE_TRANSLUCENT_WINDOW: the Qt front end draws into a translucent window, as a web page or a phone's view is. */
+#if defined(NP_LITE_CORE) || defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(NP_FACE_TRANSLUCENT_WINDOW)
 #define NP_FACE_ALPHA_SURROUND
 /* A path that removes coverage from the premultiplied face layer. */
 #define NP_FACE_CUTOUT 0x00ffffffu
@@ -123,6 +127,11 @@ typedef struct {
   uint32_t stroke;        /* ARGB stroke colour, 0 = none */
   double size;            /* text em size in pixels */
   double yscale;          /* Saturn: vertical text scale, zero means default */
+  double angle;           /* text: degrees about (x, y), clockwise as seen ("angle"); 0 level */
+  /* "cap CODE[,CODE...]": the item is part of these keys' caps. While one of them is pressed it is
+   * drawn (cap_dx, cap_dy) from its place, that key's travel; cap_count 0: not a cap's item. */
+  int cap_count, cap_key[NP_FACE_CAP_KEYS];
+  double cap_dx[NP_FACE_CAP_KEYS], cap_dy[NP_FACE_CAP_KEYS];
   int align;              /* text horizontal alignment at x */
   int bold;               /* text weight: NP_FACE_REGULAR, _BOLD or _MEDIUM */
   const char *text;       /* UTF-8, owned by the face; y is the cap-height centre */
@@ -230,6 +239,8 @@ typedef struct {
   double cut_x, cut_y;    /* scroll the source artwork by these amounts past the seams */
 } np_face_layout;
 
+/* The box (x0, y0, x1, y1) that holds the box given after it is turned "angle" degrees about (ax, ay). */
+void np_face_turn_box(double ax, double ay, double angle, double *x0, double *y0, double *x1, double *y1);
 /* Parse a face file. On failure returns NULL and writes a message. */
 np_face *np_face_load(const char *path, char *error, size_t error_size);
 np_face *np_face_load_checked(const char *path, const char *bytes, size_t size,
@@ -440,6 +451,11 @@ char np_orientation_lock(const struct np_app *a);
  * needed), so a frontend that sizes its window or canvas from the design size
  * opens in the locked orientation. False when nothing changed. */
 bool np_show_locked_face(struct np_app *a);
+/* Show the face of ORIENTATION ('L' or 'P') at its design size without locking it, so a frontend
+ * can reopen a calculator in the orientation it was last shown in (the window's shape, or Rotate,
+ * chose it) and size its window or canvas from the design size. False when nothing changed: a
+ * skin with one face, or another letter. */
+bool np_show_orientation(struct np_app *a, char orientation);
 /* 'L' or 'P': the orientation of the KML's first face, the model's standard
  * one (landscape for the Voyagers, portrait for the upright models); 0 for a
  * bitmap skin. */
@@ -515,4 +531,7 @@ const struct np_overlay *np_overlay_shown(const struct np_app *a);
  * any letterbox bars): its "background", black when it names none. False for
  * bitmap skins. The window outline of Windows follows what this leaves. */
 bool np_face_background(const struct np_app *a, uint32_t *colour);
+#ifdef NP_FACE_INT_BOOL
+#undef bool
+#endif
 #endif

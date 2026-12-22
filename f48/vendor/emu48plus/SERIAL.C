@@ -321,8 +321,12 @@ VOID CommTransmit(VOID)
 		if (Chipset.IORam[TCS] & LPB)		// is loopback bit set
 		{
 			if (dwBytesRead == 0) nRp = 0;	// no character received, reset read pointer
-			cBuffer[nRp+dwBytesRead] = tbr;	// save character in receive buffer
-			++dwBytesRead;
+			// a character that finds the receive buffer full is lost
+			if (nRp + dwBytesRead < ARRAYSIZEOF(cBuffer))
+			{
+				cBuffer[nRp+dwBytesRead] = tbr;	// save character in receive buffer
+				++dwBytesRead;
+			}
 
 			CommReceive();					// receive available byte
 		}

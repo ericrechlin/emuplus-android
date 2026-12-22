@@ -58,6 +58,7 @@ BOOL MruInit(UINT nNum)
 
 	// no. of files in MRU list
 	nEntry = ReadSettingsInt(_T("MRU"),_T("FileCount"),nNum);
+	if (nEntry > 100) nEntry = 100;			// the menu has 100 command numbers for them
 
 	if (nEntry > 0)							// allocate MRU table
 	{
@@ -275,14 +276,16 @@ VOID MruUpdateMenu(HMENU hMenu)
 						LPTSTR lpFilePart,lpszPtr;
 
 						// check if file path and current path is identical
+						lpFilePart = NULL;	// stays so for a path without a name or one that does not fit
 						if (GetFullPathName(ppszFiles[i],ARRAYSIZEOF(szFilename),szFilename,&lpFilePart))
 						{
 							TCHAR szCutname[MAX_PATH];
 
-							*(lpFilePart-1) = 0; // devide path and name
+							if (lpFilePart > szFilename)
+								*(lpFilePart-1) = 0; // devide path and name
 
 							// name is current directory -> use only name
-							if (lstrcmpi(szCurPath,szFilename) == 0)
+							if (lpFilePart > szFilename && lstrcmpi(szCurPath,szFilename) == 0)
 							{
 								// short name view
 							}

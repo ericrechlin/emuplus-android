@@ -214,6 +214,13 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 				DWORD dwCursor,dwStart;
 
 				DWORD dwSize = lstrlen(lpstrClipdata);
+				#if defined _UNICODE
+					// the string has the size of the converted text, which a composed
+					// character or a multibyte code page makes different from the source
+					DWORD dwChars = dwSize;
+					dwSize = WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
+													 lpstrClipdata, dwChars, NULL, 0, NULL, NULL);
+				#endif
 				if ((lpbyData = (LPBYTE) malloc(dwSize * 2)))
 				{
 					BYTE   byDspSta[2];
@@ -223,7 +230,7 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 					#if defined _UNICODE
 						// copy data UNICODE -> ASCII
 						WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
-											lpstrClipdata, dwSize,
+											lpstrClipdata, dwChars,
 											(LPSTR) lpbyData+dwSize, dwSize, NULL, NULL);
 					#else
 						// copy data

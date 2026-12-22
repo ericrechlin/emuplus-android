@@ -25,7 +25,7 @@
 #include "FACE.H"
 #ifdef _WIN32
 #include "HPILVID.H"
-#include FACE_RASTER_HEADER
+#include "face/face_raster.h"
 #endif
 
 #define BITMAP_ZOOM_MENU_MAX 64
@@ -991,7 +991,7 @@ static BOOL StartTerminal(int cols, int rows)
 	HpilVideoSnapshot(&sVideo);
 	sFrame.term = &sVideo;
 	HpilVideoOrder(terminalOrder);
-	terminalBlinkTimer = SetTimer(hWnd,ID_TERMINAL_MENU,500,TerminalBlink);
+	terminalBlinkTimer = SetTimer(hWnd,ID_TERMINAL_MENU,500,(TIMERPROC) TerminalBlink);
 	return TRUE;
 }
 #endif
@@ -1931,18 +1931,58 @@ static BOOL PrefersAlternate(INT width, INT height)
 	                                  : ((ScaleInt64) 10) * width > ((ScaleInt64) 11) * height;
 }
 
+#ifdef _WIN32
+// The face of a maximized window was turned: give the window the size of that
+// face for its return from maximized. The size of the other one would turn the
+// face back, or stretch it.
+static VOID TurnRestoredSize(VOID)
+{
+	WINDOWPLACEMENT place;
+	RECT bounds, rect;
+	LPRECT normal = &place.rcNormalPosition;
+	INT width, height;
+
+	place.length = sizeof(place);
+	if (!GetWindowPlacement(hWnd,&place)) return;
+	rect.left = rect.top = 0;
+	rect.right = bActive ? ScaleMulDiv(nBackgroundW,sZoomX.mul,sZoomX.div) : (INT) nBackgroundW;
+	rect.bottom = bActive ? ScaleMulDiv(nBackgroundH,sZoomY.mul,sZoomY.div) : (INT) nBackgroundH;
+	height = WrappedMenuHeight(rect.right);
+	AdjustScaleWindowRect(&rect,(DWORD) GetWindowLongPtr(hWnd,GWL_STYLE),GetMenu(hWnd) != NULL);
+	width = rect.right - rect.left;
+	height += rect.bottom - rect.top;
+	if (MonitorBounds(&bounds))
+	{
+		normal->left = MaxInt(bounds.left,MinInt(normal->left,bounds.right - width));
+		normal->top = MaxInt(bounds.top,MinInt(normal->top,bounds.bottom - height));
+	}
+	normal->right = normal->left + width;
+	normal->bottom = normal->top + height;
+	place.flags = 0;
+	place.showCmd = SW_SHOWMAXIMIZED;
+	bProgramResize = TRUE;
+	SetWindowPlacement(hWnd,&place);
+	bProgramResize = FALSE;
+	return;
+}
+#endif
+
 BOOL ScaleRotateCalculator(void)
 {
 	BOOL changed;
 	ScaleRatio zoom;
+#ifdef _WIN32
+	BOOL maximized;
+#endif
 	if (!ScaleCanRotate()) return FALSE;
 #ifdef _WIN32
-	if (IsZoomed(hWnd) || IsIconic(hWnd))
+	if (IsIconic(hWnd))
 	{
 		bProgramResize = TRUE;
 		ShowWindow(hWnd,SW_RESTORE);
 		bProgramResize = FALSE;
 	}
+	maximized = IsZoomed(hWnd) != 0;		// the window stays so, the face turns in it
 #endif
 	EnterCriticalSection(&csGDILock);
 	changed = SwitchFace();
@@ -1953,6 +1993,15 @@ BOOL ScaleRotateCalculator(void)
 		sZoomX = sZoomY = zoom;
 		rotationZoom.mul = 0;
 		if (FitFaceZoom(FALSE)) rotationZoom = zoom;
+	}
+#ifdef _WIN32
+	if (changed && maximized)
+	{
+		TurnRestoredSize();
+	}
+#endif
+	if (changed && bActive)
+	{
 		ScaleResizeWindow();
 		SaveZoom();
 	}

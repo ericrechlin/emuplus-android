@@ -302,8 +302,8 @@ from 64 to 8192 pixels.
 
 | Code | Bytes, before the linker drops what nothing calls |
 |---|---|
-| `face/face.c`, the format | 32,956 |
-| `face/face_raster.c`, with stb_truetype | 38,568 |
+| `face/np_face.c`, the format | 32,956 |
+| `face/np_face_raster.c`, with stb_truetype | 38,568 |
 | `FACE.C` and `FACEWIN.C`, Emu71+'s own | 12,724 |
 
 These measurements describe the initial vector renderer. The linker drops unreachable sections,
@@ -438,8 +438,8 @@ come from.
 
 | File | What it is |
 |---|---|
-| `face/face.c`, `face/face.h` | Nonpareil's `.face` format and resolver |
-| `face/face_raster.c`, `face/face_raster.h` | Nonpareil's rasterizer |
+| `face/np_face.c`, `face/face.h` | Nonpareil's `.face` format and resolver |
+| `face/np_face_raster.c`, `face/face_raster.h` | Nonpareil's rasterizer |
 | `third_party/stb/stb_truetype.h` | the font reader of the rasterizer, as Nonpareil has it |
 | `face/VENDOR.md`, `face/vendor.sh` | where the files come from and how to take a newer one |
 | `FACEWIN.C`, `FACEWIN.H` | the KML side: the `Face` and `Compact` commands, and the face as the main bitmap |

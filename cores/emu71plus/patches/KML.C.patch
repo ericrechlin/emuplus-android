@@ -1,8 +1,8 @@
 diff --git a/KML.C b/KML.C
-index d61f986..5b30324 100644
+index 7dca4dd..d8efa58 100644
 --- a/KML.C
 +++ b/KML.C
-@@ -2845,11 +2845,20 @@ static VOID ResizeMainBitmap(INT nMul, INT nDiv)
+@@ -2848,11 +2848,20 @@ static VOID ResizeMainBitmap(INT nMul, INT nDiv)
  		nBackgroundH = MulDiv(nBackgroundH,nMul,nDiv);
  		nLcdX = MulDiv(nLcdX,nMul,nDiv);
  		nLcdY = MulDiv(nLcdY,nMul,nDiv);

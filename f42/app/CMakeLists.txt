@@ -126,8 +126,8 @@ add_library( # Sets the name of the library.
         src/main/cpp/core/facewin.c
         src/main/cpp/core/scale.c
         src/main/cpp/core/scalepix.c
-        src/main/cpp/core/face/face.c
-        src/main/cpp/core/face/face_raster.c
+        src/main/cpp/core/face/np_face.c
+        src/main/cpp/core/face/np_face_raster.c
         src/main/cpp/android-registers.c
         src/main/cpp/android-scale.c
         src/main/cpp/android-emu.c # Emu42.c rewrite

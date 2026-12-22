@@ -46,8 +46,8 @@ set(PLUS ${vendor})
 # (common-config.h, win32-plus.h) are in src/main/cpp.
 include_directories(../../shared/cpp/win32 ../../shared/cpp)
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
-set_source_files_properties(${PLUS}/face/face.c PROPERTIES COMPILE_DEFINITIONS "fopen=android_face_open")
-set_source_files_properties(${PLUS}/face/face.c ${PLUS}/face/face_raster.c PROPERTIES COMPILE_OPTIONS "-fno-fast-math;-ffp-contract=off")
+set_source_files_properties(${PLUS}/face/np_face.c PROPERTIES COMPILE_DEFINITIONS "fopen=android_face_open")
+set_source_files_properties(${PLUS}/face/np_face.c ${PLUS}/face/np_face_raster.c PROPERTIES COMPILE_OPTIONS "-fno-fast-math;-ffp-contract=off")
 
 # Creates and names a library, sets it as either STATIC
 # or SHARED, and provides the relative paths to its source code.
@@ -63,8 +63,8 @@ add_library( # Sets the name of the library.
         # Provides a relative path to your source file(s).
 
 #        ${core}/cursor.c
-        ${PLUS}/face/face.c
-        ${PLUS}/face/face_raster.c
+        ${PLUS}/face/np_face.c
+        ${PLUS}/face/np_face_raster.c
         ${core}/annunc.c
         src/main/cpp/android-facewin.c
         ${core}/face.c

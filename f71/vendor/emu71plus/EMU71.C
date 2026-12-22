@@ -1205,6 +1205,85 @@ static INT_PTR CALLBACK Disasm(HWND hDlg, UINT message, WPARAM wParam, LPARAM lP
 //
 // ID_ABOUT
 //
+// The license text is as large as its font makes it: size the About window to
+// it, whatever the DPI. Only a screen too small for all of it gets a scroll bar.
+static VOID FitAboutText(HWND hDlg)
+{
+	MONITORINFO sMonitor;
+	RECT  rcText, rcFormat, rcEdit, rcButton, rcDlg;
+	HWND  hEdit = GetDlgItem(hDlg,IDC_LICENSE);
+	HWND  hButton = GetDlgItem(hDlg,IDOK);
+	HFONT hFont = (HFONT) SendMessage(hEdit,WM_GETFONT,0,0);
+	HFONT hFontOld;
+	HDC   hDC;
+	DWORD dwScroll = 0;
+	INT   dx, dy, nOver, w, h;
+
+	// the text against the part of the box that shows text
+	SetRect(&rcText,0,0,0,0);
+	hDC = GetDC(hEdit);
+	hFontOld = (HFONT) SelectObject(hDC,hFont);
+	DrawText(hDC,szLicence,-1,&rcText,DT_CALCRECT | DT_EDITCONTROL | DT_NOPREFIX);
+	SelectObject(hDC,hFontOld);
+	ReleaseDC(hEdit,hDC);
+	SendMessage(hEdit,EM_GETRECT,0,(LPARAM) &rcFormat);
+	dx = rcText.right + 2 - (rcFormat.right - rcFormat.left);
+	dy = rcText.bottom + 2 - (rcFormat.bottom - rcFormat.top);
+	if (dx < 0) dx = 0;						// the lines above the text need the width
+
+	GetWindowRect(hDlg,&rcDlg);
+	sMonitor.cbSize = sizeof(sMonitor);
+	if (GetMonitorInfo(MonitorFromWindow(hDlg,MONITOR_DEFAULTTONEAREST),&sMonitor))
+	{
+		nOver = rcDlg.bottom - rcDlg.top + dy - (sMonitor.rcWork.bottom - sMonitor.rcWork.top);
+		if (nOver > 0)						// too high for the screen
+		{
+			dy -= nOver;
+			dx += GetSystemMetrics(SM_CXVSCROLL);
+			dwScroll = WS_VSCROLL;
+		}
+		nOver = rcDlg.right - rcDlg.left + dx - (sMonitor.rcWork.right - sMonitor.rcWork.left);
+		if (nOver > 0)						// too wide for the screen
+		{
+			dx -= nOver;
+			dwScroll = WS_VSCROLL | WS_HSCROLL;
+		}
+		w = rcDlg.right - rcDlg.left + dx;
+		h = rcDlg.bottom - rcDlg.top + dy;
+		if (rcDlg.left + w > sMonitor.rcWork.right) rcDlg.left = sMonitor.rcWork.right - w;
+		if (rcDlg.top + h > sMonitor.rcWork.bottom) rcDlg.top = sMonitor.rcWork.bottom - h;
+		if (rcDlg.left < sMonitor.rcWork.left) rcDlg.left = sMonitor.rcWork.left;
+		if (rcDlg.top < sMonitor.rcWork.top) rcDlg.top = sMonitor.rcWork.top;
+	}
+	else
+	{
+		w = rcDlg.right - rcDlg.left + dx;
+		h = rcDlg.bottom - rcDlg.top + dy;
+	}
+
+	GetWindowRect(hEdit,&rcEdit);
+	MapWindowPoints(NULL,hDlg,(LPPOINT) &rcEdit,2);
+	GetWindowRect(hButton,&rcButton);
+	MapWindowPoints(NULL,hDlg,(LPPOINT) &rcButton,2);
+	if (dwScroll)							// an edit box takes scroll bars only when it is made
+	{
+		DWORD dwStyle = (DWORD) GetWindowLongPtr(hEdit,GWL_STYLE);
+		DWORD dwExStyle = (DWORD) GetWindowLongPtr(hEdit,GWL_EXSTYLE);
+
+		DestroyWindow(hEdit);
+		hEdit = CreateWindowEx(dwExStyle,_T("EDIT"),szLicence,dwStyle | dwScroll,
+							   rcEdit.left,rcEdit.top,rcEdit.right - rcEdit.left,rcEdit.bottom - rcEdit.top,
+							   hDlg,(HMENU) IDC_LICENSE,hApp,NULL);
+		SendMessage(hEdit,WM_SETFONT,(WPARAM) hFont,FALSE);
+	}
+	SetWindowPos(hEdit,NULL,0,0,rcEdit.right - rcEdit.left + dx,rcEdit.bottom - rcEdit.top + dy,
+				 SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+	SetWindowPos(hButton,NULL,rcButton.left + dx,rcButton.top,0,0,
+				 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+	SetWindowPos(hDlg,NULL,rcDlg.left,rcDlg.top,w,h,SWP_NOZORDER | SWP_NOACTIVATE);
+	return;
+}
+
 static INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
 	switch (message)
@@ -1212,6 +1291,7 @@ static INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 	case WM_INITDIALOG:
 		SetDlgItemText(hDlg,IDC_VERSION,szVersion);
 		SetDlgItemText(hDlg,IDC_LICENSE,szLicence);
+		FitAboutText(hDlg);
 		return TRUE;
 	case WM_COMMAND:
 		wParam = LOWORD(wParam);
@@ -1426,7 +1506,10 @@ static LRESULT OnNcMouseMove(UINT nFlags, WORD x, WORD y)
 }
 
 static UINT terminalHeld[256];
+static BYTE pcKeyHeld[256];					// PC keys that pressed a calculator key
 
+// Releases every key the PC keyboard holds down. A window that loses the
+// focus gets no WM_KEYUP for them, and the calculator key would stay down.
 static void TerminalReleaseKeys(void)
 {
 	UINT i;
@@ -1434,6 +1517,8 @@ static void TerminalReleaseKeys(void)
 	{
 		if (terminalHeld[i]) KmlTerminalKey(terminalHeld[i],FALSE);
 		terminalHeld[i] = 0;
+		if (pcKeyHeld[i] && nState == SM_RUN && nMacroState != MACRO_PLAY) RunKey((BYTE)i,FALSE);
+		pcKeyHeld[i] = 0;
 	}
 }
 
@@ -1523,7 +1608,11 @@ static LRESULT OnKeyDown(int nVirtKey, LPARAM lKeyData)
 	{
 		if (ScaleTerminalDosKeyboard() && (unsigned) nVirtKey < ARRAYSIZEOF(terminalHeld))
 			TerminalKeyDown(nVirtKey,lKeyData);
-		else RunKey((BYTE)nVirtKey,TRUE);
+		else
+		{
+			pcKeyHeld[(BYTE)nVirtKey] = 1;
+			RunKey((BYTE)nVirtKey,TRUE);
+		}
 	}
 	bMouseButton = FALSE;
 	return 0;
@@ -1537,67 +1626,55 @@ static LRESULT OnKeyUp(int nVirtKey, LPARAM lKeyData)
 		KmlTerminalKey(terminalHeld[nVirtKey],FALSE);
 		terminalHeld[nVirtKey] = 0;
 	}
-	else if (nState == SM_RUN && !ScaleTerminalDosKeyboard()) RunKey((BYTE)nVirtKey,FALSE);
+	else if (nState == SM_RUN && !ScaleTerminalDosKeyboard())
+	{
+		pcKeyHeld[(BYTE)nVirtKey] = 0;
+		RunKey((BYTE)nVirtKey,FALSE);
+	}
 	return 0;
 	UNREFERENCED_PARAMETER(lKeyData);
 }
 
 static LRESULT OnCopyData(PCOPYDATASTRUCT psCDS)
 {
-	switch (psCDS->dwData)
+	TCHAR requested[MAX_PATH], current[MAX_PATH];
+	LPCWSTR name = (LPCWSTR) psCDS->lpData;
+	DWORD length;
+	UINT previous = SM_RUN;
+#if !defined _UNICODE
+	CHAR converted[MAX_PATH];
+#endif
+
+	if (psCDS->dwData != CDID_FILENAME) return FALSE;
+	if (!psCDS->cbData) return TRUE;			// second instance launched without a file
+	if (!name || psCDS->cbData % sizeof(WCHAR) ||
+		name[psCDS->cbData / sizeof(WCHAR) - 1] != 0 || !name[0]) return FALSE;
+
+	// SaveChanges can run Save As, which reuses szBufferFilename.
+#if defined _UNICODE
+	length = GetFullPathName(name,ARRAYSIZEOF(requested),requested,NULL);
+#else
+	if (!WideCharToMultiByte(CP_ACP,0,name,-1,converted,ARRAYSIZEOF(converted),NULL,NULL))
+		return FALSE;
+	length = GetFullPathName(converted,ARRAYSIZEOF(requested),requested,NULL);
+#endif
+	if (!length || length >= ARRAYSIZEOF(requested)) return FALSE;
+
+	if (bDocumentAvail)
 	{
-	case CDID_FILENAME:
-		// current instance has document loaded and got a wide-character file name
-		if (bDocumentAvail && psCDS->cbData > 0 && psCDS->lpData != NULL)
+		if (szCurrentFilename[0])
 		{
-			TCHAR  szActFilename[MAX_PATH];
-			LPTSTR lpFilePart;				// address of file name in path
-
-			#if defined _UNICODE
-			{
-				// get full path file name for requested state file
-				GetFullPathName((LPCTSTR) psCDS->lpData,ARRAYSIZEOF(szBufferFilename),szBufferFilename,&lpFilePart);
-			}
-			#else
-			{
-				CHAR szAscFilename[MAX_PATH];
-
-				WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
-									(LPCWSTR) psCDS->lpData, -1,
-									szAscFilename, ARRAYSIZEOF(szAscFilename), NULL, NULL);
-
-				// get full path file name for requested state file
-				GetFullPathName(szAscFilename,ARRAYSIZEOF(szBufferFilename),szBufferFilename,&lpFilePart);
-			}
-			#endif
-
-			// get full path file name for actual state file
-			GetFullPathName(szCurrentFilename,ARRAYSIZEOF(szActFilename),szActFilename,&lpFilePart);
-
-			// check if both file names are unequal
-			if (lstrcmpi(szBufferFilename,szActFilename) != 0)
-			{
-				UINT nCurState = SM_RUN;
-
-				if (pbyRom)
-				{
-					nCurState = SwitchToState(SM_INVALID);
-					if (IDCANCEL == SaveChanges(bAutoSave))
-						goto cancel;
-				}
-				if (OpenDocument(szBufferFilename)) // open new file
-				{
-					MruAdd(szBufferFilename);
-				}
-cancel:
-				if (pbyRom) SwitchToState(nCurState);
-			}
+			length = GetFullPathName(szCurrentFilename,ARRAYSIZEOF(current),current,NULL);
+			if (length && length < ARRAYSIZEOF(current) && !lstrcmpi(requested,current))
+				return TRUE;
 		}
-		break;
-	default:
-		return FALSE;						// message not processed
+		previous = SwitchToState(SM_INVALID);
+		if (SaveChanges(bAutoSave) == IDCANCEL) goto cancel;
 	}
-	return TRUE;							// message processed
+	if (OpenDocument(requested)) MruAdd(requested);
+cancel:
+	if (pbyRom) SwitchToState(previous);
+	return TRUE;
 }
 
 #ifndef WM_GETDPISCALEDSIZE
@@ -1751,8 +1828,8 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 		if (!bMouseButton) OnContextMenu(lParam);
 		break;
 	case WM_RBUTTONDOWN:
-	case WM_LBUTTONDOWN: return OnLButtonDown((UINT) wParam, LOWORD(lParam) - ScaleClientFace().left, HIWORD(lParam) - ScaleClientFace().top);
-	case WM_LBUTTONUP:   return OnLButtonUp((UINT) wParam, LOWORD(lParam) - ScaleClientFace().left, HIWORD(lParam) - ScaleClientFace().top);
+	case WM_LBUTTONDOWN: return OnLButtonDown((UINT) wParam, (WORD)(LOWORD(lParam) - ScaleClientFace().left), (WORD)(HIWORD(lParam) - ScaleClientFace().top));
+	case WM_LBUTTONUP:   return OnLButtonUp((UINT) wParam, (WORD)(LOWORD(lParam) - ScaleClientFace().left), (WORD)(HIWORD(lParam) - ScaleClientFace().top));
 	case WM_CAPTURECHANGED:
 		TerminalHintUp();
 		ScaleGripUp();
@@ -1760,7 +1837,7 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 	case WM_CANCELMODE:
 		if (TerminalHintUp()) ReleaseCapture();
 		break;
-	case WM_MOUSEMOVE:   return OnMouseMove((UINT) wParam, LOWORD(lParam) - ScaleClientFace().left, HIWORD(lParam) - ScaleClientFace().top);
+	case WM_MOUSEMOVE:   return OnMouseMove((UINT) wParam, (WORD)(LOWORD(lParam) - ScaleClientFace().left), (WORD)(HIWORD(lParam) - ScaleClientFace().top));
 	case WM_NCMOUSEMOVE: return OnNcMouseMove((UINT) wParam, LOWORD(lParam), HIWORD(lParam));
 	case WM_SYSKEYDOWN:
 	case WM_SYSKEYUP:

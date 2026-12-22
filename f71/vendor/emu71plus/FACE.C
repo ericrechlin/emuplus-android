@@ -21,7 +21,7 @@
 
 #include "FACE.H"
 #include "TERMFONT.H"							// the font of the screen of the HP-IL video device
-#include FACE_RASTER_HEADER
+#include "face/face_raster.h"
 #include "third_party/terminus/TERMINUS.H"
 #include "TERMKEY.H"
 
@@ -846,14 +846,14 @@ static int FaceTermInk(FaceFrame *ff, const TerminalStyle *style,
 		{
 			for (b = 0; b < TERM_SAMPLES; ++b)
 			{
-				int sy = (int) (((long long) (2 * (j * TERM_SAMPLES + b) + 1) * TERMFONT_HEIGHT) / (2 * (long long) h * TERM_SAMPLES));
+				int sy = (int) (((ScaleInt64) (2 * (j * TERM_SAMPLES + b) + 1) * TERMFONT_HEIGHT) / (2 * (ScaleInt64) h * TERM_SAMPLES));
 				unsigned char bits = bitmap[sy < TERMFONT_HEIGHT ? sy : TERMFONT_HEIGHT - 1];
 
 				for (i = 0; i < w; ++i)
 				{
 					for (a = 0; a < TERM_SAMPLES; ++a)
 					{
-						int sx = (int) (((long long) (2 * (i * TERM_SAMPLES + a) + 1) * TERMFONT_WIDTH) / (2 * (long long) w * TERM_SAMPLES));
+						int sx = (int) (((ScaleInt64) (2 * (i * TERM_SAMPLES + a) + 1) * TERMFONT_WIDTH) / (2 * (ScaleInt64) w * TERM_SAMPLES));
 
 						cov[j * w + i] = (unsigned char) (cov[j * w + i] + ((bits >> (7 - (sx < TERMFONT_WIDTH ? sx : TERMFONT_WIDTH - 1))) & 1));
 					}
@@ -965,10 +965,10 @@ static void FacePaintTerminal(const ScaleFrame *f, const ScaleRect *r)
 		// the grid. Each outline uses the same unrounded dimensions.
 		if (f->termStyle.hasColors)
 		{
-			if ((long long) 2 * gridW * t->rows > (long long) gridH * t->cols)
-				gridW = (int) ((long long) gridH * t->cols / (2 * t->rows));
+			if ((ScaleInt64) 2 * gridW * t->rows > (ScaleInt64) gridH * t->cols)
+				gridW = (int) ((ScaleInt64) gridH * t->cols / (2 * t->rows));
 			else
-				gridH = (int) ((long long) 2 * gridW * t->rows / t->cols);
+				gridH = (int) ((ScaleInt64) 2 * gridW * t->rows / t->cols);
 		}
 	}
 	else

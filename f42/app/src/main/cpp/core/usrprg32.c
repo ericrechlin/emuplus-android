@@ -171,6 +171,7 @@ static __inline BOOL MEMCHK_L(
 	else
 	{
 		dwOffset += Read3(L_VAREND);
+		if (dwOffset > 0xFFF) return TRUE;	// behind the 12 bit of the address
 		dwBound = L_EndURAM;
 	}
 
@@ -194,6 +195,7 @@ static __inline BOOL MEMCHK_N(
 	else
 	{
 		dwOffset += Read3(N_VAREND);
+		if (dwOffset > 0xFFF) return TRUE;	// behind the 12 bit of the address
 		dwBound = N_EndURAM;
 	}
 
@@ -210,6 +212,8 @@ static __inline BOOL ALLOC(
 	BYTE  byVal;
 	DWORD dwSource,dwDest;
 	INT   i;
+
+	if (dwOffset > 0xFFF) return TRUE;		// larger than the whole memory
 
 	if (cCurrentRomType == 'N')
 	{
@@ -327,7 +331,12 @@ static VOID GetUsedLabels(
 
 		if (nCmdType >= nLblA && nCmdType <= (nLblA + _T('Z') - _T('A')))
 		{
-			lpszLabels[i++] = _T('A') + (nCmdType - nLblA);
+			TCHAR cLabel = (TCHAR) (_T('A') + (nCmdType - nLblA));
+			INT   j;
+
+			// the buffer has room for each label once, a file may repeat them
+			for (j = 0; j < i && lpszLabels[j] != cLabel; ++j) { }
+			if (j == i) lpszLabels[i++] = cLabel;
 		}
 	}
 	lpszLabels[i++] = 0;					// EOS
@@ -622,16 +631,17 @@ static BOOL PutUserCode(LPCTSTR szUCFile,HWND hWnd)
 		}
 
 		// write file signature
-		WriteFile(hFile,pbySignature,ARRAYSIZEOF(pbySignatureN)-1,&dwBytesWritten,NULL);
-		_ASSERT(ARRAYSIZEOF(pbySignatureN)-1 == dwBytesWritten);
+		bOK =  WriteFile(hFile,pbySignature,ARRAYSIZEOF(pbySignatureN)-1,&dwBytesWritten,NULL)
+			&& ARRAYSIZEOF(pbySignatureN)-1 == dwBytesWritten;
 
 		// write data
-		WriteFile(hFile,pbyBuffer,dwPos/2,&dwBytesWritten,NULL);
-		_ASSERT(dwPos / 2 == dwBytesWritten);
+		bOK =  bOK
+			&& WriteFile(hFile,pbyBuffer,dwPos/2,&dwBytesWritten,NULL)
+			&& dwPos / 2 == dwBytesWritten;
 
 		free(pbyBuffer);
 
-		bOK = TRUE;
+		if (!bOK) AbortMessage(_T("Error writing to file."));
 	}
 
 	CloseHandle(hFile);

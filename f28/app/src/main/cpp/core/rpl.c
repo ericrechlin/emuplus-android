@@ -235,15 +235,20 @@ DWORD RPL_CreateTemp(DWORD l)
 		b = Read5(RSKTOP);					// reload tail address of rtn stack
 		c = Read5(DSKTOP);					// reload top of data stack
 	}
-	if ((b+l)>c) return 0;					// check if now there's enough memory to move DSKTOP
 	a = Read5(TEMPTOP);						// tail address of top object
+	if (a > b || (b+l)>c) return 0;			// check if now there's enough memory to move DSKTOP
+	// An empty return stack has no nibbles to move.
+	p = NULL;
+	if (a < b && (p = (LPBYTE) malloc(b-a)) == NULL) return 0;
 	Write5(TEMPTOP, a+l);					// adjust new end of top object
 	Write5(RSKTOP,  b+l);					// adjust new end of rtn stack
 	Write5(AVMEM, (c-b-l)/5);				// calculate free memory (*5 nibbles)
-	p = (LPBYTE) malloc(b-a);				// move down rtn stack
-	Npeek(p,a,b-a);
-	Nwrite(p,a+l,b-a);
-	free(p);
+	if (p != NULL)							// move down rtn stack
+	{
+		Npeek(p,a,b-a);
+		Nwrite(p,a+l,b-a);
+		free(p);
+	}
 	Write5(a+l-5,l);						// set object length field
 	return (a+1);							// return base address of new object
 }

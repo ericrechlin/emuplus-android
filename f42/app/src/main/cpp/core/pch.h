@@ -61,7 +61,7 @@
 #endif
 
 #if defined(_MSC_VER) && _MSC_VER <= 1200 && !defined(EMUPLUS_VC6)
-#define EMUPLUS_VC6 1						// Visual C++ 6: C89 only, the SDK of 1998, the face renderer of face89/
+#define EMUPLUS_VC6 1						// Visual C++ 6: C89 only, the SDK of 1998, the renderer's C89 paths
 #endif
 #include "VC6COMPAT.H"					// what its headers lack (only for EMUPLUS_VC6)
 

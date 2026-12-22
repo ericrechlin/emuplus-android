@@ -161,6 +161,13 @@ static BOOL SkipBytes(HANDLE hFile, DWORD count)
 	return count <= 0x7FFFFFFF && SetFilePointer(hFile,count,NULL,FILE_CURRENT) != INVALID_SET_FILE_POINTER;
 }
 
+// An external RAM module is mapped in whole pages and mirrored with its size
+// as a mask: no module, or a power of two from one page to 128 KB.
+static BOOL IsModuleSize(DWORD size)
+{
+	return size == 0 || (size >= ADDR_SIZE && size <= _KB(128) && (size & (size - 1)) == 0);
+}
+
 static BOOL ReadKmlName(HANDLE hFile)
 {
 	UINT length;
@@ -236,6 +243,16 @@ BOOL OpenDocument(LPCTSTR szFilename)
 		AbortMessage(_T("Emulator state file with invalid calculator model."));
 		goto restore;
 	}
+
+	// The file sets these sizes and indexes. A damaged one must not reach
+	// memory outside the modules, the return stack and the registers.
+	if (!IsModuleSize(Chipset.Ext1Size) || !IsModuleSize(Chipset.Ext2Size)) goto read_err;
+	Chipset.pc &= 0xFFFFF;
+	Chipset.d0 &= 0xFFFFF;
+	Chipset.d1 &= 0xFFFFF;
+	Chipset.rstkp &= 7;
+	Chipset.P &= 0xF;
+	Chipset.contrast &= 0x1F;
 
 	if (EXTMEM)
 	{

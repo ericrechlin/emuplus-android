@@ -208,6 +208,13 @@ static BOOL CompatSetFilePointerEx(HANDLE hFile, LARGE_INTEGER liDistanceToMove,
 	return TRUE;
 }
 
+#if !defined(__GNUC__)
+// The SDK of VC6 declares these without volatile, and the compare and exchange with pointers
+#define InterlockedExchange(t,v) InterlockedExchange((LPLONG)(t),(v))
+#define InterlockedCompareExchange(t,v,c) \
+	((LONG) InterlockedCompareExchange((PVOID *)(t),(PVOID)(LONG)(v),(PVOID)(LONG)(c)))
+#endif
+
 // The C library of VC6 has _snprintf() only (which does not end the text it cuts short)
 #define snprintf _snprintf
 
@@ -215,5 +222,9 @@ static BOOL CompatSetFilePointerEx(HANDLE hFile, LARGE_INTEGER liDistanceToMove,
 #define SetFilePointerEx CompatSetFilePointerEx
 
 #endif // EMUPLUS_VC6
+
+#ifndef WC_NO_BEST_FIT_CHARS
+#define WC_NO_BEST_FIT_CHARS 0x00000400	// Windows 98 and 2000; not in the headers of VC6
+#endif
 
 #endif

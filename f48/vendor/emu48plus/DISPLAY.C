@@ -346,7 +346,7 @@ VOID UpdateMainDisplay(VOID)
 	{
 		for (y = 0; y < MAINSCREENHEIGHT; ++y)
 		{
-			Npeek(Buf,d,36);
+			Npeek(Buf,d & 0xFFFFF,36);	// the address wraps like the bus
 			for (x=0; x<36; ++x)		// every 4 pixel
 			{
 				DIBPIXEL4(p,Pattern[Buf[x]]);
@@ -394,7 +394,7 @@ VOID UpdateMenuDisplay(VOID)
 	p = pbyLcd + ((Chipset.d0size+MAINSCREENHEIGHT)*LCD_ROW);  // CdB for HP: add 64/80 line display for apples
 	for (y = 0; y < MENUHEIGHT; ++y)
 	{
-		Npeek(Buf,d,34);				// 34 nibbles are viewed
+		Npeek(Buf,d & 0xFFFFF,34);		// 34 nibbles are viewed, the address wraps
 		for (x=0; x<34; ++x)			// every 4 pixel
 		{
 			DIBPIXEL4(p,Pattern[Buf[x]]);
@@ -826,7 +826,7 @@ VOID GetScaledDots(LPBYTE pbyDots,LPBYTE pbyAnn)
 
 	UNREFERENCED_PARAMETER(pbyAnn);			// the annunciators of Emu48 are not in the LCD
 
-	for (y = 0; y < SCREENHEIGHT; ++y)
+	for (y = 0; y < (UINT) SCREENHEIGHT; ++y)
 	{
 		// the left margin of the area, as the fixed window shows it
 		UINT nOffset = y < Chipset.d0size ? Chipset.d0offset : (y < nMenu ? Chipset.boffset : 0);

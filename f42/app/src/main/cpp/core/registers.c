@@ -48,6 +48,34 @@ typedef struct
 	BYTE  byStat[6];						// with one bit for all: place of each of szStat in memory
 } VARS;
 
+// Algebraic calculation of the 10B, 14B, 20S, 21S and 22S. From dwBase on lie the
+// numbers and, behind each, the operator that waits for the next one; an open
+// parenthesis is a nibble of its own in front of its first number. The newest number
+// is X, the one SWAP exchanges with what is in front of it.
+typedef struct
+{
+	DWORD dwBase;							// first number
+	DWORD dwCount;							// how much of it is used, see CountChain
+	BYTE  byKind;							// CHAIN_...
+	BYTE  byOps,byNums;						// what the counters read with nothing used
+	BYTE  byPad;							// nibbles between a number and its operator
+} CHAIN;
+
+#define CHAIN_COUNTERS	0					// a counter of operators, one of numbers behind it
+#define CHAIN_14B		1					// a counter of all the other nibbles, one of numbers
+#define CHAIN_LENGTH	2					// HP-22S: a 3 nibble offset behind the last one,
+											// stored variables in front of the first
+
+// Calculator line of the 27S, 17B, and of the 17BII and 19BII in algebraic mode: from
+// dwBase on v numbers, then 16*(v+1), a mark, 80*(n+1) and n addresses in the ROM, one
+// for each operator and open parenthesis. The addresses differ from ROM to ROM.
+typedef struct
+{
+	DWORD dwBase;							// first number
+	DWORD dwMark;
+	DWORD dwToken[6];						// + - * / ^ (
+} CALC;
+
 typedef struct
 {
 	BYTE  cType;							// calculator
@@ -65,11 +93,23 @@ typedef struct
 	BOOL  bPtr;								// the stack holds pointers to objects (HP-42S)
 	CONST NAMED *pNamed;					// further registers, ends with a NULL label
 	CONST VARS  *pVars;						// variables
+	CONST CHAIN *pChain;					// pending operations, NULL if there are none to show
+	CONST CALC  *pCalc;						// same for the business models
 } MODEL;
 
 static CONST VARS v32s  = { 0x200EA, 0x200EE, 0,       27, FALSE, { 0, 1, 3, 2, 4, 5 } };
 static CONST VARS v32sii= { 0x200FF, 0x200EF, 0,       27, TRUE,  { 0, 1, 2, 3, 4, 5 } };
 static CONST VARS v22s  = { 0x2008F, 0,       0x200E5, 26, FALSE, { 0, 1, 3, 2, 4, 5 } };
+
+static CONST CHAIN c10b = { 0x08016, 0x08014, CHAIN_COUNTERS, 6, 1, 0 };
+static CONST CHAIN c14b = { 0x20355, 0x20351, CHAIN_14B,      5, 5, 1 };
+static CONST CHAIN c21s = { 0x08187, 0x08185, CHAIN_COUNTERS, 7, 8, 0 };	// 20S too
+static CONST CHAIN c22s = { 0x200E6, 0x20074, CHAIN_LENGTH,   0, 0, 1 };	// base with no variable
+
+static CONST CALC l17b   = { 0x5083E, 0xF8E92, { 0x0FF89, 0x0E199, 0x0D399, 0x0C599, 0x0B799, 0x05E89 } };
+static CONST CALC l17bii = { 0x5083E, 0xF8E92, { 0x0B389, 0x0A589, 0x09789, 0x08989, 0x07B89, 0x01289 } };
+static CONST CALC l19bii = { 0xC4835, 0xF07A2, { 0x0624F, 0x0F34F, 0x0854F, 0x0174F, 0x0A84F, 0x0214F } };
+static CONST CALC l27s   = { 0x50702, 0xF8E92, { 0x0B5B9, 0x0A7B9, 0x099B9, 0x08BB9, 0x07DB9, 0x014B9 } };
 
 static CONST LPCTSTR szStat[6] =
 {
@@ -105,22 +145,22 @@ static CONST NAMED n27s[]   = { TVM(0x5055B) };
 
 static CONST MODEL aModel[] =
 {
-	{ 'L', 0x7DDE, _T("HP-32S"),     0x200D4, -16, 4, 0x20094, 0,       0,       0,  0,   FALSE, FALSE, NULL,   &v32s   },
-	{ 'N', 0x5C5B, _T("HP 32SII"),   0x200D6, -16, 4, 0x20096, 0,       0,       0,  0,   FALSE, FALSE, NULL,   &v32sii },
-	{ 'N', 0x8C95, _T("HP 32SII"),   0x200D6, -16, 4, 0x20096, 0,       0,       0,  0,   FALSE, FALSE, NULL,   &v32sii },
-	{ 'D', 0x5DD5, _T("HP-42S"),     0x500F4,  -5, 4, 0x500F9, 0,       0,       0,  0,   FALSE, TRUE,  NULL,   NULL    },
-	{ 'U', 0xD4F7, _T("HP 17BII"),   0x501F5,  16, 4, 0x50688, 0x5001F, 0x50448, 10, 16,  FALSE, FALSE, n17bii, NULL    },
-	{ 'U', 0x748F, _T("HP 17BII"),   0x501F5,  16, 4, 0x50688, 0x5001F, 0x50448, 10, 16,  FALSE, FALSE, n17bii, NULL    },
-	{ 'Y', 0xEF9F, _T("HP 19BII"),   0xC419D,  16, 4, 0xC418D, 0xC4824, 0xC448A, 10, 16,  FALSE, FALSE, n19bii, NULL    },
-	{ 'M', 0x2BC1, _T("HP-27S"),     0x501F1,  16, 1, 0,       0,       0x5045B, 10, 16,  FALSE, FALSE, n27s,   NULL    },
-	{ 'M', 0x2172, _T("HP-27S"),     0x501F1,  16, 1, 0,       0,       0x5045B, 10, 16,  FALSE, FALSE, n27s,   NULL    },
-	{ 'T', 0x84EC, _T("HP-17B"),     0x501F4,  16, 1, 0,       0,       0x50447, 10, 16,  FALSE, FALSE, n17b,   NULL    },
-	{ 'T', 0xCAA3, _T("HP-17B"),     0x501F4,  16, 1, 0,       0,       0x50447, 10, 16,  FALSE, FALSE, n17b,   NULL    },
-	{ 'E', 0x14FC, _T("HP-10B"),     0x08016,  16, 1, 0,       0,       0x080A4, 10, 15,  TRUE,  FALSE, n10b,   NULL    },
-	{ 'I', 0xCC7B, _T("HP-14B"),     0x20355,  16, 1, 0,       0,       0x20093, 4,  16,  FALSE, FALSE, n14b,   NULL    },
-	{ 'F', 0xE66D, _T("HP-20S"),     0x08187,  16, 1, 0,       0,       0x08175, 10, -16, TRUE,  FALSE, NULL,   NULL    },
-	{ 'C', 0x230B, _T("HP-21S"),     0x08187,  16, 1, 0,       0,       0x08175, 10, -16, TRUE,  FALSE, NULL,   NULL    },
-	{ 'A', 0x0773, _T("HP-22S"),     0,        16, 1, 0,       0,       0,       0,  0,   FALSE, FALSE, NULL,   &v22s   },
+	{ 'L', 0x7DDE, _T("HP-32S"),     0x200D4, -16, 4, 0x20094, 0,       0,       0,  0,   FALSE, FALSE, NULL, &v32s,    NULL,  NULL },
+	{ 'N', 0x5C5B, _T("HP 32SII"),   0x200D6, -16, 4, 0x20096, 0,       0,       0,  0,   FALSE, FALSE, NULL, &v32sii,  NULL,  NULL },
+	{ 'N', 0x8C95, _T("HP 32SII"),   0x200D6, -16, 4, 0x20096, 0,       0,       0,  0,   FALSE, FALSE, NULL, &v32sii,  NULL,  NULL },
+	{ 'D', 0x5DD5, _T("HP-42S"),     0x500F4,  -5, 4, 0x500F9, 0,       0,       0,  0,   FALSE, TRUE,  NULL, NULL,     NULL,  NULL },
+	{ 'U', 0xD4F7, _T("HP 17BII"),   0x501F5,  16, 4, 0x50688, 0x5001F, 0x50448, 10, 16,  FALSE, FALSE, n17bii, NULL,     NULL,  &l17bii },
+	{ 'U', 0x748F, _T("HP 17BII"),   0x501F5,  16, 4, 0x50688, 0x5001F, 0x50448, 10, 16,  FALSE, FALSE, n17bii, NULL,     NULL,  NULL },
+	{ 'Y', 0xEF9F, _T("HP 19BII"),   0xC419D,  16, 4, 0xC418D, 0xC4824, 0xC448A, 10, 16,  FALSE, FALSE, n19bii, NULL,     NULL,  &l19bii },
+	{ 'M', 0x2BC1, _T("HP-27S"),     0x501F1,  16, 1, 0,       0,       0x5045B, 10, 16,  FALSE, FALSE, n27s, NULL,     NULL,  &l27s },
+	{ 'M', 0x2172, _T("HP-27S"),     0x501F1,  16, 1, 0,       0,       0x5045B, 10, 16,  FALSE, FALSE, n27s, NULL,     NULL,  NULL },
+	{ 'T', 0x84EC, _T("HP-17B"),     0x501F4,  16, 1, 0,       0,       0x50447, 10, 16,  FALSE, FALSE, n17b, NULL,     NULL,  &l17b },
+	{ 'T', 0xCAA3, _T("HP-17B"),     0x501F4,  16, 1, 0,       0,       0x50447, 10, 16,  FALSE, FALSE, n17b, NULL,     NULL,  NULL },
+	{ 'E', 0x14FC, _T("HP-10B"),     0x08016,  16, 1, 0,       0,       0x080A4, 10, 15,  TRUE,  FALSE, n10b, NULL,     &c10b, NULL },
+	{ 'I', 0xCC7B, _T("HP-14B"),     0x20355,  16, 1, 0x20073, 0,       0x20093, 4,  16,  FALSE, FALSE, n14b, NULL,     &c14b, NULL },
+	{ 'F', 0xE66D, _T("HP-20S"),     0x08187,  16, 1, 0x081F0, 0,       0x08175, 10, -16, TRUE,  FALSE, NULL, NULL,     &c21s, NULL },
+	{ 'C', 0x230B, _T("HP-21S"),     0x08187,  16, 1, 0x081F0, 0,       0x08175, 10, -16, TRUE,  FALSE, NULL, NULL,     &c21s, NULL },
+	{ 'A', 0x0773, _T("HP-22S"),     0,        16, 1, 0x20090, 0,       0,       0,  0,   FALSE, FALSE, NULL, &v22s,    &c22s, NULL },
 };
 
 #define OBJ_REAL	0x02933					// prolog of a real object (HP-42S)
@@ -240,6 +280,239 @@ static INT RealAt(DWORD dwAddress,BOOL bObject,LPTSTR cp,INT nSize)
 		if (byNum[i] > 9) return 0;				// not a number (an unused level holds F)
 	if (byNum[NIBREAL - 1] != 0 && byNum[NIBREAL - 1] != 9) return 0;
 	return RegBcd(byNum,cp,nSize);
+}
+
+#define CHAIN_MAX		64					// operators; far more than the calculators take
+
+// a chain as read: X, the number stored with INPUT, the operations that wait
+typedef struct
+{
+	DWORD dwX;								// the newest number
+	DWORD dwInput;							// 0: nothing stored with INPUT
+	BOOL  bEntry;							// nothing waits behind X, so X can be changed
+	TCHAR szPending[512];					// empty: nothing pending
+} PENDING;
+
+static BYTE Nib(DWORD dwAddress)
+{
+	BYTE by;
+	pPeek(&by,dwAddress,1);
+	return (BYTE) (by & 0xF);
+}
+
+// HP-22S: the chain lies behind the variables that are stored (26 bits of a map, and one
+// for the six statistics sums)
+static DWORD ChainBase(CONST CHAIN *pc)
+{
+	DWORD dwBase = pc->dwBase;
+	INT   i;
+
+	if (pc->byKind == CHAIN_LENGTH)
+		for (i = 0; i <= v22s.nVars; ++i)
+			if (Nib(v22s.dwMap - i / 4) & (8 >> (i % 4)))
+				dwBase += (i == v22s.nVars) ? 6 * NIBREAL : NIBREAL;
+	return dwBase;
+}
+
+// how many operators and numbers the chain holds; FALSE if that makes no sense
+static BOOL CountChain(CONST CHAIN *pc,DWORD dwBase,INT *pnOps,INT *pnNums)
+{
+	INT nOps,nNums;
+
+	if (pc->byKind == CHAIN_LENGTH)
+	{
+		BYTE by[3];
+		INT  nLen;
+
+		pPeek(by,pc->dwCount,3);
+		// the offset is that of the first free nibble
+		nLen = (INT) (by[0] | (by[1] << 4) | (by[2] << 8)) - (INT) (dwBase & 0xFFF);
+		if (nLen < 17 || nLen > 17 * CHAIN_MAX) return FALSE;
+		*pnNums = -1;						// not counted: the length ends the chain
+		*pnOps = nLen;
+		return TRUE;
+	}
+	if (pc->byKind == CHAIN_14B)
+	{
+		nNums = (INT) Nib(pc->dwCount + 1) - pc->byNums;
+		nOps  = (INT) Nib(pc->dwCount) - pc->byOps - nNums;
+	}
+	else
+	{
+		nOps  = (INT) Nib(pc->dwCount) - pc->byOps;
+		nNums = (INT) Nib(pc->dwCount + 1) - pc->byNums;
+	}
+	if (nOps < 0 || nNums < 1 || nNums > nOps + 1) return FALSE;
+	*pnOps = nOps;
+	*pnNums = nNums;
+	return TRUE;
+}
+
+static VOID AddWord(PENDING *pp,LPCTSTR sz)
+{
+	INT n = lstrlen(pp->szPending);
+
+	if (n >= 3 && lstrcmp(&pp->szPending[n - 3],_T("...")) == 0) return;
+	if (n) pp->szPending[n++] = _T(' ');
+	if (n + lstrlen(sz) + 5 > (INT) ARRAYSIZEOF(pp->szPending)) sz = _T("...");
+	lstrcpy(&pp->szPending[n],sz);
+}
+
+static LPCTSTR Operator(BYTE byCode)
+{
+	switch (byCode)
+	{
+	case 1: return _T("+");
+	case 2: return _T("-");
+	case 3: return _T("*");
+	case 4: return _T("/");
+	case 5: return _T("^");
+	}
+	return NULL;
+}
+
+// Parentheses in front of the next number: the nibbles 7 at dwPos, at most nMax. A number
+// whose exponent ends in 7 starts alike, so take the most that leave a number with an
+// operator behind it (nLeft: operators and parentheses still to come).
+static INT Parens(CONST CHAIN *pc,DWORD dwPos,DWORD dwEnd,INT nMax,INT nLeft)
+{
+	TCHAR cNum[40];
+	INT   k;
+
+	for (k = 0; k < nMax && Nib(dwPos + k) == 7; ++k) { }
+	for (; k > 0; --k)
+	{
+		DWORD dwNext = dwPos + k + NIBREAL;	// behind the number
+
+		if (pc->byKind == CHAIN_LENGTH && dwNext + pc->byPad > dwEnd) continue;
+		if (!RealAt(dwPos + k,FALSE,cNum,ARRAYSIZEOF(cNum))) continue;
+		if (pc->byPad != 0 && Nib(dwNext) != 0) continue;
+		if (nLeft > k)
+		{
+			BYTE byCode = Nib(dwNext + pc->byPad);
+
+			if (byCode != 8 && Operator(byCode) == NULL) continue;
+		}
+		break;
+	}
+	return k;
+}
+
+// Reads the chain of the model. FALSE: it cannot be read, show X at its usual place.
+static BOOL ReadChain(CONST CHAIN *pc,PENDING *pp)
+{
+	TCHAR cLast[40];
+	DWORD dwBase = ChainBase(pc),dwPos = dwBase,dwEnd;
+	INT   nOps,nNums,nUsed = 0,nRead = 0,nStep;
+	BOOL  bWantNum = TRUE;
+
+	pp->dwX = 0;
+	pp->dwInput = 0;
+	pp->bEntry = FALSE;
+	pp->szPending[0] = 0;
+	cLast[0] = 0;
+	if (!CountChain(pc,dwBase,&nOps,&nNums)) return FALSE;
+	dwEnd = dwBase + nOps;					// CHAIN_LENGTH only
+	if (nNums < 0) nOps = nNums = CHAIN_MAX;
+
+	for (nStep = 0; nStep < 2 * CHAIN_MAX; ++nStep)
+	{
+		if (pc->byKind == CHAIN_LENGTH && dwPos >= dwEnd) break;
+		if (bWantNum)
+		{
+			INT nMax = nOps - nUsed;
+			INT k;
+
+			if (pc->byKind == CHAIN_LENGTH && nMax > (INT) (dwEnd - dwPos)) nMax = (INT) (dwEnd - dwPos);
+			if (nRead < nNums)
+				k = Parens(pc,dwPos,dwEnd,nMax,nOps - nUsed);
+			else							// no number follows: only parentheses
+				for (k = 0; k < nMax && Nib(dwPos + k) == 7; ++k) { }
+			for (; k > 0; --k,++dwPos,++nUsed) AddWord(pp,_T("("));
+			if (pc->byKind == CHAIN_LENGTH && dwPos >= dwEnd) break;
+			if (nRead >= nNums) break;
+			if (!RealAt(dwPos,FALSE,cLast,ARRAYSIZEOF(cLast))) return FALSE;
+			pp->dwX = dwPos;
+			pp->bEntry = TRUE;
+			dwPos += NIBREAL + pc->byPad;
+			++nRead;
+			bWantNum = FALSE;
+		}
+		else
+		{
+			BYTE byCode;
+			LPCTSTR sz;
+
+			if (nUsed >= nOps) break;
+			byCode = Nib(dwPos++);
+			++nUsed;
+			if (byCode == 8 && nUsed == 1)	// INPUT: a number set aside, no operation
+			{
+				pp->dwInput = pp->dwX;
+			}
+			else
+			{
+				if ((sz = Operator(byCode)) == NULL) return FALSE;
+				AddWord(pp,cLast);
+				AddWord(pp,sz);
+				pp->bEntry = FALSE;			// X is (again) what waits
+			}
+			bWantNum = TRUE;
+		}
+	}
+	return pp->dwX != 0;
+}
+
+#define CALC_NUMS		32
+
+// five nibbles in the order they are in memory, as the tables above give them
+static DWORD Order5(DWORD dwAddress)
+{
+	DWORD dw = 0;
+	INT   i;
+
+	for (i = 0; i < 5; ++i) dw = (dw << 4) | Nib(dwAddress + i);
+	return dw;
+}
+
+// the calculator line of a business model; FALSE: nothing to show
+static BOOL ReadCalc(CONST CALC *pc,PENDING *pp)
+{
+	TCHAR cNum[40];
+	DWORD dwPos,dwCount;
+	INT   v,n,i,k,nRead = 0;
+
+	pp->szPending[0] = 0;
+	for (v = 0; v <= CALC_NUMS; ++v)
+	{
+		dwPos = pc->dwBase + v * NIBREAL;
+		if (Rd5(dwPos) == (DWORD) (NIBREAL * (v + 1)) && Order5(dwPos + 5) == pc->dwMark) break;
+	}
+	if (v > CALC_NUMS) return FALSE;
+	dwCount = Rd5(dwPos + 10);
+	if (dwCount % 80 != 0 || dwCount < 160 || dwCount > 80 * (CHAIN_MAX + 1)) return FALSE;
+	n = (INT) (dwCount / 80) - 1;
+	dwPos += 15;
+
+	for (i = 0; i < n; ++i, dwPos += 5)
+	{
+		DWORD dwToken = Order5(dwPos);
+
+		for (k = 0; k < 6 && pc->dwToken[k] != dwToken; ++k) { }
+		if (k == 6) return FALSE;			// something not known: better show nothing
+		if (k < 5)							// an operator follows its first number
+		{
+			if (nRead >= v || !RealAt(pc->dwBase + nRead++ * NIBREAL,FALSE,cNum,ARRAYSIZEOF(cNum))) return FALSE;
+			AddWord(pp,cNum);
+		}
+		AddWord(pp,k < 5 ? Operator((BYTE) (k + 1)) : _T("("));
+	}
+	for (; nRead < v; ++nRead)				// a number with its operator still to come
+	{
+		if (!RealAt(pc->dwBase + nRead * NIBREAL,FALSE,cNum,ARRAYSIZEOF(cNum))) return FALSE;
+		AddWord(pp,cNum);
+	}
+	return TRUE;
 }
 
 static INT Put(LPTSTR cp,INT nSize,INT nPos,LPCTSTR sz)
@@ -563,20 +836,26 @@ INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
 	{
 		pPeek(&byNib,pm->dwMode,1);
 		bRpn = (byNib & 0xF) == 0;
-		nPos = Put(cp,nSize,nPos,bRpn ? _T("RPN mode\r\n") : _T("ALG mode: only X\r\n"));
+		nPos = Put(cp,nSize,nPos,bRpn ? _T("RPN mode\r\n") : _T("ALG mode\r\n"));
 	}
 
 	{
 		static CONST TCHAR szLevel[4][4] = { _T("X:"), _T("Y:"), _T("Z:"), _T("T:") };
 		INT nLevels = bRpn ? pm->nLevels : 1;
 		DWORD dwAddress;
+		PENDING sPending,sCalc;
+		BOOL bChain = pm->pChain != NULL && ReadChain(pm->pChain,&sPending);
+		// the business model is working in algebraic mode
+		BOOL bAlg = pm->cType == 'T' || pm->cType == 'M' || !bRpn;
 
 		for (i = nLevels - 1; i >= 0 && nPos >= 0; --i)
 		{
 			LPCTSTR sz = cNum;
 			INT n;
 
-			if (pm->cType == 'A')			// HP-22S: the register of X follows an offset
+			if (bChain)
+				dwAddress = sPending.dwX;
+			else if (pm->cType == 'A')		// HP-22S: the register of X follows an offset
 				dwAddress = PlatoXAddress(pPeek);
 			else
 				dwAddress = (DWORD) ((LONG) pm->dwX + i * pm->nStep);
@@ -588,15 +867,26 @@ INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
 			lstrcat(cLab,_T("  "));
 			nPos = Line(cp,nSize,nPos,cLab,sz);
 		}
-		if (nPos >= 0 && pm->dwLast)
+		if (nPos >= 0 && (pm->dwLast || bAlg))
 		{
-			DWORD dwAddr = pm->dwLast;
+			// in algebraic mode LAST brings back the number above the calculator line,
+			// which lies where RPN mode has Y
+			DWORD dwAddr = bAlg ? pm->dwX + NIBREAL : pm->dwLast;
 			LPCTSTR sz = cNum;
 
 			if (pm->bPtr) dwAddr = Rd5(dwAddr);
 			if (!(pm->bPtr ? ObjectAt(dwAddr,cNum,ARRAYSIZEOF(cNum)) : RealAt(dwAddr,FALSE,cNum,ARRAYSIZEOF(cNum)))) sz = _T("-");
-			nPos = Line(cp,nSize,nPos,_T("LAST X:  "),sz);
+			nPos = Line(cp,nSize,nPos,pm->pChain == NULL && !bAlg ? _T("LAST X:  ") : _T("LAST:  "),sz);
 		}
+		if (nPos >= 0 && bChain)
+		{
+			if (sPending.dwInput != 0)
+				nPos = RegLine(NULL,cp,nSize,nPos,_T("INPUT"),sPending.dwInput);
+			if (nPos >= 0 && sPending.szPending[0])
+				nPos = Line(cp,nSize,nPos,_T("PEND:  "),sPending.szPending);
+		}
+		if (nPos >= 0 && bAlg && pm->pCalc != NULL && ReadCalc(pm->pCalc,&sCalc) && sCalc.szPending[0])
+			nPos = Line(cp,nSize,nPos,_T("PEND:  "),sCalc.szPending);
 		if (nPos >= 0 && pm->nRegs)
 		{
 			nPos = Put(cp,nSize,nPos,_T("\r\n"));
@@ -684,8 +974,25 @@ static BOOL Locate(CONST MODEL *pm,BOOL bStack,LPCTSTR szLabel,PLACE *pl)
 		// Business models in algebraic mode (the HP-17B and 27S have no other) go on with
 		// a copy of their own: a value written here would be shown and never used
 		if (!bRpn || pm->cType == 'T' || pm->cType == 'M') return FALSE;
-		if (lstrcmp(szLabel,_T("LAST X")) == 0)
+		if (lstrcmp(szLabel,pm->pChain == NULL && bRpn ? _T("LAST X") : _T("LAST")) == 0)
 			dwAddress = pm->dwLast;
+		else if (pm->pChain != NULL && lstrcmp(szLabel,_T("X")) == 0)
+		{
+			PENDING sPending;
+
+			// while an operation waits for its second number, what shows as X is
+			// its first one: not to be changed under that name
+			if (ReadChain(pm->pChain,&sPending))
+				dwAddress = sPending.bEntry ? sPending.dwX : 0;
+			else
+				dwAddress = (pm->cType == 'A') ? PlatoXAddress(pPeek) : pm->dwX;
+		}
+		else if (pm->pChain != NULL && lstrcmp(szLabel,_T("INPUT")) == 0)
+		{
+			PENDING sPending;
+
+			if (ReadChain(pm->pChain,&sPending)) dwAddress = sPending.dwInput;
+		}
 		else
 			for (i = 0; i < pm->nLevels; ++i)
 				if (lstrcmp(szLabel,szLevel[i]) == 0)

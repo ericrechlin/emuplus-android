@@ -981,7 +981,8 @@ static KmlLine* ParseLine(TokenId eCommand)
 		}
 		if ((nParams & 7) == TYPE_STRING)
 		{
-			if (eToken != TOK_STRING)
+			// a string without its closing quote is reported and has no text
+			if (eToken != TOK_STRING || szLexString == NULL)
 			{
 				PrintfToLog(_T("%i: Parameter %i of %s must be a string."), nLexLine, j+1, pLexToken[i].szName);
 				break;						// free memory of arguments
@@ -1086,7 +1087,8 @@ static KmlLine* ParseLines(BOOL bInclude)
 			UINT   nLexLineKml;
 
 			eToken = Lex(LEX_PARAM);		// get include parameter in 'szLexString'
-			if (eToken != TOK_STRING)		// not a string (token don't begin with ")
+			// not a string (token don't begin with ") or one without its closing quote
+			if (eToken != TOK_STRING || szLexString == NULL)
 			{
 				PrintfToLog(_T("%i: Include: string expected as parameter."), nLexLine);
 				goto abort;
@@ -1302,7 +1304,8 @@ static KmlBlock* ParseBlocks(BOOL bInclude, BOOL bEndTokenEn)
 			UINT   nLexLineKml;
 
 			eToken = Lex(LEX_PARAM);		// get include parameter in 'szLexString'
-			if (eToken != TOK_STRING)		// not a string (token don't begin with ")
+			// not a string (token don't begin with ") or one without its closing quote
+			if (eToken != TOK_STRING || szLexString == NULL)
 			{
 				AddToLog(_T("Include: string expected as parameter."));
 				goto abort;
@@ -3020,6 +3023,11 @@ BOOL InitKML(LPCTSTR szFilename, BOOL bNoLog)
 			InitButton(pBlock);
 			break;
 		case TOK_SCANCODE:
+			if (pBlock->nId >= ARRAYSIZEOF(pVKey)) // no virtual key code
+			{
+				PrintfToLog(_T("Wrong Scancode Id %i"),pBlock->nId);
+				break;
+			}
 			nScancodes++;
 			pVKey[pBlock->nId] = pBlock;
 			break;

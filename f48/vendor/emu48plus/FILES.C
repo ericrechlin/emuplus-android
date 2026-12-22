@@ -673,6 +673,17 @@ BOOL MapRom(LPCTSTR szFilename)
 	bRomPacked = (dwSize & 0xF0F0F0F0) != 0; // ROM image packed
 	if (bRomPacked)	dwRomSize *= 2;			// unpacked ROM image has double size
 
+	// The memory mapping mirrors the ROM with its size as mask and shows it
+	// in banks of 128 KB. A size that is no power of two, or below one bank,
+	// is no ROM image: a file that was cut short would be read behind its end.
+	if (dwRomSize < 0x40000 || (dwRomSize & (dwRomSize - 1)) != 0)
+	{
+		CloseHandle(hRomFile);
+		hRomFile = NULL;
+		dwRomSize = 0;
+		return FALSE;
+	}
+
 	pbyRom = (LPBYTE) malloc(dwRomSize);
 	if (pbyRom == NULL)
 	{
@@ -685,8 +696,16 @@ BOOL MapRom(LPCTSTR szFilename)
 	*(DWORD *) pbyRom = dwSize;				// save first 4 bytes
 
 	// load rest of file content
-	ReadFile(hRomFile,&pbyRom[sizeof(dwSize)],dwFileSize - sizeof(dwSize),&dwRead,NULL);
-	_ASSERT(dwFileSize - sizeof(dwSize) == dwRead);
+	if (   !ReadFile(hRomFile,&pbyRom[sizeof(dwSize)],dwFileSize - sizeof(dwSize),&dwRead,NULL)
+		|| dwRead != dwFileSize - sizeof(dwSize))
+	{
+		free(pbyRom);						// the image is not complete
+		pbyRom = NULL;
+		CloseHandle(hRomFile);
+		hRomFile = NULL;
+		dwRomSize = 0;
+		return FALSE;
+	}
 
 	if (bRomRW)								// ROM is writeable
 	{
@@ -738,6 +757,7 @@ VOID UnmapRom(VOID)
 	if (hRomFile)							// ROM file still open (only in R/W case)
 	{
 		DWORD i;
+		BOOL  bWritten = TRUE;				// every changed page is in the file
 
 		_ASSERT(pbyRomDirtyPage != NULL);
 
@@ -777,13 +797,18 @@ VOID UnmapRom(VOID)
 					}
 				}
 
-				SetFilePointer(hRomFile,dwFilePos,NULL,FILE_BEGIN);
-				WriteFile(hRomFile,&pbyRom[dwLinPos],dwSize,&dwWritten,NULL);
+				if (   SetFilePointer(hRomFile,dwFilePos,NULL,FILE_BEGIN) != dwFilePos
+					|| !WriteFile(hRomFile,&pbyRom[dwLinPos],dwSize,&dwWritten,NULL)
+					|| dwWritten != dwSize)
+					bWritten = FALSE;
 			}
 		}
 
 		free(pbyRomDirtyPage);
-		CloseHandle(hRomFile);
+		if (!CloseHandle(hRomFile)) bWritten = FALSE;
+		// the flash memory holds the user's port 2: say so when it is not saved
+		if (!bWritten)
+			AbortMessage(_T("The changes of the flash memory could not be written into the ROM file."));
 		pbyRomDirtyPage = NULL;
 		dwRomDirtyPageSize = 0;
 		hRomFile = NULL;
@@ -937,6 +962,13 @@ VOID UnmapPort2(VOID)
 //#
 //################
 
+// A port is mapped in pages of 4096 nibbles and mirrored with its size as
+// a mask: no port, or a power of two from 2 KB to 4 MB.
+static BOOL IsPortSize(DWORD dwSize)
+{
+	return dwSize == 0 || (dwSize >= 2 && dwSize <= 4096 && (dwSize & (dwSize - 1)) == 0);
+}
+
 static BOOL IsDataPacked(VOID *pMem, DWORD dwSize)
 {
 	DWORD *pdwMem = (DWORD *) pMem;
@@ -979,13 +1011,34 @@ VOID ResetDocument(VOID)
 	return;
 }
 
+// Only roll back a document that this operation actually backed up.
+static BOOL BeginDocumentChange(BOOL *pbHadDocument)
+{
+	*pbHadDocument = bDocumentAvail;
+	if (*pbHadDocument && !SaveBackup())
+	{
+		AbortMessage(_T("Not enough memory to back up the current document."));
+		return FALSE;
+	}
+	ResetDocument();
+	return TRUE;
+}
+
+static VOID CancelDocumentChange(BOOL bHadDocument)
+{
+	if (!bHadDocument)
+		ResetDocument();
+	else if (RestoreBackup())
+		ResetBackup();
+}
+
 BOOL NewDocument(VOID)
 {
+	BOOL  bHadDocument;
 	TCHAR selected[MAX_PATH] = _T("");
 	// Cancel leaves the current ROM, window and saved zoom intact.
 	if (!DisplayChooseKml(0,selected)) return FALSE;
-	SaveBackup();
-	ResetDocument();
+	if (!BeginDocumentChange(&bHadDocument)) return FALSE;
 	lstrcpy(szCurrentKml,selected);
 	if (!InitKML(szCurrentKml,FALSE)) goto restore;
 	Chipset.type = cCurrentRomType;
@@ -1073,8 +1126,7 @@ BOOL NewDocument(VOID)
 	bDocumentAvail = TRUE;					// document available
 	return TRUE;
 restore:
-	RestoreBackup();
-	ResetBackup();
+	CancelDocumentChange(bHadDocument);
 
 	// HP48SX/GX
 	if (Chipset.type == 'S' || Chipset.type == 'G')
@@ -1093,6 +1145,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 {
 	#define CHECKAREA(s,e) (offsetof(CHIPSET,e)-offsetof(CHIPSET,s)+sizeof(((CHIPSET *)NULL)->e))
 
+	BOOL    bHadDocument;
 	HANDLE  hFile = INVALID_HANDLE_VALUE;
 	DWORD   lBytesRead,lSizeofChipset;
 	BYTE    byFileSignature[16];
@@ -1106,8 +1159,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 			return TRUE;
 	}
 
-	SaveBackup();
-	ResetDocument();
+	if (!BeginDocumentChange(&bHadDocument)) return FALSE;
 
 	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)
@@ -1200,6 +1252,28 @@ BOOL OpenDocument(LPCTSTR szFilename)
 		Chipset.cards_status = 0;
 		Chipset.wPort2Crc = 0;
 	}
+
+	// The file sets these sizes, pointers and indexes. A damaged one must not
+	// reach memory outside the ports, the return stack, the registers, the
+	// memory mapping, the contrast colors and the LCD bitmap.
+	if (   !IsPortSize(Chipset.Port0Size) || !IsPortSize(Chipset.Port1Size)
+		|| !IsPortSize(Chipset.Port2Size))
+		goto read_err;
+	Chipset.pc &= 0xFFFFF;
+	Chipset.d0 &= 0xFFFFF;
+	Chipset.d1 &= 0xFFFFF;
+	Chipset.rstkp &= 7;
+	Chipset.P &= 0xF;
+	Chipset.contrast &= 0x1F;
+	Chipset.boffset &= 7;
+	Chipset.lcounter &= 0x3F;
+	Chipset.d0offset &= 0x7FF;
+	if (Chipset.d0address > 0xFE) Chipset.d0address = 0; // two pages inside the address space
+	// only the 80 lines of the 49g+ and 50g have header lines, and they leave
+	// room for the lines of the menu
+	if (   Chipset.type != 'Q' || Chipset.d0size > 80
+		|| (Chipset.lcounter != 0 && Chipset.d0size > Chipset.lcounter + 17))
+		Chipset.d0size = 0;
 
 	// the name comes from the file: terminate it before it is copied
 	Chipset.szSdCard[ARRAYSIZEOF(Chipset.szSdCard)-1] = 0;
@@ -1342,8 +1416,7 @@ read_err:
 restore:
 	if (INVALID_HANDLE_VALUE != hFile)		// close if valid handle
 		CloseHandle(hFile);
-	RestoreBackup();
-	ResetBackup();
+	CancelDocumentChange(bHadDocument);
 
 	// HP48SX/GX
 	if (cCurrentRomType=='S' || cCurrentRomType=='G')
@@ -1414,8 +1487,17 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
 	// page writes its saves to a temporary file it removes again, so a save to the same
 	// name starts the file anew)
 #ifndef EMUPLUS_PORT_WEB
-	if (hCurrentFile && lstrcmpi(szCurrentFilename,szFilename) == 0)
-		return SaveDocument();
+	// The open file denies other writers, including a second handle of our own:
+	// its name may be a relative one, as the command line gave it.
+	if (hCurrentFile)
+	{
+		TCHAR path[MAX_PATH];
+		DWORD n = GetFullPathName(szCurrentFilename,ARRAYSIZEOF(path),path,NULL);
+
+		if (lstrcmpi(szCurrentFilename,szFilename) == 0 ||
+			(n && n < ARRAYSIZEOF(path) && lstrcmpi(path,szFilename) == 0))
+			return SaveDocument();
+	}
 #endif
 	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)
@@ -1742,7 +1824,8 @@ WORD WriteStack(UINT nStkLevel,LPBYTE lpBuf,DWORD dwSize)	// separated from Load
 	BOOL  bBinary;
 	DWORD dwAddress, i;
 
-	bBinary =  ((lpBuf[dwSize+0]=='H')
+	bBinary =  (dwSize >= 8)				// a shorter file has no header
+	        && ((lpBuf[dwSize+0]=='H')
 	        &&  (lpBuf[dwSize+1]=='P')
 	        &&  (lpBuf[dwSize+2]=='H')
 	        &&  (lpBuf[dwSize+3]=='P')
@@ -1796,7 +1879,8 @@ BOOL LoadObject(LPCTSTR szFilename)			// separated stack writing part
 					   NULL);
 	if (hFile == INVALID_HANDLE_VALUE) return FALSE;
 	dwFileSizeLow = GetFileSize(hFile, &dwFileSizeHigh);
-	if (dwFileSizeHigh != 0)
+	// no object is larger than the address space of 1 MB nibbles
+	if (dwFileSizeHigh != 0 || dwFileSizeLow > 0x100000)
 	{ // file is too large.
 		CloseHandle(hFile);
 		return FALSE;
@@ -1807,7 +1891,13 @@ BOOL LoadObject(LPCTSTR szFilename)			// separated stack writing part
 		CloseHandle(hFile);
 		return FALSE;
 	}
-	ReadFile(hFile, lpBuf+dwFileSizeLow, dwFileSizeLow, &dwFileSizeHigh, NULL);
+	if (   !ReadFile(hFile, lpBuf+dwFileSizeLow, dwFileSizeLow, &dwFileSizeHigh, NULL)
+		|| dwFileSizeHigh != dwFileSizeLow)	// not read, nothing to load
+	{
+		free(lpBuf);
+		CloseHandle(hFile);
+		return FALSE;
+	}
 	CloseHandle(hFile);
 
 	wError = WriteStack(1,lpBuf,dwFileSizeLow);
@@ -1832,6 +1922,7 @@ BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
 	DWORD  lBytesWritten;
 	DWORD  dwAddress;
 	DWORD  dwLength;
+	BOOL   bOk;
 
 	dwAddress = RPL_Pick(1);
 	if (dwAddress == 0)
@@ -1852,16 +1943,17 @@ BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
 			  ? (LPBYTE) BINARYHEADER49
 			  : (LPBYTE) BINARYHEADER48;
 
-			  WriteFile(hFile, pbyHeader, 8, &lBytesWritten, NULL);
+	bOk = WriteFile(hFile, pbyHeader, 8, &lBytesWritten, NULL) && lBytesWritten == 8;
 
-	while (dwLength--)
+	while (bOk && dwLength--)
 	{
 		BYTE byByte = Read2(dwAddress);
-		WriteFile(hFile, &byByte, 1, &lBytesWritten, NULL);
+		bOk = WriteFile(hFile, &byByte, 1, &lBytesWritten, NULL) && lBytesWritten == 1;
 		dwAddress += 2;
 	}
 	CloseHandle(hFile);
-	return TRUE;
+	if (!bOk) AbortMessage(_T("Could not write into file !"));
+	return bOk;
 }
 
 
@@ -2251,7 +2343,10 @@ static HBITMAP DecodeGif(LPBMPFILE pBmp,DWORD *pdwTransparentColor,BOOL bPalette
 					|| ReadGifByte(pBmp,&nInfo))
 					goto quit;
 
-				if (   nTop + nHeight > labs(bmi.bmiHeader.biHeight)
+				// an image without a width or a height never completes a row or
+				// the image, and its dots would be written behind the bitmap
+				if (   nWidth == 0 || nHeight == 0
+					|| nTop + nHeight > labs(bmi.bmiHeader.biHeight)
 					|| nLeft + nWidth > bmi.bmiHeader.biWidth)
 					goto quit;
 
@@ -2297,6 +2392,9 @@ static HBITMAP DecodeGif(LPBMPFILE pBmp,DWORD *pdwTransparentColor,BOOL bPalette
 				if (   ReadGifByte(pBmp,&nCodesize)
 					|| ReadGifByte(pBmp,&nBytecount))
 					goto quit;
+
+				// the LZW tables hold 4096 codes of at most 12 bits
+				if (nCodesize > 11) goto quit;
 
 				nMaxcode = (1 << nCodesize);
 
@@ -2927,7 +3025,8 @@ HRGN CreateRgnFromBitmap(HBITMAP hBmp,COLORREF color,DWORD dwTol)
 				bIsMask = (*(LPWORD)pbyColor != (WORD) color);
 				break;
 			case 24:
-				bIsMask = fnColorCmp((*(LPDWORD)pbyColor & 0x00ffffff),color,dwTol);
+				// three bytes: a fourth is behind the buffer at the last dot
+				bIsMask = fnColorCmp(pbyColor[0] | (pbyColor[1] << 8) | ((DWORD) pbyColor[2] << 16),color,dwTol);
 				break;
 			default: // 32 bpp, checked above
 				bIsMask = fnColorCmp(*(LPDWORD)pbyColor,color,dwTol);

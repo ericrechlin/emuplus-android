@@ -56,6 +56,7 @@ static DWORD CalcT(enum CHIP eChip)			// calculate timer value
 		// timer should run a little bit faster (10%) than maschine in authentic speed mode
 		DWORD dwCycPerTick = (9 * T2CYCLES) / 5;
 
+		if (dwCycPerTick == 0) dwCycPerTick = 1;	// a cycles setting of 0: no division by it
 		QueryPerformanceCounter(&lTAct);	// actual time
 		// calculate realtime timer ticks since reference point
 		dwT -= (DWORD)

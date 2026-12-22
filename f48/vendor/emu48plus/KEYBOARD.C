@@ -245,7 +245,7 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
 		Chipset.dwKdnCycles = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
 
 		Chipset.in = Keyboard_GetIR();		// update Chipset.in register
-		if (bActive && !bReset && ((Chipset.out & 0x3FF) == (UINT) lWatchRows))
+		if (bActive && !bReset && ((LONG) (Chipset.out & 0x3FF) == lWatchRows))
 		{
 			if (!bReadSeen) { bReadSeen = TRUE; dwReadTick = GetTickCount(); }
 			SetEvent(hKeyRead);		// the calculator looked at this row alone, as its key scan does

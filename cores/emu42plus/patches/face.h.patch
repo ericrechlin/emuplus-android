@@ -1,8 +1,8 @@
 diff --git a/face.h b/face.h
-index 02cd996..e679a27 100644
+index 299d1ae..896e92e 100644
 --- a/face.h
 +++ b/face.h
-@@ -96,6 +96,7 @@ void FaceImportAnnunciators(ScaleAnnunciator *ann, int nAnn, const ScaleFrame *f
+@@ -89,6 +89,7 @@ void FaceImportAnnunciators(ScaleAnnunciator *ann, int nAnn, const ScaleFrame *f
  void FaceFrameLayout(ScaleFrame *f, int smooth);
  // ScalePaint() for a frame with a face
  void FaceFramePaint(const ScaleFrame *f, const ScaleRect *client);

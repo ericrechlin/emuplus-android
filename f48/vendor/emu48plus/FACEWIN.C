@@ -28,7 +28,7 @@
 #include "SCALE.H"
 #include "scalewin.h"
 #include "FACE.H"
-#include FACE_RASTER_HEADER
+#include "face/face_raster.h"
 #include "FACEWIN.H"
 #include <limits.h>
 #include <stdio.h>
@@ -253,7 +253,12 @@ VOID FaceFree(VOID)
 }
 
 // A line for the KML log from a printf format and plain characters
-static VOID FaceFormat(char *szText, INT nSize, const char *szFormat, ...)
+#ifdef _MSC_VER
+static VOID __cdecl FaceFormat(
+#else
+static VOID FaceFormat(
+#endif
+	char *szText, INT nSize, const char *szFormat, ...)
 {
 	va_list arglist;
 

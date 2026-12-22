@@ -182,8 +182,10 @@ VOID ReadSettings(VOID)
 	bSnapToInteger      = ReadInt(_T("Emulator"),_T("SnapToInteger"),bSnapToInteger);
 	// Debugger
 	wInstrSize = ReadInt(_T("Debugger"),_T("LastInstrBufSize"),wInstrSize);
+	if (wInstrSize == 0) wInstrSize = 256;	// the buffer is used modulo its size
 	// Disassembler
 	disassembler_mode = ReadInt(_T("Disassembler"),_T("Mnemonics"),disassembler_mode);
+	if (disassembler_mode != HP_MNEMONICS) disassembler_mode = CLASS_MNEMONICS;	// it is an index into tables of two
 	disassembler_symb = ReadInt(_T("Disassembler"),_T("Symbolic"),disassembler_symb);
 	// Emulator
 	bShowTitle       = ReadInt(_T("Emulator"),_T("ShowTitle"),bShowTitle);

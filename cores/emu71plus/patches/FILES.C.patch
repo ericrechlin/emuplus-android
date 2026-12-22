@@ -1,100 +1,8 @@
 diff --git a/FILES.C b/FILES.C
-index c951d58..c15e0ad 100644
+index aee6f03..b233b19 100644
 --- a/FILES.C
 +++ b/FILES.C
-@@ -66,6 +66,39 @@ static CONST BYTE bySignature[] = "Emu71 Document\xFE";
- static CONST BYTE byScreenTag[] = "Emu71+ Screen\x01";
- static HANDLE hCurrentFile = NULL;
- 
-+#ifdef EMUPLUS_PORT_ANDROID
-+// Android: the document is saved into a file of a document provider, and a write
-+// that fails (or is short), or a seek or a cut that fails, must fail the save: the
-+// app then keeps the file it had. All writes, seeks and cuts of this file go through these.
-+static BOOL bWriteFailed = FALSE;
-+static BOOL WriteChecked(HANDLE hFile,LPCVOID lpBuffer,DWORD nBytes,LPDWORD lpWritten,LPOVERLAPPED lpOverlapped)
-+{
-+	DWORD dwWritten = 0;
-+	BOOL  bOk = WriteFile(hFile,lpBuffer,nBytes,&dwWritten,lpOverlapped) && dwWritten == nBytes;
-+
-+	if (lpWritten) *lpWritten = dwWritten;
-+	if (!bOk) bWriteFailed = TRUE;
-+	return bOk;
-+}
-+static DWORD SetFilePointerChecked(HANDLE hFile,LONG lDistance,PLONG lpHigh,DWORD dwMethod)
-+{
-+	DWORD dwPosition = SetFilePointer(hFile,lDistance,lpHigh,dwMethod);
-+
-+	if (dwPosition == INVALID_SET_FILE_POINTER) bWriteFailed = TRUE;
-+	return dwPosition;
-+}
-+static BOOL SetEndOfFileChecked(HANDLE hFile)
-+{
-+	BOOL bOk = SetEndOfFile(hFile);
-+
-+	if (!bOk) bWriteFailed = TRUE;
-+	return bOk;
-+}
-+#define WriteFile WriteChecked
-+#define SetFilePointer SetFilePointerChecked
-+#define SetEndOfFile SetEndOfFileChecked
-+#endif
-+
- static CHIPSET   BackupChipset;
- static PPORTDATA psExtPortDataBackup[NOEXTPORTS]; // port data
- 
-@@ -211,6 +244,21 @@ BOOL MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize)
- 
- 	// get file size
- 	dwFileSize = GetFileSize(hFile, NULL);
-+#ifdef EMUPLUS_PORT_ANDROID
-+	// A failed read may also arrive as (DWORD)-1 from the file shim, and a file of a
-+	// document provider can be cut short: every read is checked
-+	if (dwFileSize == INVALID_FILE_SIZE || dwFileSize < sizeof(qwData) ||
-+		!ReadFile(hFile,&qwData,sizeof(qwData),&dwRead,NULL) || dwRead != sizeof(qwData))
-+	{
-+		CloseHandle(hFile);
-+		return FALSE;
-+	}
-+	if ((qwData & CLL(0xF0F0F0F0F0F0F0F0)) != 0 && dwFileSize > MAXDWORD / 2)
-+	{
-+		CloseHandle(hFile);
-+		return FALSE;
-+	}
-+#else
- 	if (dwFileSize == INVALID_FILE_SIZE && GetLastError() != NO_ERROR)
- 	{
- 		CloseHandle(hFile);
-@@ -224,6 +272,7 @@ BOOL MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize)
- 		CloseHandle(hFile);
- 		return FALSE;
- 	}
-+#endif
- 
- 	*pdwFileSize = dwFileSize;				// calculate image buffer size
- 	if ((qwData & CLL(0xF0F0F0F0F0F0F0F0)) != 0) // packed image ->
-@@ -242,8 +291,21 @@ BOOL MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize)
- 		*((QWORD *)(*ppbyData)) = qwData;	// save first 8 bytes
- 
- 		// load rest of file content
-+#ifdef EMUPLUS_PORT_ANDROID
-+		if (dwFileSize > sizeof(qwData) &&
-+			(!ReadFile(hFile,&(*ppbyData)[sizeof(qwData)],dwFileSize - sizeof(qwData),&dwRead,NULL) ||
-+			 dwRead != dwFileSize - sizeof(qwData)))
-+		{
-+			free(*ppbyData);
-+			*ppbyData = NULL;
-+			*pdwFileSize = 0;
-+			CloseHandle(hFile);
-+			return FALSE;
-+		}
-+#else
- 		ReadFile(hFile,&(*ppbyData)[sizeof(qwData)],dwFileSize - sizeof(qwData),&dwRead,NULL);
- 		_ASSERT(dwFileSize - sizeof(qwData) == dwRead);
-+#endif
- 
- 		if (*pdwFileSize != dwFileSize)		// packed ROM image
- 		{
-@@ -785,11 +847,19 @@ static VOID LoadScreenState(HANDLE hFile)
+@@ -887,12 +887,20 @@ static VOID LoadScreenState(HANDLE hFile)
  	return;
  }
  
@@ -108,15 +16,16 @@ index c951d58..c15e0ad 100644
  {
  	#define CHECKAREA(s,e) (offsetof(CHIPSET,e)-offsetof(CHIPSET,s)+sizeof(((CHIPSET *)NULL)->e))
  
+ 	BOOL   bHadDocument;
 +#ifndef EMUPLUS_PORT_ANDROID
  	HANDLE hFile = INVALID_HANDLE_VALUE;
 +#endif
  	DWORD  lBytesRead,lSizeofChipset,dwLength;
  	BYTE   byFileSignature[sizeof(bySignature)];
- 	UINT   i;
-@@ -804,12 +874,14 @@ BOOL OpenDocument(LPCTSTR szFilename)
- 	SaveBackup();
- 	ResetDocument();
+ 	LPBYTE pbyPlugData = NULL;				// the module types of the ports
+@@ -907,12 +915,14 @@ BOOL OpenDocument(LPCTSTR szFilename)
+ 
+ 	if (!BeginDocumentChange(&bHadDocument)) return FALSE;
  
 +#ifndef EMUPLUS_PORT_ANDROID
  	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
@@ -128,8 +37,8 @@ index c951d58..c15e0ad 100644
 +#endif
  
  	// Read and Compare Emu71 1.0 format signature
- 	ReadFile(hFile, byFileSignature, sizeof(byFileSignature), &lBytesRead, NULL);
-@@ -1160,8 +1232,10 @@ BOOL OpenDocument(LPCTSTR szFilename)
+ 	if (   !ReadBlock(hFile,byFileSignature,sizeof(byFileSignature))
+@@ -1260,8 +1270,10 @@ BOOL OpenDocument(LPCTSTR szFilename)
  	LoadScreenState(hFile);					// what the Large Screen showed
  
  	lstrcpy(szCurrentFilename, szFilename);
@@ -140,7 +49,7 @@ index c951d58..c15e0ad 100644
  	#if defined _USRDLL						// DLL version
  		// notify main proc about current document file
  		if (pEmuDocumentNotify) pEmuDocumentNotify(szCurrentFilename);
-@@ -1173,8 +1247,10 @@ BOOL OpenDocument(LPCTSTR szFilename)
+@@ -1276,8 +1288,10 @@ alloc_err:
  read_err:
  	AbortMessage(_T("This file must be truncated, and cannot be loaded."));
  restore:
@@ -148,77 +57,33 @@ index c951d58..c15e0ad 100644
  	if (INVALID_HANDLE_VALUE != hFile)		// close if valid handle
  		CloseHandle(hFile);
 +#endif
+ 	if (pbyPlugData != NULL) free(pbyPlugData);
  
  	// reset external port data
- 	for (i = 0; i < ARRAYSIZEOF(psExtPortData); ++i)
-@@ -1188,7 +1264,13 @@ restore:
- 	#undef CHECKAREA
+@@ -1419,6 +1433,14 @@ static BOOL WriteDocument(HANDLE hFile)
+ 		&& SetEndOfFile(hFile);				// cut the rest
  }
  
 +#ifdef EMUPLUS_PORT_ANDROID
-+// Android: the app saves into the file descriptor it opened for the document
-+// (the parameter shadows the file the Windows program keeps open)
-+BOOL SaveDocumentToHandle(HANDLE hCurrentFile)
++// Android: the app saves into the file descriptor it opened for the document,
++// and reports a failure itself
++BOOL SaveDocumentToHandle(HANDLE hFile)
++{
++	return WriteDocument(hFile);
++}
 +#else
  BOOL SaveDocument(VOID)
-+#endif
  {
- 	PORTPLUG        sExtPlugInfo;			// port plugged info
- 	PPORTDATA       psData;
-@@ -1207,7 +1289,12 @@ BOOL SaveDocument(VOID)
- 	Chipset.nPosX = (SWORD) wndpl.rcNormalPosition.left;
- 	Chipset.nPosY = (SWORD) wndpl.rcNormalPosition.top;
- 
-+#ifdef EMUPLUS_PORT_ANDROID
-+	bWriteFailed = FALSE;
-+	if (SetFilePointer(hCurrentFile,0,NULL,FILE_BEGIN) == INVALID_SET_FILE_POINTER) return FALSE;
-+#else
- 	SetFilePointer(hCurrentFile,0,NULL,FILE_BEGIN);
-+#endif
- 
- 	if (!WriteFile(hCurrentFile, bySignature, sizeof(bySignature), &lBytesWritten, NULL))
- 	{
-@@ -1267,6 +1354,9 @@ BOOL SaveDocument(VOID)
- 
- 		// allocate the module type buffer
- 		pbyPlugData = (LPBYTE) malloc(dwModules);
-+#ifdef EMUPLUS_PORT_ANDROID
-+		if (pbyPlugData == NULL) return FALSE;
-+#endif
- 
- 		// build port plug info structure body
- 		for (nLength = 0, i = 0; i < ARRAYSIZEOF(psExtPortData); ++i)
-@@ -1378,12 +1468,21 @@ BOOL SaveDocument(VOID)
- 	}
- 
- 	dwBreakpoints = SetFilePointer(hCurrentFile,0,NULL,FILE_CURRENT);
-+#ifdef EMUPLUS_PORT_ANDROID
-+	if (!SaveBreakpointList(hCurrentFile)) bWriteFailed = TRUE; // save debugger breakpoint list
-+#else
- 	SaveBreakpointList(hCurrentFile);		// save debugger breakpoint list
-+#endif
- 	SaveScreenState(hCurrentFile,dwBreakpoints); // what the Large Screen shows
- 	SetEndOfFile(hCurrentFile);				// cut the rest
-+#ifdef EMUPLUS_PORT_ANDROID
-+	return !bWriteFailed;
-+#else
- 	return TRUE;
-+#endif
- }
- 
-+#ifndef EMUPLUS_PORT_ANDROID
- BOOL SaveDocumentAs(LPCTSTR szFilename)
- {
- 	HANDLE hFile;
-@@ -1408,6 +1507,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
+ 	if (hCurrentFile == NULL) return FALSE;
+@@ -1469,6 +1491,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
  	SetWindowPathTitle(szCurrentFilename);	// update window title line
- 	return SaveDocument();					// save current content
+ 	return TRUE;
  }
 +#endif
  
  
  
-@@ -1534,6 +1634,7 @@ BOOL RestoreBackup(VOID)
+@@ -1595,6 +1618,7 @@ BOOL RestoreBackup(VOID)
  	}
  	lstrcpy(szCurrentKml, szBackupKml);
  	lstrcpy(szCurrentFilename, szBackupFilename);
@@ -226,7 +91,7 @@ index c951d58..c15e0ad 100644
  	if (szCurrentFilename[0])
  	{
  		hCurrentFile = CreateFile(szCurrentFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-@@ -1543,6 +1644,7 @@ BOOL RestoreBackup(VOID)
+@@ -1604,6 +1628,7 @@ BOOL RestoreBackup(VOID)
  			szCurrentFilename[0] = 0;
  		}
  	}

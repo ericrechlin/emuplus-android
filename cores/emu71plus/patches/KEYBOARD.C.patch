@@ -1,5 +1,5 @@
 diff --git a/KEYBOARD.C b/KEYBOARD.C
-index a377514..31ef451 100644
+index fc5eb1d..a9ddea4 100644
 --- a/KEYBOARD.C
 +++ b/KEYBOARD.C
 @@ -12,6 +12,13 @@

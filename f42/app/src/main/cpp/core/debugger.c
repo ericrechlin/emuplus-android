@@ -1766,7 +1766,7 @@ static __inline HWND CreateToolbar(HWND hWnd)
 		goto unlock;
 
 	// fill TBBUTTON stucture with resource data
-	for (i = j = 0; i < count; ++i)
+	for (i = j = 0; i < (INT) count; ++i)
 	{
 		UINT command = wide ? wide[3+i] : pData->aItems[i];
 		if (command)

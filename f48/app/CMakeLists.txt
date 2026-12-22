@@ -110,7 +110,7 @@ add_library( # Sets the name of the library.
 
         ${core}/fat16.c ${core}/sdcard.c ${core}/face.c ${core}/facewin.c
         ${core}/annunc.c ${core}/scale.c ${core}/scalepix.c
-        ${vendor}/face/face.c ${vendor}/face/face_raster.c
+        ${vendor}/face/np_face.c ${vendor}/face/np_face_raster.c
         src/main/cpp/plus-platform.c
         ../vendor/sha256/sha256.c src/main/cpp/rom-hash.c
         ../../shared/cpp/win32-layer.c

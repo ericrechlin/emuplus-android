@@ -22,14 +22,15 @@ engine.c	ENGINE.C
 face.c	FACE.C
 face.h	FACE.H
 face/VENDOR.md	face/VENDOR.md
-face/face.c	face/face.c
 face/face.h	face/face.h
+face/face_compat.h	face/face_compat.h
 face/face_font_validate.h	face/face_font_validate.h
-face/face_raster.c	face/face_raster.c
 face/face_raster.h	face/face_raster.h
 face/face_raster_sse2.c	face/face_raster_sse2.c
 face/face_sse2.c	face/face_sse2.c
 face/nonpareil-revision	face/nonpareil-revision
+face/np_face.c	face/np_face.c
+face/np_face_raster.c	face/np_face_raster.c
 face/strict_assert.h	face/strict_assert.h
 face/vendor.sh	face/vendor.sh
 facewin.c	FACEWIN.C

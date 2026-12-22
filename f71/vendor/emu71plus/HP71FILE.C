@@ -823,7 +823,7 @@ int Hp71FileText(const uint8_t *text,size_t size,HP71FILE *file)
 	{
 		uint8_t c = i < size ? text[i] : '\n';
 
-		if (c == 0x1A && i + 1 < size) break;						// the end of a text file under MS-DOS
+		if (c == 0x1A && i + 1 < size) size = i, c = '\n';			// the end of a text file under MS-DOS, and of its last line
 		if (c == '\r' || c == '\f' || c == '\t') c = ' ';
 		if (c != '\n')
 		{

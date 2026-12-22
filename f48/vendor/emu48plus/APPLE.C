@@ -421,7 +421,8 @@ VOID o80B24(VOID)
 	dwNib = Npack(w.C,5) * 2;				// no. of nibbles to copy
 	dwAddr = FlashROMAddr(w.d1);			// linear addr in flash chip
 
-	dwSize = dwRomSize - dwAddr;			// remaining memory size in flash
+	// remaining memory size in flash, none behind a ROM image smaller than the chip
+	dwSize = (dwAddr < dwRomSize) ? dwRomSize - dwAddr : 0;
 	if (dwNib > dwSize) dwNib = dwSize;		// prevent buffer overflow
 
 	pbyBuffer = (LPBYTE) malloc(dwNib);		// allocate data buffer

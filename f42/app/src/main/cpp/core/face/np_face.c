@@ -7,7 +7,8 @@
  * alone, as far as the "np_app integration" below, which needs the Nonpareil
  * core. What they add to the format is marked Saturn: "matrix", the
  * annunciators and the pressed artwork ("when key") of a dot matrix face,
- * and "compact". */
+ * and "compact".
+ * What NP_FACE_EMBED compiles is C89, for Visual C++ 6 (face_compat.h, tools/check_face_c89.py). */
 #include "face.h"
 /* A host whose paths need converting (UTF-8 on Windows) names a header that
  * declares face_fopen. */
@@ -29,7 +30,7 @@
 #endif
 #include <ctype.h>
 #include <errno.h>
-#include <stdatomic.h>
+#include "face_compat.h"
 #include <float.h>
 #include <limits.h>
 #include <math.h>
@@ -92,6 +93,8 @@ typedef struct {
   int when, when_position;           /* np_face_draw's */
   bool when_key;                     /* Saturn, np_face_draw's: "when key CODE STATE", only while */
   int key, key_state;                /* key "key" is pressed (1) or is not (0) */
+  double angle;                      /* text: "angle", degrees */
+  int cap_count, cap_key[NP_FACE_CAP_KEYS];   /* "cap CODE[,CODE...]": moved while one is pressed */
   int line;                           /* Saturn: the line of a "when key" item, for the cover check */
   int tag;                           /* np_face_draw's */
   int compact_group;
@@ -219,7 +222,7 @@ typedef struct {
   size_t error_size;
 } parse_ctx;
 
-static bool fail(parse_ctx *c, const char *format, ...) {
+static bool NP_FACE_CDECL fail(parse_ctx *c, const char *format, ...) {
   if (c->error && c->error_size) {
     char message[512];
     va_list ap;
@@ -267,9 +270,10 @@ static int tokenize(char *line, char **tok, bool *quoted) {
 
 static bool number(const char *s, double lo, double hi, double *out) {
   char *end;
+  double v;
   if (!s || !*s)
     return false;
-  double v = strtod(s, &end);
+  v = strtod(s, &end);
   if (*end || !isfinite(v) || v < lo || v > hi)
     return false;
   *out = v;
@@ -278,10 +282,12 @@ static bool number(const char *s, double lo, double hi, double *out) {
 
 static bool hex_color(const char *s, uint32_t *out) {
   size_t n = strlen(s);
+  uint32_t v;
+  size_t i;
   if (s[0] != '#' || (n != 7 && n != 9))
     return false;
-  uint32_t v = 0;
-  for (size_t i = 1; i < n; i++) {
+  v = 0;
+  for (i = 1; i < n; i++) {
     int c = tolower((unsigned char)s[i]), d;
     if (c >= '0' && c <= '9') d = c - '0';
     else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;
@@ -293,9 +299,10 @@ static bool hex_color(const char *s, uint32_t *out) {
 }
 
 static bool color(np_face *f, const char *s, uint32_t *out) {
+  int i;
   if (hex_color(s, out))
     return true;
-  for (int i = 0; i < f->colors; i++)
+  for (i = 0; i < f->colors; i++)
     if (!strcmp(f->color_name[i], s)) {
       *out = f->color_value[i];
       return true;
@@ -312,14 +319,17 @@ static char *dup_text(const char *s) {
 }
 
 static char *sibling(const char *path, const char *name) {
+  const char *slash, *back;
+  size_t dir;
+  char *out;
   if (!*name || strstr(name, "..") || strchr(name, '/') || strchr(name, '\\') ||
       strchr(name, ':'))
     return NULL; /* fonts must sit beside the face file */
-  const char *slash = strrchr(path, '/'), *back = strrchr(path, '\\');
+  slash = strrchr(path, '/'), back = strrchr(path, '\\');
   if (back && (!slash || back > slash))
     slash = back;
-  size_t dir = slash ? (size_t)(slash - path + 1) : 0;
-  char *out = malloc(dir + strlen(name) + 1);
+  dir = slash ? (size_t) (slash - path + 1) : 0;
+  out = malloc(dir + strlen(name) + 1);
   if (!out)
     return NULL;
   memcpy(out, path, dir);
@@ -328,6 +338,7 @@ static char *sibling(const char *path, const char *name) {
 }
 
 static face_item *add_item(np_face *f) {
+  face_item *it;
   if (f->item_count == FACE_MAX_ITEMS)
     return NULL;
   if (f->item_count == f->item_cap) {
@@ -338,7 +349,7 @@ static face_item *add_item(np_face *f) {
     f->items = items;
     f->item_cap = cap;
   }
-  face_item *it = &f->items[f->item_count++];
+  it = &f->items[f->item_count++];
   memset(it, 0, sizeof *it);
   it->tag = f->cur_tag;
   if ((it->tag == NP_FACE_TAG_KEY_LEGEND || it->tag == NP_FACE_TAG_KEY_FRONT) && f->keys)   /* the key it is printed on (no "when key": key_state unused) */
@@ -374,17 +385,23 @@ static int texture_sin(int degrees) {
 /* Light samples in row-major order, one hexadecimal byte per grid point. */
 static bool light_grid(parse_ctx *c, np_face_texture *texture, char **t, int n, int *j) {
   uint32_t columns, rows;
+  const char *hex;
+  size_t size;
+  size_t k;
   if (*j + 3 >= n || !texture_uint(t[*j + 1], 256, &columns) || columns < 2 ||
       !texture_uint(t[*j + 2], 256, &rows) || rows < 2)
     return fail(c, "light-grid dimensions must be 2..256");
-  const char *hex = t[*j + 3];
-  size_t size = columns * rows;
+  hex = t[*j + 3];
+  size = columns * rows;
   if (strlen(hex) != 2 * size)
     return fail(c, "light-grid needs one hexadecimal byte per sample");
   texture->light = malloc(size);
   if (!texture->light) return fail(c, "out of memory");
-  for (size_t k = 0; k < size; k++) {
-    char pair[] = {hex[2*k], hex[2*k+1], 0};
+  for (k = 0; k < size; k++) {
+    char pair[3];
+    pair[0] = hex[2 * k];
+    pair[1] = hex[2 * k + 1];
+    pair[2] = 0;
     if (!isxdigit((unsigned char)pair[0]) || !isxdigit((unsigned char)pair[1]))
       return fail(c, "invalid light-grid sample");
     texture->light[k] = (unsigned char)strtoul(pair, NULL, 16);
@@ -397,9 +414,13 @@ static bool light_grid(parse_ctx *c, np_face_texture *texture, char **t, int n, 
 
 static bool texture_clause(parse_ctx *c, np_face_texture *texture,
                            char **t, int n, int *i) {
+  int j;
+  uint32_t strength, scale;
+  bool metal;
+  bool explicit_phase;
   if (texture->kind || *i + 1 >= n)
     return fail(c, "expected one texture modifier");
-  int j = *i + 1;
+  j = *i + 1;
   if (!strcmp(t[j], "sheen"))
     texture->kind = NP_FACE_TEXTURE_SHEEN;
   else if (!strcmp(t[j], "brushed"))
@@ -417,7 +438,7 @@ static bool texture_clause(parse_ctx *c, np_face_texture *texture,
     texture->ny = angle <= 90 ? texture_sin(90 - (int)angle)
                              : -texture_sin((int)angle - 90);
   }
-  uint32_t strength, scale;
+  
   if (j + 2 >= n || !texture_uint(t[j], 32, &strength) ||
       !texture_uint(t[j + 1], 32, &scale) ||
       scale < (texture->kind == NP_FACE_TEXTURE_GRAIN ? 4u : 1u) ||
@@ -451,8 +472,8 @@ static bool texture_clause(parse_ctx *c, np_face_texture *texture,
     if (j < n && !strcmp(t[j], "light-grid") && !light_grid(c, texture, t, n, &j))
       return false;
   }
-  bool metal = texture->kind == NP_FACE_TEXTURE_BRUSHED || texture->kind == NP_FACE_TEXTURE_SHEEN;
-  bool explicit_phase = metal && j < n && !strcmp(t[j], "phase");
+  metal = texture->kind == NP_FACE_TEXTURE_BRUSHED || texture->kind == NP_FACE_TEXTURE_SHEEN;
+  explicit_phase = metal && j < n && !strcmp(t[j], "phase");
   if (explicit_phase) {
     if (++j >= n || (strcmp(t[j], "item") && strcmp(t[j], "shared")))
       return fail(c, "texture phase must be item or shared");
@@ -532,7 +553,8 @@ static bool parse_point_anchor(char **t, const bool *quoted, point_anchor *ancho
 
 /* The switch declared as number n, or -1. */
 static int switch_index(const np_face *f, int n) {
-  for (int i = 0; i < f->switches; i++)
+  int i;
+  for (i = 0; i < f->switches; i++)
     if (f->sw_number[i] == n)
       return i;
   return -1;
@@ -540,7 +562,8 @@ static int switch_index(const np_face *f, int n) {
 
 /* Saturn: the key declared with code code, or -1. */
 static int key_index(const np_face *f, int code) {
-  for (int i = 0; i < f->keys; i++)
+  int i;
+  for (i = 0; i < f->keys; i++)
     if (f->key_code[i] == code)
       return i;
   return -1;
@@ -555,6 +578,9 @@ static bool path_commands(parse_ctx *c, face_item *it, char **t, int i, int n) {
     int type = !strcmp(t[i], "M") ? NP_FACE_PATH_MOVE : !strcmp(t[i], "L") ? NP_FACE_PATH_LINE
              : !strcmp(t[i], "Q") ? NP_FACE_PATH_QUAD : !strcmp(t[i], "C") ? NP_FACE_PATH_CUBIC : 0;
     int need = type == NP_FACE_PATH_CUBIC ? 6 : type == NP_FACE_PATH_QUAD ? 4 : 2;
+    np_face_path_vertex *v;
+    double a[6];
+    int k;
     if (!type || i + need >= n)
       return fail(c, "Use Move to, Line to, Quadratic curve, or Cubic curve with its required points.");
     if (!it->path_count && type != NP_FACE_PATH_MOVE)
@@ -567,9 +593,9 @@ static bool path_commands(parse_ctx *c, face_item *it, char **t, int i, int n) {
       it->path = p;
       it->path_cap = cap;
     }
-    np_face_path_vertex *v = &it->path[it->path_count];
-    double a[6];
-    for (int k = 0; k < need; k++)
+    v = &it->path[it->path_count];
+    
+    for (k = 0; k < need; k++)
       if (!number(t[i + 1 + k], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &a[k]))
         return fail(c, "Enter a path coordinate within the face format’s limits.");
     v->type = type;
@@ -589,13 +615,16 @@ static bool path_commands(parse_ctx *c, face_item *it, char **t, int i, int n) {
 
 /* An anchor applies to the commands on one source line. */
 static bool anchored_path_commands(parse_ctx *c, face_item *it, char **t, bool *q, int i, int n) {
+  path_anchor_span span;
+  point_anchor anchor = {0};
+  int start;
   if (i == n || strcmp(t[i], "anchor"))
     return path_commands(c, it, t, i, n);
-  point_anchor anchor = {0};
+  
   if (i + 3 >= n || q[i] || it->uniform || it->stretch.active || it->when_key || it->when ||
       !parse_point_anchor(t + i + 1, q + i + 1, &anchor) || (!anchor.use_x && !anchor.use_y))
     return fail(c, "expected anchor AX AY COMMANDS on a per-axis path");
-  int start = it->path_count;
+  start = it->path_count;
   if (!path_commands(c, it, t, i + 3, n))
     return false;
   if (it->path_anchor_count == it->path_anchor_cap) {
@@ -606,32 +635,42 @@ static bool anchored_path_commands(parse_ctx *c, face_item *it, char **t, bool *
     it->path_anchors = spans;
     it->path_anchor_cap = cap;
   }
-  it->path_anchors[it->path_anchor_count++] = (path_anchor_span){anchor, start, it->path_count};
+  memset(&span, 0, sizeof span);
+  span.anchor = anchor;
+  span.start = start;
+  span.end = it->path_count;
+  it->path_anchors[it->path_anchor_count++] = span;
   return true;
 }
 
 static int group_index(const np_face *f, const char *name) {
-  for (int i = 1; i <= f->group_count; i++)
+  int i;
+  for (i = 1; i <= f->group_count; i++)
     if (!strcmp(f->groups[i].name, name))
       return i;
   return 0;
 }
 
 static bool compact_directive(parse_ctx *c, np_face *f, char **t, bool *q, int n) {
-  for (int i = 1; i < n; i++)
-    if (q[i])
+  compact_band band;
+  bool hide;
+  int i_3;
+  for (i_3 = 1; i_3 < n; i_3++)
+    if (q[i_3])
       return fail(c, "Enter Compact options without quotation marks.");
   if (!strcmp(t[0], "compact-group") && n == 2) {
+    int i;
+    const unsigned char *p;
     if (!strcmp(t[1], "none")) {
       f->current_group = 0;
       return true;
     }
     if (!*t[1] || strlen(t[1]) >= sizeof f->groups[0].name)
       return fail(c, "Use a shorter Compact group name with letters, digits, hyphens, or underscores.");
-    for (const unsigned char *p = (const unsigned char *)t[1]; *p; p++)
+    for (p = (const unsigned char *) t[1]; *p; p++)
       if (!isalnum(*p) && *p != '-' && *p != '_')
         return fail(c, "Use a shorter Compact group name with letters, digits, hyphens, or underscores.");
-    int i = group_index(f, t[1]);
+    i = group_index(f, t[1]);
     if (!i) {
       if (f->group_count == FACE_MAX_COMPACT_GROUPS)
         return fail(c, "This face exceeds the maximum number of Compact groups.");
@@ -648,15 +687,20 @@ static bool compact_directive(parse_ctx *c, np_face *f, char **t, bool *q, int n
         !number(t[2], 0, FACE_MAX_DESIGN, &start) ||
         !number(t[3], 0.01, FACE_MAX_DESIGN, &length))
       return fail(c, "Give each Compact axis at most one removed band, with a valid start and length.");
-    f->collapse[axis] = (compact_band){start, length, c->line};
+    memset(&band, 0, sizeof band);
+    band.start = start;
+    band.length = length;
+    band.line = c->line;
+    f->collapse[axis] = band;
     return true;
   }
-  bool hide = !strcmp(t[0], "compact-hide");
+  hide = !strcmp(t[0], "compact-hide");
   if ((hide && n == 2) || (!strcmp(t[0], "compact-move") && n == 4)) {
     int i = group_index(f, t[1]);
+    compact_group *g;
     if (!i)
       return fail(c, "Declare a Compact group named '%s' before applying this instruction.", t[1]);
-    compact_group *g = &f->groups[i];
+    g = &f->groups[i];
     if (g->action_line)
       return fail(c, "The Compact group '%s' already has a hide or move instruction.", t[1]);
     if (!hide && (!number(t[2], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &g->dx) ||
@@ -742,6 +786,8 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     double code, pos;
     int i = number(t[2], -FACE_MAX_KEY_CODE, FACE_MAX_KEY_CODE, &code) && code == floor(code)
                 ? key_index(f, (int)code) : -1;
+    size_t before;
+    face_item *it;
     if (i < 0)
       return fail(c, "This artwork refers to a key. Declare the key before its artwork.");
     if (!number(t[3], 0, 1, &pos) || pos != floor(pos))
@@ -751,12 +797,12 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
       return fail(c, "Key artwork must be a rectangle, ellipse, line, text, or path.");
     if (!f->key_cover[i][2])
       return fail(c, "Give the key a redraw area to hold its state-specific artwork.");
-    size_t before = f->item_count;
+    before = f->item_count;
     if (!statement(c, f, t + 4, q + 4, n - 4, have_version, have_size))
       return false;
     if (f->item_count != before + 1)
       return fail(c, "Give the key state one drawing statement on this line.");
-    face_item *it = &f->items[before];
+    it = &f->items[before];
     if (it->line_anchored || it->path_anchor_count)
       return fail(c, "point anchors require unconditional artwork");
     if (it->compact_group && it->compact_group != f->key_group[i])
@@ -772,28 +818,88 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     it->line = c->line;
     return true;
   }
+  if (*have_size && !strcmp(k, "cap") && n >= 4) {
+    /* "cap CODE[,CODE...] item": the item is part of the caps of these keys, drawn like any item;
+     * while one of them is pressed it is drawn moved by that key's travel. The keys come first,
+     * each with a cover that holds the item where it rests and where it moves to (checked with the
+     * "when key" items at the end of np_face_load). */
+    int codes[NP_FACE_CAP_KEYS], keys[NP_FACE_CAP_KEYS];
+    int count = 0, j;
+    const char *s = t[1];
+    size_t before;
+    face_item *it;
+    for (;;) {
+      char one[16];
+      size_t len = strcspn(s, ",");
+      double code;
+      int i;
+      if (q[1] || count == NP_FACE_CAP_KEYS || !len || len >= sizeof one)
+        return fail(c, "Name one to four keys after cap, separated by commas.");
+      memcpy(one, s, len);
+      one[len] = 0;
+      if (!number(one, -FACE_MAX_KEY_CODE, FACE_MAX_KEY_CODE, &code) || code != floor(code))
+        return fail(c, "Name one to four keys after cap, separated by commas.");
+      i = key_index(f, (int)code);
+      if (i < 0)
+        return fail(c, "This artwork refers to a key. Declare the key before its artwork.");
+      if (!f->key_cover[i][2])
+        return fail(c, "Give the key a redraw area to hold its state-specific artwork.");
+      for (j = 0; j < count; j++)
+        if (codes[j] == (int)code)
+          return fail(c, "Name each of a cap's keys once.");
+      codes[count] = (int)code;
+      keys[count++] = i;
+      s += len;
+      if (!*s)
+        break;
+      s++;
+    }
+    if (q[2] || (strcmp(t[2], "rect") && strcmp(t[2], "ellipse") && strcmp(t[2], "line") &&
+                 strcmp(t[2], "text") && strcmp(t[2], "path")))
+      return fail(c, "Key artwork must be a rectangle, ellipse, line, text, or path.");
+    before = f->item_count;
+    if (!statement(c, f, t + 2, q + 2, n - 2, have_version, have_size))
+      return false;
+    if (f->item_count != before + 1)
+      return fail(c, "Give the cap one drawing statement on this line.");
+    it = &f->items[before];
+    if (it->line_anchored || it->path_anchor_count)
+      return fail(c, "point anchors require an unconditional item");
+    it->cap_count = count;
+    for (j = 0; j < count; j++) {
+      it->cap_key[j] = codes[j];
+      f->key_down[keys[j]] = true;
+    }
+    it->line = c->line;
+    return true;
+  }
   if (*have_size && !strcmp(k, "when") && n >= 4) {
     double num, pos;
     int i = number(t[1], 0, NP_FACE_MAX_SWITCHES - 1, &num) && num == floor(num)
                 ? switch_index(f, (int)num) : -1;
+    size_t before;
+    face_item *it;
+    double x0, x1;
+    double y0, y1;
+    double pad;
     if (i < 0)
       return fail(c, "This artwork refers to a switch. Declare the switch before its artwork.");
     if (!number(t[2], 0, f->sw_positions[i] - 1, &pos) || pos != floor(pos))
       return fail(c, "The switch does not have this position. Use one of the switch’s declared positions.");
     if (q[3] || (strcmp(t[3], "rect") && strcmp(t[3], "ellipse") && strcmp(t[3], "line")))
       return fail(c, "This switch can show a rectangle, ellipse, or line. Use one of those drawing types.");
-    size_t before = f->item_count;
+    before = f->item_count;
     if (!statement(c, f, t + 3, q + 3, n - 3, have_version, have_size))
       return false;
     if (f->item_count != before + 1)
       return fail(c, "Give the switch position one drawing statement on this line.");
-    face_item *it = &f->items[before];
+    it = &f->items[before];
     if (it->line_anchored)
       return fail(c, "line anchors require an unconditional line");
     /* Only the switch's area is repainted when it moves: the item must lie in it. */
-    double x0 = it->w < 0 ? it->x + it->w : it->x, x1 = it->w < 0 ? it->x : it->x + it->w;
-    double y0 = it->h < 0 ? it->y + it->h : it->y, y1 = it->h < 0 ? it->y : it->y + it->h;
-    double pad = it->kind == NP_FACE_LINE ? it->width / 2 : 0;
+    x0 = it->w < 0 ? it->x + it->w : it->x, x1 = it->w < 0 ? it->x : it->x + it->w;
+    y0 = it->h < 0 ? it->y + it->h : it->y, y1 = it->h < 0 ? it->y : it->y + it->h;
+    pad = it->kind == NP_FACE_LINE ? it->width / 2 : 0;
     if (x0 - pad < f->sax[i] || y0 - pad < f->say[i] || x1 + pad > f->sax[i] + f->saw[i] ||
         y1 + pad > f->say[i] + f->sah[i])
       return fail(c, "This drawing is part of a switch state and must stay inside the switch’s redraw area. Move the switch in Layout mode to carry its artwork.");
@@ -839,9 +945,10 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     return true;
   }
   if (!strcmp(k, "color") && n == 3) {
+    int i;
     if (f->colors == FACE_MAX_COLORS || strlen(t[1]) >= 32 || t[1][0] == '#')
       return fail(c, "Use a valid palette name and stay within the palette size limit.");
-    for (int i = 0; i < f->colors; i++)
+    for (i = 0; i < f->colors; i++)
       if (!strcmp(f->color_name[i], t[1]))
         return fail(c, "This palette name is already in use. Choose a unique name.");
     if (!hex_color(t[2], &f->color_value[f->colors]))
@@ -923,7 +1030,8 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
   if (!strcmp(k, "tag") && n == 2) {
     static const char *const names[] = {"none", "frame", "panel", "legend", "display-frame", "overlay-up",
                                         "overlay-down", "key-legend", "wordmark", "key-front"};
-    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+    size_t i;
+    for (i = 0; i < sizeof names / sizeof names[0]; i++)
       if (!strcmp(t[1], names[i])) {
         f->cur_tag = i;
         return true;
@@ -944,6 +1052,7 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
    * (a line holds 64 tokens): a filled outline, nonzero winding. */
   if (!strcmp(k, "path") && n >= 2) {
     face_item *it = add_item(f);
+    int i;
     if (it) it->source_line = c->line;
     if (!it)
       return fail(c, "The face exceeds the maximum number of drawing statements.");
@@ -956,7 +1065,7 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
 #endif
     if (!color(f, t[1], &it->fill))
       return fail(c, "Choose a color from the face palette or enter a hex color for the path.");
-    int i = 2;
+    i = 2;
     if (i < n && !strcmp(t[i], "texture") && !texture_clause(c, &it->texture, t, n, &i))
       return false;
     if (i < n && !strcmp(t[i], "uniform")) {
@@ -978,8 +1087,9 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
   }
   if (!strcmp(k, "line") && (n == 7 || n == 10 || n == 12)) {
     face_item *it = add_item(f);
-    if (it) it->source_line = c->line;
     double x1, y1, x2, y2;
+    if (it) it->source_line = c->line;
+    
     if (!it)
       return fail(c, "The face exceeds the maximum number of drawing statements.");
     it->kind = NP_FACE_LINE;
@@ -1005,8 +1115,9 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     }
     return true;
   }
-  if (!strcmp(k, "text") && n >= 7 && n <= 13 && q[n - 1]) {
+  if (!strcmp(k, "text") && n >= 7 && n <= 15 && q[n - 1]) {
     face_item *it = add_item(f);
+    int i;
     if (it) it->source_line = c->line;
     if (!it)
       return fail(c, "The face exceeds the maximum number of drawing statements.");
@@ -1019,7 +1130,7 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     else if (!strcmp(t[5], "center")) it->align = NP_FACE_ALIGN_CENTER;
     else if (!strcmp(t[5], "right")) it->align = NP_FACE_ALIGN_RIGHT;
     else return fail(c, "Choose left, center, or right text alignment.");
-    int i = 6;
+    i = 6;
     it->bold = NP_FACE_REGULAR;
     if (i < n - 1 && weight(t[i]) >= 1)
       it->bold = weight(t[i++]);
@@ -1027,6 +1138,11 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     if (i < n - 1 && !strcmp(t[i], "yscale")) {
       if (i + 1 >= n - 1 || !number(t[i + 1], 0.25, 4, &it->yscale))
         return fail(c, "Enter a text height scale between 0.25 and 4.");
+      i += 2;
+    }
+    if (i < n - 1 && !strcmp(t[i], "angle")) {
+      if (i + 1 >= n - 1 || !number(t[i + 1], -360, 360, &it->angle))
+        return fail(c, "Enter a text angle between -360 and 360 degrees.");
       i += 2;
     }
     if (i < n - 1 && !strcmp(t[i], "uniform")) {
@@ -1040,17 +1156,20 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
       i += 3;
     }
     if (i != n - 1)
-      return fail(c, "Put optional text settings in order: font weight, height scale, then uniform-scaling anchor.");
+      return fail(c, "Put optional text settings in order: font weight, height scale, angle, then uniform-scaling anchor.");
     if (!*t[n - 1] || strlen(t[n - 1]) > 256 || !(it->text = dup_text(t[n - 1])))
       return fail(c, "Enter text between 1 and 256 UTF-8 bytes long.");
     return true;
   }
   if (!strcmp(k, "key")) {
     double code;
+    int i;
+    double *shade;
+    int j;
     if (f->keys == NP_FACE_MAX_KEYS)
       return fail(c, "This face exceeds the maximum number of keys.");
-    int i = f->keys;
-    double *shade = f->key_cover[i];
+    i = f->keys;
+    shade = f->key_cover[i];
     f->key_travel[i].dy = -5; /* A pressed cap moves up by default. */
     if ((n != 6 && n != 11 && n != 13 && n != 14) ||
         !number(t[1], -FACE_MAX_KEY_CODE, FACE_MAX_KEY_CODE, &code) || code != floor(code) ||
@@ -1063,7 +1182,7 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
                      !number(t[n - 1], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &f->key_travel[i].dy))) ||
         (n == 14 && !number(t[12], -FACE_MAX_DESIGN, FACE_MAX_DESIGN, &f->key_travel[i].dx)))
       return fail(c, "A key needs a valid code and hit area. The redraw area and press travel are optional.");
-    for (int j = 0; j < i; j++)
+    for (j = 0; j < i; j++)
       if (f->key_code[j] == (int)code)
         return fail(c, "A key already uses this code. Choose a different code.");
     f->key_group[i] = f->current_group;
@@ -1148,14 +1267,17 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     return true;
   }
   if (!strcmp(k, "segment") && n >= 8 && (n - 2) % 2 == 0) {
+    int bit;
+    np_face_polygon *p;
+    int i;
     if (strlen(t[1]) != 1 || t[1][0] < 'a' || t[1][0] >= 'a' + NP_FACE_MAX_SEGMENTS)
       return fail(c, "Use a segment ID from a through q.");
-    int bit = t[1][0] - 'a';
-    np_face_polygon *p = &f->seg[bit];
+    bit = t[1][0] - 'a';
+    p = &f->seg[bit];
     if (f->has_seg[bit] || (n - 2) / 2 > NP_FACE_MAX_POINTS)
       return fail(c, "Use a unique segment ID and stay within the point limit.");
     p->count = (n - 2) / 2;
-    for (int i = 0; i < p->count; i++)
+    for (i = 0; i < p->count; i++)
       if (!number(t[2 + 2 * i], -512, 512, &p->x[i]) ||
           !number(t[3 + 2 * i], -512, 512, &p->y[i]))
         return fail(c, "Enter segment coordinates within the digit cell coordinate limits.");
@@ -1174,15 +1296,19 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
   /* "hole LETTER x y ...": a ring cut from the segment LETTER (after its "segment" line), filled
    * even-odd with the outline (the HP-19C roundel's counters). Old faces have none. */
   if (!strcmp(k, "hole") && n >= 8 && (n - 2) % 2 == 0) {
+    int bit;
+    np_face_polygon *p;
+    int h, m;
+    int i;
     if (strlen(t[1]) != 1 || t[1][0] < 'a' || t[1][0] >= 'a' + NP_FACE_MAX_SEGMENTS)
       return fail(c, "Use an existing segment ID from a through q for this hole.");
-    int bit = t[1][0] - 'a';
-    np_face_polygon *p = &f->seg[bit];
+    bit = t[1][0] - 'a';
+    p = &f->seg[bit];
     if (!f->has_seg[bit] || p->holes == NP_FACE_MAX_HOLES || (n - 2) / 2 > NP_FACE_MAX_POINTS)
       return fail(c, "Declare the segment before its holes and stay within the hole and point limits.");
-    int h = p->holes, m = (n - 2) / 2;
+    h = p->holes, m = (n - 2) / 2;
     p->hole_count[h] = m;
-    for (int i = 0; i < m; i++)
+    for (i = 0; i < m; i++)
       if (!number(t[2 + 2 * i], -512, 512, &p->hole_x[h][i]) ||
           !number(t[3 + 2 * i], -512, 512, &p->hole_y[h][i]))
         return fail(c, "Enter hole coordinates within the digit cell coordinate limits.");
@@ -1196,12 +1322,14 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
      * "TEXT""): the annunciators of a Saturn calculator are LCD segments, drawn
      * heavier than print. N is 0..NP_FACE_MAX_ANN here; its range by the kind of
      * face is checked at the end of np_face_load. */
+    int field;
+    int j;
     if (i == NP_FACE_MAX_ANN || !number(t[1], 0, NP_FACE_MAX_ANN, &index) ||
         index != floor(index) ||
         !box4(t + 2, &f->ax[i], &f->ay[i], &f->aw[i], &f->ah[i]) ||
         !number(t[6], 1, 256, &f->asz[i]))
       return fail(c, "annunciator N X Y W H SIZE [bold|medium|book] [yscale FACTOR] \"TEXT\"");
-    int field = 7;
+    field = 7;
     /* A weight before the text: Saturn's bold; the Voyagers' book. */
     f->aweight[i] = field < n - 1 ? weight(t[field]) : -1;
     if (f->aweight[i] >= 0)
@@ -1217,7 +1345,7 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     }
     if (field != n - 1)
       return fail(c, "annunciator N X Y W H SIZE [bold|medium|book] [yscale FACTOR] \"TEXT\"");
-    for (int j = 0; j < i; j++)
+    for (j = 0; j < i; j++)
       if (f->ann_index[j] == (int)index)
         return fail(c, "An annunciator already uses this ID. Choose a different ID.");
     if (!*t[n - 1] || strlen(t[n - 1]) > 32 || !(f->atext[i] = dup_text(t[n - 1])))
@@ -1228,6 +1356,24 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     return true;
   }
   return fail(c, "Check the statement type and its required fields.");
+}
+
+void np_face_turn_box(double ax, double ay, double angle, double *x0, double *y0, double *x1, double *y1) {
+  double a = angle * (3.14159265358979323846 / 180), c = cos(a), s = sin(a);
+  double left = HUGE_VAL, top = HUGE_VAL, right = -HUGE_VAL, bottom = -HUGE_VAL;
+  int i;
+  for (i = 0; i < 4; i++) {
+    double lx = (i & 1 ? *x1 : *x0) - ax, ly = (i & 2 ? *y1 : *y0) - ay;
+    double x = ax + lx * c - ly * s, y = ay + lx * s + ly * c;
+    left = fmin(left, x);
+    top = fmin(top, y);
+    right = fmax(right, x);
+    bottom = fmax(bottom, y);
+  }
+  *x0 = left;
+  *y0 = top;
+  *x1 = right;
+  *y1 = bottom;
 }
 
 /* Saturn: an item's bounds in design units: its box, a line's grown by half
@@ -1241,15 +1387,25 @@ static void item_bounds(const np_face *f, const face_item *it, double *x0, doubl
     *x1 = *x0 + w;
     *y0 = it->y - it->size * it->yscale;
     *y1 = it->y + it->size * it->yscale;
+    if (it->angle)
+      np_face_turn_box(it->x, it->y, it->angle, x0, y0, x1, y1);
   } else if (it->kind == NP_FACE_PATH) {
+    int i;
     *x0 = *y0 = 1e30;
     *x1 = *y1 = -1e30;
-    for (int i = 0; i < it->path_count; i++) {
+    for (i = 0; i < it->path_count; i++) {
       const np_face_path_vertex *p = &it->path[i];
       /* a line has no control point: the vertex carries 0 there, as the rasteriser reads it */
-      double xs[3] = {p->x, p->type >= NP_FACE_PATH_QUAD ? p->cx : p->x, p->type == NP_FACE_PATH_CUBIC ? p->cx1 : p->x};
-      double ys[3] = {p->y, p->type >= NP_FACE_PATH_QUAD ? p->cy : p->y, p->type == NP_FACE_PATH_CUBIC ? p->cy1 : p->y};
-      for (int k = 0; k < 3; k++) {
+      double xs[3];
+      double ys[3];
+      int k;
+      xs[0] = p->x;
+      xs[1] = p->type >= NP_FACE_PATH_QUAD ? p->cx : p->x;
+      xs[2] = p->type == NP_FACE_PATH_CUBIC ? p->cx1 : p->x;
+      ys[0] = p->y;
+      ys[1] = p->type >= NP_FACE_PATH_QUAD ? p->cy : p->y;
+      ys[2] = p->type == NP_FACE_PATH_CUBIC ? p->cy1 : p->y;
+      for (k = 0; k < 3; k++) {
         *x0 = fmin(*x0, xs[k]); *y0 = fmin(*y0, ys[k]);
         *x1 = fmax(*x1, xs[k]); *y1 = fmax(*y1, ys[k]);
       }
@@ -1266,6 +1422,8 @@ static void item_bounds(const np_face *f, const face_item *it, double *x0, doubl
 static bool compact_box(parse_ctx *c, const np_face *f, int group, const char *element,
                         double x, double y, double w, double h, bool must_fit) {
   const compact_group *g = &f->groups[group];
+  double starts[2], ends[2];
+  int axis;
   x += g->dx;
   y += g->dy;
   if (g->action_line)
@@ -1274,8 +1432,11 @@ static bool compact_box(parse_ctx *c, const np_face *f, int group, const char *e
     return fail(c, "Compact mode must keep this object visible (%s).", element);
   if (must_fit && (x < f->cx || y < f->cy || x + w > f->cx + f->cw2 || y + h > f->cy + f->ch2))
     return fail(c, "Keep this object inside the Compact crop (%s).", element);
-  const double starts[] = {x, y}, ends[] = {x + w, y + h};
-  for (int axis = 0; axis < 2; axis++) {
+  starts[0] = x;
+  starts[1] = y;
+  ends[0] = x + w;
+  ends[1] = y + h;
+  for (axis = 0; axis < 2; axis++) {
     const compact_band *b = &f->collapse[axis];
     if (b->line && starts[axis] < b->start + b->length && ends[axis] > b->start) {
       c->line = b->line;
@@ -1287,7 +1448,8 @@ static bool compact_box(parse_ctx *c, const np_face *f, int group, const char *e
 
 /* A compact group that moves could part a printhead from its paper; one that is only hidden cannot. */
 static bool compact_groups_move(const np_face *f) {
-  for (int i = 1; i <= f->group_count; i++)
+  int i;
+  for (i = 1; i <= f->group_count; i++)
     if (f->groups[i].dx != 0 || f->groups[i].dy != 0)
       return true;
   return false;
@@ -1295,12 +1457,18 @@ static bool compact_groups_move(const np_face *f) {
 
 static bool validate_compact(parse_ctx *c, const np_face *f) {
   int end_line = c->line;
+  double start[2], length[2];
+  int axis;
+  int i;
   if (!f->has_compact && (f->group_count || f->collapse[0].line || f->collapse[1].line))
     return fail(c, "Define a crop rectangle before using Compact instructions.");
   if (!f->has_compact)
     return true;
-  const double start[] = {f->cx, f->cy}, length[] = {f->cw2, f->ch2};
-  for (int axis = 0; axis < 2; axis++) {
+  start[0] = f->cx;
+  start[1] = f->cy;
+  length[0] = f->cw2;
+  length[1] = f->ch2;
+  for (axis = 0; axis < 2; axis++) {
     const compact_band *b = &f->collapse[axis];
     if (b->line && (b->start < start[axis] || b->start + b->length > start[axis] + length[axis] ||
                    length[axis] - b->length < NP_FACE_MIN_SIZE)) {
@@ -1314,18 +1482,20 @@ static bool validate_compact(parse_ctx *c, const np_face *f) {
       if (!compact_box(c, f, group, name, x, y, w, h, fit)) return false; \
     } while (0)
   BOX(f->display_group, "the display", f->dx, f->dy, f->dw, f->dh, true);
-  for (int i = 0; i < f->keys; i++) {
+  for (i = 0; i < f->keys; i++) {
+    const double *cover;
     BOX(f->key_group[i], "a key", f->kx[i], f->ky[i], f->kw[i], f->kh[i], true);
-    const double *cover = f->key_cover[i];
+    cover = f->key_cover[i];
     if (cover[2])
       BOX(f->key_group[i], "a key cover", cover[0], cover[1], cover[2], cover[3], false);
   }
-  for (int i = 0; i < f->anns; i++) {
+  for (i = 0; i < f->anns; i++) {
+    int group;
     if (f->digits && f->ann_group[i]) {
       c->line = end_line;
       return fail(c, "Put the annunciators in the same Compact group as the digit display.");
     }
-    int group = f->digits ? f->display_group : f->ann_group[i];
+    group = f->digits ? f->display_group : f->ann_group[i];
     BOX(group, "an annunciator", f->ax[i], f->ay[i], f->aw[i], f->ah[i], false);
   }
   if (f->magnify_bottom)
@@ -1335,9 +1505,9 @@ static bool validate_compact(parse_ctx *c, const np_face *f) {
     BOX(0, "the paper", f->px, f->py, f->pw, f->ph, false);
   if (f->has_paper_button)
     BOX(0, "the paper button", f->pbx, f->pby, f->pbw, f->pbh, false);
-  for (int i = 0; i < f->switches; i++)
+  for (i = 0; i < f->switches; i++)
     BOX(0, "a switch area", f->sax[i], f->say[i], f->saw[i], f->sah[i], false);
-  for (int i = 0; i < f->labels; i++)
+  for (i = 0; i < f->labels; i++)
     BOX(0, "a switch label", f->lbl_x[i], f->lbl_y[i], f->lbl_w[i], f->lbl_h[i], false);
   #undef BOX
   c->line = end_line;
@@ -1349,9 +1519,13 @@ static bool validate_compact(parse_ctx *c, const np_face *f) {
    each of its fonts) cost Windows, and Wine far more, the whole buffer each time, and Choose
    Calculator reads every face. */
 static unsigned char *read_whole(FILE *in, size_t max, size_t *size, bool *too_large) {
+  long length;
+  size_t cap;
+  unsigned char *buf;
+  size_t n;
   *size = 0;
   *too_large = false;
-  long length = -1;
+  length = -1;
   if (fseek(in, 0, SEEK_END) == 0) {
     length = ftell(in);
     if (fseek(in, 0, SEEK_SET) != 0)
@@ -1361,11 +1535,11 @@ static unsigned char *read_whole(FILE *in, size_t max, size_t *size, bool *too_l
     *too_large = true;
     return NULL;
   }
-  size_t cap = (length >= 0 ? (size_t)length : max) + 1;
-  unsigned char *buf = malloc(cap);
+  cap = (length >= 0 ? (size_t) length : max) + 1;
+  buf = malloc(cap);
   if (!buf)
     return NULL;
-  size_t n = fread(buf, 1, cap, in);
+  n = fread(buf, 1, cap, in);
   if (n == cap && cap <= max) { /* it grew since: the rest, to the limit */
     unsigned char *more = realloc(buf, max + 1);
     if (!more) {
@@ -1387,11 +1561,14 @@ static unsigned char *read_whole(FILE *in, size_t max, size_t *size, bool *too_l
 
 static bool read_font(const char *path, unsigned char **data, size_t *size) {
   FILE *in = face_fopen(path, "rb");
-  if (!in)
-    return false;
   size_t n;
   bool too_large;
-  unsigned char *buf = read_whole(in, FACE_MAX_FONT, &n, &too_large);
+  unsigned char *buf;
+  if (!in)
+    return false;
+  
+  
+  buf = read_whole(in, FACE_MAX_FONT, &n, &too_large);
   fclose(in);
   if (!buf || n < 12) {
     free(buf);
@@ -1409,16 +1586,31 @@ np_face *np_face_load_bytes(const char *path, const char *bytes, size_t size,
 
 static np_face *load_face(const char *path, const char *bytes, size_t size,
                           char *error, size_t error_size, int *bad_statement, bool artwork) {
+  parse_ctx c;
+  char *text;
+  np_face *f;
+  bool have_version, have_size, ok;
+  char *line;
+  int i_5;
+  int i_6;
+  int l;
+  int a;
+  int b;
+  int i_7;
+  size_t i_8;
   if (bad_statement) *bad_statement = 0;
-  parse_ctx c = {path ? path : "(null)", 0, error, error_size};
+  c.path = path ? path : "(null)";
+  c.line = 0;
+  c.error = error;
+  c.error_size = error_size;
   if (error && error_size)
     error[0] = 0;
   if (!path || size > FACE_MAX_FILE || memchr(bytes, 0, size)) {
     fail(&c, "invalid path, file too large or embedded NUL");
     return NULL;
   }
-  char *text = malloc(size + 1);
-  np_face *f = text ? calloc(1, sizeof *f) : NULL;
+  text = malloc(size + 1);
+  f = text ? calloc(1, sizeof * f) : NULL;
   if (!f) {
     free(text);
     fail(&c, "out of memory");
@@ -1432,16 +1624,19 @@ static np_face *load_face(const char *path, const char *bytes, size_t size,
   f->artwork = true;      /* a web view shows its page behind any face */
 #endif
   if (f->artwork) f->background = 0xff000000u;   /* unless it declares one, alpha and all */
-  bool have_version = false, have_size = false, ok = true;
-  char *line = text;
+  have_version = false, have_size = false, ok = true;
+  line = text;
   while (ok && line) {
     char *next = strchr(line, '\n');
+    char *tok[FACE_MAX_TOKENS];
+    bool quoted[FACE_MAX_TOKENS];
+    int n;
     if (next)
       *next++ = 0;
     c.line++;
-    char *tok[FACE_MAX_TOKENS];
-    bool quoted[FACE_MAX_TOKENS];
-    int n = tokenize(line, tok, quoted);
+    
+    
+    n = tokenize(line, tok, quoted);
     if (n < 0) {
       ok = fail(&c, "Close any quoted text and check the number of fields on this line.");
       if (have_version && have_size && bad_statement) *bad_statement = c.line;
@@ -1463,17 +1658,18 @@ static np_face *load_face(const char *path, const char *bytes, size_t size,
     ok = fail(&c, "Choose either a dot matrix or a digit block for the display.");
   /* Saturn: the annunciators of a dot matrix face are numbered as the KML's
    * "Annunciator N" blocks are, from 1; a face with digits keeps 0..NP_FACE_MAX_ANN - 1. */
-  for (int i = 0; ok && i < f->anns; i++)
-    if (f->ann_index[i] < (f->cols ? 1 : 0) || f->ann_index[i] > NP_FACE_MAX_ANN - (f->cols ? 0 : 1))
+  for (i_5 = 0; ok && i_5 < f->anns; i_5++)
+    if (f->ann_index[i_5] < (f->cols ? 1 : 0) || f->ann_index[i_5] > NP_FACE_MAX_ANN - (f->cols ? 0 : 1))
       ok = fail(&c, f->cols ? "the annunciators of a dot matrix face are numbered as a KML's are, from 1"
                              : "annunciator N X Y W H SIZE \"TEXT\": N is 0..63");
   if (ok && !artwork && !f->font[0])
     ok = fail(&c, "Declare a regular font stored beside the face.");
-  for (int i = 0; ok && i < f->keys; i++) {
-    if (f->kx[i] < 0 || f->ky[i] < 0 || f->kx[i] + f->kw[i] > f->w ||
-        f->ky[i] + f->kh[i] > f->h)
+  for (i_6 = 0; ok && i_6 < f->keys; i_6++) {
+    const double *shade;
+    if (f->kx[i_6] < 0 || f->ky[i_6] < 0 || f->kx[i_6] + f->kw[i_6] > f->w ||
+        f->ky[i_6] + f->kh[i_6] > f->h)
       ok = fail(&c, "Keep the key hit area inside the face.");
-    const double *shade = f->key_cover[i];
+    shade = f->key_cover[i_6];
     if (shade[0] < 0 || shade[1] < 0 || shade[0] + shade[2] > f->w || shade[1] + shade[3] > f->h)
       ok = fail(&c, "Keep the key’s redraw area inside the face.");
   }
@@ -1492,6 +1688,7 @@ static np_face *load_face(const char *path, const char *bytes, size_t size,
     /* a printing face may have a compact crop, which moves the
      * head with the paper, and compact groups that are only hidden, but no
      * moved groups or bands, which could part them. */
+    size_t i;
     if (f->head.open || !f->has_paper ||
         (f->has_compact && (compact_groups_move(f) || f->collapse[0].line || f->collapse[1].line)) ||
         f->head.w < 2 || f->head.h < 2 || f->head.x < 0 || f->head.y < 0 ||
@@ -1502,7 +1699,7 @@ static np_face *load_face(const char *path, const char *bytes, size_t size,
         f->head.ax < f->px || f->head.ax + f->head.travel > f->px + f->pw ||
         f->head.ink <= f->py + f->ph || f->head.ink > f->head.y + f->head.h)
       ok = fail(&c, "printhead requires a closed group, a cover inside the face, and paper above the ink");
-    for (size_t i = f->head.first; ok && i < f->head.end; i++) {
+    for (i = f->head.first; ok && i < f->head.end; i++) {
       const face_item *item = &f->items[i];
       if ((item->kind != NP_FACE_RECT && item->kind != NP_FACE_ELLIPSE) ||
           item->when || item->when_key || item->uniform ||
@@ -1519,7 +1716,7 @@ static np_face *load_face(const char *path, const char *bytes, size_t size,
   /* The labels, once every switch and key is known: each belongs to a
    * declared switch, selects one of its positions, may not repeat, and may
    * not take the knob's, another switch's or a key's click. */
-  for (int l = 0; ok && l < f->labels; l++) {
+  for (l = 0; ok && l < f->labels; l++) {
     int i = switch_index(f, f->lbl_n[l]);
     if (i < 0)
       ok = fail(&c, "This label points to a switch that does not exist.");
@@ -1528,29 +1725,31 @@ static np_face *load_face(const char *path, const char *bytes, size_t size,
     else if (f->swl[i][f->lbl_p[l]])
       ok = fail(&c, "This switch position already has a label.");
     else {
+      double lx, ly, lw, lh;
+      int j;
       f->swl[i][f->lbl_p[l]] = true;
       f->swlx[i][f->lbl_p[l]] = f->lbl_x[l];
       f->swly[i][f->lbl_p[l]] = f->lbl_y[l];
       f->swlw[i][f->lbl_p[l]] = f->lbl_w[l];
       f->swlh[i][f->lbl_p[l]] = f->lbl_h[l];
       f->switch_label_stretch[i][f->lbl_p[l]] = f->label_stretch[l];
-      double lx = f->lbl_x[l], ly = f->lbl_y[l], lw = f->lbl_w[l], lh = f->lbl_h[l];
+      lx = f->lbl_x[l], ly = f->lbl_y[l], lw = f->lbl_w[l], lh = f->lbl_h[l];
       if (lx < f->swx[i] + f->sww[i] && f->swx[i] < lx + lw &&
           ly < f->swy[i] + f->swh[i] && f->swy[i] < ly + lh)
         ok = fail(&c, "Keep the label’s hit area clear of the switch.");
-      for (int j = 0; j < f->keys; j++)
+      for (j = 0; j < f->keys; j++)
         if (lx < f->kx[j] + f->kw[j] && f->kx[j] < lx + lw &&
             ly < f->ky[j] + f->kh[j] && f->ky[j] < ly + lh)
           ok = fail(&c, "Keep the label’s hit area clear of the key.");
-      for (int j = 0; j < f->switches; j++)
+      for (j = 0; j < f->switches; j++)
         if (j != i && lx < f->swx[j] + f->sww[j] && f->swx[j] < lx + lw &&
             ly < f->swy[j] + f->swh[j] && f->swy[j] < ly + lh)
           ok = fail(&c, "Keep the label’s hit area clear of the other switch.");
     }
   }
   /* Every label target must select exactly one position. */
-  for (int a = 0; ok && a < f->labels; a++)
-    for (int b = a + 1; ok && b < f->labels; b++)
+  for (a = 0; ok && a < f->labels; a++)
+    for (b = a + 1; ok && b < f->labels; b++)
       if (f->lbl_x[a] < f->lbl_x[b] + f->lbl_w[b] &&
           f->lbl_x[b] < f->lbl_x[a] + f->lbl_w[a] &&
           f->lbl_y[a] < f->lbl_y[b] + f->lbl_h[b] &&
@@ -1562,38 +1761,60 @@ static np_face *load_face(const char *path, const char *bytes, size_t size,
     ok = fail(&c, "Fit all digit cells inside the display. Move the digit block or enlarge the display in Layout mode.");
   if (ok && artwork && f->font[0] && !f->has_display && !f->keys) {
     bool has_text = false;
-    for (size_t i = 0; i < f->item_count; i++)
+    size_t i;
+    for (i = 0; i < f->item_count; i++)
       has_text |= f->items[i].kind == NP_FACE_TEXT;
     if (!has_text) ok = fail(&c, "A calculator face needs a display.");
   }
   if (ok && artwork && !f->font[0]) {
-    for (int i = 1; ok && i < NP_FACE_WEIGHTS; i++)
+    int i;
+    size_t i_4;
+    for (i = 1; ok && i < NP_FACE_WEIGHTS; i++)
       if (f->font[i])
         ok = fail(&c, "Declare a regular font stored beside the face, or use outlined lettering.");
-    for (size_t i = 0; ok && i < f->item_count; i++)
-      if (f->items[i].kind == NP_FACE_TEXT)
+    for (i_4 = 0; ok && i_4 < f->item_count; i_4++)
+      if (f->items[i_4].kind == NP_FACE_TEXT)
         ok = fail(&c, "Text requires a font beside the face. Declare one, or use outlined lettering.");
   }
-  for (int i = 0; ok && i < NP_FACE_WEIGHTS; i++)
-    if (f->font[i] && !read_font(f->font[i], &f->font_data[i], &f->font_size[i])) {
-      const char *font = strrchr(f->font[i], '/');
-      const char *backslash = strrchr(f->font[i], '\\');
-      if (backslash && (!font || backslash > font)) font = backslash;
+  for (i_7 = 0; ok && i_7 < NP_FACE_WEIGHTS; i_7++)
+    if (f->font[i_7] && !read_font(f->font[i_7], &f->font_data[i_7], &f->font_size[i_7])) {
+      const char *font = strrchr(f->font[i_7], '/');
+      const char *backslash = strrchr(f->font[i_7], '\\');
       char message[320];
-      snprintf(message, sizeof message, "cannot read font file: %.260s", font ? font+1 : f->font[i]);
+      if (backslash && (!font || backslash > font)) font = backslash;
+      
+      snprintf(message, sizeof message, "cannot read font file: %.260s", font ? font+1 : f->font[i_7]);
       ok = fail(&c, "%s", message);
     }
   if (ok && f->font[0] && !np_face_fonts_valid(f, error, error_size))
     ok = false;
   /* The repaint cover holds the artwork in both key states, including travel. */
-  for (size_t i = 0; ok && i < f->item_count; i++) {
-    const face_item *it = &f->items[i];
+  for (i_8 = 0; ok && i_8 < f->item_count; i_8++) {
+    const face_item *it = &f->items[i_8];
     double x0, y0, x1, y1;
-    if (!it->when_key)
+    int k;
+    const double *cover;
+    int j;
+    /* A cap's item: where it rests and where each of its keys moves it. */
+    for (j = 0; ok && j < it->cap_count; j++) {
+      double dx, dy;
+      item_bounds(f, it, &x0, &y0, &x1, &y1);
+      k = key_index(f, it->cap_key[j]);
+      cover = f->key_cover[k];
+      dx = f->key_travel[k].dx;
+      dy = f->key_travel[k].dy;
+      if (fmin(x0, x0 + dx) < cover[0] || fmin(y0, y0 + dy) < cover[1] ||
+          fmax(x1, x1 + dx) > cover[0] + cover[2] || fmax(y1, y1 + dy) > cover[1] + cover[3]) {
+        c.line = it->line;
+        ok = fail(&c, "This artwork belongs to the cap of key %d and must stay inside the key’s redraw area, also where the key moves it. Artwork bounds (%.0f, %.0f) to (%.0f, %.0f). Key area (%.0f, %.0f) to (%.0f, %.0f).",
+                  it->cap_key[j], x0, y0, x1, y1, cover[0], cover[1], cover[0] + cover[2], cover[1] + cover[3]);
+      }
+    }
+    if (!ok || !it->when_key)
       continue;
     item_bounds(f, it, &x0, &y0, &x1, &y1);
-    int k = key_index(f, it->key);
-    const double *cover = f->key_cover[k];
+    k = key_index(f, it->key);
+    cover = f->key_cover[k];
     if (it->key_state) {
       x0 += f->key_travel[k].dx;
       x1 += f->key_travel[k].dx;
@@ -1628,8 +1849,9 @@ np_face *np_face_load(const char *path, char *error, size_t error_size) {
   size_t size;
   bool too_large;
   unsigned char *bytes = in ? read_whole(in, FACE_MAX_FILE, &size, &too_large) : NULL;
+  np_face *face;
   if (in) fclose(in);
-  np_face *face = bytes ? np_face_load_bytes(path, (const char *)bytes, size, error, error_size) : NULL;
+  face = bytes ? np_face_load_bytes(path, (const char *) bytes, size, error, error_size) : NULL;
   if (!bytes && error && error_size)
     snprintf(error, error_size, "Cannot read face file");
   free(bytes);
@@ -1637,21 +1859,24 @@ np_face *np_face_load(const char *path, char *error, size_t error_size) {
 }
 
 void np_face_free(np_face *f) {
+  size_t i;
+  int i_9;
+  int i_10;
   if (!f)
     return;
-  for (size_t i = 0; i < f->item_count; i++) {
+  for (i = 0; i < f->item_count; i++) {
     free(f->items[i].text);
     free(f->items[i].path);
     free(f->items[i].path_anchors);
     free(f->items[i].texture.light);
   }
   free(f->items);
-  for (int i = 0; i < NP_FACE_WEIGHTS; i++) {
-    free(f->font[i]);
-    free(f->font_data[i]);
+  for (i_9 = 0; i_9 < NP_FACE_WEIGHTS; i_9++) {
+    free(f->font[i_9]);
+    free(f->font_data[i_9]);
   }
-  for (int i = 0; i < f->anns; i++)
-    free(f->atext[i]);
+  for (i_10 = 0; i_10 < f->anns; i_10++)
+    free(f->atext[i_10]);
   free(f);
 }
 
@@ -1734,6 +1959,8 @@ void np_face_set_source_size(np_face *face, int width, int height) {
 
 bool np_face_compatible(const np_face *a, const np_face *b, char *error, size_t error_size) {
   const char *why = NULL;
+  int i;
+  int bit;
   if (!a || !b)
     why = "missing face";
   else if (a->keys != b->keys)
@@ -1752,35 +1979,38 @@ bool np_face_compatible(const np_face *a, const np_face *b, char *error, size_t 
            (a->paper_button_key &&
             a->key_code[a->paper_button_key - 1] != b->key_code[b->paper_button_key - 1]))
     why = "the faces have different paper button keys";
-  for (int i = 0; !why && i < a->keys; i++) {
+  for (i = 0; !why && i < a->keys; i++) {
     bool found = false;
-    for (int j = 0; j < b->keys && !found; j++)
+    int j;
+    for (j = 0; j < b->keys && !found; j++)
       found = a->key_code[i] == b->key_code[j];
     if (!found)
       why = "the faces have different key codes";
   }
-  for (int i = 0; !why && i < a->anns; i++) {
+  for (i = 0; !why && i < a->anns; i++) {
     bool found = false;
-    for (int j = 0; j < b->anns && !found; j++)
+    int j;
+    for (j = 0; j < b->anns && !found; j++)
       found = a->ann_index[i] == b->ann_index[j];
     if (!found)
       why = "the faces have different annunciators";
   }
-  for (int bit = 0; !why && bit < NP_FACE_MAX_SEGMENTS; bit++)
+  for (bit = 0; !why && bit < NP_FACE_MAX_SEGMENTS; bit++)
     if (a->has_seg[bit] != b->has_seg[bit])
       why = "the faces have different segments";
   if (!why && a->sign_segment != b->sign_segment)
     why = "the faces have different signs";
   if (!why && a->switches != b->switches)
     why = "the faces have different numbers of switches";
-  for (int i = 0; !why && i < a->switches; i++) {
+  for (i = 0; !why && i < a->switches; i++) {
     int j = switch_index(b, a->sw_number[i]);
+    int p;
     if (j < 0 || a->sw_positions[i] != b->sw_positions[j] || a->sw_default[i] != b->sw_default[j])
       why = "the faces have different switches";
     /* The twin faces lay their labels out differently (portrait beside the
      * switch, landscape wherever its strip goes), but the same positions
      * must be reachable by their printed names in both. */
-    for (int p = 0; !why && p < NP_FACE_MAX_POSITIONS; p++)
+    for (p = 0; !why && p < NP_FACE_MAX_POSITIONS; p++)
       if (a->swl[i][p] != b->swl[j][p])
         why = "one face has switch labels the other lacks";
   }
@@ -1804,11 +2034,20 @@ const np_face *np_face_pick(const np_face *current, const np_face *other, int wi
 typedef struct { double sx, sy, s, ox, oy; bool stretched; } xform;
 static double X(const xform *t, double x) { return t->ox + x * t->sx; }
 static double Y(const xform *t, double y) { return t->oy + y * t->sy; }
+static np_face_box face_box(int x, int y, int w, int h) {
+  np_face_box box;
+  box.x = x;
+  box.y = y;
+  box.w = w;
+  box.h = h;
+  return box;
+}
+
 /* Stretched box: both edges map, so adjacent boxes stay adjacent. */
 static np_face_box stretched(const xform *t, double x, double y, double w, double h) {
   int x0 = (int)lround(X(t, x)), y0 = (int)lround(Y(t, y));
   int x1 = (int)lround(X(t, x + w)), y1 = (int)lround(Y(t, y + h));
-  return (np_face_box){x0, y0, x1 - x0, y1 - y0};
+  return face_box(x0, y0, x1 - x0, y1 - y0);
 }
 
 /* A single zoom can round the two viewport dimensions in opposite directions.
@@ -1820,9 +2059,11 @@ static bool rounded_uniform_size(double w, double h, double width, double height
 
 static bool glyph_design_box(const np_face *f, double box[4]) {
   double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  for (int b = 0; b < NP_FACE_MAX_SEGMENTS; b++)
+  int b;
+  int i;
+  for (b = 0; b < NP_FACE_MAX_SEGMENTS; b++)
     if (f->has_seg[b])
-      for (int i = 0; i < f->seg[b].count; i++) {
+      for (i = 0; i < f->seg[b].count; i++) {
         x0 = fmin(x0, f->seg[b].x[i]);
         x1 = fmax(x1, f->seg[b].x[i]);
         y0 = fmin(y0, f->seg[b].y[i]);
@@ -1838,26 +2079,37 @@ static bool glyph_design_box(const np_face *f, double box[4]) {
  * its opening. When the face stretches, preserve the scan's side margins
  * and share the remaining vertical clearance between the two edges. */
 static xform lcd_xform(const np_face *f, const xform *display) {
+  xform xf;
   double ink[4];
+  double top, bottom;
+  double ink_height;
+  double height;
+  double width_scale;
+  double height_scale;
+  double fitted;
+  double slack;
+  double above;
+  int i;
   if (!f->anns || !glyph_design_box(f, ink))
     return *display;
-  double top = f->gy + ink[1], bottom = f->gy + ink[3];
+  top = f->gy + ink[1], bottom = f->gy + ink[3];
   /* Allow for the deepest descender below the centre of a label box. */
-  for (int i = 0; i < f->anns; i++)
+  for (i = 0; i < f->anns; i++)
     bottom = fmax(bottom, f->ay[i] + f->ah[i] / 2 + 0.6 * f->asz[i]);
-  double ink_height = bottom - top;
-  double height = f->dh * display->sy;
-  double width_scale = display->sx;
-  double height_scale = 0.8 * height / ink_height;
-  double fitted = fmin(width_scale, height_scale);
-  double slack = f->dh - ink_height;
-  double above = fitted == width_scale && slack > 0
-                 ? (top - f->dy) / slack : 0.5;
-  return (xform){
-    .sx = fitted, .sy = fitted, .s = fitted,
-    .ox = X(display, f->dx + f->dw / 2) - (f->dx + f->dw / 2) * fitted,
-    .oy = Y(display, f->dy) + above * (height - ink_height * fitted) - top * fitted,
-  };
+  ink_height = bottom - top;
+  height = f->dh * display->sy;
+  width_scale = display->sx;
+  height_scale = 0.8 * height / ink_height;
+  fitted = fmin(width_scale, height_scale);
+  slack = f->dh - ink_height;
+  above = fitted == width_scale && slack > 0 ? (top - f->dy) / slack : 0.5;
+  memset(&xf, 0, sizeof xf);
+  xf.sx = fitted;
+  xf.sy = fitted;
+  xf.s = fitted;
+  xf.ox = X(display, f->dx + f->dw / 2) - (f->dx + f->dw / 2) * fitted;
+  xf.oy = Y(display, f->dy) + above * (height - ink_height * fitted) - top * fitted;
+  return xf;
 }
 
 /* The design mapped onto a raster: each axis stretches to the raster within
@@ -1865,12 +2117,14 @@ static xform lcd_xform(const np_face *f, const xform *display) {
 static bool resolve_xform(const np_face *f, double width, double height, xform *t, bool preview) {
   int limit = preview ? 1 << 24 : NP_FACE_MAX_SIZE;
   int minimum = preview ? 0 : NP_FACE_MIN_SIZE;
+  double x0, y0;
+  double w, h;
   if (!f || !(width > 0 && height > 0) || width < minimum || height < minimum ||
       width > limit || height > limit)
     return false;
   /* Saturn: the compact rectangle takes the place of the whole face */
-  double x0 = f->compact ? f->cx : 0, y0 = f->compact ? f->cy : 0;
-  double w = f->compact ? f->cw2 - f->collapse[0].length : f->w, h = f->compact ? f->ch2 - f->collapse[1].length : f->h;
+  x0 = f->compact ? f->cx : 0, y0 = f->compact ? f->cy : 0;
+  w = f->compact ? f->cw2 - f->collapse[0].length : f->w, h = f->compact ? f->ch2 - f->collapse[1].length : f->h;
   t->sx = width / w;
   t->sy = height / h;
   if (t->sx / t->sy > f->amax)
@@ -1939,10 +2193,12 @@ static void anchor_path_point(const xform *t, const point_anchor *anchor, double
 /* Keep the path's raster transform and shared texture phase. Adjust only the
  * vertices that follow rigid neighbors. */
 static void anchor_path(const face_item *it, const xform *t, np_face_path_vertex *vertices) {
+  int i;
   memcpy(vertices, it->path, (size_t)it->path_count * sizeof *vertices);
-  for (int i = 0; i < it->path_anchor_count; i++) {
+  for (i = 0; i < it->path_anchor_count; i++) {
     const path_anchor_span *span = &it->path_anchors[i];
-    for (int j = span->start; j < span->end; j++) {
+    int j;
+    for (j = span->start; j < span->end; j++) {
       np_face_path_vertex *v = &vertices[j];
       anchor_path_point(t, &span->anchor, &v->x, &v->y);
       if (v->type >= NP_FACE_PATH_QUAD)
@@ -1960,29 +2216,38 @@ static void anchor_path(const face_item *it, const xform *t, np_face_path_vertex
  * whole). Downwards every box grows by one common amount, so that boxes of one height
  * stay on one baseline. */
 static void hold_annunciator_ink(const np_face *f, np_face_layout *L) {
-  for (int i = 0; i < f->anns; i++) {
+  int grow_y;
+  int i;
+  for (i = 0; i < f->anns; i++) {
     np_face_box ink;
+    np_face_box *b;
+    double cx;
+    double over_x;
+    int ex;
     if (!np_face_annunciator_ink(f, L, i, &ink) || ink.w == 0)
       continue;
-    np_face_box *b = &L->ann[i];
-    double cx = b->x + b->w / 2.0;
-    double over_x = fmax(cx - ink.x, ink.x + ink.w - cx) - b->w / 2.0;
-    int ex = over_x > 0 ? (int)ceil(over_x) : 0;
+    b = &L->ann[i];
+    cx = b->x + b->w / 2.0;
+    over_x = fmax(cx - ink.x, ink.x + ink.w - cx) - b->w / 2.0;
+    ex = over_x > 0 ? (int) ceil(over_x) : 0;
     b->x -= ex;
     b->w += 2 * ex;
   }
-  int grow_y = 0;
-  for (int i = 0; i < f->anns; i++) {
+  grow_y = 0;
+  for (i = 0; i < f->anns; i++) {
     np_face_box ink;
+    np_face_box *b;
+    double cy;
+    double over_y;
     if (!np_face_annunciator_ink(f, L, i, &ink) || ink.w == 0)
       continue;
-    np_face_box *b = &L->ann[i];
-    double cy = b->y + b->h / 2.0;
-    double over_y = fmax(cy - ink.y, ink.y + ink.h - cy) - b->h / 2.0;
+    b = &L->ann[i];
+    cy = b->y + b->h / 2.0;
+    over_y = fmax(cy - ink.y, ink.y + ink.h - cy) - b->h / 2.0;
     if (over_y > 0 && (int)ceil(over_y) > grow_y)
       grow_y = (int)ceil(over_y);
   }
-  for (int i = 0; i < f->anns; i++) {
+  for (i = 0; i < f->anns; i++) {
     L->ann[i].y -= grow_y;
     L->ann[i].h += 2 * grow_y;
   }
@@ -1996,12 +2261,13 @@ static void hold_annunciator_ink(const np_face *f, np_face_layout *L) {
 static void resolve_matrix_annunciators(const np_face *f, const xform *base, np_face_layout *L, bool preview) {
   double smallest = 1e9, grow = 1;
   int grow_y = 0;
-  for (int i = 0; i < f->anns; i++)
+  int i;
+  for (i = 0; i < f->anns; i++)
     if (f->asz[i] < smallest)
       smallest = f->asz[i];
   if (f->anns && smallest * base->s < NP_FACE_ANN_MIN_PX)
     grow = NP_FACE_ANN_MIN_PX / (smallest * base->s);
-  for (int i = 0; i < f->anns; i++) {
+  for (i = 0; i < f->anns; i++) {
     xform mapped = compact_xform(f, base, f->ann_group[i], f->ax[i], f->ay[i]);
     const xform *t = &mapped;
     np_face_box b = stretched(t, f->ax[i], f->ay[i], f->aw[i], f->ah[i]);
@@ -2010,38 +2276,58 @@ static void resolve_matrix_annunciators(const np_face *f, const xform *base, np_
     L->ann_index[i] = f->ann_index[i];
     L->ann_bold[i] = f->abold[i];
     L->ann_weight[i] = f->aweight[i];
-    L->ann[i] = (np_face_box){(int)lround(cx) - w / 2 - L->display.x,
-                              (int)lround(cy) - h / 2 - L->display.y, w, h};
+    L->ann[i] = face_box((int) lround(cx) - w / 2 - L->display.x, (int) lround(cy) - h / 2 - L->display.y, w, h);
     L->ann_size[i] = f->asz[i] * t->s * grow;
     L->ann_yscale[i] = f->ayscale[i];
     L->ann_text[i] = f->atext[i];
   }
   if (preview) return;
-  for (int i = 0; i < f->anns; i++) {
+  for (i = 0; i < f->anns; i++) {
     np_face_box ink;
+    np_face_box *b;
+    double cx, cy;
+    double over_x;
+    double over_y;
+    int ex;
     if (!np_face_annunciator_ink_around(f, L, i, &ink) || ink.w == 0)
       continue;
-    np_face_box *b = &L->ann[i];
-    double cx = b->x + b->w / 2.0, cy = b->y + b->h / 2.0;
-    double over_x = fmax(cx - ink.x, ink.x + ink.w - cx) - b->w / 2.0;
-    double over_y = fmax(cy - ink.y, ink.y + ink.h - cy) - b->h / 2.0;
-    int ex = over_x > 0 ? (int)ceil(over_x) : 0;
+    b = &L->ann[i];
+    cx = b->x + b->w / 2.0, cy = b->y + b->h / 2.0;
+    over_x = fmax(cx - ink.x, ink.x + ink.w - cx) - b->w / 2.0;
+    over_y = fmax(cy - ink.y, ink.y + ink.h - cy) - b->h / 2.0;
+    ex = over_x > 0 ? (int) ceil(over_x) : 0;
     b->x -= ex;
     b->w += 2 * ex;
     if (over_y > 0 && (int)ceil(over_y) > grow_y)
       grow_y = (int)ceil(over_y);
   }
-  for (int i = 0; i < f->anns; i++) {
+  for (i = 0; i < f->anns; i++) {
     L->ann[i].y -= grow_y;
     L->ann[i].h += 2 * grow_y;
   }
 }
 
 static bool resolve(const np_face *f, double width, double height, np_face_layout *L, bool preview) {
+  np_face_printhead head;
+  xform t;
+  xform display;
+  int cw, ch;
+  double cx, cy;
+  int gx, gy;
+  double ann_x, ann_y, lcd_scale;
+  int span;
+  double grow, smallest, centre[NP_FACE_MAX_ANN];
+  size_t path_vertices;
+  np_face_path_vertex *vertices;
+  int i;
+  int j_22;
+  int b_23;
+  size_t i_24;
+  size_t i_25;
   if (!L)
     return false;
   memset(L, 0, sizeof *L);
-  xform t;
+  
   if (!resolve_xform(f, width, height, &t, preview))
     return false;
   L->width = (int)ceil(width);
@@ -2060,13 +2346,17 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
     L->cut_y = f->collapse[1].length * t.sy;
   }
   L->key_count = f->keys;
-  for (int i = 0; i < f->keys; i++) {
+  for (i = 0; i < f->keys; i++) {
+    int group;
+    const stretch_anchor *anchor;
+    xform key;
+    const double *shade;
     L->key_code[i] = f->key_code[i];
-    int group = f->key_group[i];
-    const stretch_anchor *anchor = &f->key_stretch[i];
-    xform key = control_xform(f, &t, group, anchor, f->kx[i], f->ky[i]);
+    group = f->key_group[i];
+    anchor = &f->key_stretch[i];
+    key = control_xform(f, &t, group, anchor, f->kx[i], f->ky[i]);
     L->key[i] = stretched(&key, f->kx[i], f->ky[i], f->kw[i], f->kh[i]);
-    const double *shade = f->key_cover[i];
+    shade = f->key_cover[i];
     if (shade[2]) {
       xform box = control_xform(f, &t, group, anchor, shade[0], shade[1]);
       /* Rounded artwork still covers fractions of the edge pixels. */
@@ -2077,26 +2367,23 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
       if (y0 > 0) --y0;
       if (x1 < width) ++x1;
       if (y1 < height) ++y1;
-      L->key_cover[i] = (np_face_box){x0, y0, x1 - x0, y1 - y0};
+      L->key_cover[i] = face_box(x0, y0, x1 - x0, y1 - y0);
     }
   }
-  xform display = compact_xform(f, &t, f->display_group, f->dx, f->dy);
+  display = compact_xform(f, &t, f->display_group, f->dx, f->dy);
   L->display = stretched(&display, f->dx, f->dy, f->dw, f->dh);
   if (f->cols && f->amin == 0) {
     /* The glass stretches, but matrix characters keep their proportions. */
     int w = (int)lround(f->dw * t.s), h = (int)lround(f->dh * t.s);
     if (w > L->display.w) w = L->display.w;
     if (h > L->display.h) h = L->display.h;
-    L->dm_matrix = (np_face_box){L->display.x + (L->display.w - w) / 2,
-                                L->display.y + (L->display.h - h) / 2, w, h};
+    L->dm_matrix = face_box(L->display.x + (L->display.w - w) / 2, L->display.y + (L->display.h - h) / 2, w, h);
   }
   if (f->magnify_bottom && f->magnify_stretch.active && t.stretched) {
     double ax = f->magnify_stretch.x, ay = f->magnify_stretch.y;
     int x0 = (int)lround(X(&display, ax) + (f->magnify_left - ax) * t.s);
     int y0 = (int)lround(Y(&display, ay) + (f->magnify_top - ay) * t.s);
-    L->magnified_glass = (np_face_box){x0, y0,
-        (int)lround(X(&display, ax) + (f->magnify_right - ax) * t.s) - x0,
-        (int)lround(Y(&display, ay) + (f->magnify_bottom - ay) * t.s) - y0};
+    L->magnified_glass = face_box(x0, y0, (int) lround(X(&display, ax) + (f->magnify_right - ax) * t.s) - x0, (int) lround(Y(&display, ay) + (f->magnify_bottom - ay) * t.s) - y0);
   } else if (f->magnify_bottom)
     L->magnified_glass = resolved_box(f, &t, f->display_group, f->magnify_left, f->magnify_top,
                                    f->magnify_right - f->magnify_left,
@@ -2112,7 +2399,7 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
       int x0 = L->paper.x > v.x ? L->paper.x : v.x, y0 = L->paper.y > v.y ? L->paper.y : v.y;
       int x1 = L->paper.x + L->paper.w < v.x + v.w ? L->paper.x + L->paper.w : v.x + v.w;
       int y1 = L->paper.y + L->paper.h < v.y + v.h ? L->paper.y + L->paper.h : v.y + v.h;
-      L->paper = (np_face_box){x0, y0, x1 > x0 ? x1 - x0 : 0, y1 > y0 ? y1 - y0 : 0};
+      L->paper = face_box(x0, y0, x1 > x0 ? x1 - x0 : 0, y1 > y0 ? y1 - y0 : 0);
     }
   }
   if (f->head.present) {
@@ -2124,15 +2411,25 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
     int ink_x = (int)lround(ax);
     int travel = (int)lround(X(&t, f->head.ax + f->head.travel)) - ink_x;
     double ink = ay + (f->head.ink - f->head.ay) * t.s;
-    L->printhead = (np_face_printhead){
-      .tile = {left, top, right - left, bottom - top},
-      .ink_x = ink_x, .travel = travel, .ink_bottom = ink, .pitch = f->head.travel * t.s / 168.0,
-      .first = f->head.first, .end = f->head.end,
-    };
-    int x = left < L->paper.x ? left : L->paper.x;
-    int r = right + travel > L->paper.x + L->paper.w ? right + travel : L->paper.x + L->paper.w;
-    int b = bottom > ink ? bottom : (int)ceil(ink);
-    L->printhead.cover = (np_face_box){x, L->paper.y, r - x, b - L->paper.y};
+    int x;
+    int r;
+    int b;
+    memset(&head, 0, sizeof head);
+    head.tile.x = left;
+    head.tile.y = top;
+    head.tile.w = right - left;
+    head.tile.h = bottom - top;
+    head.ink_x = ink_x;
+    head.travel = travel;
+    head.ink_bottom = ink;
+    head.pitch = f->head.travel * t.s / 168.0;
+    head.first = f->head.first;
+    head.end = f->head.end;
+    L->printhead = head;
+    x = left < L->paper.x ? left : L->paper.x;
+    r = right + travel > L->paper.x + L->paper.w ? right + travel : L->paper.x + L->paper.w;
+    b = bottom > ink ? bottom : (int) ceil(ink);
+    L->printhead.cover = face_box(x, L->paper.y, r - x, b - L->paper.y);
   }
   L->has_paper_button = f->has_paper_button;
   L->paper_button_key = f->paper_button_key;
@@ -2148,22 +2445,23 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
   L->cell_w = f->cw;
   L->cell_h = f->ch;
   /* Round cells down so the block never outgrows the stretched glass. */
-  int cw = (int)floor(f->cw * t.s + 1e-9), ch = (int)floor(f->ch * t.s + 1e-9);
+  cw = (int) floor(f->cw * t.s + 1e-9), ch = (int) floor(f->ch * t.s + 1e-9);
   if (!preview && f->digits && (cw < 2 || ch < 2))
     return false;
-  double cx = X(&display, f->gx + f->digits * f->cw / 2), cy = Y(&display, f->gy + f->ch / 2);
-  int gx = (int)lround(cx - f->digits * cw / 2.0), gy = (int)lround(cy - ch / 2.0);
+  cx = X(&display, f->gx + f->digits * f->cw / 2), cy = Y(&display, f->gy + f->ch / 2);
+  gx = (int) lround(cx - f->digits * cw / 2.0), gy = (int) lround(cy - ch / 2.0);
   if (gx < L->display.x) gx = L->display.x;
   if (gy < L->display.y) gy = L->display.y;
-  double ann_x = gx, ann_y = gy, lcd_scale = t.s;
-  int span = (f->digits - 1) * cw;
+  ann_x = gx, ann_y = gy, lcd_scale = t.s;
+  span = (f->digits - 1) * cw;
   if (f->sign_segment && f->digits > 1) {
     /* Round the advance across the full row, then spread the quantization
      * between cells. The chart's pixel bounds leave the ink at its exact
      * uniform scale, and the labels use the same fractional origin. */
     xform lcd = lcd_xform(f, &display);
+    double pitch, cell_height;
     lcd_scale = lcd.s;
-    double pitch = f->cw * lcd_scale, cell_height = f->ch * lcd_scale;
+    pitch = f->cw * lcd_scale, cell_height = f->ch * lcd_scale;
     ann_x = X(&lcd, f->gx);
     ann_y = Y(&lcd, f->gy);
     gx = (int)floor(ann_x);
@@ -2177,7 +2475,7 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
     span = L->digit_span = (int)lround((f->digits - 1) * pitch);
     L->digit_pitch = span / (f->digits - 1);
   }
-  L->digits = (np_face_box){gx, gy, cw, ch};
+  L->digits = face_box(gx, gy, cw, ch);
   if (!preview && f->digits && (gx + span + cw > L->display.x + L->display.w ||
                     gy + ch > L->display.y + L->display.h))
     return false;
@@ -2189,13 +2487,15 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
    * and no further than keeps 2 design pixels between neighbours. Grown boxes stay
    * inside the glass. */
   L->ann_count = f->anns;
-  double grow = 1e9, smallest = 1e9, centre[NP_FACE_MAX_ANN];
+  grow = 1e9, smallest = 1e9;
 #define SAME_LINE(i, j) (f->ay[j] < f->ay[i] + f->ah[i] && f->ay[i] < f->ay[j] + f->ah[j])
-  for (int i = 0; i < f->anns; i++) {
+  for (i = 0; i < f->anns; i++) {
     double lo = f->ax[i], hi = f->ax[i] + f->aw[i];
-    for (bool more = true; more;) {   /* extend over touching neighbours */
+    bool more;
+    for (more = true; more;) {   /* extend over touching neighbours */
+      int j;
       more = false;
-      for (int j = 0; j < f->anns; j++)
+      for (j = 0; j < f->anns; j++)
         if (j != i && SAME_LINE(i, j) &&
             ((fabs(f->ax[j] + f->aw[j] - lo) < 1 && f->ax[j] < lo) ||
              (fabs(f->ax[j] - hi) < 1 && f->ax[j] + f->aw[j] > hi))) {
@@ -2207,39 +2507,41 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
     centre[i] = (lo + hi) / 2;
     if (f->asz[i] < smallest) smallest = f->asz[i];
   }
-  for (int i = 0; i < f->anns; i++)
-    for (int j = 0; j < f->anns; j++)
-      if (j != i && SAME_LINE(i, j) && f->ax[j] >= f->ax[i] + f->aw[i] + 1) {
+  for (i = 0; i < f->anns; i++)
+    for (j_22 = 0; j_22 < f->anns; j_22++)
+      if (j_22 != i && SAME_LINE(i, j_22) && f->ax[j_22] >= f->ax[i] + f->aw[i] + 1) {
         /* The gap between i's right edge and j's left edge, centre[j] -
          * centre[i] - k * grow, keeps at least 2 design pixels (less if the
          * face drew less). */
-        double k = (f->ax[i] + f->aw[i] - centre[i]) - (f->ax[j] - centre[j]);
-        double keep = fmin(2, f->ax[j] - f->ax[i] - f->aw[i]);
-        if (k > 0 && (centre[j] - centre[i] - keep) / k < grow)
-          grow = (centre[j] - centre[i] - keep) / k;
+        double k = (f->ax[i] + f->aw[i] - centre[i]) - (f->ax[j_22] - centre[j_22]);
+        double keep = fmin(2, f->ax[j_22] - f->ax[i] - f->aw[i]);
+        if (k > 0 && (centre[j_22] - centre[i] - keep) / k < grow)
+          grow = (centre[j_22] - centre[i] - keep) / k;
       }
 #undef SAME_LINE
   if (f->anns) {
     double want = smallest * lcd_scale < NP_FACE_ANN_MIN_PX ? NP_FACE_ANN_MIN_PX / (smallest * lcd_scale) : 1;
     grow = fmax(1, fmin(grow, want));
   }
-  for (int i = 0; i < f->anns; i++) {
+  for (i = 0; i < f->anns; i++) {
     double size = f->asz[i] * lcd_scale;
     double w = f->aw[i] * lcd_scale * grow, h = f->ah[i] * lcd_scale * grow;
     double ax = ann_x + (centre[i] - f->gx + (f->ax[i] - centre[i]) * grow) * lcd_scale;
     double ay = ann_y + (f->ay[i] + f->ah[i] / 2 - f->gy) * lcd_scale - h / 2;
+    int x0, y0;
+    int x1, y1;
     if (ay + h > L->display.y + L->display.h)
       ay = L->display.y + L->display.h - h;
     if (ax < L->display.x)
       ax = L->display.x;
     if (ax + w > L->display.x + L->display.w)
       ax = L->display.x + L->display.w - w;
-    int x0 = (int)lround(ax), y0 = (int)lround(ay);
-    int x1 = (int)lround(ax + w), y1 = (int)lround(ay + h);
+    x0 = (int) lround(ax), y0 = (int) lround(ay);
+    x1 = (int) lround(ax + w), y1 = (int) lround(ay + h);
     L->ann_index[i] = f->ann_index[i];
     L->ann_bold[i] = f->abold[i];
     L->ann_weight[i] = f->aweight[i];
-    L->ann[i] = (np_face_box){x0 - L->display.x, y0 - L->display.y, x1 - x0, y1 - y0};
+    L->ann[i] = face_box(x0 - L->display.x, y0 - L->display.y, x1 - x0, y1 - y0);
     L->ann_size[i] = size * grow;
     L->ann_yscale[i] = f->ayscale[i];
     L->ann_text[i] = f->atext[i];
@@ -2250,20 +2552,24 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
    * keys, where the face has them, beside or in the glass, in place of the above. */
   if (!f->digits)
     resolve_matrix_annunciators(f, &t, L, preview);
-  for (int b = 0; b < NP_FACE_MAX_SEGMENTS; b++)
-    L->segment[b] = f->has_seg[b] ? &f->seg[b] : NULL;
+  for (b_23 = 0; b_23 < NP_FACE_MAX_SEGMENTS; b_23++)
+    L->segment[b_23] = f->has_seg[b_23] ? &f->seg[b_23] : NULL;
   L->sign_segment = f->sign_segment;
   L->switch_count = f->switches;
-  for (int i = 0; i < f->switches; i++) {
+  for (i = 0; i < f->switches; i++) {
+    const stretch_anchor *anchor;
+    xform control;
+    xform area;
+    int p;
     L->switch_number[i] = f->sw_number[i];
-    const stretch_anchor *anchor = &f->switch_stretch[i];
-    xform control = control_xform(f, &t, 0, anchor, f->swx[i], f->swy[i]);
-    xform area = control_xform(f, &t, 0, anchor, f->sax[i], f->say[i]);
+    anchor = &f->switch_stretch[i];
+    control = control_xform(f, &t, 0, anchor, f->swx[i], f->swy[i]);
+    area = control_xform(f, &t, 0, anchor, f->sax[i], f->say[i]);
     L->switch_box[i] = stretched(&control, f->swx[i], f->swy[i], f->sww[i], f->swh[i]);
     L->switch_area[i] = stretched(&area, f->sax[i], f->say[i], f->saw[i], f->sah[i]);
     L->switch_positions[i] = f->sw_positions[i];
     L->switch_default[i] = f->sw_default[i];
-    for (int p = 0; p < NP_FACE_MAX_POSITIONS; p++) {
+    for (p = 0; p < NP_FACE_MAX_POSITIONS; p++) {
       L->switch_has_label[i][p] = f->swl[i][p];
       if (f->swl[i][p]) {
         xform label = control_xform(f, &t, 0, &f->switch_label_stretch[i][p],
@@ -2279,12 +2585,12 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
     memset(L, 0, sizeof *L);
     return false;
   }
-  size_t path_vertices = 0;
+  path_vertices = 0;
   if (t.stretched)
-    for (size_t i = 0; i < f->item_count; i++)
-      if (f->items[i].path_anchor_count)
-        path_vertices += f->items[i].path_count;
-  np_face_path_vertex *vertices = NULL;
+    for (i_24 = 0; i_24 < f->item_count; i_24++)
+      if (f->items[i_24].path_anchor_count)
+        path_vertices += f->items[i_24].path_count;
+  vertices = NULL;
   if (path_vertices) {
     vertices = calloc(path_vertices, sizeof *vertices);
     if (!vertices) {
@@ -2293,16 +2599,22 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
     }
     L->stretch_path_memory = vertices;
   }
-  for (size_t i = 0; i < f->item_count; i++) {
-    const face_item *it = &f->items[i];
+  for (i_25 = 0; i_25 < f->item_count; i_25++) {
+    const face_item *it = &f->items[i_25];
     const compact_group *g = &f->groups[f->compact ? it->compact_group : 0];
+    np_face_draw *d;
+    xform item;
+    double dx, dy;
+    bool grouped;
+    bool uniform;
+    double ux, uy;
     if (g->hide)
       continue;
-    np_face_draw *d = &L->draw[L->draw_count++];
-    xform item = t;
+    d = &L->draw[L->draw_count++];
+    item = t;
     item.ox += g->dx * t.sx;
     item.oy += g->dy * t.sy;
-    double dx = 0, dy = 0;
+    dx = 0, dy = 0;
     if (it->when_key && it->key_state) {
       int k = key_index(f, it->key);
       bool anchored = t.stretched && f->key_stretch[k].active;
@@ -2315,7 +2627,7 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
     d->horizontal = it->horizontal;
     d->texture = it->texture;
     if (d->texture.item_phase)
-      d->texture.seed ^= ((uint32_t)i + 1u) * 0x9e3779b1u;
+      d->texture.seed ^= ((uint32_t)i_25 + 1u) * 0x9e3779b1u;
     if (d->texture.adaptive_height || d->texture.fade_height) {
       np_face_box bounds = f->compact ? L->compact_clip : stretched(&t, 0, 0, f->w, f->h);
       if (d->texture.adaptive_height)
@@ -2337,9 +2649,9 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
     d->when = it->when; d->when_position = it->when_position;
     /* Keep the authored transform (and its rounding) at the natural aspect.
      * Only on a non-uniform layout do all members share the stretch anchor. */
-    bool grouped = it->stretch.active && t.stretched;
-    bool uniform = grouped || it->uniform;
-    double ux = grouped ? it->stretch.x : it->ux, uy = grouped ? it->stretch.y : it->uy;
+    grouped = it->stretch.active && t.stretched;
+    uniform = grouped || it->uniform;
+    ux = grouped ? it->stretch.x : it->ux, uy = grouped ? it->stretch.y : it->uy;
     if (grouped && f->compact) {
       ux = it->stretch.compact_x - (it->stretch.destination_x ? g->dx : 0);
       uy = it->stretch.compact_y;
@@ -2350,6 +2662,18 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
     d->anchor_y = d->legend_anchor ? it->uy : 0;
     d->tag = it->tag;
     d->when_key = it->when_key; d->key = it->key; d->key_state = it->key_state;
+    d->angle = it->angle;
+    d->cap_count = it->cap_count;
+    {
+      int j;
+      for (j = 0; j < it->cap_count; j++) {
+        int k = key_index(f, it->cap_key[j]);
+        bool anchored = t.stretched && f->key_stretch[k].active;
+        d->cap_key[j] = it->cap_key[j];
+        d->cap_dx[j] = f->key_travel[k].dx * (anchored ? t.s : t.sx);
+        d->cap_dy[j] = f->key_travel[k].dy * (anchored ? t.s : t.sy);
+      }
+    }
     if (it->kind == NP_FACE_PATH) {   /* its vertices map as the clause says */
       d->path = it->path;
       if (t.stretched && it->path_anchor_count) {
@@ -2394,8 +2718,9 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
 }
 
 bool np_face_colour(const np_face *face, const char *name, uint32_t *out) {
+  int i;
   if (!face || !name || !out) return false;
-  for (int i = 0; i < face->colors; i++)
+  for (i = 0; i < face->colors; i++)
     if (!strcmp(face->color_name[i], name)) { *out = face->color_value[i]; return true; }
   return false;
 }
@@ -2423,6 +2748,7 @@ static void item_extent(const np_face_draw *d, double box[4]) {
 #define GUISE_POINT(px_, py_) do { double x_ = (px_), y_ = (py_); \
     box[0] = fmin(box[0], x_); box[1] = fmin(box[1], y_); box[2] = fmax(box[2], x_); box[3] = fmax(box[3], y_); } while (0)
   switch (d->kind) {
+  int i;
   case NP_FACE_RECT:
   case NP_FACE_ELLIPSE:
   case NP_FACE_LINE:
@@ -2430,7 +2756,7 @@ static void item_extent(const np_face_draw *d, double box[4]) {
     GUISE_POINT(d->x + d->w, d->y + d->h);
     break;
   case NP_FACE_PATH:
-    for (int i = 0; i < d->path_count; i++) {
+    for (i = 0; i < d->path_count; i++) {
       const np_face_path_vertex *v = &d->path[i];
       GUISE_POINT(d->px + v->x * d->psx, d->py + v->y * d->psy);
       if (v->type == NP_FACE_PATH_QUAD || v->type == NP_FACE_PATH_CUBIC)
@@ -2461,6 +2787,8 @@ static void ink_extent(const np_face_draw *d, double e[4]) {
   if (d->kind == NP_FACE_TEXT) {
     e[1] -= 0.5 * d->size;
     e[3] += 0.5 * d->size;
+    if (d->angle)
+      np_face_turn_box(d->x, d->y, d->angle, &e[0], &e[1], &e[2], &e[3]);
   }
 }
 
@@ -2469,15 +2797,20 @@ static void ink_extent(const np_face_draw *d, double e[4]) {
    key's cover); -1 for none. A legend is a text, or a path drawn as one: anchored like a text
    ("uniform"), as the HP-67's arrows and its blue f are. */
 static int legend_under(const np_face_layout *G, const np_face_draw *d) {
+  double e[4];
+  double cx;
+  int best;
+  double nearest;
+  int i;
   if ((d->kind != NP_FACE_TEXT && !(d->kind == NP_FACE_PATH && d->uniform)) || d->tag == NP_FACE_TAG_FRAME ||
       d->when || d->when_key)
     return -1;
-  double e[4];
+  
   item_extent(d, e);
-  double cx = (e[0] + e[2]) / 2;
-  int best = -1;
-  double nearest = DBL_MAX;
-  for (int i = 0; i < G->key_count; i++) {
+  cx = (e[0] + e[2]) / 2;
+  best = -1;
+  nearest = DBL_MAX;
+  for (i = 0; i < G->key_count; i++) {
     np_face_box b = key_area(G, i);
     double below = e[1] - (b.y + b.h);
     double across = cx < b.x ? b.x - cx : cx > b.x + b.w ? cx - (b.x + b.w) : 0;
@@ -2493,14 +2826,15 @@ static int legend_under(const np_face_layout *G, const np_face_draw *d) {
 
 static np_face_box keyboard(const np_face_layout *L) {
   double x0 = DBL_MAX, y0 = DBL_MAX, x1 = -DBL_MAX, y1 = -DBL_MAX;
-  for (int i = 0; i < L->key_count; i++) {
+  int i;
+  for (i = 0; i < L->key_count; i++) {
     np_face_box b = key_area(L, i);
     x0 = fmin(x0, b.x);
     y0 = fmin(y0, b.y);
     x1 = fmax(x1, b.x + b.w);
     y1 = fmax(y1, b.y + b.h);
   }
-  return (np_face_box){(int)x0, (int)y0, (int)(x1 - x0), (int)(y1 - y0)};
+  return face_box((int) x0, (int) y0, (int) (x1 - x0), (int) (y1 - y0));
 }
 
 /* The cover (by layout key index) an item lies in; KEYBOARD_LEGEND for a legend across keys
@@ -2508,11 +2842,13 @@ static np_face_box keyboard(const np_face_layout *L) {
 enum { KEYBOARD_LEGEND = NP_FACE_MAX_KEYS };
 /* On a slide switch: its box, the area it repaints, or a position's printed label. */
 static bool on_switch(const np_face_layout *L, const double e[4]) {
-  for (int k = 0; k < L->switch_count; k++) {
+  int k;
+  for (k = 0; k < L->switch_count; k++) {
     int number = L->switch_number[k];
+    int p;
     if (extent_inside(e, L->switch_box[k], 2) || extent_inside(e, L->switch_area[k], 2))
       return true;
-    for (int p = 0; number >= 0 && number < NP_FACE_MAX_SWITCHES && p < NP_FACE_MAX_POSITIONS; p++)
+    for (p = 0; number >= 0 && number < NP_FACE_MAX_SWITCHES && p < NP_FACE_MAX_POSITIONS; p++)
       if (L->switch_has_label[number][p] && extent_inside(e, L->switch_label[number][p], 2))
         return true;
   }
@@ -2525,8 +2861,9 @@ static int item_key(const np_face_layout *L, np_face_box board, const np_face_dr
      is all inside its key's cover: a legend between two keys has its cap-height centre inside the
      next cover on a small window, whose covers round outwards (the 67's b and d, 4 design units
      over its second row). */
+  int i;
   ink_extent(d, e);
-  for (int i = 0; i < L->key_count; i++)
+  for (i = 0; i < L->key_count; i++)
     if (extent_inside(e, key_area(L, i), d->kind == NP_FACE_TEXT ? 0.5 : 1.5))
       return i;
   item_extent(d, e);
@@ -2545,15 +2882,17 @@ static int item_key(const np_face_layout *L, np_face_box board, const np_face_dr
 static int legend_key(const np_face_layout *L, np_face_box board, size_t k) {
   const np_face_draw *d = &L->draw[k];
   int key = item_key(L, board, d);
+  size_t m;
   if (key >= 0 || !d->legend_anchor)
     return key;
-  for (size_t m = 0; m < L->draw_count; m++) {
+  for (m = 0; m < L->draw_count; m++) {
     const np_face_draw *o = &L->draw[m];
+    int other;
     if (m == k || !o->legend_anchor || o->anchor_x != d->anchor_x || o->anchor_y != d->anchor_y ||
         o->when != d->when || o->when_position != d->when_position || o->when_key != d->when_key ||
         o->key != d->key || o->key_state != d->key_state)
       continue;
-    int other = item_key(L, board, o);
+    other = item_key(L, board, o);
     if (other >= 0 && (key < 0 || other != KEYBOARD_LEGEND))
       key = other;
     if (key >= 0 && key != KEYBOARD_LEGEND)
@@ -2570,7 +2909,7 @@ static bool beside_display(const np_face_layout *L, np_face_box board, const np_
          item_key(L, board, d) < 0;
 }
 
-static int compare_span(const void *a, const void *b) {
+static int NP_FACE_CDECL compare_span(const void *a, const void *b) {
   double x = ((const double *)a)[0], y = ((const double *)b)[0];
   return (x > y) - (x < y);
 }
@@ -2597,6 +2936,13 @@ static np_face_draw fit_item(np_face_draw d, np_face_box from, np_face_box to) {
     d.radius *= s;
   }
   d.width *= s;
+  {
+    int i;
+    for (i = 0; i < d.cap_count; i++) {
+      d.cap_dx[i] *= sx;
+      d.cap_dy[i] *= sy;
+    }
+  }
   return d;
 }
 
@@ -2605,54 +2951,102 @@ static np_face_draw fit_item(np_face_draw d, np_face_box from, np_face_box to) {
 #define LABEL_SIZE 0.34
 #define LABEL_GAP 0.04
 bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
+  double keys_bottom, left, right;
+  double plate, caps;
+  bool nameplate;
+  const char *label;
+  bool under;
+  np_face_box band;
+  np_face_box board = keyboard(L), guest_board = {0};
+  double emblem_top, emblem_bottom;
+  double frame[4] = {DBL_MAX, DBL_MAX, -DBL_MAX, -DBL_MAX};
+  bool column;
+  double script_from, script_to, badge;
+  np_face_layout G = {0};
+  int guest_key[NP_FACE_MAX_KEYS];
+  size_t guests, vertices;
+  int *guest_to;
+  bool *beneath;
+  np_face_draw letter_style = {0};
+  size_t letters;
+  int top_row;
+  double letter_y[NP_FACE_MAX_KEYS];
+  double row_y;
+  size_t label_copy;
+  size_t bytes;
+  size_t most;
+  np_face_draw *draw;
+  int *under_key;
+  np_face_path_vertex *memory;
+  size_t n, used;
+  bool placed;
+  uint32_t ink;
+  int i_33;
+  size_t i_34;
+  int i_35;
+  size_t i_36;
+  size_t i_37;
+  int i_38;
+  size_t k_39;
+  int i_40;
+  size_t k_41;
+  size_t k_42;
+  int i_43;
+  size_t i_44;
+  size_t k_45;
+  int i_46;
   if (!g || !L || L->key_count < 1)
     return false;
   /* Under the keys: from the bottom of the lowest cover to the nameplate (the first frame item
      below the keys), across the keyboard. */
-  double keys_bottom = 0, left = DBL_MAX, right = -DBL_MAX;
-  for (int i = 0; i < L->key_count; i++) {
-    np_face_box b = key_area(L, i);
+  keys_bottom = 0, left = DBL_MAX, right = -DBL_MAX;
+  for (i_33 = 0; i_33 < L->key_count; i_33++) {
+    np_face_box b = key_area(L, i_33);
     keys_bottom = fmax(keys_bottom, b.y + b.h);
     left = fmin(left, b.x);
     right = fmax(right, b.x + b.w);
   }
-  double plate = DBL_MAX, caps = 0;
-  for (size_t i = 0; i < L->draw_count; i++) {
+  plate = DBL_MAX, caps = 0;
+  for (i_34 = 0; i_34 < L->draw_count; i_34++) {
     double e[4];
-    item_extent(&L->draw[i], e);
-    if (L->draw[i].tag == NP_FACE_TAG_FRAME && e[1] >= keys_bottom - 1)
+    item_extent(&L->draw[i_34], e);
+    if (L->draw[i_34].tag == NP_FACE_TAG_FRAME && e[1] >= keys_bottom - 1)
       plate = fmin(plate, e[1]);
   }
-  bool nameplate = plate < DBL_MAX;   /* the Woodstock faces tag theirs; the Spice faces have no room */
+  nameplate = plate < DBL_MAX;   /* the Woodstock faces tag theirs; the Spice faces have no room */
   if (!nameplate)
     plate = keys_bottom;
-  for (int i = 0; i < L->key_count; i++)
-    caps = fmax(caps, L->key[i].y + L->key[i].h);
-  const char *label = g->label && *g->label && g->label_font ? g->label : NULL;
-  bool under = nameplate && plate - keys_bottom >= 0.03 * L->height;
+  for (i_35 = 0; i_35 < L->key_count; i_35++)
+    caps = fmax(caps, L->key[i_35].y + L->key[i_35].h);
+  label = g->label && *g->label && g->label_font ? g->label : NULL;
+  /* Only on an upright face: a landscape one has the name beside the display. */
+  under = nameplate && plate - keys_bottom >= 0.03 * L->height && L->height > L->width;
   /* Below the bottom row's caps (an emblem may reach up beside their legends), on no cover. */
-  np_face_box band = {(int)floor(left), (int)ceil(caps), (int)ceil(right - left), (int)floor(plate - caps)};
-  np_face_box board = keyboard(L), guest_board = {0};
-  double emblem_top = DBL_MAX, emblem_bottom = -DBL_MAX;
+  band.x = (int) floor(left);
+  band.y = (int) ceil(caps);
+  band.w = (int) ceil(right - left);
+  band.h = (int) floor(plate - caps);
+  
+  emblem_top = DBL_MAX, emblem_bottom = -DBL_MAX;
   /* Beside the display, when there is no room under the keys (the landscape Woodstock faces): the
      column between the display frame and the badge, where the 25C and 29C have their Continuous
      Memory script. The untagged items there, in clusters along x: the last is the badge, any
      before it the script. */
-  double frame[4] = {DBL_MAX, DBL_MAX, -DBL_MAX, -DBL_MAX};
-  for (size_t i = 0; i < L->draw_count; i++)
-    if (L->draw[i].tag == NP_FACE_TAG_DISPLAY_FRAME) {
+  
+  for (i_36 = 0; i_36 < L->draw_count; i_36++)
+    if (L->draw[i_36].tag == NP_FACE_TAG_DISPLAY_FRAME) {
       double e[4];
-      item_extent(&L->draw[i], e);
+      item_extent(&L->draw[i_36], e);
       frame[0] = fmin(frame[0], e[0]);
       frame[1] = fmin(frame[1], e[1]);
       frame[2] = fmax(frame[2], e[2]);
       frame[3] = fmax(frame[3], e[3]);
     }
   if (L->display.w > 0 && L->display.h > 0)   /* the glass and its bezel, where no tag says so: */
-    for (size_t i = 0; i < L->draw_count; i++) {   /* what holds the display, about its height */
+    for (i_37 = 0; i_37 < L->draw_count; i_37++) {   /* what holds the display, about its height */
       double e[4];
-      item_extent(&L->draw[i], e);
-      if (L->draw[i].kind == NP_FACE_TEXT || e[0] > L->display.x + 1 || e[1] > L->display.y + 1 ||
+      item_extent(&L->draw[i_37], e);
+      if (L->draw[i_37].kind == NP_FACE_TEXT || e[0] > L->display.x + 1 || e[1] > L->display.y + 1 ||
           e[2] < L->display.x + L->display.w - 1 || e[3] < L->display.y + L->display.h - 1 ||
           e[3] - e[1] > 2 * L->display.h || e[2] - e[0] > 0.9 * L->width)
         continue;
@@ -2661,12 +3055,15 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
       frame[2] = fmax(frame[2], e[2]);
       frame[3] = fmax(frame[3], e[3]);
     }
-  bool column = false;
-  double script_from = DBL_MAX, script_to = -DBL_MAX, badge = L->width;
+  column = false;
+  script_from = DBL_MAX, script_to = -DBL_MAX, badge = L->width;
   if (label && !under && frame[0] <= frame[2]) {
+    size_t spans;
+    double from, to, gap;
+    size_t i;
     double (*span)[2] = L->draw_count ? malloc(L->draw_count * sizeof *span) : NULL;
-    size_t spans = 0;
-    for (size_t i = 0; span && i < L->draw_count; i++) {
+    spans = 0;
+    for (i = 0; span && i < L->draw_count; i++) {
       double e[4];
       item_extent(&L->draw[i], e);
       if (beside_display(L, board, &L->draw[i], frame))
@@ -2674,8 +3071,8 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
     }
     if (spans)
       qsort(span, spans, sizeof *span, compare_span);
-    double from = DBL_MAX, to = -DBL_MAX, gap = 0.012 * L->width;
-    for (size_t i = 0; i <= spans; i++) {
+    from = DBL_MAX, to = -DBL_MAX, gap = 0.012 * L->width;
+    for (i = 0; i <= spans; i++) {
       if (i < spans && from != DBL_MAX && span[i][0] <= to + gap) {
         to = fmax(to, span[i][1]);
         continue;
@@ -2695,26 +3092,29 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
     column = badge - frame[2] >= 0.1 * L->width;
   }
 
-  np_face_layout G = {0};
-  int guest_key[NP_FACE_MAX_KEYS];
-  for (int i = 0; i < L->key_count; i++)
-    guest_key[i] = -1;
+  
+  
+  for (i_38 = 0; i_38 < L->key_count; i_38++)
+    guest_key[i_38] = -1;
   if (g->guest) {
     int w = (int)lround(np_face_design_width(g->guest) * L->s), h = (int)lround(np_face_design_height(g->guest) * L->s);
+    int i_28;
+    int j;
     if (w < NP_FACE_MIN_SIZE || h < NP_FACE_MIN_SIZE) {
       w = np_face_design_width(g->guest);
       h = np_face_design_height(g->guest);
     }
     if (!np_face_resolve(g->guest, w, h, &G))
       return false;
-    for (int i = 0; i < L->key_count; i++)
-      for (int j = 0; j < G.key_count; j++)
-        if (G.key_code[j] == L->key_code[i] + 10 * g->row_shift && G.key[j].w > 0 && G.key[j].h > 0)
-          guest_key[i] = j;
+    for (i_28 = 0; i_28 < L->key_count; i_28++)
+      for (j = 0; j < G.key_count; j++)
+        if (G.key_code[j] == L->key_code[i_28] + 10 * g->row_shift && G.key[j].w > 0 && G.key[j].h > 0)
+          guest_key[i_28] = j;
     guest_board = keyboard(&G);
     if (g->row_shift) {               /* the guest's keyboard is the rows the host's keys take */
       double x0 = DBL_MAX, y0 = DBL_MAX, x1 = -DBL_MAX, y1 = -DBL_MAX;
-      for (int i = 0; i < L->key_count; i++)
+      int i;
+      for (i = 0; i < L->key_count; i++)
         if (guest_key[i] >= 0) {
           np_face_box b = key_area(&G, guest_key[i]);
           x0 = fmin(x0, b.x);
@@ -2723,13 +3123,13 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
           y1 = fmax(y1, b.y + b.h);
         }
       if (x0 < x1)
-        guest_board = (np_face_box){(int)x0, (int)y0, (int)(x1 - x0), (int)(y1 - y0)};
+        guest_board = face_box((int) x0, (int) y0, (int) (x1 - x0), (int) (y1 - y0));
     }
   }
   /* The guest's items, by the host key they go to. */
-  size_t guests = 0, vertices = 0;
-  int *guest_to = G.draw_count ? malloc(G.draw_count * sizeof *guest_to) : NULL;
-  bool *beneath = G.draw_count ? calloc(G.draw_count, sizeof *beneath) : NULL;   /* a legend under its key */
+  guests = 0, vertices = 0;
+  guest_to = G.draw_count ? malloc(G.draw_count * sizeof * guest_to) : NULL;
+  beneath = G.draw_count ? calloc(G.draw_count, sizeof * beneath) : NULL;   /* a legend under its key */
   if (G.draw_count && (!guest_to || !beneath)) {
     free(guest_to);
     free(beneath);
@@ -2738,41 +3138,43 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
   }
   /* With a row shift, the style of the letters above the host's top row: a legend under the
      guest's first top-row key (the 67's "a"). */
-  np_face_draw letter_style = {0};
-  for (size_t k = 0; k < G.draw_count; k++) {
-    int j = legend_key(&G, guest_board, k);
+  
+  for (k_39 = 0; k_39 < G.draw_count; k_39++) {
+    int j = legend_key(&G, guest_board, k_39);
+    int i;
     if (g->row_shift && (j < 0 || j == KEYBOARD_LEGEND)) {
       /* Under a key: with it (gone with the guest's top row); else not shown. */
-      j = legend_under(&G, &G.draw[k]);
-      beneath[k] = j >= 0;
-      if (j >= 0 && G.key_code[j] == 11 && !letter_style.text && G.draw[k].kind == NP_FACE_TEXT &&
-          G.draw[k].bold == NP_FACE_REGULAR)
-        letter_style = G.draw[k];
+      j = legend_under(&G, &G.draw[k_39]);
+      beneath[k_39] = j >= 0;
+      if (j >= 0 && G.key_code[j] == 11 && !letter_style.text && G.draw[k_39].kind == NP_FACE_TEXT &&
+          G.draw[k_39].bold == NP_FACE_REGULAR)
+        letter_style = G.draw[k_39];
     }
-    guest_to[k] = j == KEYBOARD_LEGEND ? KEYBOARD_LEGEND : -1;
+    guest_to[k_39] = j == KEYBOARD_LEGEND ? KEYBOARD_LEGEND : -1;
     if (j == KEYBOARD_LEGEND) {
       guests++;
-      vertices += G.draw[k].kind == NP_FACE_PATH ? (size_t)G.draw[k].path_count : 0;
+      vertices += G.draw[k_39].kind == NP_FACE_PATH ? (size_t)G.draw[k_39].path_count : 0;
     }
-    for (int i = 0; j >= 0 && j < KEYBOARD_LEGEND && i < L->key_count; i++)
+    for (i = 0; j >= 0 && j < KEYBOARD_LEGEND && i < L->key_count; i++)
       if (guest_key[i] == j) {
-        guest_to[k] = i;
+        guest_to[k_39] = i;
         guests++;
-        vertices += G.draw[k].kind == NP_FACE_PATH ? (size_t)G.draw[k].path_count : 0;
+        vertices += G.draw[k_39].kind == NP_FACE_PATH ? (size_t)G.draw[k_39].path_count : 0;
       }
   }
   /* The letters above the host's top row (row_shift): where the row's own legends above the keys
      were (their cap-height centre), else midway between each key's cover top and the key. */
-  size_t letters = g->guest && g->row_shift && g->top_letters && letter_style.text ? strlen(g->top_letters) : 0;
-  int top_row = INT_MAX;
-  double letter_y[NP_FACE_MAX_KEYS];
-  for (int i = 0; i < L->key_count; i++) {
-    top_row = L->key_code[i] / 10 < top_row ? L->key_code[i] / 10 : top_row;
-    np_face_box c = key_area(L, i);
-    letter_y[i] = (c.y + L->key[i].y) / 2.0;
+  letters = g->guest && g->row_shift && g->top_letters && letter_style.text ? strlen(g->top_letters) : 0;
+  top_row = INT_MAX;
+  
+  for (i_40 = 0; i_40 < L->key_count; i_40++) {
+    np_face_box c;
+    top_row = L->key_code[i_40] / 10 < top_row ? L->key_code[i_40] / 10 : top_row;
+    c = key_area(L, i_40);
+    letter_y[i_40] = (c.y + L->key[i_40].y) / 2.0;
   }
-  for (size_t k = L->draw_count; letters && k-- > 0;) {   /* the first such legend wins */
-    const np_face_draw *d = &L->draw[k];
+  for (k_41 = L->draw_count; letters && k_41-- > 0;) {   /* the first such legend wins */
+    const np_face_draw *d = &L->draw[k_41];
     int i = d->kind == NP_FACE_TEXT ? item_key(L, board, d) : -1;
     double e[4];
     item_extent(d, e);
@@ -2780,25 +3182,25 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
       letter_y[i] = d->y;
   }
   /* One line across the row: where the row's own legends are (the 25C has none over f and g). */
-  double row_y = DBL_MAX;
-  for (size_t k = 0; letters && k < L->draw_count; k++) {
-    const np_face_draw *d = &L->draw[k];
+  row_y = DBL_MAX;
+  for (k_42 = 0; letters && k_42 < L->draw_count; k_42++) {
+    const np_face_draw *d = &L->draw[k_42];
     int i = d->kind == NP_FACE_TEXT ? item_key(L, board, d) : -1;
     double e[4];
     item_extent(d, e);
     if (i >= 0 && i < KEYBOARD_LEGEND && L->key_code[i] / 10 == top_row && e[3] <= L->key[i].y + 1)
       row_y = fmin(row_y, d->y);
   }
-  for (int i = 0; row_y < DBL_MAX && i < L->key_count; i++)
-    if (L->key_code[i] / 10 == top_row)
-      letter_y[i] = row_y;
+  for (i_43 = 0; row_y < DBL_MAX && i_43 < L->key_count; i_43++)
+    if (L->key_code[i_43] / 10 == top_row)
+      letter_y[i_43] = row_y;
   /* Two label lines beside the display, and the letters: the vertex memory carries their text. */
-  size_t label_copy = label && column ? strlen(label) + 1 : 0;
-  size_t bytes = vertices * sizeof(np_face_path_vertex) + label_copy + 2 * letters;
-  size_t most = L->draw_count + guests + 2 + letters;
-  np_face_draw *draw = malloc(most * sizeof *draw);
-  int *under_key = malloc(most * sizeof *under_key);   /* the host key a drawn legend is under, else -1 */
-  np_face_path_vertex *memory = bytes ? malloc(bytes) : NULL;
+  label_copy = label && column ? strlen(label) + 1 : 0;
+  bytes = vertices * sizeof (np_face_path_vertex) + label_copy + 2 * letters;
+  most = L->draw_count + guests + 2 + letters;
+  draw = malloc(most * sizeof * draw);
+  under_key = malloc(most * sizeof * under_key);   /* the host key a drawn legend is under, else -1 */
+  memory = bytes ? malloc(bytes) : NULL;
   if (!draw || !under_key || (bytes && !memory)) {
     free(draw);
     free(under_key);
@@ -2808,18 +3210,19 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
     np_face_layout_free(&G);
     return false;
   }
-  size_t n = 0, used = 0;
-  bool placed = false;
-  uint32_t ink = 0;
-  for (size_t i = 0; i <= L->draw_count; i++) {
-    bool end = i == L->draw_count;
-    const np_face_draw *d = end ? NULL : &L->draw[i];
-    int key = end ? -1 : legend_key(L, board, i);
+  n = 0, used = 0;
+  placed = false;
+  ink = 0;
+  for (i_44 = 0; i_44 <= L->draw_count; i_44++) {
+    bool end = i_44 == L->draw_count;
+    const np_face_draw *d = end ? NULL : &L->draw[i_44];
+    int key = end ? -1 : legend_key(L, board, i_44);
     bool replaced = key == KEYBOARD_LEGEND ? g->guest != NULL : key >= 0 && guest_key[key] >= 0;
     double e[4] = {0};
+    bool emblem;
     if (d)
       item_extent(d, e);
-    bool emblem = d && label && under && d->tag != NP_FACE_TAG_FRAME && key < 0 && extent_inside(e, band, 1);
+    emblem = d && label && under && d->tag != NP_FACE_TAG_FRAME && key < 0 && extent_inside(e, band, 1);
     if (d && label && column && script_from <= script_to && e[0] >= script_from - 1 && e[2] <= script_to + 1 &&
         beside_display(L, board, d, frame))
       emblem = true;   /* the Continuous Memory script beside the display */
@@ -2830,17 +3233,24 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
       emblem_bottom = fmax(emblem_bottom, e[3]);
     }
     if ((replaced || end) && !placed) { /* the guest's key artwork, where the host's began */
+      char *letter;
+      size_t k;
+      int i_44;
       placed = true;
-      for (size_t k = 0; k < G.draw_count; k++) {
+      for (k = 0; k < G.draw_count; k++) {
+        np_face_draw t;
         if (guest_to[k] < 0 || beneath[k])   /* a legend under its key: over the host's items, below */
           continue;
-        np_face_draw t = guest_to[k] == KEYBOARD_LEGEND ? fit_item(G.draw[k], guest_board, board)
-                                                        : fit_item(G.draw[k], G.key[guest_key[guest_to[k]]], L->key[guest_to[k]]);
+        t = guest_to[k] == KEYBOARD_LEGEND ? fit_item(G.draw[k], guest_board, board) : fit_item(G.draw[k], G.key[guest_key[guest_to[k]]], L->key[guest_to[k]]);
         /* A key's pressed and resting art ("when key CODE 1|0", the pivot press) and its legends
            answer to the host's key: the HP-67E's are the 67's key one row down, another code. */
         if (guest_to[k] != KEYBOARD_LEGEND && (t.when_key || t.tag == NP_FACE_TAG_KEY_LEGEND ||
                                                t.tag == NP_FACE_TAG_KEY_FRONT))
           t.key = L->key_code[guest_to[k]];
+        if (guest_to[k] != KEYBOARD_LEGEND && t.cap_count) {   /* its cap's: the host key moves it */
+          t.cap_count = 1;
+          t.cap_key[0] = L->key_code[guest_to[k]];
+        }
         if (t.kind == NP_FACE_TEXT && !t.font)
           t.font = np_face_font_data(g->guest, t.bold, NULL);
         if (t.kind == NP_FACE_PATH) {
@@ -2851,20 +3261,22 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
         under_key[n] = -1;
         draw[n++] = t;
       }
-      char *letter = (char *)(memory + vertices) + label_copy;
-      for (int i = 0; letters && i < L->key_count; i++) {
-        int col = L->key_code[i] % 10;
-        if (L->key_code[i] / 10 != top_row || col < 1 || (size_t)col > letters || guest_key[i] < 0)
+      letter = (char *) (memory + vertices) + label_copy;
+      for (i_44 = 0; letters && i_44 < L->key_count; i_44++) {
+        int col = L->key_code[i_44] % 10;
+        np_face_box from, to;
+        np_face_draw t;
+        if (L->key_code[i_44] / 10 != top_row || col < 1 || (size_t)col > letters || guest_key[i_44] < 0)
           continue;
-        np_face_box from = G.key[guest_key[i]], to = L->key[i];
-        np_face_draw t = letter_style;
+        from = G.key[guest_key[i_44]], to = L->key[i_44];
+        t = letter_style;
         letter[0] = g->top_letters[col - 1];
         letter[1] = 0;
         t.text = letter;
         letter += 2;
         t.align = NP_FACE_ALIGN_CENTER;
         t.x = to.x + to.w / 2.0;
-        t.y = letter_y[i];
+        t.y = letter_y[i_44];
         t.size *= fmin((double)to.w / from.w, (double)to.h / from.h);
         if (!t.font)
           t.font = np_face_font_data(g->guest, NP_FACE_REGULAR, NULL);
@@ -2877,9 +3289,9 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
       draw[n++] = *d;
     }
   }
-  for (size_t k = 0; k < G.draw_count; k++)
-    if (guest_to[k] >= 0 && guest_to[k] < KEYBOARD_LEGEND && beneath[k]) {
-      np_face_draw t = fit_item(G.draw[k], G.key[guest_key[guest_to[k]]], L->key[guest_to[k]]);
+  for (k_45 = 0; k_45 < G.draw_count; k_45++)
+    if (guest_to[k_45] >= 0 && guest_to[k_45] < KEYBOARD_LEGEND && beneath[k_45]) {
+      np_face_draw t = fit_item(G.draw[k_45], G.key[guest_key[guest_to[k_45]]], L->key[guest_to[k_45]]);
       if (t.kind == NP_FACE_TEXT && !t.font)
         t.font = np_face_font_data(g->guest, t.bold, NULL);
       if (t.kind == NP_FACE_PATH) {   /* the guest's layout is freed below */
@@ -2887,7 +3299,7 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
         t.path = memory + used;
         used += (size_t)t.path_count;
       }
-      under_key[n] = guest_to[k];
+      under_key[n] = guest_to[k_45];
       draw[n++] = t;
     }
   free(guest_to);
@@ -2897,20 +3309,31 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
      and what is under them (the next keys, the nameplate's frame), a key row's together, centred
      there when they would reach it, and smaller only when they cannot fit (the landscape
      Woodstock faces). */
-  for (int i = 0; g->row_shift && i < L->key_count; i++) {
-    int row = L->key_code[i] / 10;
+  for (i_46 = 0; g->row_shift && i_46 < L->key_count; i_46++) {
+    int row = L->key_code[i_46] / 10;
     bool first = true;
-    for (int j = 0; j < i; j++)
-      first = first && L->key_code[j] / 10 != row;
+    double top, bottom, key_bottom, floor_y;
+    double margin;
+    double room;
+    double f;
+    double centre, middle;
+    int j_29;
+    int r;
+    size_t k_30;
+    for (j_29 = 0; j_29 < i_46; j_29++)
+      first = first && L->key_code[j_29] / 10 != row;
     if (!first)
       continue;
-    double top = DBL_MAX, bottom = -DBL_MAX, key_bottom = -DBL_MAX, floor_y = DBL_MAX;
-    for (int r = i; r < L->key_count; r++) {
+    top = DBL_MAX, bottom = -DBL_MAX, key_bottom = -DBL_MAX, floor_y = DBL_MAX;
+    for (r = i_46; r < L->key_count; r++) {
+      double kb, x0, x1;
+      size_t k;
+      int j;
       if (L->key_code[r] / 10 != row)
         continue;
-      double kb = L->key[r].y + L->key[r].h, x0 = L->key[r].x, x1 = L->key[r].x + L->key[r].w;
+      kb = L->key[r].y + L->key[r].h, x0 = L->key[r].x, x1 = L->key[r].x + L->key[r].w;
       key_bottom = fmax(key_bottom, kb);
-      for (size_t k = 0; k < n; k++) {
+      for (k = 0; k < n; k++) {
         double e[4];
         item_extent(&draw[k], e);
         if (under_key[k] == r) {
@@ -2922,25 +3345,26 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
         if (draw[k].tag == NP_FACE_TAG_FRAME && e[1] >= kb - 1 && e[0] < x1 && e[2] > x0)
           floor_y = fmin(floor_y, e[1]);
       }
-      for (int j = 0; j < L->key_count; j++)
+      for (j = 0; j < L->key_count; j++)
         if (L->key[j].y >= kb && L->key[j].x < x1 && L->key[j].x + L->key[j].w > x0)
           floor_y = fmin(floor_y, L->key[j].y);
     }
     if (top > bottom || floor_y == DBL_MAX)
       continue;
-    double margin = 0.12 * (floor_y - key_bottom);
+    margin = 0.12 * (floor_y - key_bottom);
     if (bottom <= floor_y - margin)
       continue;
-    double room = floor_y - margin - (key_bottom + margin);
-    double f = room < bottom - top ? fmax(room, 1) / (bottom - top) : 1;
-    double centre = (key_bottom + floor_y) / 2, middle = (top + bottom) / 2;
-    for (size_t k = 0; k < n; k++)
-      if (under_key[k] >= 0 && L->key_code[under_key[k]] / 10 == row) {
-        np_face_draw *d = &draw[k];
+    room = floor_y - margin - (key_bottom + margin);
+    f = room < bottom - top ? fmax(room, 1) / (bottom - top) : 1;
+    centre = (key_bottom + floor_y) / 2, middle = (top + bottom) / 2;
+    for (k_30 = 0; k_30 < n; k_30++)
+      if (under_key[k_30] >= 0 && L->key_code[under_key[k_30]] / 10 == row) {
+        np_face_draw *d = &draw[k_30];
         if (d->kind == NP_FACE_PATH) {   /* about its box's centre, as a text about its anchor */
           double e[4];
+          double cx, cy, to;
           item_extent(d, e);
-          double cx = (e[0] + e[2]) / 2, cy = (e[1] + e[3]) / 2, to = centre + (cy - middle) * f;
+          cx = (e[0] + e[2]) / 2, cy = (e[1] + e[3]) / 2, to = centre + (cy - middle) * f;
           d->px = cx + (d->px - cx) * f;
           d->py = to + (d->py - cy) * f;
           d->psx *= f;
@@ -2953,32 +3377,41 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
   }
   free(under_key);
   if (label) {
-    np_face_draw t = {.kind = NP_FACE_TEXT, .align = NP_FACE_ALIGN_CENTER, .text = label, .font = g->label_font,
-                      .fill = ink ? ink : 0xffd5d0c8u};
-    size_t length = strlen(label);
+    np_face_draw t;
+    size_t length;
+    memset(&t, 0, sizeof t);
+    t.kind = NP_FACE_TEXT;
+    t.align = NP_FACE_ALIGN_CENTER;
+    t.text = label;
+    t.font = g->label_font;
+    t.fill = ink ? ink : 0xffd5d0c8u;
+    length = strlen(label);
     if (under) {
       /* Where the emblem was, or midway between the covers and the nameplate. */
       double top = emblem_top < emblem_bottom ? emblem_top : keys_bottom;
       double bottom = emblem_top < emblem_bottom ? emblem_bottom : plate;
       /* Clear of the legends under the bottom row's caps (the HP-67's): below their ink. */
       double legends = -DBL_MAX;
-      for (size_t k = 0; k < n; k++) {
+      double room;
+      size_t k_31;
+      for (k_31 = 0; k_31 < n; k_31++) {
         double e[4];
-        item_extent(&draw[k], e);
-        if ((draw[k].kind == NP_FACE_TEXT || (draw[k].kind == NP_FACE_PATH && draw[k].uniform)) &&
-            draw[k].tag != NP_FACE_TAG_FRAME && e[1] >= caps - 1 &&
+        item_extent(&draw[k_31], e);
+        if ((draw[k_31].kind == NP_FACE_TEXT || (draw[k_31].kind == NP_FACE_PATH && draw[k_31].uniform)) &&
+            draw[k_31].tag != NP_FACE_TAG_FRAME && e[1] >= caps - 1 &&
             e[3] < plate && e[0] < right && e[2] > left) {
           double ink[4];
-          ink_extent(&draw[k], ink);
+          ink_extent(&draw[k_31], ink);
           legends = fmax(legends, ink[3]);
         }
       }
-      double room = plate - keys_bottom;
+      room = plate - keys_bottom;
       if (legends > -DBL_MAX) {
         /* Down to the case under them: the first piece across the keyboard that reaches past the
            nameplate's top (the 25C's and 29C's dark strip), else the nameplate. */
         double floor_y = plate;
-        for (size_t k = 0; k < n; k++) {
+        size_t k;
+        for (k = 0; k < n; k++) {
           double e[4];
           item_extent(&draw[k], e);
           if (draw[k].kind != NP_FACE_TEXT && e[1] > legends && e[1] < floor_y && e[3] > plate &&
@@ -2995,14 +3428,18 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
     } else if (column) {
       /* Beside the display, on two lines as the script ("Panamatik" over the model's name). */
       char *copy = (char *)(memory + vertices);
+      char *second;
+      double cx, cy, w, h;
       strcpy(copy, label);
-      char *second = strchr(copy, ' ');
-      double cx = (frame[2] + badge) / 2, cy = (frame[1] + frame[3]) / 2, w = badge - frame[2], h = frame[3] - frame[1];
+      second = strchr(copy, ' ');
+      cx = (frame[2] + badge) / 2, cy = (frame[1] + frame[3]) / 2, w = badge - frame[2], h = frame[3] - frame[1];
       if (second) {
+        size_t longest;
+        np_face_draw first;
         *second++ = 0;
-        size_t longest = strlen(copy) > strlen(second) ? strlen(copy) : strlen(second);
+        longest = strlen(copy) > strlen(second) ? strlen(copy) : strlen(second);
         t.size = fmin(h * 0.2, w * 0.85 / (0.62 * longest));
-        np_face_draw first = t;
+        first = t;
         first.text = copy;
         first.x = cx;
         first.y = cy - 0.62 * t.size;
@@ -3018,14 +3455,17 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
     } else if (L->switch_count >= 1) {
       /* Above the top key row, under the slide switches (the Spice faces), in their labels' ink. */
       double top = 0, bottom = board.y;
-      for (int k = 0; k < L->switch_count; k++) {
+      int k;
+      for (k = 0; k < L->switch_count; k++) {
         int number = L->switch_number[k];
+        int p;
         top = fmax(top, L->switch_box[k].y + L->switch_box[k].h);
-        for (int p = 0; number >= 0 && number < NP_FACE_MAX_SWITCHES && p < NP_FACE_MAX_POSITIONS; p++)
+        for (p = 0; number >= 0 && number < NP_FACE_MAX_SWITCHES && p < NP_FACE_MAX_POSITIONS; p++)
           if (L->switch_has_label[number][p]) {
             np_face_box b = L->switch_label[number][p];
+            size_t k2;
             top = fmax(top, b.y + b.h);
-            for (size_t k2 = 0; !ink && k2 < n; k2++)
+            for (k2 = 0; !ink && k2 < n; k2++)
               if (draw[k2].kind == NP_FACE_TEXT && draw[k2].x >= b.x && draw[k2].x <= b.x + b.w &&
                   draw[k2].y >= b.y && draw[k2].y <= b.y + b.h && (draw[k2].fill >> 24) == 0xff)
                 ink = draw[k2].fill;
@@ -3039,13 +3479,18 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
         /* No room there either (a landscape Spice face, its switches beside the keys): above the
            switches' fascia, under the display, across the switches. */
         double from = DBL_MAX, to = -DBL_MAX, fascia = DBL_MAX;
-        for (int k2 = 0; k2 < L->switch_count; k2++) {
+        bool clear;
+        int k2;
+        size_t k2_32;
+        for (k2 = 0; k2 < L->switch_count; k2++) {
           np_face_box b = L->switch_box[k2];
+          int number;
+          int p;
           from = fmin(from, b.x);
           to = fmax(to, b.x + b.w);
           fascia = fmin(fascia, b.y);
-          int number = L->switch_number[k2];
-          for (int p = 0; number >= 0 && number < NP_FACE_MAX_SWITCHES && p < NP_FACE_MAX_POSITIONS; p++)
+          number = L->switch_number[k2];
+          for (p = 0; number >= 0 && number < NP_FACE_MAX_SWITCHES && p < NP_FACE_MAX_POSITIONS; p++)
             if (L->switch_has_label[number][p]) {
               np_face_box c = L->switch_label[number][p];
               from = fmin(from, c.x);
@@ -3053,14 +3498,14 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
               fascia = fmin(fascia, c.y);
             }
         }
-        for (size_t k2 = 0; k2 < n; k2++) {   /* a strip the switches sit in */
+        for (k2_32 = 0; k2_32 < n; k2_32++) {   /* a strip the switches sit in */
           double e[4];
-          item_extent(&draw[k2], e);
-          if (draw[k2].kind != NP_FACE_TEXT && e[1] < fascia && e[1] >= frame[3] && e[0] <= from && e[2] >= to)
+          item_extent(&draw[k2_32], e);
+          if (draw[k2_32].kind != NP_FACE_TEXT && e[1] < fascia && e[1] >= frame[3] && e[0] <= from && e[2] >= to)
             fascia = e[1];
         }
-        bool clear = fascia - frame[3] >= 0.03 * L->height;
-        for (int k2 = 0; clear && k2 < L->key_count; k2++) {
+        clear = fascia - frame[3] >= 0.03 * L->height;
+        for (k2 = 0; clear && k2 < L->key_count; k2++) {
           np_face_box b = key_area(L, k2);
           clear = b.x >= to || b.x + b.w <= from || b.y >= fascia || b.y + b.h <= frame[3];
         }
@@ -4366,11 +4811,14 @@ void np_set_orientation_lock(np_app *a, char lock) {
   if (a) a->orientation_lock = lock == 'L' || lock == 'P' ? lock : 0;
 }
 char np_orientation_lock(const np_app *a) { return a ? a->orientation_lock : 0; }
-bool np_show_locked_face(np_app *a) {
-  if (!a || !a->orientation_lock || !np_has_two_orientations(a))
+bool np_show_orientation(np_app *a, char orientation) {
+  if ((orientation != 'L' && orientation != 'P') || !np_has_two_orientations(a))
     return false;
-  const np_face *f = landscape(a->face) == (a->orientation_lock == 'L') ? a->face : a->face_alt;
+  const np_face *f = landscape(a->face) == (orientation == 'L') ? a->face : a->face_alt;
   return np_set_render_size(a, np_face_design_width(f), np_face_design_height(f)); /* compact or whole */
+}
+bool np_show_locked_face(np_app *a) {
+  return a && a->orientation_lock && np_show_orientation(a, a->orientation_lock);
 }
 char np_standard_orientation(const np_app *a) {
   return a && a->face_standard ? (landscape(a->face_standard) ? 'L' : 'P') : 0;
@@ -4393,7 +4841,15 @@ bool np_set_render_size_fitted(np_app *a, int width, int height) {
   const np_face *face = face_for(a, width, height);
   double w = np_face_design_width(face), h = np_face_design_height(face);   /* compact or whole */
   double scale = fmin(width / w, height / h);
-  return np_set_render_size(a, (int)lround(w * scale), (int)lround(h * scale));
+  int fw = (int)lround(w * scale), fh = (int)lround(h * scale);
+  /* A window sized to these proportions is whole pixels, so the fitted face can
+     come out a few pixels short of it: fill the window, or the gap is a black
+     line along the bottom or the right side. */
+  if (width - fw <= 3 && height - fh <= 3) {
+    fw = width;
+    fh = height;
+  }
+  return np_set_render_size(a, fw, fh);
 }
 
 /* a phone lays the face out again at every rotation, and painting the

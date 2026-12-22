@@ -28,7 +28,7 @@
 #include "SCALE.H"
 #include "scalewin.h"
 #include "FACE.H"
-#include FACE_RASTER_HEADER
+#include "face/face_raster.h"
 #include "FACEWIN.H"
 #include <limits.h>
 #include <stdio.h>
@@ -95,8 +95,9 @@ static BOOL NarrowExact(LPCWSTR szText, char *szNarrow, INT nSize)
 	// The UTF-8 code page has every character and does not take the flag
 	BOOL bUtf8 = GetACP() == CP_UTF8;
 
-	if (WideCharToMultiByte(CP_ACP,bUtf8 ? 0 : WC_NO_BEST_FIT_CHARS,szText,-1,szNarrow,nSize,
-							NULL,bUtf8 ? NULL : &bLossy) == 0)
+	// Windows 95 and NT 4 refuse the flag they do not know
+	if (WideCharToMultiByte(CP_ACP,bUtf8 ? 0 : WC_NO_BEST_FIT_CHARS,szText,-1,szNarrow,nSize,NULL,bUtf8 ? NULL : &bLossy) == 0
+		&& WideCharToMultiByte(CP_ACP,0,szText,-1,szNarrow,nSize,NULL,bUtf8 ? NULL : &bLossy) == 0)
 		return FALSE;
 	return !bLossy;
 }
@@ -277,7 +278,12 @@ VOID FaceFree(VOID)
 }
 
 // A line for the KML log from a printf format and plain characters
-static VOID FaceFormat(char *szText, INT nSize, const char *szFormat, ...)
+#ifdef _MSC_VER
+static VOID __cdecl FaceFormat(
+#else
+static VOID FaceFormat(
+#endif
+	char *szText, INT nSize, const char *szFormat, ...)
 {
 	va_list arglist;
 

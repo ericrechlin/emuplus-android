@@ -486,6 +486,16 @@ BOOL MapRom(LPCTSTR szFilename)
 	if ((dwSize & 0xF0F0F0F0) != 0)			// packed ROM image ->
 		dwRomSize *= 2;						// unpacked ROM image has double size
 
+	// The memory mapping mirrors the ROM with its size as mask. A size that
+	// is no power of two, or below one page, is no ROM image: a file that
+	// was cut short would be read behind its end.
+	if (dwRomSize < ADDR_SIZE || (dwRomSize & (dwRomSize - 1)) != 0)
+	{
+		CloseHandle(hRomFile);
+		dwRomSize = 0;
+		return FALSE;
+	}
+
 	pbyRom = (LPBYTE) malloc(dwRomSize);
 	if (pbyRom == NULL)
 	{
@@ -497,8 +507,15 @@ BOOL MapRom(LPCTSTR szFilename)
 	*(DWORD *) pbyRom = dwSize;				// save first 4 bytes
 
 	// load rest of file content
-	ReadFile(hRomFile,&pbyRom[sizeof(dwSize)],dwFileSize - sizeof(dwSize),&dwRead,NULL);
-	_ASSERT(dwFileSize - sizeof(dwSize) == dwRead);
+	if (   !ReadFile(hRomFile,&pbyRom[sizeof(dwSize)],dwFileSize - sizeof(dwSize),&dwRead,NULL)
+		|| dwRead != dwFileSize - sizeof(dwSize))
+	{
+		free(pbyRom);						// the image is not complete
+		pbyRom = NULL;
+		CloseHandle(hRomFile);
+		dwRomSize = 0;
+		return FALSE;
+	}
 	CloseHandle(hRomFile);
 
 	if (dwRomSize != dwFileSize)			// packed ROM image
@@ -716,7 +733,8 @@ WORD WriteStack(UINT nStkLevel,LPBYTE lpBuf,DWORD dwSize)	// separated from Load
 	DWORD dwAddress, i;
 
 	// check for HP28C binary header
-	bBinary = (memcmp(&lpBuf[dwSize],BINARYHEADER28C,8) == 0);
+	// a shorter file has no header
+	bBinary = (dwSize >= 8 && memcmp(&lpBuf[dwSize],BINARYHEADER28C,8) == 0);
 
 	for (dwAddress = 0, i = 0; i < dwSize; i++)
 	{
@@ -764,7 +782,8 @@ BOOL LoadObject(LPCTSTR szFilename)			// separated stack writing part
 					   NULL);
 	if (hFile == INVALID_HANDLE_VALUE) return FALSE;
 	dwFileSizeLow = GetFileSize(hFile, &dwFileSizeHigh);
-	if (dwFileSizeHigh != 0)
+	// no object is larger than the address space of 1 MB nibbles
+	if (dwFileSizeHigh != 0 || dwFileSizeLow > 0x100000)
 	{ // file is too large.
 		CloseHandle(hFile);
 		return FALSE;
@@ -775,7 +794,13 @@ BOOL LoadObject(LPCTSTR szFilename)			// separated stack writing part
 		CloseHandle(hFile);
 		return FALSE;
 	}
-	ReadFile(hFile, lpBuf+dwFileSizeLow, dwFileSizeLow, &dwFileSizeHigh, NULL);
+	if (   !ReadFile(hFile, lpBuf+dwFileSizeLow, dwFileSizeLow, &dwFileSizeHigh, NULL)
+		|| dwFileSizeHigh != dwFileSizeLow)	// not read, nothing to load
+	{
+		free(lpBuf);
+		CloseHandle(hFile);
+		return FALSE;
+	}
 	CloseHandle(hFile);
 
 	wError = WriteStack(1,lpBuf,dwFileSizeLow);
@@ -800,6 +825,7 @@ BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
 	DWORD  lBytesWritten;
 	DWORD  dwAddress;
 	INT    nLength;
+	BOOL   bOk;
 
 	_ASSERT(cCurrentRomType == 'P');
 
@@ -821,19 +847,20 @@ BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
 		return FALSE;
 	}
 
-	WriteFile(hFile, BINARYHEADER28C, 8, &lBytesWritten, NULL);
+	bOk = WriteFile(hFile, BINARYHEADER28C, 8, &lBytesWritten, NULL) && lBytesWritten == 8;
 
 	nLength = RPL_SkipOb(dwAddress) - dwAddress;
 
-	for (; nLength > 0; nLength -= 2)
+	for (; bOk && nLength > 0; nLength -= 2)
 	{
 		BYTE byByte = Read2(dwAddress);
 		if (nLength == 1) byByte &= 0xF;
-		WriteFile(hFile, &byByte, sizeof(byByte), &lBytesWritten, NULL);
+		bOk = WriteFile(hFile, &byByte, sizeof(byByte), &lBytesWritten, NULL) && lBytesWritten == sizeof(byByte);
 		dwAddress += 2;
 	}
 	CloseHandle(hFile);
-	return TRUE;
+	if (!bOk) AbortMessage(_T("Could not write into file !"));
+	return bOk;
 }
 
 
@@ -1222,7 +1249,10 @@ static HBITMAP DecodeGif(LPBMPFILE pBmp,DWORD *pdwTransparentColor,BOOL bPalette
 					|| ReadGifByte(pBmp,&nInfo))
 					goto quit;
 
-				if (   nTop + nHeight > labs(bmi.bmiHeader.biHeight)
+				// an image without a width or a height never completes a row or
+				// the image, and its dots would be written behind the bitmap
+				if (   nWidth == 0 || nHeight == 0
+					|| nTop + nHeight > labs(bmi.bmiHeader.biHeight)
 					|| nLeft + nWidth > bmi.bmiHeader.biWidth)
 					goto quit;
 
@@ -1268,6 +1298,9 @@ static HBITMAP DecodeGif(LPBMPFILE pBmp,DWORD *pdwTransparentColor,BOOL bPalette
 				if (   ReadGifByte(pBmp,&nCodesize)
 					|| ReadGifByte(pBmp,&nBytecount))
 					goto quit;
+
+				// the LZW tables hold 4096 codes of at most 12 bits
+				if (nCodesize > 11) goto quit;
 
 				nMaxcode = (1 << nCodesize);
 
@@ -1895,7 +1928,8 @@ HRGN CreateRgnFromBitmap(HBITMAP hBmp,COLORREF color,DWORD dwTol)
 				bIsMask = (*(LPWORD)pbyColor != (WORD) color);
 				break;
 			case 24:
-				bIsMask = fnColorCmp((*(LPDWORD)pbyColor & 0x00ffffff),color,dwTol);
+				// three bytes: a fourth is behind the buffer at the last dot
+				bIsMask = fnColorCmp(pbyColor[0] | (pbyColor[1] << 8) | ((DWORD) pbyColor[2] << 16),color,dwTol);
 				break;
 			default: // 32 bpp, checked above
 				bIsMask = fnColorCmp(*(LPDWORD)pbyColor,color,dwTol);

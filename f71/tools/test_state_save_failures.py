@@ -2,8 +2,8 @@
 """Fault-inject every write/allocation in actual SaveDocumentToHandle/SaveBreakpointList/SaveScreenState.
 
 Only platform state and I/O are stubbed. The production function bodies are
-extracted unmodified from vendor/emu71plus/FILES.C (as patched for Android, in
-cores/emu71plus/patches/FILES.C.patch) and shared/cpp/android-debugger.c, and
+extracted unmodified from vendor/emu71plus/FILES.C (the core's checked writes, plus
+our SaveDocumentToHandle in cores/emu71plus/patches/FILES.C.patch) and shared/cpp/android-debugger.c, and
 compiled with __ANDROID__ under ASAN/UBSAN. A negative control takes out the
 checked writes and must make the same assertions fail.
 """
@@ -16,9 +16,10 @@ jni=(root/'app/src/main/cpp/emu-jni.c').read_text()
 snapshot=jni[jni.index('JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateToFd'):
              jni.index('JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_canSaveStateAs')]
 debug=(root/'../shared/cpp/android-debugger.c').read_text()
-checked=files[files.index('static BOOL bWriteFailed'):files.index('#define SetEndOfFile SetEndOfFileChecked')+len('#define SetEndOfFile SetEndOfFileChecked\n')]
-body=files[files.index('#ifdef EMUPLUS_PORT_ANDROID\n// Android: the app saves into the file descriptor'):files.index('#ifndef EMUPLUS_PORT_ANDROID\nBOOL SaveDocumentAs')]
-screen=files[files.index('static VOID SaveScreenState('):files.index('static VOID LoadScreenState(HANDLE hFile)')]
+blocks=files[files.index('static BOOL WriteBlock('):files.index('static BOOL ReadBlock(')]
+ours='#ifdef EMUPLUS_PORT_ANDROID\n// Android: the app saves into'
+body=files[files.index('static BOOL WriteDocument(HANDLE hFile)\n{'):files.index(ours)]
+body+=files[files.index('BOOL SaveDocumentToHandle('):files.index('#else\nBOOL SaveDocument(VOID)')]
 # CMake links the shared Android debugger, including the Emu71 status return.
 bp_type=debug[debug.index('typedef struct {\n\tint32_t  bEnable;'):debug.index('#define MAXBREAKPOINTS')].replace('#endif\n','')
 breakpoints=debug[debug.index('BOOL SaveBreakpointList('):
@@ -151,14 +152,15 @@ def build(source, exe, text):
 with tempfile.TemporaryDirectory(prefix='emu71-save-test-') as td:
     td=Path(td)
     exe=td/'checked'
-    build(td/'test.c',exe,header+breakpoints+checked+screen+body+snapshot+tail)
+    build(td/'test.c',exe,header+breakpoints+blocks+body+snapshot+tail)
     subprocess.run([str(exe)],check=True,timeout=10)
 
     # Negative control: with the writes not checked, the same assertions must fail.
-    unchecked=checked.replace('#define WriteFile WriteChecked\n','').replace('#define SetFilePointer SetFilePointerChecked\n','').replace('#define SetEndOfFile SetEndOfFileChecked\n','')
-    assert unchecked != checked
+    whole='return WriteFile(hFile,pData,dwSize,&dwWritten,NULL) && dwWritten == dwSize;'
+    assert whole in blocks
+    unchecked=blocks.replace(whole,'WriteFile(hFile,pData,dwSize,&dwWritten,NULL); return TRUE;')
     exe=td/'unchecked'
-    build(td/'control.c',exe,header+breakpoints+unchecked+screen+body+snapshot+tail)
+    build(td/'control.c',exe,header+breakpoints+unchecked+body+snapshot+tail)
     regression=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
     assert regression.returncode != 0, 'the unchecked writes passed the fault injection'
     print('unchecked writes fail the same fault injection (expected)')

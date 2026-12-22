@@ -182,7 +182,7 @@ BOOL AnnunMask(HDC hDC,INT x,INT y,INT w,INT h,LPBYTE pbyMask)
 	HDC hBmpDC;
 	HBITMAP hBmp, hMono;
 	LPBYTE pbyBits;
-	BITMAPINFO bmi;
+	struct { BITMAPINFOHEADER bmiHeader; RGBQUAD bmiColors[2]; } bmi;	// GetDIBits() writes both colors of 1 bit
 	INT cbLine, i, j;
 	BOOL bOk = FALSE;
 
@@ -208,7 +208,7 @@ BOOL AnnunMask(HDC hDC,INT x,INT y,INT w,INT h,LPBYTE pbyMask)
 		GdiFlush();								// the conversion is off the batch before its bits are read
 		// the bitmap must not be selected into the context while its bits are read
 		VERIFY(SelectObject(hBmpDC,hBmp));
-		bOk = GetDIBits(hBmpDC,hMono,0,h,pbyBits,&bmi,DIB_RGB_COLORS) == h;
+		bOk = GetDIBits(hBmpDC,hMono,0,h,pbyBits,(BITMAPINFO *) &bmi,DIB_RGB_COLORS) == h;
 		if (bOk)
 		{
 			for (j = 0; j < h; ++j)

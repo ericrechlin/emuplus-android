@@ -13,7 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdatomic.h>
+#include "face_compat.h"
 
 #include "strict_assert.h"
 #define STBTT_STATIC
@@ -40,14 +40,16 @@ void np_strict_assert_failed(const char *check, const char *file, int line) {
 /* Blend color c over an opaque pixel or a premultiplied printer layer. */
 static void blend(uint32_t *p, uint32_t c, unsigned cov) {
   unsigned a = ((c >> 24) * cov + 127) / 255;
+  uint32_t d, out;
+  int shift;
   if (!a)
     return;
   if (a == 255) {
     *p = c | 0xff000000u;
     return;
   }
-  uint32_t d = *p, out = (a + ((d >> 24) * (255 - a) + 127) / 255) << 24;
-  for (int shift = 0; shift < 24; shift += 8) {
+  d = *p, out = (a + ((d >> 24) * (255 - a) + 127) / 255) << 24;
+  for (shift = 0; shift < 24; shift += 8) {
     unsigned dc = d >> shift & 255, sc = c >> shift & 255;
     out |= ((sc * a + dc * (255 - a) + 127) / 255) << shift;
   }
@@ -55,11 +57,14 @@ static void blend(uint32_t *p, uint32_t c, unsigned cov) {
 }
 
 static uint32_t lerp(uint32_t a, uint32_t b, double t) {
+  unsigned w;
+  uint32_t out;
+  int shift;
   if (t <= 0) return a;
   if (t >= 1) return b;
-  unsigned w = (unsigned)lround(t * 256);
-  uint32_t out = 0;
-  for (int shift = 0; shift < 32; shift += 8) {
+  w = (unsigned) lround(t * 256);
+  out = 0;
+  for (shift = 0; shift < 32; shift += 8) {
     unsigned ca = a >> shift & 255, cb = b >> shift & 255;
     out |= ((ca * (256 - w) + cb * w + 128) >> 8) << shift;
   }
@@ -85,9 +90,10 @@ static double ellipse_sdf(double px, double py, double cx, double cy, double rx,
   /* First-order distance estimate: exact on the axes, smooth elsewhere. */
   double nx = (px - cx) / rx, ny = (py - cy) / ry;
   double k = sqrt(nx * nx + ny * ny);
+  double gx, gy, g;
   if (k == 0)
     return -(rx < ry ? rx : ry);
-  double gx = nx / rx, gy = ny / ry, g = sqrt(gx * gx + gy * gy);
+  gx = nx / rx, gy = ny / ry, g = sqrt(gx * gx + gy * gy);
   return (k - 1) * k / (g * k > 0 ? g * k : 1);
 }
 
@@ -130,9 +136,10 @@ static void ellipse_span(double cx, double cy, double rx, double ry, double py, 
                          int x0, int x1, int *sx0, int *sx1) {
   int mid = (int)floor(cx - 0.5); /* last pixel whose centre is at or left of cx */
   int right = mid + 1;            /* first pixel whose centre is right of cx */
+  int hi, lo;
   if (right < x0) right = x0;
   if (mid >= x1) mid = x1 - 1;
-  int hi = x0 - 1, lo = x1;       /* deepest reach to the right and to the left */
+  hi = x0 - 1, lo = x1;       /* deepest reach to the right and to the left */
   if (right < x1 && ellipse_sdf(right + 0.5, py, cx, cy, rx, ry) <= deep) {
     int a = right, b = x1 - 1; /* a qualifies; find the last that does */
     while (a < b) {
@@ -170,7 +177,8 @@ static uint32_t texture_hash(int x, int y, uint32_t seed) {
 
 static uint32_t tint(uint32_t fill, int offset) {
   uint32_t out = fill & 0xff000000u;
-  for (int shift = 0; shift < 24; shift += 8) {
+  int shift;
+  for (shift = 0; shift < 24; shift += 8) {
     int value = (int)(fill >> shift & 255) + offset;
     unsigned clamped = value < 0 ? 0 : value > 255 ? 255 : (unsigned)value;
     out |= clamped << shift;
@@ -194,9 +202,13 @@ static int brush_sample(const np_face_texture *texture, int band, int64_t along,
                         int64_t *end) {
   uint32_t seed = texture_hash(band, 0, texture->seed);
   int phase = (int)(seed % BRUSH_STEP) * BRUSH_UNIT;
+  int block;
+  int64_t boundary;
+  uint32_t shade;
+  int offset;
   along += phase;
-  int block = (int)texture_floor(along, BRUSH_STEP * BRUSH_UNIT);
-  int64_t boundary = brush_boundary(block, seed);
+  block = (int) texture_floor(along, BRUSH_STEP * BRUSH_UNIT);
+  boundary = brush_boundary(block, seed);
   if (along < boundary) {
     block--;
     *end = boundary - phase;
@@ -204,8 +216,8 @@ static int brush_sample(const np_face_texture *texture, int band, int64_t along,
     *end = brush_boundary(block + 1, seed) - phase;
   }
 
-  uint32_t shade = texture_hash(block, 1, seed);
-  int offset = ((int)(shade >> 24) - 128) * texture->strength / 128;
+  shade = texture_hash(block, 1, seed);
+  offset = ((int) (shade >> 24) - 128) * texture->strength / 128;
   /* Neighbouring segments use alternate tint levels. Round by one level
    * when needed, with either direction equally likely within the range. */
   if ((((unsigned)offset ^ (unsigned)block) & 1u) != 0) {
@@ -241,26 +253,34 @@ static void grain_prepare(const np_face_texture *texture, grain_atlas *atlas) {
   int scale = texture->scale;
   int height = texture->adaptive_height;
   int density = texture->density * (height > 0 && height < 1000 ? height : 1000);
+  int8_t *sample;
+  grain_span *span;
+  int variant;
   atlas->centres = (density + 999) / 1000;
   atlas->remainder = density % 1000;
   atlas->stride = 2 * scale + 1;
-  int8_t *sample = atlas->samples;
-  grain_span *span = atlas->spans;
-  for (int variant = 0; variant < GRAIN_VARIANTS; variant++) {
+  sample = atlas->samples;
+  span = atlas->spans;
+  for (variant = 0; variant < GRAIN_VARIANTS; variant++) {
     int profile = variant < 2 ? variant : 2 + (variant - 2) / 4;
     int axis = variant < 2 ? 0 : (variant - 2) % 4;
     int ax = axes[axis][0], ay = axes[axis][1];
-    for (int y = -scale; y <= scale; y++, span++) {
+    int y;
+    for (y = -scale; y <= scale; y++, span++) {
+      int x;
       span->first = atlas->stride;
       span->end = 0;
-      for (int x = -scale; x <= scale; x++) {
+      for (x = -scale; x <= scale; x++) {
         int u = (ax * x + ay * y) * 256 / (scale * major[profile]);
         int v = (ax * y - ay * x) * 256 / (scale * minor[profile]);
+        int relief;
+        int light;
+        int offset;
         if (profile == 3)
           v += 40 - u * u * 3 / 1024;
-        int relief = 65536 - u * u - v * v;
-        int light = ((ax + ay) * u + (ax - ay) * v) / 256;
-        int offset = relief > 0 ? light * (relief / 256) * texture->strength / 65536 : 0;
+        relief = 65536 - u * u - v * v;
+        light = ((ax + ay) * u + (ax - ay) * v) / 256;
+        offset = relief > 0 ? light * (relief / 256) * texture->strength / 65536 : 0;
         *sample++ = offset;
         if (offset) {
           int column = x + scale;
@@ -281,41 +301,54 @@ static void stamp_rows(const np_face_texture *texture, const grain_atlas *atlas,
   int scale = texture->scale, stride = atlas->stride, width = x1 - x0;
   int top = (int)texture_floor(y0, scale), bottom = (int)texture_floor(y1 - 1, scale);
   int left = (int)texture_floor(x0, scale), right = (int)texture_floor(x1 - 1, scale);
+  int gy;
+  int gx;
   memset(offsets, 0, (size_t)(y1 - y0) * width * sizeof *offsets);
-  for (int gy = top - 1; gy <= bottom + 1; gy++)
-    for (int gx = left - 1; gx <= right + 1; gx++) {
+  for (gy = top - 1; gy <= bottom + 1; gy++)
+    for (gx = left - 1; gx <= right + 1; gx++) {
       uint32_t hash = texture_hash(gx, gy, texture->seed);
       int count = ((hash & 1) != 0) + ((hash & 2) != 0) + atlas->centres;
-      for (int i = 0; i < count; i++) {
+      int i;
+      for (i = 0; i < count; i++) {
         uint32_t spot = i ? texture_hash(gx, gy, texture->seed ^ (0xc2b2ae35u * (unsigned)i)) : hash;
         int cy = gy * scale + (int)((spot >> 10 & 255) * (unsigned)scale >> 8);
         int stamp_top = cy - scale;
         int first_y = stamp_top > y0 ? stamp_top : y0;
         int end_y = stamp_top + stride < y1 ? stamp_top + stride : y1;
+        int variant;
+        int cx;
+        int start;
+        int stamp_row;
+        int y;
         if (first_y >= end_y)
           continue;
-        int variant = (int)(spot >> 27);
+        variant = (int) (spot >> 27);
         /* Three quarters of the marks use the two shorter profiles. */
         variant = variant < 10 ? variant : variant % 2;
-        int cx = gx * scale + (int)((spot >> 2 & 255) * (unsigned)scale >> 8);
-        int start = cx - scale;
-        int stamp_row = variant * stride + first_y - stamp_top;
-        for (int y = first_y; y < end_y; y++, stamp_row++) {
+        cx = gx * scale + (int) ((spot >> 2 & 255) * (unsigned) scale >> 8);
+        start = cx - scale;
+        stamp_row = variant * stride + first_y - stamp_top;
+        for (y = first_y; y < end_y; y++, stamp_row++) {
           grain_span span = atlas->spans[stamp_row];
+          int from, to;
+          const int8_t *stamp;
+          int16_t *row;
           if (!span.end)
             continue;
-          int from = start + span.first, to = start + span.end;
+          from = start + span.first, to = start + span.end;
           if (from < x0) from = x0;
           if (to > x1) to = x1;
-          const int8_t *stamp = atlas->samples + stamp_row * stride;
-          int16_t *row = offsets + (size_t)(y - y0) * width;
+          stamp = atlas->samples + stamp_row * stride;
+          row = offsets + (size_t) (y - y0) * width;
           if (atlas->remainder && i == count - 1) {
-            for (int x = from; x < to; x++) {
+            int x;
+            for (x = from; x < to; x++) {
               int v = stamp[x - start] * atlas->remainder;
               row[x - x0] += (v + (v < 0 ? -500 : 500)) / 1000;
             }
           } else {
-            for (int x = from; x < to; x++)
+            int x;
+            for (x = from; x < to; x++)
               row[x - x0] += stamp[x - start];
           }
         }
@@ -329,6 +362,9 @@ static void stamp_rows(const np_face_texture *texture, const grain_atlas *atlas,
 static void grain_rows(const np_face_texture *texture, const grain_atlas *atlas,
                        int x0, int x1, int y0, int y1, int16_t *out) {
   int h = texture->adaptive_height;
+  int chunk;
+  int area;
+  int y;
   x0 -= texture->origin_x;
   x1 -= texture->origin_x;
   y0 -= texture->origin_y;
@@ -337,17 +373,19 @@ static void grain_rows(const np_face_texture *texture, const grain_atlas *atlas,
     stamp_rows(texture, atlas, x0, x1, y0, y1, out);
     return;
   }
-  int chunk = 1 + (GRAIN_STRIP - 2) * h / 500;
-  int area = h * h;
-  for (int y = y0; y < y1; y++) {
+  chunk = 1 + (GRAIN_STRIP - 2) * h / 500;
+  area = h * h;
+  for (y = y0; y < y1; y++) {
     int sy = (int)texture_floor(y * 500, h), fy = y * 500 - sy * h;
-    for (int left = x0; left < x1; left += chunk) {
+    int left;
+    for (left = x0; left < x1; left += chunk) {
       int end = left + chunk < x1 ? left + chunk : x1;
       int first = (int)texture_floor(left * 500, h);
       int last = (int)texture_floor((end - 1) * 500, h) + 2;
       int16_t samples[2 * GRAIN_STRIP];
+      int x;
       stamp_rows(texture, atlas, first, last, sy, sy + 2, samples);
-      for (int x = left; x < end; x++) {
+      for (x = left; x < end; x++) {
         int sx = (int)texture_floor(x * 500, h), fx = x * 500 - sx * h;
         const int16_t *top = samples + (sx - first), *bottom = top + (last - first);
         int a = top[0] * (h - fx) + top[1] * fx;
@@ -388,10 +426,11 @@ typedef struct {
 
 /* Row y's covered span within [x0, x1), or *l = *r = x1 when there is none. */
 static void covered_span(const cover *o, int y, int x0, int x1, int *l, int *r) {
+  int a, b;
   *l = *r = x1;
   if (!o || y < o->top || y >= o->top + o->rows)
     return;
-  int a = o->span[2 * (y - o->top)], b = o->span[2 * (y - o->top) + 1];
+  a = o->span[2 * (y - o->top)], b = o->span[2 * (y - o->top) + 1];
   if (a < x0) a = x0;
   if (b > x1) b = x1;
   if (a < b) {
@@ -406,9 +445,13 @@ static void covered_span(const cover *o, int y, int x0, int x1, int *l, int *r) 
 static void grain_visible(const np_face_texture *texture, const grain_atlas *atlas, int x0, int x1,
                           int y0, int y1, int16_t *out, int16_t *scratch, const cover *o) {
   int left_end = x0, right_start = x1;
-  for (int y = y0; y < y1; y++) {
+  int width;
+  int part_from[2], part_to[2];
+  int y_1;
+  int k;
+  for (y_1 = y0; y_1 < y1; y_1++) {
     int l, r;
-    covered_span(o, y, x0, x1, &l, &r);
+    covered_span(o, y_1, x0, x1, &l, &r);
     if (l == r) {
       left_end = x1;
       right_start = x1;
@@ -421,15 +464,18 @@ static void grain_visible(const np_face_texture *texture, const grain_atlas *atl
     grain_rows(texture, atlas, x0, x1, y0, y1, out);
     return;
   }
-  int width = x1 - x0;
-  struct { int from, to; } part[2] = {{x0, left_end}, {right_start, x1}};
-  for (int k = 0; k < 2; k++) {
-    int w = part[k].to - part[k].from;
+  width = x1 - x0;
+  
+  part_from[0] = x0; part_to[0] = left_end;
+  part_from[1] = right_start; part_to[1] = x1;
+  for (k = 0; k < 2; k++) {
+    int w = part_to[k] - part_from[k];
+    int y;
     if (w <= 0)
       continue;
-    grain_rows(texture, atlas, part[k].from, part[k].to, y0, y1, scratch);
-    for (int y = 0; y < y1 - y0; y++)
-      memcpy(out + (size_t)y * width + (part[k].from - x0), scratch + (size_t)y * w, (size_t)w * sizeof *out);
+    grain_rows(texture, atlas, part_from[k], part_to[k], y0, y1, scratch);
+    for (y = 0; y < y1 - y0; y++)
+      memcpy(out + (size_t)y * width + (part_from[k] - x0), scratch + (size_t)y * w, (size_t)w * sizeof *out);
   }
 }
 
@@ -484,32 +530,50 @@ static bool opaque_fill(const np_face_draw *d) {
 static void shape(const canvas *c, const np_face_draw *d, const unsigned char *mask, const cover *o) {
   double hx = d->w / 2, hy = d->h / 2, cx = d->x + hx, cy = d->y + hy;
   double r = d->radius < hx ? d->radius : hx;
+  double sw;
+  bool ellipse;
+  int x0, y0, x1, y1;
+  double in;
+  double deep;
+  bool fast_ellipse;
+  const np_face_texture *texture;
+  bool brush;
+  bool horizontal_brush;
+  bool sheen;
+  bool grain;
+  unsigned sheen_threshold;
+  grain_atlas atlas;
+  int16_t *grain_band;
+  int band_top, band_end;
+  int16_t *grain_scratch;
+  const cover *skip;
+  double span;
+  int y;
   if (r > hy) r = hy;
   if (r < 0) r = 0;
-  double sw = d->stroke ? d->width : 0;
-  bool ellipse = d->kind == NP_FACE_ELLIPSE;
-  int x0, y0, x1, y1;
+  sw = d->stroke ? d->width : 0;
+  ellipse = d->kind == NP_FACE_ELLIPSE;
+  
   clip(c, d->x - 1, d->y - 1, d->x + d->w + 1, d->y + d->h + 1, &x0, &y0, &x1, &y1);
   /* Interior span where the fill is certainly complete. */
-  double in = (r > sw ? r : sw) + 1.5;
+  in = (r > sw ? r : sw) + 1.5;
   /* Ellipses: pixels at least deep inside, where fill and stroke coverage
    * are both 255 (a large case outline would otherwise cost a distance per
    * canvas pixel). The centre's distance is -min(hx, hy), so it qualifies. */
-  double deep = -(0.5 + sw) - 0.01;
-  bool fast_ellipse = (hx < hy ? hx : hy) > 0.5 + sw + 2;
-  const np_face_texture *texture = &d->texture;
-  bool brush = texture->strength && texture->kind == NP_FACE_TEXTURE_BRUSHED;
-  bool horizontal_brush = brush && !texture->nx;
-  bool sheen = texture->strength && texture->kind == NP_FACE_TEXTURE_SHEEN;
-  bool grain = texture->strength && texture->kind == NP_FACE_TEXTURE_GRAIN;
-  unsigned sheen_threshold = sheen ? (texture->signed_sheen ? texture->speckles : 32u)
-                                      / (unsigned)texture->scale : 0;
+  deep = -(0.5 + sw) - 0.01;
+  fast_ellipse = (hx < hy ? hx : hy) > 0.5 + sw + 2;
+  texture = &d->texture;
+  brush = texture->strength && texture->kind == NP_FACE_TEXTURE_BRUSHED;
+  horizontal_brush = brush && !texture->nx;
+  sheen = texture->strength && texture->kind == NP_FACE_TEXTURE_SHEEN;
+  grain = texture->strength && texture->kind == NP_FACE_TEXTURE_GRAIN;
+  sheen_threshold = sheen ? (texture->signed_sheen ? texture->speckles : 32u) / (unsigned) texture->scale : 0;
   if (x0 >= x1 || y0 >= y1)
     return;
-  grain_atlas atlas;
-  int16_t *grain_band = NULL;
-  int band_top = y0, band_end = y0;
-  int16_t *grain_scratch = NULL;
+  
+  grain_band = NULL;
+  band_top = y0, band_end = y0;
+  grain_scratch = NULL;
   if (grain) {
     grain_prepare(texture, &atlas);
     /* Batch scanlines to reuse hashed centres. The fixed strip below
@@ -519,25 +583,39 @@ static void shape(const canvas *c, const np_face_draw *d, const unsigned char *m
       grain_scratch = malloc((size_t)(x1 - x0) * GRAIN_SCANLINES * sizeof *grain_scratch);
   }
   /* The fixed strip runs from pixel to pixel along the row: no skipping there. */
-  const cover *skip = grain && !grain_band ? NULL : o;
+  skip = grain && !grain_band ? NULL : o;
   /* A gradient runs down the shape, or (Saturn: "gradient C1 C2 horizontal") across it. */
-  double span = d->horizontal ? d->w : d->h;
-  for (int y = y0; y < y1; y++) {
+  span = d->horizontal ? d->w : d->h;
+  for (y = y0; y < y1; y++) {
+    double py;
+    uint32_t fill;
+    int gy;
+    uint32_t sparkle;
+    int brush_pitch;
+    int brush_band;
+    int64_t brush_end;
+    int brush_offset;
+    uint32_t brushed_fill;
+    int16_t grain_strip[GRAIN_STRIP];
+    const int16_t *grain_offsets;
+    int grain_left, grain_end;
+    int sx0, sx1;
+    int hide, shown;
+    int x;
     if (!((y - y0) & 31) && stopped(c))
       break;                         /* given up: the pixels are not used */
-    double py = y + 0.5;
-    uint32_t fill = d->gradient ? lerp(d->fill, d->fill2, span > 0 ? (py - d->y) / span : 0)
-                                : d->fill;
-    int gy = texture->light ? grid_coordinate(py, d->y, d->h, texture->rows) : 0;
-    uint32_t sparkle = sheen ? tint(fill, texture->strength) : 0;
-    int brush_pitch = texture->scale * BRUSH_UNIT;
-    int brush_band = horizontal_brush ? (int)texture_floor(y, texture->scale) : 0;
-    int64_t brush_end = (int64_t)x0 * BRUSH_UNIT;
-    int brush_offset = 0;
-    uint32_t brushed_fill = fill;
-    int16_t grain_strip[GRAIN_STRIP];
-    const int16_t *grain_offsets = grain_strip;
-    int grain_left = x0, grain_end = x0;
+    py = y + 0.5;
+    fill = d->gradient ? lerp(d->fill, d->fill2, span > 0 ? (py - d->y) / span : 0) : d->fill;
+    gy = texture->light ? grid_coordinate(py, d->y, d->h, texture->rows) : 0;
+    sparkle = sheen ? tint(fill, texture->strength) : 0;
+    brush_pitch = texture->scale * BRUSH_UNIT;
+    brush_band = horizontal_brush ? (int) texture_floor(y, texture->scale) : 0;
+    brush_end = (int64_t) x0 * BRUSH_UNIT;
+    brush_offset = 0;
+    brushed_fill = fill;
+    
+    grain_offsets = grain_strip;
+    grain_left = x0, grain_end = x0;
     if (grain_band) {
       if (y == band_end) {
         band_top = y;
@@ -547,7 +625,7 @@ static void shape(const canvas *c, const np_face_draw *d, const unsigned char *m
       grain_offsets = grain_band + (size_t)(y - band_top) * (x1 - x0);
       grain_end = x1;
     }
-    int sx0 = x1, sx1 = x1;
+    sx0 = x1, sx1 = x1;
     if (!ellipse && py >= d->y + in && py <= d->y + d->h - in) {
       sx0 = (int)ceil(d->x + in);
       sx1 = (int)floor(d->x + d->w - in);
@@ -556,17 +634,22 @@ static void shape(const canvas *c, const np_face_draw *d, const unsigned char *m
       if (sx1 < sx0) sx0 = sx1 = x1;
     } else if (ellipse && fast_ellipse)
       ellipse_span(cx, cy, hx, hy, py, deep, x0, x1, &sx0, &sx1);
-    int hide, shown;
+    
     covered_span(skip, y, x0, x1, &hide, &shown);
-    for (int x = x0; x < x1; x++) {
+    for (x = x0; x < x1; x++) {
+      uint32_t *p;
+      uint32_t pixel_fill;
+      double px;
+      double dist;
+      unsigned outer, inner;
       if (x == hide) {   /* painted over opaquely later */
         x = shown - 1;
         continue;
       }
-      uint32_t *p = at(c, x, y);
+      p = at(c, x, y);
       if (d->gradient && d->horizontal) /* the colour is the column's */
         fill = lerp(d->fill, d->fill2, span > 0 ? (x + 0.5 - d->x) / span : 0);
-      uint32_t pixel_fill = fill;
+      pixel_fill = fill;
       if (texture->signed_sheen) {
         uint32_t hash = texture_hash(x, y, texture->seed);
         int offset = 0;
@@ -583,25 +666,26 @@ static void shape(const canvas *c, const np_face_draw *d, const unsigned char *m
         if ((texture_hash(x, y, texture->seed) & 255) < sheen_threshold)
           pixel_fill = d->gradient && d->horizontal ? tint(fill, texture->strength) : sparkle;
       } else if (horizontal_brush) {
-        int64_t along = (2LL * x + 1) * (BRUSH_UNIT / 2);
+        int64_t along = (((int64_t)2) * x + 1) * (BRUSH_UNIT / 2);
         if (along >= brush_end) {
           brush_offset = brush_sample(texture, brush_band, along, &brush_end);
           brushed_fill = tint(fill, brush_offset);
         }
         pixel_fill = d->gradient && d->horizontal ? tint(fill, brush_offset) : brushed_fill;
       } else if (brush) {
-        int64_t normal = (2LL * x + 1) * texture->nx + (2LL * y + 1) * texture->ny;
-        int64_t along = (2LL * x + 1) * texture->ny - (2LL * y + 1) * texture->nx;
+        int64_t normal = (((int64_t)2) * x + 1) * texture->nx + (((int64_t)2) * y + 1) * texture->ny;
+        int64_t along = (((int64_t)2) * x + 1) * texture->ny - (((int64_t)2) * y + 1) * texture->nx;
         int band = (int)texture_floor(normal, brush_pitch);
         int64_t end;
         pixel_fill = tint(fill, brush_sample(texture, band, along, &end));
       } else if (grain) {
+        int offset, strength;
         if (x == grain_end) {
           grain_left = x;
           grain_end += x1 - x < GRAIN_STRIP ? x1 - x : GRAIN_STRIP;
           grain_rows(texture, &atlas, grain_left, grain_end, y, y + 1, grain_strip);
         }
-        int offset = grain_offsets[x - grain_left], strength = texture->strength;
+        offset = grain_offsets[x - grain_left], strength = texture->strength;
         if (offset)
           pixel_fill = tint(fill, offset < -strength ? -strength : offset > strength ? strength : offset);
       }
@@ -615,10 +699,9 @@ static void shape(const canvas *c, const np_face_draw *d, const unsigned char *m
           blend(p, pixel_fill, 255);
         continue;
       }
-      double px = x + 0.5;
-      double dist = ellipse ? ellipse_sdf(px, py, cx, cy, hx, hy)
-                            : rounded_box_sdf(px, py, cx, cy, hx, hy, r);
-      unsigned outer = coverage(dist), inner = sw > 0 ? coverage(dist + sw) : outer;
+      px = x + 0.5;
+      dist = ellipse ? ellipse_sdf(px, py, cx, cy, hx, hy) : rounded_box_sdf(px, py, cx, cy, hx, hy, r);
+      outer = coverage(dist), inner = sw > 0 ? coverage(dist + sw) : outer;
       if (pixel_fill && inner)
         blend(p, pixel_fill, inner);
       if (sw > 0 && outer > inner)
@@ -632,15 +715,18 @@ static void shape(const canvas *c, const np_face_draw *d, const unsigned char *m
 static void line(const canvas *c, const np_face_draw *d) {
   double half = d->width / 2, len2 = d->w * d->w + d->h * d->h;
   int x0, y0, x1, y1;
+  int y;
+  int x;
   clip(c, fmin(d->x, d->x + d->w) - half - 1, fmin(d->y, d->y + d->h) - half - 1,
        fmax(d->x, d->x + d->w) + half + 1, fmax(d->y, d->y + d->h) + half + 1,
        &x0, &y0, &x1, &y1);
-  for (int y = y0; y < y1; y++)
-    for (int x = x0; x < x1; x++) {
+  for (y = y0; y < y1; y++)
+    for (x = x0; x < x1; x++) {
       double px = x + 0.5 - d->x, py = y + 0.5 - d->y;
       double t = len2 > 0 ? (px * d->w + py * d->h) / len2 : 0;
+      double ex, ey;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
-      double ex = px - t * d->w, ey = py - t * d->h;
+      ex = px - t * d->w, ey = py - t * d->h;
       blend(at(c, x, y), d->fill, coverage(sqrt(ex * ex + ey * ey) - half));
     }
 }
@@ -655,32 +741,50 @@ typedef struct {
 } path_mask;
 
 static void path_rasterize(const canvas *c, const np_face_draw *d, path_mask *m) {
+  path_mask mask;
+  double u0, v0, u1, v1;
+  double span;
+  double q;
+  int x0, y0, x1, y1;
+  int w, h;
+  stbtt_vertex *v;
+  unsigned char *bits;
+  int i_3;
   memset(m, 0, sizeof *m);
   if (d->path_count < 2)
     return;
-  double u0 = 1e30, v0 = 1e30, u1 = -1e30, v1 = -1e30;
-  for (int i = 0; i < d->path_count; i++) {
-    const np_face_path_vertex *p = &d->path[i];
-    double xs[3] = {p->x, p->type >= NP_FACE_PATH_QUAD ? p->cx : p->x, p->type == NP_FACE_PATH_CUBIC ? p->cx1 : p->x};
-    double ys[3] = {p->y, p->type >= NP_FACE_PATH_QUAD ? p->cy : p->y, p->type == NP_FACE_PATH_CUBIC ? p->cy1 : p->y};
-    for (int k = 0; k < 3; k++) {     /* the controls too: the box holds the curve */
+  u0 = 1e30, v0 = 1e30, u1 = -1e30, v1 = -1e30;
+  for (i_3 = 0; i_3 < d->path_count; i_3++) {
+    const np_face_path_vertex *p = &d->path[i_3];
+    double xs[3];
+    double ys[3];
+    int k;
+    xs[0] = p->x;
+    xs[1] = p->type >= NP_FACE_PATH_QUAD ? p->cx : p->x;
+    xs[2] = p->type == NP_FACE_PATH_CUBIC ? p->cx1 : p->x;
+    ys[0] = p->y;
+    ys[1] = p->type >= NP_FACE_PATH_QUAD ? p->cy : p->y;
+    ys[2] = p->type == NP_FACE_PATH_CUBIC ? p->cy1 : p->y;
+    for (k = 0; k < 3; k++) {     /* the controls too: the box holds the curve */
       u0 = fmin(u0, xs[k]); v0 = fmin(v0, ys[k]);
       u1 = fmax(u1, xs[k]); v1 = fmax(v1, ys[k]);
     }
   }
   /* Fit even a full-width path into stbtt_vertex's signed short coordinates. */
-  double span = fmax(u1 - u0, v1 - v0);
-  double q = span > 4000 ? 32000 / span : 8;
-  int x0, y0, x1, y1;
+  span = fmax(u1 - u0, v1 - v0);
+  q = span > 4000 ? 32000 / span : 8;
+  
   clip(c, d->px + u0 * d->psx - 1, d->py + v0 * d->psy - 1, d->px + u1 * d->psx + 1,
        d->py + v1 * d->psy + 1, &x0, &y0, &x1, &y1);
-  int w = x1 - x0, h = y1 - y0;
+  w = x1 - x0, h = y1 - y0;
   if (w <= 0 || h <= 0)
     return;
-  stbtt_vertex *v = malloc((size_t)d->path_count * sizeof *v);
-  unsigned char *bits = calloc((size_t)w * h, 1);
+  v = malloc((size_t) d->path_count * sizeof * v);
+  bits = calloc((size_t) w * h, 1);
   if (v && bits) {
-    for (int i = 0; i < d->path_count; i++) {
+    stbtt__bitmap bm;
+    int i;
+    for (i = 0; i < d->path_count; i++) {
       const np_face_path_vertex *p = &d->path[i];
       memset(&v[i], 0, sizeof v[i]);
       v[i].type = p->type == NP_FACE_PATH_MOVE ? STBTT_vmove : p->type == NP_FACE_PATH_LINE ? STBTT_vline
@@ -692,10 +796,23 @@ static void path_rasterize(const canvas *c, const np_face_draw *d, path_mask *m)
       v[i].cx1 = (short)lround((p->cx1 - u0) * q);
       v[i].cy1 = (short)lround((p->cy1 - v0) * q);
     }
-    stbtt__bitmap bm = {w, h, w, bits};
+    bm.w = w;
+    bm.h = h;
+    bm.stride = w;
+    bm.pixels = bits;
     stbtt_Rasterize(&bm, 0.2f, v, d->path_count, (float)(d->psx / q), (float)(d->psy / q),
                     (float)(d->px + u0 * d->psx), (float)(d->py + v0 * d->psy), x0, y0, 0, NULL);
-    *m = (path_mask){bits, x0, y0, w, h, u0, v0, u1, v1};
+    memset(&mask, 0, sizeof mask);
+    mask.bits = bits;
+    mask.x0 = x0;
+    mask.y0 = y0;
+    mask.w = w;
+    mask.h = h;
+    mask.u0 = u0;
+    mask.v0 = v0;
+    mask.u1 = u1;
+    mask.v1 = v1;
+    *m = mask;
     bits = NULL;
   }
   free(v);
@@ -703,19 +820,24 @@ static void path_rasterize(const canvas *c, const np_face_draw *d, path_mask *m)
 }
 
 static void path_fill(const canvas *c, const np_face_draw *d, const path_mask *m, const cover *o) {
+  int x0, y0, w, h;
   if (!m->bits)
     return;
-  int x0 = m->x0, y0 = m->y0, w = m->w, h = m->h;
+  x0 = m->x0, y0 = m->y0, w = m->w, h = m->h;
 #ifdef NP_FACE_ALPHA_SURROUND
   if (d->fill == NP_FACE_CUTOUT) {
-    for (int y = 0; y < h; y++) {
+    int y;
+    for (y = 0; y < h; y++) {
+      int x;
       if (!(y & 31) && stopped(c))
         break;
-      for (int x = 0; x < w; x++) {
+      for (x = 0; x < w; x++) {
         unsigned amount = m->bits[(size_t)y * w + x];
+        uint32_t *pixel, result;
+        int shift;
         if (!amount) continue;
-        uint32_t *pixel = at(c, x0 + x, y0 + y), result = 0;
-        for (int shift = 0; shift < 32; shift += 8)
+        pixel = at(c, x0 + x, y0 + y), result = 0;
+        for (shift = 0; shift < 32; shift += 8)
           result |= (((*pixel >> shift & 255) * (255 - amount) + 127) / 255) << shift;
         *pixel = result;
       }
@@ -724,8 +846,16 @@ static void path_fill(const canvas *c, const np_face_draw *d, const path_mask *m
   }
 #endif
   if (d->texture.kind) {
-    canvas tile = {at(c, x0, y0), w, h, x0, y0, c->stride, c->stop};
-    np_face_draw fill = *d;
+    canvas tile;
+    np_face_draw fill;
+    tile.pixels = at(c, x0, y0);
+    tile.width = w;
+    tile.height = h;
+    tile.ox = x0;
+    tile.oy = y0;
+    tile.stride = c->stride;
+    tile.stop = c->stop;
+    fill = *d;
     fill.x = x0; fill.y = y0; fill.w = w; fill.h = h;
     if (fill.texture.light) {
       fill.x = d->px + m->u0 * d->psx; fill.w = (m->u1 - m->u0) * d->psx;
@@ -733,10 +863,12 @@ static void path_fill(const canvas *c, const np_face_draw *d, const path_mask *m
     }
     shape(&tile, &fill, m->bits, o);
   } else {
-    for (int y = 0; y < h; y++) {
+    int y;
+    for (y = 0; y < h; y++) {
       int hide, shown;
+      int x;
       covered_span(o, y0 + y, x0, x0 + w, &hide, &shown);
-      for (int x = 0; x < w; x++) {
+      for (x = 0; x < w; x++) {
         if (x0 + x == hide) {
           x = shown - x0 - 1;
           continue;
@@ -766,9 +898,10 @@ typedef struct {
 
 /* The face owns immutable font bytes after np_face_fonts_valid succeeds. */
 static bool open_validated_font(font *f, const unsigned char *data) {
+  int x0, y0, x1, y1;
   if (!data || !stbtt_InitFont(&f->info, data, stbtt_GetFontOffsetForIndex(data, 0)))
     return false;
-  int x0, y0, x1, y1;
+  
   f->cap = stbtt_GetCodepointBox(&f->info, 'H', &x0, &y0, &x1, &y1) ? y1 : 0;
   return f->cap > 0;
 }
@@ -782,9 +915,10 @@ static unsigned next_cp(const unsigned char **s) {
   const unsigned char *p = *s;
   unsigned c = *p++;
   int extra = c < 0x80 ? 0 : (c & 0xe0) == 0xc0 ? 1 : (c & 0xf0) == 0xe0 ? 2 : (c & 0xf8) == 0xf0 ? 3 : -1;
+  int i;
   if (extra < 0) { *s = p; return 0xfffd; }
   c &= extra ? 0x3f >> extra : 0x7f;
-  for (int i = 0; i < extra; i++) {
+  for (i = 0; i < extra; i++) {
     if ((*p & 0xc0) != 0x80) { *s = p; return 0xfffd; }
     c = c << 6 | (*p++ & 0x3f);
   }
@@ -810,7 +944,8 @@ static double advance(const font *f, unsigned cp, double scale, int *glyph) {
   int parts[2], adv, lsb;
   if (composed(cp, parts)) {
     double w = 0;
-    for (int i = 0; i < 2; i++) {
+    int i;
+    for (i = 0; i < 2; i++) {
       stbtt_GetCodepointHMetrics(&f->info, parts[i], &adv, &lsb);
       if (adv * scale * COMPOSED_SCALE > w)
         w = adv * scale * COMPOSED_SCALE;
@@ -849,12 +984,17 @@ typedef struct {
   size_t size;
   uint16_t acc_stack[24 * 24], *acc; /* glyph_small's box-filter sums */
   size_t acc_size;
+  /* Turned text ("angle"): the outlines of its glyphs, in target pixels, filled as one path. */
+  np_face_path_vertex *turned;
+  size_t turned_count, turned_size;
+  double turn_x, turn_y, turn_cos, turn_sin;
 } glyph_buffer;
 
 static bool grow(void **p, size_t *have, size_t need, size_t elem, void *stack) {
+  void *bigger;
   if (need <= *have)
     return true;
-  void *bigger = *p == stack ? malloc(need * elem) : realloc(*p, need * elem);
+  bigger = *p == stack ? malloc(need * elem) : realloc(*p, need * elem);
   if (!bigger)
     return false;
   *p = bigger;
@@ -881,8 +1021,12 @@ static bool glyph_small(const canvas *c, const font *f, glyph_buffer *buf, int g
   double P = pen * k, B = baseline * k;
   int ix = (int)floor(P), iy = (int)floor(B), bx0, by0, bx1, by1;
   float fx = (float)(P - ix), fy = (float)(B - iy), bx = sx * k, by = sy * k;
+  int w, h;
+  int X0, Y0, px0, py0;
+  int ox, oy, aw, ah;
+  int y;
   stbtt_GetGlyphBitmapBoxSubpixel(&f->info, g, bx, by, fx, fy, &bx0, &by0, &bx1, &by1);
-  int w = bx1 - bx0, h = by1 - by0;
+  w = bx1 - bx0, h = by1 - by0;
   if (w <= 0 || h <= 0 || w > 4096 || h > 4096)
     return true;
   /* a glyph wholly outside the canvas (a switch's or a key's box) draws
@@ -894,21 +1038,23 @@ static bool glyph_small(const canvas *c, const font *f, glyph_buffer *buf, int g
     return false;
   stbtt_MakeGlyphBitmapSubpixel(&f->info, buf->bitmap, w, h, w, bx, by, fx, fy, g);
   /* Sample (x, y) of the bitmap is at k-space (ix + bx0 + x, iy + by0 + y). */
-  int X0 = ix + bx0, Y0 = iy + by0, px0 = floor_div(X0, k), py0 = floor_div(Y0, k);
-  int ox = X0 - px0 * k, oy = Y0 - py0 * k, aw = (ox + w + k - 1) / k, ah = (oy + h + k - 1) / k;
+  X0 = ix + bx0, Y0 = iy + by0, px0 = floor_div(X0, k), py0 = floor_div(Y0, k);
+  ox = X0 - px0 * k, oy = Y0 - py0 * k, aw = (ox + w + k - 1) / k, ah = (oy + h + k - 1) / k;
   if (!grow((void **)&buf->acc, &buf->acc_size, (size_t)aw * ah, sizeof *buf->acc, buf->acc_stack))
     return false;
   memset(buf->acc, 0, (size_t)aw * ah * sizeof *buf->acc);
-  for (int y = 0; y < h; y++) {
+  for (y = 0; y < h; y++) {
     const unsigned char *row = buf->bitmap + (size_t)y * w;
     uint16_t *acc = buf->acc + (size_t)((oy + y) / k) * aw;
-    for (int x = 0; x < w; x++)
+    int x;
+    for (x = 0; x < w; x++)
       acc[(ox + x) / k] += row[x];
   }
-  for (int y = 0; y < ah; y++) {
+  for (y = 0; y < ah; y++) {
     int py = py0 + y;
+    int x;
     if (py < c->oy || py >= c->oy + c->height) continue;
-    for (int x = 0; x < aw; x++) {
+    for (x = 0; x < aw; x++) {
       int px = px0 + x;
       unsigned cov = (buf->acc[(size_t)y * aw + x] + k * k / 2) / (k * k);
       if (inside(c, px, py) && cov)
@@ -923,18 +1069,27 @@ static bool glyph(const canvas *c, const font *f, glyph_buffer *buf, int g, floa
                   double pen, double baseline, uint32_t colour) {
   int ix = (int)floor(pen), iy = (int)floor(baseline), bx0, by0, bx1, by1;
   float fx = (float)(pen - ix), fy = (float)(baseline - iy);
+  int x0;
+  int y0;
+  int x1;
+  int y1;
+  int w, h;
+  int full_w, full_h;
+  int stride, off;
+  int y;
+  int x;
   stbtt_GetGlyphBitmapBoxSubpixel(&f->info, g, sx, sy, fx, fy, &bx0, &by0, &bx1, &by1);
-  int x0 = bx0 > c->ox - ix ? bx0 : c->ox - ix;
-  int y0 = by0 > c->oy - iy ? by0 : c->oy - iy;
-  int x1 = bx1 < c->ox + c->width - ix ? bx1 : c->ox + c->width - ix;
-  int y1 = by1 < c->oy + c->height - iy ? by1 : c->oy + c->height - iy;
-  int w = x1 - x0, h = y1 - y0;
+  x0 = bx0 > c->ox - ix ? bx0 : c->ox - ix;
+  y0 = by0 > c->oy - iy ? by0 : c->oy - iy;
+  x1 = bx1 < c->ox + c->width - ix ? bx1 : c->ox + c->width - ix;
+  y1 = by1 < c->oy + c->height - iy ? by1 : c->oy + c->height - iy;
+  w = x1 - x0, h = y1 - y0;
   if (w <= 0 || h <= 0)
     return true;
-  int full_w = bx1 - bx0, full_h = by1 - by0;
+  full_w = bx1 - bx0, full_h = by1 - by0;
   /* Preserve the reference glyph's subpixel coverage when its bitmap is
    * bounded. For unusually large glyphs, rasterize only the visible window. */
-  int stride = w, off = 0;
+  stride = w, off = 0;
   if (full_w <= 4096 && full_h <= 4096) {
     stride = full_w;
     off = (y0 - by0) * full_w + x0 - bx0;
@@ -942,21 +1097,72 @@ static bool glyph(const canvas *c, const font *f, glyph_buffer *buf, int g, floa
       return false;
     stbtt_MakeGlyphBitmapSubpixel(&f->info, buf->bitmap, full_w, full_h, full_w, sx, sy, fx, fy, g);
   } else {
+    stbtt_vertex *vertices;
+    int count;
+    stbtt__bitmap bits;
     if (!grow((void **)&buf->bitmap, &buf->size, (size_t)w * h, 1, buf->stack))
       return false;
-    stbtt_vertex *vertices = NULL;
-    int count = stbtt_GetGlyphShape(&f->info, g, &vertices);
-    stbtt__bitmap bits = {w, h, w, buf->bitmap};
+    vertices = NULL;
+    count = stbtt_GetGlyphShape(&f->info, g, &vertices);
+    bits.w = w;
+    bits.h = h;
+    bits.stride = w;
+    bits.pixels = buf->bitmap;
     memset(buf->bitmap, 0, (size_t)w * h);
     stbtt_Rasterize(&bits, 0.35f, vertices, count, sx, sy, fx, fy, x0, y0, 1, f->info.userdata);
     stbtt_FreeShape(&f->info, vertices);
   }
-  for (int y = 0; y < h; y++)
-    for (int x = 0; x < w; x++) {
+  for (y = 0; y < h; y++)
+    for (x = 0; x < w; x++) {
       unsigned char coverage = buf->bitmap[off + y * stride + x];
       if (coverage)
         blend(at(c, ix + x0 + x, iy + y0 + y), colour, coverage);
     }
+  return true;
+}
+
+/* Font point (u, v) of a glyph at (pen, baseline), turned about the text's anchor. To 1/64 pixel:
+ * a last bit of a C library's sine does not change a picture. */
+static void turn_point(const glyph_buffer *buf, double u, double v, double *x, double *y) {
+  double lx = u - buf->turn_x, ly = v - buf->turn_y;
+  *x = floor((buf->turn_x + lx * buf->turn_cos - ly * buf->turn_sin) * 64 + 0.5) / 64;
+  *y = floor((buf->turn_y + lx * buf->turn_sin + ly * buf->turn_cos) * 64 + 0.5) / 64;
+}
+
+/* A turned glyph is its outline, not a turned picture: add it to the text's path. */
+static bool glyph_turned(const canvas *c, const font *f, glyph_buffer *buf, int g, float sx, float sy,
+                         double pen, double baseline, uint32_t colour) {
+  stbtt_vertex *v = NULL;
+  int n, i;
+  (void)c;
+  (void)colour;
+  n = stbtt_GetGlyphShape(&f->info, g, &v);
+  if (n <= 0) {
+    stbtt_FreeShape(&f->info, v);
+    return true;
+  }
+  if (buf->turned_count + (size_t)n > buf->turned_size) {
+    size_t size = (buf->turned_count + (size_t)n) * 2;
+    np_face_path_vertex *bigger = realloc(buf->turned, size * sizeof *bigger);
+    if (!bigger) {
+      stbtt_FreeShape(&f->info, v);
+      return false;
+    }
+    buf->turned = bigger;
+    buf->turned_size = size;
+  }
+  for (i = 0; i < n; i++) {
+    np_face_path_vertex *p = &buf->turned[buf->turned_count++];
+    memset(p, 0, sizeof *p);
+    p->type = v[i].type == STBTT_vmove ? NP_FACE_PATH_MOVE : v[i].type == STBTT_vline ? NP_FACE_PATH_LINE
+              : v[i].type == STBTT_vcubic ? NP_FACE_PATH_CUBIC : NP_FACE_PATH_QUAD;
+    turn_point(buf, pen + v[i].x * (double)sx, baseline - v[i].y * (double)sy, &p->x, &p->y);
+    if (p->type >= NP_FACE_PATH_QUAD)
+      turn_point(buf, pen + v[i].cx * (double)sx, baseline - v[i].cy * (double)sy, &p->cx, &p->cy);
+    if (p->type == NP_FACE_PATH_CUBIC)
+      turn_point(buf, pen + v[i].cx1 * (double)sx, baseline - v[i].cy1 * (double)sy, &p->cx1, &p->cy1);
+  }
+  stbtt_FreeShape(&f->info, v);
   return true;
 }
 
@@ -965,6 +1171,7 @@ static bool glyph(const canvas *c, const font *f, glyph_buffer *buf, int g, floa
 #ifdef FACE_EDITOR_TRACE
 #include "svg_glyph.inc"
 #endif
+typedef bool (*glyph_fn)(const canvas *, const font *, glyph_buffer *, int, float, float, double, double, uint32_t);
 static bool text_output(const canvas *c, const font *f, const np_face_draw *d, uint32_t colour, void *output) {
   float scale = stbtt_ScaleForMappingEmToPixels(&f->info, (float)d->size);
   float sy = d->yscale ? (float)(scale * d->yscale) : scale;
@@ -973,20 +1180,32 @@ static bool text_output(const canvas *c, const font *f, const np_face_draw *d, u
   double baseline = d->baseline ? d->y : d->y + f->cap * sy / 2;
   const unsigned char *s = (const unsigned char *)d->text;
   glyph_buffer buf;
+  glyph_fn draw;
+  int prev, g;
+  bool ok;
   buf.bitmap = buf.stack;
   buf.size = sizeof buf.stack;
   buf.acc = buf.acc_stack;
   buf.acc_size = sizeof buf.acc_stack / sizeof buf.acc_stack[0];
-  bool (*draw)(const canvas *, const font *, glyph_buffer *, int, float, float, double, double, uint32_t) =
-      d->size < SMALL_TEXT ? glyph_small : glyph;
+  buf.turned = NULL;
+  buf.turned_count = buf.turned_size = 0;
+  draw = d->size < SMALL_TEXT ? glyph_small : glyph;
+  if (d->angle) {
+    double a = d->angle * (3.14159265358979323846 / 180);
+    buf.turn_x = d->x;
+    buf.turn_y = d->y;
+    buf.turn_cos = cos(a);
+    buf.turn_sin = sin(a);
+    draw = glyph_turned;
+  }
 #ifdef FACE_EDITOR_TRACE
   buf.svg = output;
   if (output) draw = svg_glyph;
 #else
   (void)output;
 #endif
-  int prev = 0, g;
-  bool ok = true;
+  prev = 0;
+  ok = true;
   while (ok && *s) {
     unsigned cp = next_cp(&s);
     int parts[2];
@@ -996,15 +1215,19 @@ static bool text_output(const canvas *c, const font *f, const np_face_draw *d, u
     if (composed(cp, parts)) {
       float sub = (float)(scale * COMPOSED_SCALE);
       float sub_y = (float)(sy * COMPOSED_SCALE);
-      for (int i = 0; i < 2 && ok; i++) {
+      int i;
+      for (i = 0; i < 2 && ok; i++) {
         int pg = stbtt_FindGlyphIndex(&f->info, parts[i]), x0, y0, x1, y1, pa, pl;
+        double cx;
+        double target;
+        double cy;
         stbtt_GetGlyphBox(&f->info, pg, &x0, &y0, &x1, &y1);
         stbtt_GetGlyphHMetrics(&f->info, pg, &pa, &pl);
         /* centre each part horizontally in the advance; '>' centred at 3/4
          * of the cap height, '<' at 1/4 (font y grows upwards) */
-        double cx = pen + adv / 2 - (x0 + x1) / 2.0 * sub;
-        double target = f->cap * sy * (i == 0 ? 0.75 : 0.25);
-        double cy = baseline - target + (y0 + y1) / 2.0 * sub_y;
+        cx = pen + adv / 2 - (x0 + x1) / 2.0 * sub;
+        target = f->cap * sy * (i == 0 ? 0.75 : 0.25);
+        cy = baseline - target + (y0 + y1) / 2.0 * sub_y;
         ok = draw(c, f, &buf, pg, sub, sub_y, cx, cy, colour);
       }
     } else
@@ -1012,6 +1235,17 @@ static bool text_output(const canvas *c, const font *f, const np_face_draw *d, u
     pen += adv;
     prev = g;
   }
+  if (ok && buf.turned_count) {
+    np_face_draw outline;
+    memset(&outline, 0, sizeof outline);
+    outline.kind = NP_FACE_PATH;
+    outline.fill = colour;
+    outline.path = buf.turned;
+    outline.path_count = (int)buf.turned_count;
+    outline.psx = outline.psy = 1;
+    path(c, &outline);
+  }
+  free(buf.turned);
   if (buf.bitmap != buf.stack)
     free(buf.bitmap);
   if (buf.acc != buf.acc_stack)
@@ -1034,10 +1268,11 @@ bool np_face_svg_text(const np_face *face, const np_face_draw *d, SvgBuffer *out
 
 /* One font per weight (native/face.h; a missing weight is regular's). */
 static bool fonts_open(const np_face *face, font fonts[NP_FACE_WEIGHTS]) {
+  int w;
   memset(fonts, 0, sizeof *fonts * NP_FACE_WEIGHTS);
   if (!np_face_font_data(face, NP_FACE_REGULAR, NULL))
     return true;
-  for (int w = 0; w < NP_FACE_WEIGHTS; w++) {
+  for (w = 0; w < NP_FACE_WEIGHTS; w++) {
     const unsigned char *data = np_face_font_data(face, w, NULL);
     if (!open_validated_font(&fonts[w], data))
       return false;
@@ -1056,9 +1291,10 @@ double np_face_text_width(const np_face *face, const char *text, double size) {
 
 double np_face_draw_text_width(const np_face *face, const np_face_draw *draw) {
   font fonts[NP_FACE_WEIGHTS];
+  const font *f;
   if (!draw->text || !fonts_open(face, fonts))
     return 0;
-  const font *f = &fonts[draw->bold];
+  f = &fonts[draw->bold];
   return text_width(f, stbtt_ScaleForMappingEmToPixels(&f->info, (float)draw->size), draw->text);
 }
 
@@ -1068,19 +1304,27 @@ double np_face_draw_text_width(const np_face *face, const np_face_draw *draw) {
 size_t np_face_glyph_outline(const np_face *face, int weight, const char *glyph, double cap, double x, double y,
                              np_face_path_vertex *out, size_t max, double *width) {
   font fonts[NP_FACE_WEIGHTS];
+  const font *f;
+  const unsigned char *s;
+  int g, x0, y0, x1, y1;
+  double k;
+  stbtt_vertex *v;
+  int n;
+  size_t count;
+  int i;
   *width = 0;
   if (!glyph || !*glyph || weight < 0 || weight >= NP_FACE_WEIGHTS || !fonts_open(face, fonts))
     return 0;
-  const font *f = &fonts[weight];
-  const unsigned char *s = (const unsigned char *)glyph;
-  int g = stbtt_FindGlyphIndex(&f->info, (int)next_cp(&s)), x0, y0, x1, y1;
+  f = &fonts[weight];
+  s = (const unsigned char *) glyph;
+  g = stbtt_FindGlyphIndex(&f->info, (int) next_cp(&s));
   if (!g || !stbtt_GetGlyphBox(&f->info, g, &x0, &y0, &x1, &y1) || x1 <= x0)
     return 0;
-  double k = cap / f->cap;
-  stbtt_vertex *v = NULL;
-  int n = stbtt_GetGlyphShape(&f->info, g, &v);
-  size_t count = 0;
-  for (int i = 0; i < n; i++) {
+  k = cap / f->cap;
+  v = NULL;
+  n = stbtt_GetGlyphShape(&f->info, g, &v);
+  count = 0;
+  for (i = 0; i < n; i++) {
     if (out && count < max) {
       np_face_path_vertex *o = &out[count];
       memset(o, 0, sizeof *o);
@@ -1102,29 +1346,44 @@ size_t np_face_glyph_outline(const np_face *face, int weight, const char *glyph,
 bool np_face_text_inks(const np_face *face, const np_face_draw *const *items, size_t count, double *boxes) {
   font fonts[NP_FACE_WEIGHTS], own;
   const unsigned char *opened = NULL;
+  size_t i;
   if (!fonts_open(face, fonts))
     return false;
-  for (size_t i = 0; i < count; i++) {
+  for (i = 0; i < count; i++) {
     const np_face_draw *d = items[i];
     double *box = boxes + 4 * i;
+    const font *f;
+    float scale;
+    float sy;
+    double pen;
+    double baseline;
+    const unsigned char *s;
+    int prev, g;
+    enum { SS = 4 };
+    double pad;
+    double ox, oy;
+    int w, h;
+    uint32_t *px;
+    np_face_draw big;
+    canvas c;
+    size_t p;
     box[0] = box[1] = HUGE_VAL;
     box[2] = box[3] = -HUGE_VAL;
     if (d->kind != NP_FACE_TEXT || !d->text || d->bold < 0 || d->bold >= NP_FACE_WEIGHTS)
       return false;
-    const font *f = &fonts[d->bold];
+    f = &fonts[d->bold];
     if (d->font) {                   /* its own font, as np_face_paint draws it */
       if (d->font != opened && !open_validated_font(&own, d->font))
         return false;
       opened = d->font;
       f = &own;
     }
-    float scale = stbtt_ScaleForMappingEmToPixels(&f->info, (float)d->size);
-    float sy = d->yscale ? (float)(scale * d->yscale) : scale;
-    double pen = d->x - text_width(f, scale, d->text) *
-                            (d->align == NP_FACE_ALIGN_CENTER ? 0.5 : d->align == NP_FACE_ALIGN_RIGHT ? 1 : 0);
-    double baseline = d->baseline ? d->y : d->y + f->cap * sy / 2;
-    const unsigned char *s = (const unsigned char *)d->text;
-    int prev = 0, g;
+    scale = stbtt_ScaleForMappingEmToPixels(&f->info, (float) d->size);
+    sy = d->yscale ? (float) (scale * d->yscale) : scale;
+    pen = d->x - text_width(f, scale, d->text) * (d->align == NP_FACE_ALIGN_CENTER ? 0.5 : d->align == NP_FACE_ALIGN_RIGHT ? 1 : 0);
+    baseline = d->baseline ? d->y : d->y + f->cap * sy / 2;
+    s = (const unsigned char *) d->text;
+    prev = 0;
     while (*s) {
       unsigned cp = next_cp(&s);
       int parts[2], x0, y0, x1, y1;
@@ -1146,29 +1405,39 @@ bool np_face_text_inks(const np_face *face, const np_face_draw *const *items, si
       box[1] = box[3] = d->y;
       continue;
     }
+    if (d->angle)
+      np_face_turn_box(d->x, d->y, d->angle, &box[0], &box[1], &box[2], &box[3]);
     /* The glyph boxes hold the ink; painted 4 times as large, its pixels at least half covered
        are the ink (a composed glyph's box is its whole advance). */
-    enum { SS = 4 };
-    double pad = 2 + d->size / 4;
-    double ox = floor(box[0] - pad), oy = floor(box[1] - pad);
-    int w = (int)ceil((box[2] + pad - ox) * SS), h = (int)ceil((box[3] + pad - oy) * SS);
+    
+    pad = 2 + d->size / 4;
+    ox = floor(box[0] - pad), oy = floor(box[1] - pad);
+    w = (int) ceil((box[2] + pad - ox) * SS), h = (int) ceil((box[3] + pad - oy) * SS);
     if (w < 1 || h < 1 || (double)w * h > 16e6)
       continue;
-    uint32_t *px = malloc((size_t)w * h * 4);
+    px = malloc((size_t) w * h * 4);
     if (!px)
       continue;
-    np_face_draw big = *d;
+    big = *d;
     big.x = (d->x - ox) * SS;
     big.y = (d->y - oy) * SS;
     big.size = d->size * SS;
-    canvas c = {px, w, h, 0, 0, w};
-    for (size_t p = 0; p < (size_t)w * h; p++)
+    memset(&c, 0, sizeof c);
+    c.pixels = px;
+    c.width = w;
+    c.height = h;
+    c.ox = 0;
+    c.oy = 0;
+    c.stride = w;
+    for (p = 0; p < (size_t)w * h; p++)
       px[p] = 0xff000000u;
     big.fill = 0xffffffffu;
     if (text(&c, f, &big, big.fill)) {
       int x0 = w, y0 = h, x1 = -1, y1 = -1;
-      for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
+      int y;
+      int x;
+      for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++)
           if (((px[(size_t)y * w + x] >> 16) & 0xff) >= 128) {
             x0 = x < x0 ? x : x0; x1 = x > x1 ? x : x1;
             y0 = y < y0 ? y : y0; y1 = y > y1 ? y : y1;
@@ -1187,7 +1456,8 @@ bool np_face_text_inks(const np_face *face, const np_face_draw *const *items, si
 
 /* Every character of text t is in font f (a composed character: both its parts). */
 static bool glyphs_present(const font *f, const char *t, char *error, size_t error_size) {
-  for (const unsigned char *s = (const unsigned char *)t; *s;) {
+  const unsigned char *s;
+  for (s = (const unsigned char *) t; *s;) {
     unsigned cp = next_cp(&s);
     int parts[2];
     bool present = composed(cp, parts)
@@ -1210,8 +1480,11 @@ static void list_missing_glyphs(const np_face *face, const font fonts[NP_FACE_WE
   bool more = false;
   const char *t;
   int bold;
-  for (size_t i = 0; (t = np_face_text(face, i, &bold)); i++)
-    for (const unsigned char *s = (const unsigned char *)t; *s;) {
+  size_t used;
+  size_t i;
+  const unsigned char *s;
+  for (i = 0; (t = np_face_text(face, i, &bold)); i++)
+    for (s = (const unsigned char *) t; *s;) {
       unsigned cp = next_cp(&s);
       int parts[2];
       bool present = composed(cp, parts)
@@ -1235,8 +1508,8 @@ static void list_missing_glyphs(const np_face *face, const font fonts[NP_FACE_WE
   if (!count || !error_size)
     return;
   snprintf(error, error_size, "Font is missing these characters:");
-  size_t used = strlen(error);
-  for (size_t i = 0; i < count && used + 12 < error_size; i++) {
+  used = strlen(error);
+  for (i = 0; i < count && used + 12 < error_size; i++) {
     snprintf(error + used, error_size - used, " U+%04X", missing[i]);
     used += strlen(error + used);
   }
@@ -1247,11 +1520,17 @@ static void list_missing_glyphs(const np_face *face, const font fonts[NP_FACE_WE
 bool np_face_fonts_valid(const np_face *face, char *error, size_t error_size) {
   font fonts[NP_FACE_WEIGHTS];
   const unsigned char *checked[NP_FACE_WEIGHTS] = {0};
-  for (int w = 0; w < NP_FACE_WEIGHTS; w++) {
+  const char *t;
+  int bold;
+  int w;
+  size_t i_4;
+  for (w = 0; w < NP_FACE_WEIGHTS; w++) {
     size_t size;
+    bool duplicate;
+    int i;
     checked[w] = np_face_font_data(face, w, &size);
-    bool duplicate = false;
-    for (int i = 0; i < w; i++)
+    duplicate = false;
+    for (i = 0; i < w; i++)
       duplicate |= checked[i] == checked[w];
     if (!duplicate && !font_valid(checked[w], size)) {
       snprintf(error, error_size, "invalid font structure in %s weight",
@@ -1263,9 +1542,9 @@ bool np_face_fonts_valid(const np_face *face, char *error, size_t error_size) {
     snprintf(error, error_size, "font file is not a usable TrueType font");
     return false;
   }
-  const char *t;
-  int bold;
-  for (size_t i = 0; (t = np_face_text(face, i, &bold)); i++)
+  
+  
+  for (i_4 = 0; (t = np_face_text(face, i_4, &bold)); i_4++)
     if (!glyphs_present(&fonts[bold], t, error, error_size)) {
       list_missing_glyphs(face, fonts, error, error_size);
       return false;
@@ -1275,25 +1554,27 @@ bool np_face_fonts_valid(const np_face *face, char *error, size_t error_size) {
 
 bool np_face_layout_glyphs_valid(const np_face *face, const np_face_layout *layout, char *error, size_t error_size) {
   font fonts[NP_FACE_WEIGHTS], own;
+  size_t i;
   if (!fonts_open(face, fonts)) {
     snprintf(error, error_size, "font file is not a usable TrueType font");
     return false;
   }
-  for (size_t i = 0; i < layout->draw_count; i++) {
+  for (i = 0; i < layout->draw_count; i++) {
     const np_face_draw *d = &layout->draw[i];
+    const font *use;
     if (d->kind != NP_FACE_TEXT || !d->text || d->bold < 0 || d->bold >= NP_FACE_WEIGHTS)
       continue;
-    const font *use = &fonts[d->bold];
+    use = &fonts[d->bold];
     if (d->font) {   /* its own font (np_face_apply_guise), as np_face_paint draws it */
       if (!open_validated_font(&own, d->font)) {
-        snprintf(error, error_size, "item %zu (\"%s\"): its own font is not a usable TrueType font", i, d->text);
+        snprintf(error, error_size, "item %lu (\"%s\"): its own font is not a usable TrueType font", (unsigned long)i, d->text);
         return false;
       }
       use = &own;
     }
     if (!glyphs_present(use, d->text, error, error_size)) {
       size_t used = strlen(error);
-      snprintf(error + used, error_size - used, " in item %zu (\"%s\")", i, d->text);
+      snprintf(error + used, error_size - used, " in item %lu (\"%s\")", (unsigned long)i, d->text);
       return false;
     }
   }
@@ -1314,6 +1595,17 @@ static bool band_item(const np_face_layout *L, size_t i, const int positions[NP_
     return false;
   if (d.when_key && ((pressed && *pressed == d.key) == (d.key_state == 0)))
     return false;
+  if (d.cap_count && pressed) {
+    int k;
+    for (k = 0; k < d.cap_count; k++)
+      if (*pressed == d.cap_key[k]) {
+        d.x += d.cap_dx[k];
+        d.y += d.cap_dy[k];
+        d.px += d.cap_dx[k];
+        d.py += d.cap_dy[k];
+        break;
+      }
+  }
   d.x -= dx; d.y -= dy;
   d.px -= dx; d.py -= dy;
   *out = d;
@@ -1322,9 +1614,10 @@ static bool band_item(const np_face_layout *L, size_t i, const int positions[NP_
 
 /* Grow row y's covered span with [l, r): their union when they meet, else the wider. */
 static void cover_add(int *span, int l, int r) {
+  int a, b;
   if (l >= r)
     return;
-  int a = span[0], b = span[1];
+  a = span[0], b = span[1];
   if (a >= b || r - l > b - a) {
     if (a < b && l <= b && r >= a) {
       span[0] = l < a ? l : a;
@@ -1350,39 +1643,44 @@ typedef struct {
 } cover_pass;
 
 static void cover_pass_free(cover_pass *p, size_t n) {
-  for (size_t i = 0; p->masks && i < n; i++)
+  size_t i;
+  for (i = 0; p->masks && i < n; i++)
     free(p->masks[i].bits);
-  for (size_t i = 0; i < p->owned_count; i++)
+  for (i = 0; i < p->owned_count; i++)
     free(p->owned[i]);
   free(p->owned);
   free(p->masks);
-  free(p->spans);
+  free((void *)p->spans);
   memset(p, 0, sizeof *p);
 }
 
 static void cover_pass_build(const np_face_layout *L, const int positions[NP_FACE_MAX_SWITCHES],
                              const int *pressed, const canvas *c, double dx, double dy, cover_pass *p) {
   size_t n = L->draw_count, rows = (size_t)c->height;
+  int *current;
+  bool shared, any;
+  size_t i;
   memset(p, 0, sizeof *p);
   p->spans = calloc(n ? n : 1, sizeof *p->spans);
   p->masks = calloc(n ? n : 1, sizeof *p->masks);
   p->owned = calloc(n + 1, sizeof *p->owned);
-  int *current = calloc(2 * rows ? 2 * rows : 2, sizeof *current);
+  current = calloc(2 * rows ? 2 * rows : 2, sizeof * current);
   if (!p->spans || !p->masks || !p->owned || !current) {
     free(current);
     cover_pass_free(p, n);
     return;
   }
   p->owned[p->owned_count++] = current;
-  bool shared = false, any = false;
-  for (size_t i = n; i-- > 0 && !stopped(c);) {   /* stopped: the paint gives up next */
+  shared = false, any = false;
+  for (i = n; i-- > 0 && !stopped(c);) {   /* stopped: the paint gives up next */
     np_face_draw d;
+    bool shape_item;
     if (!band_item(L, i, positions, pressed, dx, dy, &d))
       continue;
     p->spans[i] = any ? current : NULL;
     if (any)
       shared = true;
-    bool shape_item = d.kind == NP_FACE_RECT || d.kind == NP_FACE_ELLIPSE;
+    shape_item = d.kind == NP_FACE_RECT || d.kind == NP_FACE_ELLIPSE;
     if (d.kind == NP_FACE_PATH)
       path_rasterize(c, &d, &p->masks[i]);
     if (!opaque_fill(&d) || !(shape_item || (d.kind == NP_FACE_PATH && p->masks[i].bits)))
@@ -1397,23 +1695,27 @@ static void cover_pass_build(const np_face_layout *L, const int positions[NP_FAC
     }
     if (shape_item) {
       shape_geometry g;
+      int y;
       shape_setup(c, &d, &g);
-      for (int y = g.y0; y < g.y1; y++) {
+      for (y = g.y0; y < g.y1; y++) {
         int l, r;
         shape_span(&g, &d, y, &l, &r);
         cover_add(current + 2 * (y - c->oy), l, r);
       }
     } else {
       const path_mask *m = &p->masks[i];
-      for (int y = 0; y < m->h; y++) {   /* the row's longest run of full coverage */
+      int y;
+      for (y = 0; y < m->h; y++) {   /* the row's longest run of full coverage */
         const unsigned char *row = m->bits + (size_t)y * m->w;
         int best_l = 0, best_r = 0;
-        for (int x = 0; x < m->w;) {
+        int x;
+        for (x = 0; x < m->w;) {
+          int start;
           if (row[x] != 255) {
             x++;
             continue;
           }
-          int start = x;
+          start = x;
           while (x < m->w && row[x] == 255)
             x++;
           if (x - start > best_r - best_l) {
@@ -1439,18 +1741,25 @@ static bool paint_band(const font fonts[NP_FACE_WEIGHTS], const np_face_layout *
   font own;                          /* a text's own font (np_face_apply_guise) */
   const unsigned char *opened = NULL;
   cover_pass pass;
+  bool ok;
+  size_t i;
   cover_pass_build(L, positions, pressed, c, dx, dy, &pass);
-  bool ok = true;
-  for (size_t i = 0; ok && i < L->draw_count; i++) {
+  ok = true;
+  for (i = 0; ok && i < L->draw_count; i++) {
+    np_face_draw d;
+    cover o;
+    const cover *skip;
     if (stopped(c)) {
       ok = false;
       break;
     }
-    np_face_draw d;
+    
     if (!band_item(L, i, positions, pressed, dx, dy, &d))
       continue;
-    cover o = {c->oy, c->height, pass.spans ? pass.spans[i] : NULL};
-    const cover *skip = o.span ? &o : NULL;
+    o.top = c->oy;
+    o.rows = c->height;
+    o.span = pass.spans ? pass.spans[i] : NULL;
+    skip = o.span ? &o : NULL;
     if (d.kind == NP_FACE_RECT || d.kind == NP_FACE_ELLIPSE)
       shape(c, &d, NULL, skip);
     else if (d.kind == NP_FACE_LINE)
@@ -1484,6 +1793,14 @@ static bool paint_band(const font fonts[NP_FACE_WEIGHTS], const np_face_layout *
 static bool paint_items(const font fonts[NP_FACE_WEIGHTS], const np_face_layout *L,
                         const int positions[NP_FACE_MAX_SWITCHES], const int *pressed,
                         const canvas *c) {
+np_face_box crop;
+int left, top;
+int right;
+int bottom;
+int xs[3];
+int ys[3];
+int y;
+int x_5;
 #ifdef NP_FACE_WIN32_DISPATCH
   extern __typeof__(paint_items) np_paint_items_sse2;
   if (__builtin_cpu_supports("sse2"))
@@ -1501,29 +1818,40 @@ static bool paint_items(const font fonts[NP_FACE_WEIGHTS], const np_face_layout 
 #else
   const uint32_t bg = L->artwork ? L->background : L->background | 0xff000000u;
 #endif
-  for (int y = 0; y < c->height; y++) {
+  for (y = 0; y < c->height; y++) {
     uint32_t *row = c->pixels + (size_t)y * c->width;
-    for (int x = 0; x < c->width; x++)
+    int x;
+    for (x = 0; x < c->width; x++)
       row[x] = (unsigned)(x + c->ox) < (unsigned)L->width &&
                (unsigned)(y + c->oy) < (unsigned)L->height ? bg : 0xff43464a;
   }
   if (!L->compact)
     return paint_band(fonts, L, positions, pressed, c, 0, 0);
-  np_face_box crop = L->compact_clip;
-  int left = (int)fmax(c->ox, crop.x), top = (int)fmax(c->oy, crop.y);
-  int right = (int)fmin(c->ox + c->width, crop.x + crop.w);
-  int bottom = (int)fmin(c->oy + c->height, crop.y + crop.h);
+  crop = L->compact_clip;
+  left = (int) fmax(c->ox, crop.x), top = (int) fmax(c->oy, crop.y);
+  right = (int) fmin(c->ox + c->width, crop.x + crop.w);
+  bottom = (int) fmin(c->oy + c->height, crop.y + crop.h);
   if (left >= right || top >= bottom)
     return true;
-  int xs[] = {left, L->cut_x ? (int)fmin(right, fmax(left, L->seam_x)) : right, right};
-  int ys[] = {top, L->cut_y ? (int)fmin(bottom, fmax(top, L->seam_y)) : bottom, bottom};
-  for (int y = 0; y < 2; y++)
-    for (int x = 0; x < 2; x++) {
-      if (xs[x] == xs[x + 1] || ys[y] == ys[y + 1])
+  xs[0] = left;
+  xs[1] = L->cut_x ? (int) fmin(right, fmax(left, L->seam_x)) : right;
+  xs[2] = right;
+  ys[0] = top;
+  ys[1] = L->cut_y ? (int) fmin(bottom, fmax(top, L->seam_y)) : bottom;
+  ys[2] = bottom;
+  for (y = 0; y < 2; y++)
+    for (x_5 = 0; x_5 < 2; x_5++) {
+      canvas band;
+      if (xs[x_5] == xs[x_5 + 1] || ys[y] == ys[y + 1])
         continue;
-      canvas band = {at(c, xs[x], ys[y]), xs[x + 1] - xs[x], ys[y + 1] - ys[y],
-                     xs[x], ys[y], c->stride, c->stop};
-      if (!paint_band(fonts, L, positions, pressed, &band, x * L->cut_x, y * L->cut_y))
+      band.pixels = at(c, xs[x_5], ys[y]);
+      band.width = xs[x_5 + 1] - xs[x_5];
+      band.height = ys[y + 1] - ys[y];
+      band.ox = xs[x_5];
+      band.oy = ys[y];
+      band.stride = c->stride;
+      band.stop = c->stop;
+      if (!paint_band(fonts, L, positions, pressed, &band, x_5 * L->cut_x, y * L->cut_y))
         return false;
     }
   return true;
@@ -1544,7 +1872,8 @@ static bool paint_face_tile(const font fonts[NP_FACE_WEIGHTS], const np_face_lay
     unsigned alpha = pixel >> 24;
     if (alpha && alpha < 255) {
       uint32_t result = alpha << 24;
-      for (int shift = 0; shift < 24; shift += 8)
+      int shift;
+      for (shift = 0; shift < 24; shift += 8)
         result |= (((pixel >> shift & 255) * 255 + alpha / 2) / alpha) << shift;
       c->pixels[i] = result;
     }
@@ -1560,103 +1889,165 @@ bool np_face_paint(const np_face *face, const np_face_layout *L, uint32_t *pixel
 bool np_face_paint_stoppable(const np_face *face, const np_face_layout *L, uint32_t *pixels,
                              const atomic_bool *stop) {
   font fonts[NP_FACE_WEIGHTS];
+  canvas c;
   if (!fonts_open(face, fonts))
     return false;
-  canvas c = {pixels, L->width, L->height, 0, 0, L->width, stop};
+  c.pixels = pixels;
+  c.width = L->width;
+  c.height = L->height;
+  c.ox = 0;
+  c.oy = 0;
+  c.stride = L->width;
+  c.stop = stop;
   return paint_face_tile(fonts, L, L->position, NULL, &c);
 }
 
 bool np_face_prepare_printer(const np_face *face, const np_face_layout *L,
                              np_face_printer *printer) {
+  canvas cv;
   const np_face_printhead *head = &L->printhead;
+  np_face_box cover, tile;
+  np_face_box controls[2 + NP_FACE_MAX_KEYS + NP_FACE_MAX_SWITCHES];
+  size_t count;
+  font fonts[NP_FACE_WEIGHTS];
+  size_t area;
+  np_face_layout part;
+  canvas c;
+  int i;
+  size_t i_8;
   if (!head->end)
     return true;
-  np_face_box cover = head->cover, tile = head->tile;
+  cover = head->cover, tile = head->tile;
   if (cover.x < 0 || cover.y < 0 || cover.w <= 0 || cover.h <= 0 ||
       cover.x + cover.w > L->width || cover.y + cover.h > L->height ||
       tile.y < cover.y || tile.w < 1 || tile.h < 1 || head->travel < 1 ||
       head->ink_bottom <= L->paper.y + L->paper.h)
     return false;
   /* The isolated printer cover must never repaint a live control. */
-  np_face_box controls[2 + NP_FACE_MAX_KEYS + NP_FACE_MAX_SWITCHES];
-  size_t count = 0;
+  
+  count = 0;
   controls[count++] = L->display;
   controls[count++] = L->paper_button;
-  for (int i = 0; i < L->key_count; i++)
+  for (i = 0; i < L->key_count; i++)
     controls[count++] = L->key_cover[i];
-  for (int i = 0; i < L->switch_count; i++)
+  for (i = 0; i < L->switch_count; i++)
     controls[count++] = L->switch_area[i];
-  for (size_t i = 0; i < count; i++) {
-    np_face_box b = controls[i];
+  for (i_8 = 0; i_8 < count; i_8++) {
+    np_face_box b = controls[i_8];
     if (b.w && b.h && b.x < cover.x + cover.w && b.x + b.w > cover.x &&
         b.y < cover.y + cover.h && b.y + b.h > cover.y)
       return false;
   }
-  font fonts[NP_FACE_WEIGHTS];
+  
   if (!fonts_open(face, fonts))
     return false;
   printer->geometry = *head;
-  size_t area = (size_t)cover.w * cover.h;
+  area = (size_t) cover.w * cover.h;
   printer->back = malloc(area * sizeof *printer->back);
   printer->head = calloc((size_t)tile.w * tile.h, sizeof *printer->head);
   printer->front = calloc(area, sizeof *printer->front);
   if (!printer->back || !printer->head || !printer->front)
     return false;
 
-  np_face_layout part = *L;
+  part = *L;
   part.draw_count = head->first;
-  canvas c = {printer->back, cover.w, cover.h, cover.x, cover.y, cover.w};
+  memset(&c, 0, sizeof c);
+  c.pixels = printer->back;
+  c.width = cover.w;
+  c.height = cover.h;
+  c.ox = cover.x;
+  c.oy = cover.y;
+  c.stride = cover.w;
   if (!paint_items(fonts, &part, L->position, NULL, &c))
     return false;
   part.draw = L->draw + head->first;
   part.draw_count = head->end - head->first;
-  c = (canvas){printer->head, tile.w, tile.h, tile.x, tile.y, tile.w};
+  memset(&cv, 0, sizeof cv);
+  cv.pixels = printer->head;
+  cv.width = tile.w;
+  cv.height = tile.h;
+  cv.ox = tile.x;
+  cv.oy = tile.y;
+  cv.stride = tile.w;
+  c = cv;
   if (!paint_band(fonts, &part, L->position, NULL, &c, 0, 0))
     return false;
   part.draw = L->draw + head->end;
   part.draw_count = L->draw_count - head->end;
-  c = (canvas){printer->front, cover.w, cover.h, cover.x, cover.y, cover.w};
+  memset(&cv, 0, sizeof cv);
+  cv.pixels = printer->front;
+  cv.width = cover.w;
+  cv.height = cover.h;
+  cv.ox = cover.x;
+  cv.oy = cover.y;
+  cv.stride = cover.w;
+  c = cv;
   return paint_band(fonts, &part, L->position, NULL, &c, 0, 0);
 }
 
 bool np_face_paint_view(const np_face *face, const np_face_layout *L,
                         uint32_t *pixels, int x, int y, int width, int height) {
   font fonts[NP_FACE_WEIGHTS];
+  canvas c;
   if (!fonts_open(face, fonts))
     return false;
-  canvas c = {pixels, width, height, x, y, width, NULL};
+  c.pixels = pixels;
+  c.width = width;
+  c.height = height;
+  c.ox = x;
+  c.oy = y;
+  c.stride = width;
+  c.stop = NULL;
   return paint_face_tile(fonts, L, L->position, NULL, &c);
 }
 
 bool np_face_paint_switch(const np_face *face, const np_face_layout *L, int i, int position,
                           uint32_t *pixels) {
   font fonts[NP_FACE_WEIGHTS];
+  int positions[NP_FACE_MAX_SWITCHES];
+  np_face_box b;
+  canvas c;
   if (i < 0 || i >= L->switch_count || position < 0 || position >= L->switch_positions[i] ||
       !fonts_open(face, fonts))
     return false;
-  int positions[NP_FACE_MAX_SWITCHES];
+  
   memcpy(positions, L->position, sizeof positions);
   positions[L->switch_number[i]] = position;
-  np_face_box b = L->switch_area[i];
-  canvas c = {pixels, b.w, b.h, b.x, b.y, b.w};
+  b = L->switch_area[i];
+  memset(&c, 0, sizeof c);
+  c.pixels = pixels;
+  c.width = b.w;
+  c.height = b.h;
+  c.ox = b.x;
+  c.oy = b.y;
+  c.stride = b.w;
   return paint_face_tile(fonts, L, positions, NULL, &c);
 }
 
 bool np_face_paint_key(const np_face *face, const np_face_layout *layout, int code,
                        np_face_box box, uint32_t *pixels) {
   font fonts[NP_FACE_WEIGHTS];
+  canvas c;
   if (box.w < 1 || box.h < 1 || !fonts_open(face, fonts))
     return false;
-  canvas c = {pixels, box.w, box.h, box.x, box.y, box.w};
+  memset(&c, 0, sizeof c);
+  c.pixels = pixels;
+  c.width = box.w;
+  c.height = box.h;
+  c.ox = box.x;
+  c.oy = box.y;
+  c.stride = box.w;
   return paint_face_tile(fonts, layout, layout->position, &code, &c);
 }
 
 bool np_face_sample_item(const np_face *face, const np_face_draw *item,
                          int x, int y, uint32_t *paint) {
   np_face_draw d = *item;
+  uint32_t mask;
+  uint32_t color;
   d.x -= x; d.y -= y;
   d.px -= x; d.py -= y;
-  uint32_t mask;
+  
   if (d.kind == NP_FACE_RECT || d.kind == NP_FACE_ELLIPSE) {
     if (d.stroke >> 24) {
       np_face_draw outline = d;
@@ -1676,7 +2067,7 @@ bool np_face_sample_item(const np_face *face, const np_face_draw *item,
     }
     d.stroke = 0;
   }
-  uint32_t color = d.fill;
+  color = d.fill;
   if (color >> 24 && np_face_paint_item(face, &d, &mask, 1, 1) && (mask & 255)) {
     *paint = color;
     return true;
@@ -1687,16 +2078,25 @@ bool np_face_sample_item(const np_face *face, const np_face_draw *item,
 bool np_face_paint_item(const np_face *face, const np_face_draw *item, uint32_t *pixels,
                         int width, int height) {
   font fonts[NP_FACE_WEIGHTS];
+  canvas c;
+  np_face_draw d;
+  size_t i;
   if (!fonts_open(face, fonts))
     return false;
-  canvas c = {pixels, width, height, 0, 0, width};
-  for (size_t i = 0; i < (size_t)width * height; i++)
+  memset(&c, 0, sizeof c);
+  c.pixels = pixels;
+  c.width = width;
+  c.height = height;
+  c.ox = 0;
+  c.oy = 0;
+  c.stride = width;
+  for (i = 0; i < (size_t)width * height; i++)
     pixels[i] = 0xff000000u;
-  np_face_draw d = *item;
+  d = *item;
   d.fill = (item->fill & 0xff000000u) | 0xffffffu;
   d.stroke = item->stroke ? (item->stroke | 0xffffffu) : 0;
   d.fill2 |= 0xffffffu;
-  d.texture = (np_face_texture){0};
+  memset(&d.texture, 0, sizeof d.texture);
   if (d.kind == NP_FACE_TEXT) {
     font own;                        /* its own font, as np_face_paint draws it */
     if (d.font && !open_validated_font(&own, d.font))
@@ -1717,13 +2117,22 @@ bool np_face_paint_item(const np_face *face, const np_face_draw *item, uint32_t 
  * left corner is the layout point (ox, oy). */
 static bool ann_ink_canvas(const font *f, const np_face_layout *L, int i, int ox, int oy, int w,
                            int h, uint32_t *ink) {
+canvas c;
+np_face_draw d = {0};
+size_t p;
 #ifdef NP_FACE_WIN32_DISPATCH
   extern __typeof__(ann_ink_canvas) np_ann_ink_canvas_sse2;
   if (__builtin_cpu_supports("sse2"))
     return np_ann_ink_canvas_sse2(f, L, i, ox, oy, w, h, ink);
 #endif
-  canvas c = {ink, w, h, ox, oy, w};
-  np_face_draw d = {0};
+  memset(&c, 0, sizeof c);
+  c.pixels = ink;
+  c.width = w;
+  c.height = h;
+  c.ox = ox;
+  c.oy = oy;
+  c.stride = w;
+  
   d.kind = NP_FACE_TEXT;
   /* The box is relative to the display origin. The centre of the text is a
    * layout point, and the canvas has its own origin (ox, oy) in the layout:
@@ -1735,7 +2144,7 @@ static bool ann_ink_canvas(const font *f, const np_face_layout *L, int i, int ox
   d.yscale = L->ann_yscale[i];
   d.align = NP_FACE_ALIGN_CENTER;
   d.text = L->ann_text[i];
-  for (size_t p = 0; p < (size_t)w * h; p++)
+  for (p = 0; p < (size_t)w * h; p++)
     ink[p] = 0xff000000u; /* black canvas: coverage lands in the red channel */
   return text(&c, f, &d, 0xffffffffu);
 }
@@ -1753,17 +2162,31 @@ static const font *ann_font(const font fonts[NP_FACE_WEIGHTS], const np_face_lay
   return &fonts[w > 0 && w < NP_FACE_WEIGHTS ? w : L->ann_bold[i] ? NP_FACE_BOLD : NP_FACE_REGULAR];
 }
 
+static np_face_box face_box(int x, int y, int w, int h) {
+  np_face_box box;
+  box.x = x;
+  box.y = y;
+  box.w = w;
+  box.h = h;
+  return box;
+}
+
 bool np_face_annunciator_ink(const np_face *face, const np_face_layout *L, int i, np_face_box *ink) {
   font fonts[NP_FACE_WEIGHTS];
+  uint32_t *buf;
+  bool ok;
+  int x0, y0, x1, y1;
+  int y;
+  int x;
   if (!fonts_open(face, fonts) || i < 0 || i >= L->ann_count || L->display.w < 1 || L->display.h < 1)
     return false;
-  uint32_t *buf = calloc((size_t)L->display.w * L->display.h, 4);
+  buf = calloc((size_t) L->display.w * L->display.h, 4);
   if (!buf)
     return false;
-  bool ok = ann_ink_paint(ann_font(fonts, L, i), L, i, buf);
-  int x0 = L->display.w, y0 = L->display.h, x1 = -1, y1 = -1;
-  for (int y = 0; ok && y < L->display.h; y++)
-    for (int x = 0; x < L->display.w; x++)
+  ok = ann_ink_paint(ann_font(fonts, L, i), L, i, buf);
+  x0 = L->display.w, y0 = L->display.h, x1 = -1, y1 = -1;
+  for (y = 0; ok && y < L->display.h; y++)
+    for (x = 0; x < L->display.w; x++)
       if (buf[y * L->display.w + x] & 255) {
         if (x < x0) x0 = x;
         if (x > x1) x1 = x;
@@ -1773,7 +2196,7 @@ bool np_face_annunciator_ink(const np_face *face, const np_face_layout *L, int i
   free(buf);
   if (!ok)
     return false;
-  *ink = x1 < 0 ? (np_face_box){0, 0, 0, 0} : (np_face_box){x0, y0, x1 - x0 + 1, y1 - y0 + 1};
+  *ink = x1 < 0 ? face_box(0, 0, 0, 0) : face_box(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
   return true;
 }
 
@@ -1782,6 +2205,7 @@ bool np_face_paint_annunciator(const np_face *face, const np_face_layout *L, int
   font fonts[NP_FACE_WEIGHTS];
   np_face_box b;
   int ox, oy;
+  size_t p;
   if (i < 0 || i >= L->ann_count || !fonts_open(face, fonts))
     return false;
   b = L->ann[i];
@@ -1791,7 +2215,7 @@ bool np_face_paint_annunciator(const np_face *face, const np_face_layout *L, int
   /* transparent ink: the coverage of the text goes to the alpha channel */
   if (!ann_ink_canvas(ann_font(fonts, L, i), L, i, ox, oy, b.w, b.h, pixels))
     return false;
-  for (size_t p = 0; p < (size_t)b.w * b.h; p++)
+  for (p = 0; p < (size_t)b.w * b.h; p++)
     pixels[p] = (pixels[p] & 255) << 24;
   return true;
 }
@@ -1801,21 +2225,25 @@ bool np_face_annunciator_ink_around(const np_face *face, const np_face_layout *L
   font fonts[NP_FACE_WEIGHTS];
   np_face_box b;
   int w, h;
+  uint32_t *buf;
+  bool ok;
+  int x0, y0, x1, y1;
+  int y;
+  int x;
   if (!fonts_open(face, fonts) || i < 0 || i >= L->ann_count)
     return false;
   b = L->ann[i];
   w = 3 * b.w, h = 3 * b.h;
   if (b.w < 1 || b.h < 1)
     return false;
-  uint32_t *buf = calloc((size_t)w * h, 4);
+  buf = calloc((size_t) w * h, 4);
   if (!buf)
     return false;
   /* the canvas: the box, with as much room again on every side of it */
-  bool ok = ann_ink_canvas(ann_font(fonts, L, i), L, i, L->display.x + b.x - b.w, L->display.y + b.y - b.h,
-                           w, h, buf);
-  int x0 = w, y0 = h, x1 = -1, y1 = -1;
-  for (int y = 0; ok && y < h; y++)
-    for (int x = 0; x < w; x++)
+  ok = ann_ink_canvas(ann_font(fonts, L, i), L, i, L->display.x + b.x - b.w, L->display.y + b.y - b.h, w, h, buf);
+  x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (y = 0; ok && y < h; y++)
+    for (x = 0; x < w; x++)
       if (buf[y * w + x] & 255) {
         if (x < x0) x0 = x;
         if (x > x1) x1 = x;
@@ -1826,28 +2254,32 @@ bool np_face_annunciator_ink_around(const np_face *face, const np_face_layout *L
   if (!ok)
     return false;
   /* relative to the display origin, like the box */
-  *ink = x1 < 0 ? (np_face_box){0, 0, 0, 0}
-               : (np_face_box){b.x - b.w + x0, b.y - b.h + y0, x1 - x0 + 1, y1 - y0 + 1};
+  *ink = x1 < 0 ? face_box(0, 0, 0, 0)
+               : face_box(b.x - b.w + x0, b.y - b.h + y0, x1 - x0 + 1, y1 - y0 + 1);
   return true;
 }
 
 bool np_face_paint_annunciators(const np_face *face, const np_face_layout *L, uint32_t *ann) {
   font fonts[NP_FACE_WEIGHTS];
+  uint32_t *ink;
+  int i;
   if (!fonts_open(face, fonts))
     return false;
   /* The layer is black ink whose alpha is the text's coverage, so that
    * np_render blends it like the digits (thresholded
    * small text lost its thin strokes); each label is centred in its box. */
-  uint32_t *ink = calloc((size_t)L->display.w * L->display.h, 4);
+  ink = calloc((size_t) L->display.w * L->display.h, 4);
   if (!ink)
     return false;
-  for (int i = 0; i < L->ann_count; i++) {
+  for (i = 0; i < L->ann_count; i++) {
+    int y;
+    int x;
     if (!ann_ink_paint(ann_font(fonts, L, i), L, i, ink)) {
       free(ink);
       return false;
     }
-    for (int y = 0; y < L->ann[i].h; y++)
-      for (int x = 0; x < L->ann[i].w; x++) {
+    for (y = 0; y < L->ann[i].h; y++)
+      for (x = 0; x < L->ann[i].w; x++) {
         int ax = L->ann[i].x + x, ay = L->ann[i].y + y;
         uint32_t cov = ax >= 0 && ay >= 0 && ax < L->display.w && ay < L->display.h ? ink[ay * L->display.w + ax] & 255 : 0;
         if (ax >= 0 && ay >= 0 && ax < L->display.w && ay < L->display.h && cov > ann[ay * L->display.w + ax] >> 24)
@@ -1861,7 +2293,8 @@ bool np_face_paint_annunciators(const np_face *face, const np_face_layout *L, ui
 /* One ring: x, y, n points. */
 static bool in_ring(const double *x, const double *y, int n, double u, double v) {
   bool in = false;
-  for (int i = 0, j = n - 1; i < n; j = i++)
+  int i, j;
+  for (i = 0, j = n - 1; i < n; j = i++)
     if ((y[i] > v) != (y[j] > v) && u < (x[j] - x[i]) * (v - y[i]) / (y[j] - y[i]) + x[i])
       in = !in;
   return in;
@@ -1870,7 +2303,8 @@ static bool in_ring(const double *x, const double *y, int n, double u, double v)
 /* The outline, with its holes: even-odd, so a segment without holes is as it always was. */
 static bool in_polygon(const np_face_polygon *p, double x, double y) {
   bool in = in_ring(p->x, p->y, p->count, x, y);
-  for (int h = 0; h < p->holes; h++)
+  int h;
+  for (h = 0; h < p->holes; h++)
     if (in_ring(p->hole_x[h], p->hole_y[h], p->hole_count[h], x, y))
       in = !in;
   return in;
@@ -1880,23 +2314,28 @@ void np_face_paint_segment_chart(const np_face_layout *L, uint32_t *chart, int w
                                  int height, const uint32_t bit_rgb[NP_FACE_MAX_SEGMENTS]) {
   /* Bounding boxes first: most samples lie in no polygon or in one box. */
   double box[NP_FACE_MAX_SEGMENTS][4];
-  for (int bit = 0; bit < NP_FACE_MAX_SEGMENTS; bit++) {
-    const np_face_polygon *p = L->segment[bit];
+  int bit_14;
+  int y;
+  for (bit_14 = 0; bit_14 < NP_FACE_MAX_SEGMENTS; bit_14++) {
+    const np_face_polygon *p = L->segment[bit_14];
+    int i;
     if (!p)
       continue;
-    box[bit][0] = box[bit][2] = p->x[0];
-    box[bit][1] = box[bit][3] = p->y[0];
-    for (int i = 1; i < p->count; i++) {
-      box[bit][0] = fmin(box[bit][0], p->x[i]); box[bit][2] = fmax(box[bit][2], p->x[i]);
-      box[bit][1] = fmin(box[bit][1], p->y[i]); box[bit][3] = fmax(box[bit][3], p->y[i]);
+    box[bit_14][0] = box[bit_14][2] = p->x[0];
+    box[bit_14][1] = box[bit_14][3] = p->y[0];
+    for (i = 1; i < p->count; i++) {
+      box[bit_14][0] = fmin(box[bit_14][0], p->x[i]); box[bit_14][2] = fmax(box[bit_14][2], p->x[i]);
+      box[bit_14][1] = fmin(box[bit_14][1], p->y[i]); box[bit_14][3] = fmax(box[bit_14][3], p->y[i]);
     }
   }
-  for (int y = 0; y < height; y++) {
+  for (y = 0; y < height; y++) {
     double v = L->cell_y0 + (y + 0.5) * L->cell_h / height;
-    for (int x = 0; x < width; x++) {
+    int x;
+    for (x = 0; x < width; x++) {
       double u = L->cell_x0 + (x + 0.5) * L->cell_w / width;
       uint32_t col = 0xffffffffu;
-      for (int bit = 0; bit < NP_FACE_MAX_SEGMENTS; bit++)
+      int bit;
+      for (bit = 0; bit < NP_FACE_MAX_SEGMENTS; bit++)
         if (L->segment[bit] && u >= box[bit][0] && u <= box[bit][2] && v >= box[bit][1] &&
             v <= box[bit][3] && in_polygon(L->segment[bit], u, v)) {
           col = 0xff000000u | bit_rgb[bit];
@@ -1913,15 +2352,23 @@ bool np_raster_paint(const np_raster_font fonts[2], const np_face_draw *items, s
                      uint32_t background, uint32_t *pixels, int width, int height, int x, int y) {
   font f[2];
   bool words = false;   /* only text needs the fonts */
-  for (size_t i = 0; i < count; i++)
+  canvas c;
+  size_t i;
+  for (i = 0; i < count; i++)
     words |= items[i].kind == NP_FACE_TEXT;
   if (!pixels || width <= 0 || height <= 0 ||
       (words && (!font_open(&f[0], fonts[0].data, fonts[0].size) || !font_open(&f[1], fonts[1].data, fonts[1].size))))
     return false;
-  canvas c = {pixels, width, height, x, y, width};
-  for (size_t i = 0; i < (size_t)width * height; i++)
+  memset(&c, 0, sizeof c);
+  c.pixels = pixels;
+  c.width = width;
+  c.height = height;
+  c.ox = x;
+  c.oy = y;
+  c.stride = width;
+  for (i = 0; i < (size_t)width * height; i++)
     pixels[i] = background | 0xff000000u;
-  for (size_t i = 0; i < count; i++) {
+  for (i = 0; i < count; i++) {
     const np_face_draw *d = &items[i];
     if (d->kind == NP_FACE_RECT || d->kind == NP_FACE_ELLIPSE)
       shape(&c, d, NULL, NULL);
@@ -1943,16 +2390,20 @@ void np_raster_text_vertical_bounds(const np_raster_font *fnt, const char *text,
                                     double *top, double *bottom) {
   font f;
   const unsigned char *s = (const unsigned char *)text;
+  double scale;
   *top = *bottom = 0;
   if (!font_open(&f, fnt->data, fnt->size)) return;
-  double scale = stbtt_ScaleForMappingEmToPixels(&f.info, 1);
+  scale = stbtt_ScaleForMappingEmToPixels(&f.info, 1);
   while (*s) {
     int cp = next_cp(&s), y0, y1, parts[2];
     if (composed(cp, parts)) {
-      for (int i = 0; i < 2; ++i) {
+      int i;
+      for (i = 0; i < 2; ++i) {
+        double center;
+        double half;
         if (!stbtt_GetCodepointBox(&f.info, parts[i], NULL, &y0, NULL, &y1)) continue;
-        double center = f.cap * scale * (i == 0 ? -0.25 : 0.25);
-        double half = (y1 - y0) * scale * COMPOSED_SCALE / 2;
+        center = f.cap * scale * (i == 0 ? -0.25 : 0.25);
+        half = (y1 - y0) * scale * COMPOSED_SCALE / 2;
         *top = fmin(*top, center - half);
         *bottom = fmax(*bottom, center + half);
       }
@@ -1964,8 +2415,9 @@ void np_raster_text_vertical_bounds(const np_raster_font *fnt, const char *text,
 }
 bool np_raster_covers(const np_raster_font *fnt, const char *t) {
   font f;
+  const unsigned char *s;
   if (!fnt || !t || !font_open(&f, fnt->data, fnt->size)) return false;
-  for (const unsigned char *s = (const unsigned char *)t; *s;) {
+  for (s = (const unsigned char *) t; *s;) {
     unsigned cp = next_cp(&s);
     if (cp == 0xfffd || !stbtt_FindGlyphIndex(&f.info, (int)cp)) return false;
   }
@@ -1983,6 +2435,7 @@ bool np_raster_mono_atlas(const np_raster_font *fnt, const int *codepoints,
   float scale, vertical;
   unsigned char *cell;
 
+  size_t i;
   if (!fnt || !font_open(&f, fnt->data, fnt->size)) return false;
   if (!out) return true;
   cell = malloc((size_t)width * height);
@@ -1997,10 +2450,12 @@ bool np_raster_mono_atlas(const np_raster_font *fnt, const int *codepoints,
   scale = (float)cell_width * 0.94f / advance;
   if (scale > vertical) scale = vertical;
   baseline = (int)round((cell_height + (ascent + descent) * scale) * 0.5);
-  for (size_t i = 0; i < count; ++i) {
+  for (i = 0; i < count; ++i) {
     int glyph = stbtt_FindGlyphIndex(&f.info, codepoints[i]);
     int x0, y0, x1, y1, x, y, gw, gh;
     unsigned char *dst = out + i * (size_t)width * height;
+    int j;
+    int k;
     if (!glyph) continue;
     stbtt_GetGlyphHMetrics(&f.info, glyph, &advance, NULL);
     stbtt_GetGlyphBitmapBox(&f.info, glyph, scale, scale, &x0, &y0, &x1, &y1);
@@ -2013,8 +2468,8 @@ bool np_raster_mono_atlas(const np_raster_font *fnt, const int *codepoints,
     memset(cell, 0, (size_t)gw * gh);
     stbtt_MakeGlyphBitmap(&f.info, cell, gw, gh, gw, scale, scale, glyph);
     memset(dst, 0, (size_t)width * height);
-    for (int j = 0; j < gh; ++j)
-      for (int k = 0; k < gw; ++k)
+    for (j = 0; j < gh; ++j)
+      for (k = 0; k < gw; ++k)
         if (x + k >= 0 && x + k < width && y + j >= 0 && y + j < height)
           dst[(y + j) * width + x + k] = cell[j * gw + k];
   }

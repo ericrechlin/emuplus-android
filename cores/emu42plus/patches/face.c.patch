@@ -1,5 +1,5 @@
 diff --git a/face.c b/face.c
-index 6ce52ea..5e8155b 100644
+index 4a9c71a..f7c0f3c 100644
 --- a/face.c
 +++ b/face.c
 @@ -114,7 +114,11 @@ static int FaceFrameResize(FaceFrame *ff, int w, int h)

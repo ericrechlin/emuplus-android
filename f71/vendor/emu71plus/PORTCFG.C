@@ -186,6 +186,22 @@ static VOID SaveTcpIpSettings(PPORTCFG cfg)
 	cfg->lpszAddrOut = old;
 }
 
+// The data of a module from its file. The dialog has read the file before,
+// but it can be gone or unreadable by now. The module is empty then: it must
+// not stay without memory, the memory mapping uses it all the same.
+static VOID LoadModuleFile(LPCTSTR szFilename,PPORTDATA psData)
+{
+	CONST DWORD dwSize = psData->sInfo.dwSize;
+
+	if (!MapFile(szFilename,&psData->pbyData,&psData->sInfo.dwSize))
+	{
+		psData->sInfo.dwSize = dwSize;
+		psData->pbyData = (LPBYTE) calloc(dwSize,sizeof(*psData->pbyData));
+		AbortMessage(_T("The file of a module cannot be loaded. The module is empty."));
+	}
+	return;
+}
+
 static VOID SaveCurrPortConfig(VOID)
 {
 	UINT i,j,nIndex;
@@ -247,7 +263,7 @@ static VOID SaveCurrPortConfig(VOID)
 							if (*psCfg->szFileName != 0)
 							{
 								// preload data
-								MapFile(psCfg->szFileName,&(*ppsData)->pbyData,&(*ppsData)->sInfo.dwSize);
+								LoadModuleFile(psCfg->szFileName,*ppsData);
 							}
 							else
 							{
@@ -269,7 +285,7 @@ static VOID SaveCurrPortConfig(VOID)
 						case TYPE_ROM:
 							(*ppsData)->dwNameSize = lstrlen(psCfg->szFileName);
 							(*ppsData)->pszName = DuplicateString(psCfg->szFileName);
-							MapFile((*ppsData)->pszName,&(*ppsData)->pbyData,&(*ppsData)->sInfo.dwSize);
+							LoadModuleFile((*ppsData)->pszName,*ppsData);
 							break;
 						case TYPE_HPIL:
 							// create a copy of the chip data
@@ -305,7 +321,7 @@ static VOID SaveCurrPortConfig(VOID)
 
 							(*ppsData)->dwNameSize = lstrlen(psCfg->szFileName);
 							(*ppsData)->pszName = DuplicateString(psCfg->szFileName);
-							MapFile((*ppsData)->pszName,&(*ppsData)->pbyData,&(*ppsData)->sInfo.dwSize);
+							LoadModuleFile((*ppsData)->pszName,*ppsData);
 							break;
 						default:
 							_ASSERT(FALSE);
@@ -685,9 +701,10 @@ static BOOL ApplyPort(HWND hDlg,PPORTCFG psCfg)
 		// check if the overall size is a multiple of a chip size
 		bSucc = (dwChipSize % psCfg->dwChips) == 0;
 
-		// check if the single chip has a power of 2 size
+		// check if the single chip has a power of 2 size of at least one
+		// page, the memory mapping works with whole pages
 		VERIFY((dwSingleSize = dwChipSize / psCfg->dwChips));
-		bSucc = bSucc && dwSingleSize != 0 && (dwSingleSize & (dwSingleSize - 1)) == 0;
+		bSucc = bSucc && dwSingleSize >= ADDR_SIZE && (dwSingleSize & (dwSingleSize - 1)) == 0;
 
 		if (!bSucc)
 		{
@@ -839,6 +856,7 @@ static LRESULT OnPortCfgDataSave(HWND hDlg)
 			HANDLE hFile;
 			DWORD  dwPos,dwWritten;
 			BYTE   byData;
+			BOOL   bOk = TRUE;
 
 			PPORTCFG psCfg = (PPORTCFG) SendMessage(hWnd,LB_GETITEMDATA,nItem,0);
 			_ASSERT(psCfg != NULL);			// item has data
@@ -857,12 +875,13 @@ static LRESULT OnPortCfgDataSave(HWND hDlg)
 				return 0;
 			}
 
-			for (dwPos = 0; dwPos < psCfg->dwSize; dwPos += 2)
+			for (dwPos = 0; bOk && dwPos < psCfg->dwSize; dwPos += 2)
 			{
 				byData = (psCfg->pbyData[dwPos+1] << 4) | psCfg->pbyData[dwPos];
-				WriteFile(hFile,&byData,sizeof(byData),&dwWritten,NULL);
+				bOk = WriteFile(hFile,&byData,sizeof(byData),&dwWritten,NULL) && dwWritten == sizeof(byData);
 			}
 			CloseHandle(hFile);
+			if (!bOk) AbortMessage(_T("Could not write into file !"));
 		}
 	}
 	return 0;

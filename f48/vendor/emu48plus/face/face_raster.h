@@ -6,7 +6,10 @@
 #define NP_FACE_RASTER_H
 #include "face.h"
 #ifndef __cplusplus
-#include <stdatomic.h> /* only for the stoppable paint: C++17 has no such header */
+#include "face_compat.h"
+#endif
+#ifdef NP_FACE_INT_BOOL
+#define bool int
 #endif
 
 /* Paint the face into width*height ARGB pixels (opaque), each switch at
@@ -111,4 +114,7 @@ bool np_face_trace(void *face, int weight, const char *label, double size, doubl
                    int align, FaceGlyphWriter write, void *output, char *error, size_t limit);
 #endif
 
+#ifdef NP_FACE_INT_BOOL
+#undef bool
+#endif
 #endif

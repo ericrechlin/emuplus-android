@@ -373,6 +373,10 @@ BOOL SoundOpen(UINT uDeviceID)
 		// sound buffer length for the given time period
 		dwSoundBufferLength = SAMPLES_PER_SEC * dwWaveTime / 1000;
 
+		// a buffer without room never takes a sample: use the default time
+		if (dwSoundBufferLength == 0)
+			dwSoundBufferLength = SAMPLES_PER_SEC * MILLISEC_PER_BUFFER / 1000;
+
 		if ((bSucc = CreateWaveThread()))	// create sound message handler
 		{
 			// create a sound device, use the CALLBACK_THREAD flag because with the

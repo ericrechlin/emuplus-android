@@ -1,8 +1,8 @@
 diff --git a/facewin.c b/facewin.c
-index 5269e57..ddc02b3 100644
+index d2009bc..4fc4968 100644
 --- a/facewin.c
 +++ b/facewin.c
-@@ -549,7 +549,11 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
+@@ -555,7 +555,11 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
  		}
  		CopyTile(pix,nPicW,tile,(INT) skin->ann[i].nCx,(INT) skin->ann[i].nCy,aAnn[i].x,aAnn[i].y);
  	}

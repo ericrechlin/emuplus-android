@@ -52,6 +52,7 @@ static DWORD CalcT2(VOID)					// calculate timer2 value
 		// timer should run a little bit faster (10%) than maschine in authentic speed mode
 		DWORD dwCycPerTick = (9 * dwT2Cycles) / 5;
 
+		if (dwCycPerTick == 0) dwCycPerTick = 1;	// a cycles setting of 0: no division by it
 		QueryPerformanceCounter(&lT2Act);	// actual time
 		// calculate realtime timer2 ticks since reference point
 		dwT2 -= (DWORD)

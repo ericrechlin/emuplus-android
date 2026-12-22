@@ -1,5 +1,5 @@
 diff --git a/display.c b/display.c
-index c186605..8292417 100644
+index 2046966..3ed5b0d 100644
 --- a/display.c
 +++ b/display.c
 @@ -1691,6 +1691,9 @@ VOID StopDisplay(VOID)

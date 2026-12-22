@@ -22,9 +22,9 @@
 #include "PLUSVER.H"
 
 #ifdef _DEBUG
-static const TCHAR szAboutVersion[] = _T(PLUS_TITLE)_T(" Debug");
+static const TCHAR szAboutVersion[] = PLUS_TITLE_T _T(" Debug");
 #else
-static const TCHAR szAboutVersion[] = _T(PLUS_TITLE);
+static const TCHAR szAboutVersion[] = PLUS_TITLE_T;
 #endif
 LPTSTR szAppName = _T("Emu48");				// application name for DDE server
 LPTSTR szTopic   = _T("Stack");				// topic for DDE server
@@ -111,7 +111,7 @@ VOID SetWindowTitle(LPCTSTR szString)
 	_ASSERT(hWnd != NULL);
 	free(szTitle);
 	szTitle = szString && *szString ? DuplicateString(szString) : NULL;
-	_sntprintf(caption, ARRAYSIZEOF(caption)-1, _T("%s - ") _T(PLUS_PRODUCT),
+	_sntprintf(caption, ARRAYSIZEOF(caption)-1, _T("%s - ") PLUS_PRODUCT_T,
 			   szTitle ? szTitle : _T("Untitled"));
 	caption[ARRAYSIZEOF(caption)-1] = 0;
 	SetWindowText(hWnd, caption);
@@ -1201,9 +1201,10 @@ cancel:
 static VOID UpdateRotateItem(HMENU popup)
 {
 	TCHAR label[64];
+	UINT i;
 	const UINT commands[] = { ID_VIEW_ROTATE, ID_VIEW_LOCKORIENTATION };
 	if (GetMenuItemID(popup,0) != ID_VIEW_SCRIPT) return;
-	for (UINT i = 0; i < ARRAYSIZEOF(commands); ++i)
+	for (i = 0; i < ARRAYSIZEOF(commands); ++i)
 	{
 		UINT command = commands[i];
 		BOOL present = GetMenuState(popup,command,MF_BYCOMMAND) != (UINT)-1;
@@ -2554,7 +2555,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR lpCmdLine, int nC
 	rectWindow.bottom = 0;
 	AdjustWindowRect(&rectWindow, STYLE_TITLE, TRUE);
 
-	hWnd = CreateWindow(MAKEINTATOM(classAtom),_T(PLUS_UNTITLED),
+	hWnd = CreateWindow(MAKEINTATOM(classAtom),PLUS_UNTITLED_T,
 		STYLE_TITLE,
 		CW_USEDEFAULT, CW_USEDEFAULT,
 		rectWindow.right  - rectWindow.left,

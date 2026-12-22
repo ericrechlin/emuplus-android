@@ -28,7 +28,7 @@
 #include "SCALE.H"
 #include "scalewin.h"
 #include "FACE.H"
-#include "face/face_raster.h"
+#include FACE_RASTER_HEADER
 #include "FACEWIN.H"
 #include <limits.h>
 #include <stdio.h>
@@ -397,8 +397,9 @@ BOOL FaceTerminalFrame(FaceFrame **frame, int cols, int rows, int keyboard, BOOL
 	int omit = hints ? 0 : terminalStyle.hintHeight;
 	// Remove part of the blank bezel after the hint strip. Keep enough of
 	// it to preserve the straight edge where it meets the rounded corners.
+	BOOL compactSide;
 	if (omit && terminalStyle.hintOffset > 1) omit += (terminalStyle.hintOffset - 1) / 2;
-	BOOL compactSide = FALSE;
+	compactSide = FALSE;
 
 	if (keyboard == TERMINAL_PARTIAL && terminalSideCount)
 	{
@@ -406,7 +407,8 @@ BOOL FaceTerminalFrame(FaceFrame **frame, int cols, int rows, int keyboard, BOOL
 		UINT best = 0;
 		double distance = TERMINAL_MAX_ROWS * TERMINAL_MAX_COLS;
 
-		for (UINT i = 0; i < terminalSideCount; ++i)
+		UINT i;
+		for (i = 0; i < terminalSideCount; ++i)
 		{
 			double delta = (double) abs(terminalSide[i].rows * cols - rows * terminalSide[i].cols) /
 			               terminalSide[i].cols;
@@ -433,7 +435,8 @@ BOOL FaceTerminalFrame(FaceFrame **frame, int cols, int rows, int keyboard, BOOL
 	next = NULL;
 	if (top + crop + omit < height && FaceFrameSizeValid(width,height))
 	{
-		for (UINT i = 0; i < shown->count; ++i)
+		UINT i;
+		for (i = 0; i < shown->count; ++i)
 			keys[i] = KeyOfCode(art,(INT) liveButtons[i].nId);
 		next = FaceFrameNew(art,keys,shown->count,ARRAYSIZEOF(pAnnunciator));
 	}
@@ -460,9 +463,11 @@ BOOL FaceTerminalFrame(FaceFrame **frame, int cols, int rows, int keyboard, BOOL
 
 VOID FaceFree(VOID)
 {
+	int i;
+	UINT i_1;
 	FaceFrameFree(sFrameFace);					// ScaleKmlStop() let it go; a failed InitKML() may not have come that far
 	sFrameFace = NULL;
-	for (int i = 0; i < 2; ++i)
+	for (i = 0; i < 2; ++i)
 	{
 #ifdef EMUPLUS_PORT_WEB
 		np_face_layout_free(&skins[i].layout);
@@ -472,7 +477,7 @@ VOID FaceFree(VOID)
 	}
 	np_face_free(terminalTall);
 	terminalTall = NULL;
-	for (UINT i = 0; i < terminalSideCount; ++i) np_face_free(terminalSide[i].face);
+	for (i_1 = 0; i_1 < terminalSideCount; ++i_1) np_face_free(terminalSide[i_1].face);
 	terminalSideCount = 0;
 	ZeroMemory(&terminalStyle,sizeof(terminalStyle));
 	ZeroMemory(terminalCrop,sizeof(terminalCrop));
@@ -1008,25 +1013,32 @@ BOOL FaceApplyKML(LPCTSTR filename, KmlButton *buttons, UINT *count, INT *mul, I
 #ifdef EMUPLUS_PORT_WEB
 BOOL FacePreparePressedKey(UINT id)
 {
-	if (id >= shown->count || !shown->pixels) return FALSE;
-	if (shown->pressedTile[id]) return TRUE;
-	np_face_box box = KeyCover(&shown->layout,shown->keyOf[id]);
+	np_face_box box;
 	INT code;
 	bool authored;
+	ScalePixel *tile;
+	BOOL ok;
+	if (id >= shown->count || !shown->pixels) return FALSE;
+	if (shown->pressedTile[id]) return TRUE;
+	box = KeyCover(&shown->layout, shown->keyOf[id]);
+	
+	
 	np_face_key(shown->face,shown->keyOf[id],&code,&authored);
-	ScalePixel *tile = malloc((size_t)box.w * box.h * sizeof(*tile));
+	tile = malloc((size_t) box.w * box.h * sizeof (*tile));
 	if (!tile) return FALSE;
-	BOOL ok = np_face_paint_key(shown->face,&shown->layout,code,box,(uint32_t *) tile);
+	ok = np_face_paint_key(shown->face, &shown->layout, code, box, (uint32_t *) tile);
 	if (ok)
 	{
 		// BuildSkin laid out this slot in the bottom-up DIB.
 		const KmlButton *button = &shown->button[id];
 		INT x0 = box.x + (INT)button->nDx - (INT)button->nOx;
 		INT y0 = box.y + (INT)button->nDy - (INT)button->nOy;
-		for (INT y = 0; y < box.h; ++y)
+		INT y;
+		for (y = 0; y < box.h; ++y)
 		{
 			ScalePixel *dst = shown->pixels + (size_t)(shown->atlasHeight - 1 - y0 - y) * shown->width + x0;
-			for (INT x = 0; x < box.w; ++x)
+			INT x;
+			for (x = 0; x < box.w; ++x)
 			{
 				ScalePixel pixel = tile[(size_t)y * box.w + x];
 				if (!authored) pixel = (pixel & 0xff000000u) | ((pixel & 0xfefefeu) >> 1);

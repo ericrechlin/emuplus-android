@@ -45,8 +45,10 @@ static PPORTACC psExtPorts[NOEXTPORTS];		// the external port interface
 
 VOID HpilTopologyChanged(VOID)
 {
-	for (UINT i = 0; i < ARRAYSIZEOF(psExtPorts); ++i)
-		for (PPORTACC port = psExtPorts[i]; port; port = port->pNext)
+	PPORTACC port;
+	UINT i;
+	for (i = 0; i < ARRAYSIZEOF(psExtPorts); ++i)
+		for (port = psExtPorts[i]; port; port = port->pNext)
 			HpilPortTopologyChanged(port);
 }
 
@@ -54,8 +56,10 @@ VOID HpilTopologyChanged(VOID)
 // gave up; the calculator may be running (HPIL.C)
 BOOL HpilDisplayDropped(VOID)
 {
-	for (UINT i = 0; i < ARRAYSIZEOF(psExtPorts); ++i)
-		for (PPORTACC port = psExtPorts[i]; port; port = port->pNext)
+	PPORTACC port;
+	UINT i;
+	for (i = 0; i < ARRAYSIZEOF(psExtPorts); ++i)
+		for (port = psExtPorts[i]; port; port = port->pNext)
 			if (HpilPortDisplayDropped(port)) return TRUE;
 	return FALSE;
 }

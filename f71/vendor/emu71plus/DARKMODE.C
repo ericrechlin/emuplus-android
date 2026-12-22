@@ -139,6 +139,7 @@ static LRESULT CALLBACK PortTabs(HWND w, UINT msg, WPARAM wp, LPARAM lp, WPARAM 
         int selected = TabCtrl_GetCurSel(w);
         RECT client, pane;
         HFONT font = (HFONT)SendMessage(w, WM_GETFONT, 0, 0);
+        int index;
 
         GetClientRect(w, &client);
         FillRect(dc, &client, theme.panel);
@@ -150,7 +151,7 @@ static LRESULT CALLBACK PortTabs(HWND w, UINT msg, WPARAM wp, LPARAM lp, WPARAM 
         SelectObject(dc, font ? font : GetStockObject(DEFAULT_GUI_FONT));
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, DARK_TEXT);
-        for (int index = 0; index < TabCtrl_GetItemCount(w); ++index) {
+        for (index = 0; index < TabCtrl_GetItemCount(w); ++index) {
             RECT tab;
             TCHAR label[32];
             TCITEM item = {0};

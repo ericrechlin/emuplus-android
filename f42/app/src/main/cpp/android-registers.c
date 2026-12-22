@@ -12,8 +12,16 @@
 LRESULT OnToolRegisters(VOID) { return 0; }
 VOID RegistersClose(VOID) { }
 
+// registers.c, built with REGISTERS_HOST, reads the CPU's R3 (HP 32SII fraction entry) at a fake address
+#define REG_CPU_R3	(0x100000 + 3 * 16)
+
 static VOID RegPeek(BYTE *pbyDest, DWORD dwAddress, UINT nCount)
 {
+	if (dwAddress == REG_CPU_R3 && nCount <= sizeof(Chipset.R3))
+	{
+		CopyMemory(pbyDest, Chipset.R3, nCount);
+		return;
+	}
 	Npeek(pbyDest, dwAddress, nCount);
 }
 

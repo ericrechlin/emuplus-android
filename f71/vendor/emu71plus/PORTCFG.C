@@ -194,9 +194,10 @@ static VOID SaveCurrPortConfig(VOID)
 	// scan each port
 	for (i = 0; i < ARRAYSIZEOF(psPortCfg); ++i)
 	{
+		PPORTCFG cfg;
 		_ASSERT(i < ARRAYSIZEOF(bChanged));
 
-		for (PPORTCFG cfg = psPortCfg[i]; cfg != NULL; cfg = cfg->pNext)
+		for (cfg = psPortCfg[i]; cfg != NULL; cfg = cfg->pNext)
 			if (cfg->psTcp != NULL) SaveTcpIpSettings(cfg);
 
 		if (bChanged[i])					// port configuration changed
@@ -1205,9 +1206,10 @@ static INT_PTR CALLBACK PortSettingsProc(HWND hDlg,UINT message,WPARAM wParam,LP
 	{
 		RECT bounds;
 		HWND pages[ARRAYSIZEOF(lpszPorts)];
+		UINT port;
 
 		LoadCurrPortConfig();
-		for (UINT port = 0; port < ARRAYSIZEOF(lpszPorts); ++port)
+		for (port = 0; port < ARRAYSIZEOF(lpszPorts); ++port)
 		{
 			TCITEM item = {0};
 			pages[port] = CreateDialogParam(hApp,MAKEINTRESOURCE(IDD_PORTPAGE),hDlg,
@@ -1226,7 +1228,7 @@ static INT_PTR CALLBACK PortSettingsProc(HWND hDlg,UINT message,WPARAM wParam,LP
 		GetClientRect(tab,&bounds);
 		TabCtrl_AdjustRect(tab,FALSE,&bounds);
 		MapWindowPoints(tab,hDlg,(LPPOINT) &bounds,2);
-		for (UINT port = 0; port < ARRAYSIZEOF(pages); ++port)
+		for (port = 0; port < ARRAYSIZEOF(pages); ++port)
 			SetWindowPos(pages[port],HWND_TOP,bounds.left,bounds.top,
 			             bounds.right - bounds.left,bounds.bottom - bounds.top,SWP_NOACTIVATE);
 		TabCtrl_SetCurSel(tab,1);

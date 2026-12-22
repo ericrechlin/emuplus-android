@@ -188,7 +188,8 @@ BOOL HpilDiskDataPath(LPCTSTR szName,TCHAR szPath[MAX_PATH])
 
 VOID HpilDiskSetDefaults(VOID)
 {
-	for (UINT i = 0; i < HPIL_DISK_DRIVES; ++i)
+	UINT i;
+	for (i = 0; i < HPIL_DISK_DRIVES; ++i)
 	{
 		static CONST TCHAR szUnset[] = _T("?");
 		TCHAR szPath[MAX_PATH];

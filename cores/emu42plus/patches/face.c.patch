@@ -1,8 +1,20 @@
 diff --git a/face.c b/face.c
-index 151a8c0..0c05fa2 100644
+index 6ce52ea..5e8155b 100644
 --- a/face.c
 +++ b/face.c
-@@ -441,6 +441,16 @@ static void FacePaintButton(FaceFrame *ff, const ScaleFrame *f, int i, const Sca
+@@ -114,7 +114,11 @@ static int FaceFrameResize(FaceFrame *ff, int w, int h)
+ 		np_face_layout_free(&layout);
+ 		return 0;
+ 	}
++#ifdef EMUPLUS_PORT_ANDROID
++	for (i = 0; i < n; ++i) pix[i] = (pix[i] & 0xFFFFFF) | (~pix[i] & 0xFF000000);	// the case's coverage rides in the unused byte, inverted: 0 is opaque, as a DIB has it
++#else
+ 	for (i = 0; i < n; ++i) pix[i] &= 0xFFFFFF;	// opaque, as a pixel of a 32 bit DIB
++#endif
+ 	FaceFrameInvalidate(ff);
+ 	ff->layout = layout;
+ 	ff->pix = pix;
+@@ -445,6 +449,16 @@ static void FacePaintButton(FaceFrame *ff, const ScaleFrame *f, int i, const Sca
  	return;
  }
  

@@ -20,7 +20,7 @@
 #include <string.h>
 
 #include "FACE.H"
-#include "face/face_raster.h"
+#include FACE_RASTER_HEADER
 
 
 //################
@@ -229,6 +229,8 @@ void FaceImportAnnunciators(ScaleAnnunciator *ann, int nAnn, const ScaleFrame *f
 
 void FaceFrameLayout(ScaleFrame *f, int smooth)
 {
+  ScaleRect lit_1;
+  ScaleRect lit_2;
 	FaceFrame *ff = f->face;
 	ScaleLcdLayout *l = &f->layout;
 	ScaleRect none = { 0, 0, 0, 0 }, matrix;
@@ -253,8 +255,7 @@ void FaceFrameLayout(ScaleFrame *f, int smooth)
 			int w = ScaleMulDiv(f->lcd.src.w, scale.mul, scale.div);
 			int h = ScaleMulDiv(f->lcd.src.h, scale.mul, scale.div);
 
-			l->area = l->rect = (ScaleRect){glass.x + (glass.w - w) / 2,
-			                               glass.y + (glass.h - h) / 2, w, h};
+			l->area = l->rect = (memset(&lit_1, 0, sizeof lit_1), lit_1.x = glass.x + (glass.w - w) / 2, lit_1.y = glass.y + (glass.h - h) / 2, lit_1.w = w, lit_1.h = h, lit_1);
 		}
 		return;
 	}
@@ -285,8 +286,7 @@ void FaceFrameLayout(ScaleFrame *f, int smooth)
 		// Rounded artwork edges can leave the glass one pixel short.
 		if (w > display.w + exact) w = display.w;
 		if (h > display.h + exact) h = display.h;
-		matrix = (ScaleRect){display.x + (display.w - w) / 2,
-		                     display.y + (display.h - h) / 2, w, h};
+		matrix = (memset(&lit_2, 0, sizeof lit_2), lit_2.x = display.x + (display.w - w) / 2, lit_2.y = display.y + (display.h - h) / 2, lit_2.w = w, lit_2.h = h, lit_2);
 	}
 	if (ScaleIsEmpty(matrix))
 		ScaleLayoutMatrix(f, Box(ff->layout.display), smooth);
@@ -384,7 +384,11 @@ static void FacePaintButton(FaceFrame *ff, const ScaleFrame *f, int i, const Sca
 {
 	const ScaleButton *b = &f->btn[i];
 	FaceButton *k = &ff->btn[i];
-	ScaleRect all = { 0, 0, f->out->w, f->out->h };
+	ScaleRect all;
+	all.x = 0;
+	all.y = 0;
+	all.w = f->out->w;
+	all.h = f->out->h;
 
 	if (b->type != 0)
 	{
@@ -459,9 +463,15 @@ void FaceFramePaint(const ScaleFrame *f, const ScaleRect *client)
 {
 	FaceFrame *ff = f->face;
 	ScaleSurface *out = f->out;
-	ScaleRect all = { 0, 0, out->w, out->h };
-	ScaleRect r = ScaleIntersect(*client, all);
+	ScaleRect all;
+	ScaleRect r;
 	int i, y;
+	all.x = 0;
+	all.y = 0;
+	all.w = out->w;
+	all.h = out->h;
+	r = ScaleIntersect(*client, all);
+	
 
 	if (ScaleIsEmpty(r) || ff->pix == NULL || ff->w != out->w || ff->h != out->h) return;
 
@@ -486,7 +496,8 @@ void FaceFramePaint(const ScaleFrame *f, const ScaleRect *client)
 		for (i = 0; i < f->nAnn; ++i)
 		{
 			unsigned digits = f->lcd.segmentDigits[i];
-			for (int d = 0; digits; ++d, digits >>= 1)
+			int d;
+			for (d = 0; digits; ++d, digits >>= 1)
 				if (digits & 1)
 					FacePaintAnnunciator(ff, f, i, f->segmentCell.w ? (d*f->layout.pitch+128)/256 : ScaleMulDiv(d * f->lcd.cellPitch, scale.mul, scale.div),
 					                     f->lcd.on, &clip);
@@ -494,7 +505,11 @@ void FaceFramePaint(const ScaleFrame *f, const ScaleRect *client)
 	}
 	else if (f->lcd.kind == SCALE_LCD_ART && f->lcd.art != NULL)
 	{
-		ScaleRect source = {0, 0, f->lcd.art->w, f->lcd.art->h};
+		ScaleRect source;
+		source.x = 0;
+		source.y = 0;
+		source.w = f->lcd.art->w;
+		source.h = f->lcd.art->h;
 		ScaleResample(out, &r, &f->layout.area, f->lcd.art, &source);
 	}
 	for (i = 0; i < f->nAnn; ++i)

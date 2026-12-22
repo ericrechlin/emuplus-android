@@ -116,6 +116,7 @@ for F in ${families//,/ }; do
         run gaps-$S -e class $GT#gaps -e scenario $S -e faces $FACES -e rounds 1
     done
     if [ $mode = release ]; then run timing -e class $GT#timing; fi
+    if [ $F = f42 ]; then run registers-text -e class org.emulator.calculator.RegistersTextTest; fi
     if [ $F = f48 ]; then run port2card -e class org.emulator.calculator.Port2CardTest; fi
     if [ $F = f71 ]; then
         for C in LifRuntimeTest HpilFirmwareTest LifUiTest PortUiTest PortConfigReopenTest SaveFailureTest \

@@ -22,6 +22,9 @@
 extern BOOL emuRomDigest(const BYTE *, DWORD, BYTE *);
 #else
 #include <wincrypt.h>
+#if defined EMUPLUS_VC6
+#include "VC6CRYPT.H"
+#endif
 
 // Older SDKs can still request SHA-256 from a provider on the host.
 #ifndef PROV_RSA_AES

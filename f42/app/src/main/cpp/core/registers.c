@@ -424,6 +424,13 @@ static INT CplxAt(DWORD dwAddress,LPTSTR cp,INT nSize)
 	return nPos < 0 ? 0 : nPos;
 }
 
+// the object a HP-42S stack pointer points to: a real, or a complex number shown as "x iy"; 0 if neither
+static INT ObjectAt(DWORD dwObject,LPTSTR cp,INT nSize)
+{
+	if (Rd5(dwObject) == OBJ_CPLX) return CplxAt(dwObject + 5,cp,nSize);
+	return RealAt(dwObject,TRUE,cp,nSize);
+}
+
 static INT TextAt(DWORD dwAddress,LPTSTR cp,INT nSize)
 {
 	BYTE by[NIBREAL];
@@ -482,6 +489,44 @@ static INT Regs42(LPTSTR cp,INT nSize,INT nPos)
 	return nPos;
 }
 
+// The HP 32SII (both ROM revisions, 5C5B and 8C95) while a fraction is typed, 2.3.5 shown as 2 3/5: X holds what
+// came before the second period, 2.3, and the digits behind it are in the CPU's R3,
+// newest first, ended by D, with their number in the last nibble. A flag in RAM says the
+// second period was typed. The host test has no CPU: there R3 is read from a fake address.
+#define REG_CPU			0x100000
+#define FRAC_FLAG		0x20061
+#define FRAC_DIGITS		8
+
+static BOOL FractionEntry(LPTSTR cp,INT nSize)
+{
+	BYTE  byFlag,byR3[16];
+	INT   nDigits,i,n = lstrlen(cp);
+	TCHAR *pcPoint = NULL;
+
+	pPeek(&byFlag,FRAC_FLAG,1);
+	if (byFlag != 1) return FALSE;
+#if defined REGISTERS_HOST
+	pPeek(byR3,REG_CPU + 3 * 16,16);
+#else
+	CopyMemory(byR3,Chipset.R3,sizeof(byR3));
+#endif
+	nDigits = byR3[15];
+	if (nDigits > FRAC_DIGITS || byR3[nDigits] != 0xD) return FALSE;
+	for (i = 0; i < nDigits; ++i)
+		if (byR3[i] > 9) return FALSE;
+	for (i = 0; i < n; ++i)
+	{
+		if (cp[i] == _T('E')) return FALSE;	// not what the calculator shows as a number
+		if (cp[i] == _T('.')) pcPoint = &cp[i];
+	}
+	if (n + 2 + nDigits >= nSize) return FALSE;
+	if (pcPoint) *pcPoint = _T(' ');		// the whole number, a space, the numerator
+	cp[n++] = _T('/');
+	for (i = nDigits - 1; i >= 0; --i) cp[n++] = (TCHAR) (_T('0') + byR3[i]);
+	cp[n] = 0;
+	return TRUE;
+}
+
 BOOL RegistersShown(BYTE cType)
 {
 	INT i;
@@ -495,7 +540,7 @@ INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
 {
 	CONST MODEL *pm = NULL;
 	INT  nPos = 0,i;
-	TCHAR cNum[40];
+	TCHAR cNum[96];
 	TCHAR cLab[16];
 	BYTE byNib;
 	BOOL bRpn = TRUE;
@@ -536,7 +581,8 @@ INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
 			else
 				dwAddress = (DWORD) ((LONG) pm->dwX + i * pm->nStep);
 			if (pm->bPtr) dwAddress = Rd5(dwAddress);
-			n = RealAt(dwAddress,pm->bPtr,cNum,ARRAYSIZEOF(cNum));
+			n = pm->bPtr ? ObjectAt(dwAddress,cNum,ARRAYSIZEOF(cNum)) : RealAt(dwAddress,FALSE,cNum,ARRAYSIZEOF(cNum));
+			if (n && i == 0 && pm->cType == 'N') FractionEntry(cNum,ARRAYSIZEOF(cNum));
 			if (!n) sz = _T("-");
 			lstrcpy(cLab,szLevel[i]);
 			lstrcat(cLab,_T("  "));
@@ -548,7 +594,7 @@ INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeekFn,LPTSTR cp,INT nSize)
 			LPCTSTR sz = cNum;
 
 			if (pm->bPtr) dwAddr = Rd5(dwAddr);
-			if (!RealAt(dwAddr,pm->bPtr,cNum,ARRAYSIZEOF(cNum))) sz = _T("-");
+			if (!(pm->bPtr ? ObjectAt(dwAddr,cNum,ARRAYSIZEOF(cNum)) : RealAt(dwAddr,FALSE,cNum,ARRAYSIZEOF(cNum)))) sz = _T("-");
 			nPos = Line(cp,nSize,nPos,_T("LAST X:  "),sz);
 		}
 		if (nPos >= 0 && pm->nRegs)

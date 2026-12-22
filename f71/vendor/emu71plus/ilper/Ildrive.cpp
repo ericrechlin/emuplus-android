@@ -14,6 +14,10 @@
 #include <cstdio>
 #include <cstring>
 
+#if defined(_MSC_VER) && _MSC_VER < 1300
+#define snprintf _snprintf					// the C library of Visual C++ 6
+#endif
+
 CIldrive::CIldrive(const char *id, uint8_t defaddr, HPILDRIVE_MEDIA *media, bool autoExtAddr,
                    HPILDRIVE_TRACE trace, void *traceContext)
 	: CIldevBase(autoExtAddr), m_trace(trace), m_traceContext(traceContext)
@@ -47,9 +51,9 @@ uint8_t CIldrive::GetILStatus(WORD& status)
 
 void CIldrive::Note(const char *event, uint32_t value, unsigned status) const
 {
-	if (m_trace == nullptr) return;
+	if (m_trace == NULL) return;
 	char line[64];
-	std::snprintf(line,sizeof(line),"%s %lu %u",event,static_cast<unsigned long>(value),status);
+	snprintf(line,sizeof(line),"%s %lu %u",event,static_cast<unsigned long>(value),status);
 	m_trace(m_traceContext,line);
 }
 
@@ -58,7 +62,7 @@ void CIldrive::rrec(bool prefetch)
 {
 	int status = 0;
 
-	if (m_media == nullptr || !m_media->present || m_media->read == nullptr)
+	if (m_media == NULL || !m_media->present || m_media->read == NULL)
 		status = HPIL_DRIVE_NO_MEDIUM;
 	else if (m_record < m_media->sectors)
 	{
@@ -77,13 +81,13 @@ void CIldrive::rrec(bool prefetch)
 	if (!prefetch || m_mediaStatus == 0)
 		m_mediaStatus = static_cast<uint8_t>(status);
 	Note(status == HPIL_DRIVE_NO_MEDIUM ? "read-nomedia" :
-	     m_media != nullptr && m_record >= m_media->sectors ? "read-eof" : "read",
+	     m_media != NULL && m_record >= m_media->sectors ? "read-eof" : "read",
 	     m_record,status);
 }
 
 void CIldrive::wrec()
 {
-	if (m_media == nullptr || !m_media->present || m_media->write == nullptr)
+	if (m_media == NULL || !m_media->present || m_media->write == NULL)
 	{
 		m_mediaStatus = HPIL_DRIVE_NO_MEDIUM;
 		Note("write-nomedia",m_record,m_mediaStatus);
@@ -107,24 +111,24 @@ void CIldrive::wrec()
 
 void CIldrive::format_disc()
 {
-	if (m_media == nullptr || m_media->format == nullptr)
+	if (m_media == NULL || m_media->format == NULL)
 		m_mediaStatus = HPIL_DRIVE_NO_MEDIUM;
 	else if (!m_media->writable)
 		m_mediaStatus = HPIL_DRIVE_PROTECTED;
 	else
 		m_mediaStatus = static_cast<uint8_t>(m_media->format(m_media));
 	Note(m_mediaStatus == HPIL_DRIVE_PROTECTED ? "format-ro" : "format",
-	     m_media != nullptr ? m_media->sectors : 0,m_mediaStatus);
+	     m_media != NULL ? m_media->sectors : 0,m_mediaStatus);
 }
 
 uint32_t CIldrive::LastSectorNo() const
 {
-	return m_media != nullptr && m_media->sectors != 0 ? m_media->sectors - 1 : 0;
+	return m_media != NULL && m_media->sectors != 0 ? m_media->sectors - 1 : 0;
 }
 
 void CIldrive::seekRecord()
 {
-	if (m_media == nullptr || !m_media->present)
+	if (m_media == NULL || !m_media->present)
 		m_mediaStatus = HPIL_DRIVE_NO_MEDIUM;
 	else if (m_wPe0 > LastSectorNo())
 		m_mediaStatus = HPIL_DRIVE_SEEK;
@@ -323,9 +327,9 @@ WORD CIldrive::OutData(WORD wFrame)
 		if (m_byPtout < 12)
 		{
 			const uint32_t geometry[3] = {
-				m_media != nullptr ? m_media->tracks : 0,
-				m_media != nullptr ? m_media->surfaces : 0,
-				m_media != nullptr ? m_media->blocks : 0
+				m_media != NULL ? m_media->tracks : 0,
+				m_media != NULL ? m_media->surfaces : 0,
+				m_media != NULL ? m_media->blocks : 0
 			};
 			wFrame = (geometry[m_byPtout / 4] >> (24 - 8 * (m_byPtout % 4))) & 255;
 			m_byPtout++;

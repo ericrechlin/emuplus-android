@@ -617,7 +617,7 @@ static BOOL RestoreZoom(void)
 	{
 		++p;
 		h = GetNumber(&p);
-		if (h > 0 && (long long) w * h <= (sFrame.face ? SCALE_FACE_MAX_PIXELS : SCALE_MAX_PIXELS))
+		if (h > 0 && (ScaleInt64) w * h <= (sFrame.face ? SCALE_FACE_MAX_PIXELS : SCALE_MAX_PIXELS))
 		{
 			INT sourceW = nBackgroundW, sourceH = nBackgroundH;
 			// A fixed-window rotation can change orientation between scaled sessions.
@@ -733,7 +733,7 @@ static FaceZoomRange GetFaceZoomRange(INT width, INT height)
 	for (i = 0; i < count; ++i)
 	{
 		ScaleRatio r = ScaleZoomLevel(x,y,width,height,i);
-		if ((long long) r.mul * range.units >= r.div) break;
+		if ((ScaleInt64) r.mul * range.units >= r.div) break;
 		if (!ScaleFaceClientFits(ScaleMulDiv(width,r.mul,r.div),
 		                         ScaleMulDiv(height,r.mul,r.div),&view)) break;
 		range.max = r;
@@ -1394,7 +1394,7 @@ static VOID ScaleMaskRow(LPBYTE pbyRow, INT y, const ScaleRatio *prx, const Scal
 {
 	INT y0 = y * pry->div, y1 = y0 + pry->div;
 	INT sy0 = MaxInt(0,y0 / pry->mul), sy1 = MinInt(bg.h,(y1 - 1) / pry->mul + 1);
-	long long ty = MinInt(y1,bg.h * pry->mul) - MaxInt(y0,0);
+	ScaleInt64 ty = MinInt(y1,bg.h * pry->mul) - MaxInt(y0,0);
 	INT w = nBufWidth, sx, sy, x;
 
 	for (x = 0; x < w; ++x) pbyRow[x] = 0;
@@ -1403,17 +1403,17 @@ static VOID ScaleMaskRow(LPBYTE pbyRow, INT y, const ScaleRatio *prx, const Scal
 	{
 		INT x0 = x * prx->div, x1 = x0 + prx->div;
 		INT sx0 = MaxInt(0,x0 / prx->mul), sx1 = MinInt(bg.w,(x1 - 1) / prx->mul + 1);
-		long long tx = MinInt(x1,bg.w * prx->mul) - MaxInt(x0,0);
-		long long sum = 0;
+		ScaleInt64 tx = MinInt(x1,bg.w * prx->mul) - MaxInt(x0,0);
+		ScaleInt64 sum = 0;
 
 		for (sy = sy0; sy < sy1; ++sy)
 		{
-			long long oy = MinInt(y1,(sy + 1) * pry->mul) - MaxInt(y0,sy * pry->mul);
+			ScaleInt64 oy = MinInt(y1,(sy + 1) * pry->mul) - MaxInt(y0,sy * pry->mul);
 			const unsigned char *p = pbyKeep + (ptrdiff_t) (bg.y + sy) * sSkin.w + bg.x;
 
 			for (sx = sx0; sx < sx1; ++sx)
 			{
-				long long ox = MinInt(x1,(sx + 1) * prx->mul) - MaxInt(x0,sx * prx->mul);
+				ScaleInt64 ox = MinInt(x1,(sx + 1) * prx->mul) - MaxInt(x0,sx * prx->mul);
 
 				if (p[sx]) sum += ox * oy;
 			}
@@ -1430,7 +1430,8 @@ static VOID GripFromMaskRow(const BYTE *mask,BYTE *square,INT y,INT w,INT h,INT 
 {
 	INT x, aboveLeft = 0, left = 0, best = grip->right - grip->left;
 	INT dx = w - grip->right, dy = h - grip->bottom;
-	long long distance = (long long) dx * dx + (long long) dy * dy;
+	ScaleInt64 distance = (ScaleInt64) dx * dx + (ScaleInt64) dy * dy;
+	ScaleInt64 candidate;
 
 	for (x = 0; x < w; ++x)
 	{
@@ -1442,7 +1443,7 @@ static VOID GripFromMaskRow(const BYTE *mask,BYTE *square,INT y,INT w,INT h,INT 
 		if (!size || size < best) continue;
 		dx = w - x - 1;
 		dy = h - y - 1;
-		long long candidate = (long long) dx * dx + (long long) dy * dy;
+		candidate = (ScaleInt64) dx * dx + (ScaleInt64) dy * dy;
 		if (size == best && candidate >= distance) continue;
 		SetRect(grip,x + 1 - size,y + 1 - size,x + 1,y + 1);
 		best = size;
@@ -1595,8 +1596,8 @@ static BOOL PrefersAlternate(INT width, INT height)
 {
 	if (bLockOrientation || !ScaleCanRotate() || width <= 0 || height <= 0) return FALSE;
 	// A 10% lead on the other axis. At either boundary keep the current face.
-	return nBackgroundW > nBackgroundH ? 10LL * height > 11LL * width
-	                                  : 10LL * width > 11LL * height;
+	return nBackgroundW > nBackgroundH ? ((ScaleInt64) 10) * height > ((ScaleInt64) 11) * width
+	                                  : ((ScaleInt64) 10) * width > ((ScaleInt64) 11) * height;
 }
 
 BOOL ScaleRotateCalculator(void)
@@ -1870,7 +1871,7 @@ VOID ScaleClientSize(int width,int height,BOOL maximized)
 			// Snap applies to a drag. Maximize fits the available work area.
 			ScaleSettings set = {1,bLockProportions,1,0};
 			ScaleRatio rx, ry;
-			int drive = (long long)width * nBackgroundH <= (long long)height * nBackgroundW ? 0 : 1;
+			int drive = (ScaleInt64)width * nBackgroundH <= (ScaleInt64)height * nBackgroundW ? 0 : 1;
 			SizeStart(width,height);
 			ScaleSizeFit(&set,&sSize,nBackgroundW,nBackgroundH,width,height,drive,&rx,&ry,&w,&h);
 			w = MinInt(width,w);

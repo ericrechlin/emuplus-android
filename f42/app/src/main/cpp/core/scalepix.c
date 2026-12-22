@@ -418,7 +418,7 @@ void ScaleDrawGrid(ScaleSurface *dst, const ScaleRect *clip, int x, int y, int s
 			}
 			if (wsum <= 0) continue;
 
-			a = (int) ((long long) acc * 255 / ((long long) FIXED * FIXED * maxLevel));
+			a = (int) ((ScaleInt64) acc * 255 / ((ScaleInt64) FIXED * FIXED * maxLevel));
 			if (opaque) *p = Mix(off, on, a);
 			else if (a > 0) *p = Mix(*p, on, a);
 		}
@@ -460,12 +460,12 @@ static void InvertRect(ScaleSurface *dst, ScaleRect r)
 	return;
 }
 
-static unsigned int ISqrt(unsigned long long n)
+static unsigned int ISqrt(ScaleUint64 n)
 {
-	unsigned int r = (unsigned int) sqrt((double) n);
+	unsigned int r = (unsigned int) sqrt(ScaleUint64ToDouble(n));
 
-	while (r > 0 && (unsigned long long) r * r > n) --r;
-	while ((unsigned long long) (r + 1) * (r + 1) <= n) ++r;
+	while (r > 0 && (ScaleUint64) r * r > n) --r;
+	while ((ScaleUint64) (r + 1) * (r + 1) <= n) ++r;
 	return r;
 }
 
@@ -479,7 +479,7 @@ static void BrightenCircle(ScaleSurface *dst, ScaleRect full, const ScaleRect *c
 	int rad = Min(full.w, full.h) / 2;
 	int cx = full.w / 2, cy = full.h / 2;
 	int rr = rad * rad;
-	unsigned long long rrc = (unsigned long long) (rad - 1) * (rad - 1);
+	ScaleUint64 rrc = (ScaleUint64) (rad - 1) * (rad - 1);
 	int x, y;
 
 	if (ScaleIsEmpty(r) || rad < 2) return;
@@ -492,10 +492,10 @@ static void BrightenCircle(ScaleSurface *dst, ScaleRect full, const ScaleRect *c
 		{
 			int dx = r.x + x - full.x - cx;
 			int dy = r.y + y - full.y - cy;
-			unsigned long long dist = (unsigned long long) (dx * dx + dy * dy);
+			ScaleUint64 dist = (ScaleUint64) (dx * dx + dy * dy);
 			int byOff, c;
 
-			if (dist >= (unsigned long long) rr) continue;
+			if (dist >= (ScaleUint64) rr) continue;
 			byOff = HIGHADJ - (int) (unsigned char) ISqrt(dist * (HIGHADJ - LOWADJ) * (HIGHADJ - LOWADJ) / rrc);
 			for (c = 0; c < 3; ++c)
 			{
@@ -565,6 +565,7 @@ static void PaintSegmentPhoto(const ScaleFrame *f, const ScaleRect *clip)
 	int first = ScaleMapX(&f->lcdMap,cell.x);
 	int end = cell.x + 11*pitch + cell.w;
 	int bottom = cell.y + cell.h;
+	int d;
 	// Keep one filter grid at the original spacing.
 	if (!cell.w || pitch <= 0 ||
 	    (abs(f->layout.x-first*FIXED) < FIXED/2 &&
@@ -578,7 +579,7 @@ static void PaintSegmentPhoto(const ScaleFrame *f, const ScaleRect *clip)
 	PaintSegmentPart(f,clip,Rect(source.x,bottom,source.w,source.y+source.h-bottom),0);
 	PaintSegmentPart(f,clip,Rect(source.x,cell.y,cell.x-source.x,cell.h),0);
 	PaintSegmentPart(f,clip,Rect(end,cell.y,source.x+source.w-end,cell.h),0);
-	for (int d = 0; d < 12; ++d, cell.x += pitch)
+	for (d = 0; d < 12; ++d, cell.x += pitch)
 	{
 		int x = (f->layout.x+d*f->layout.pitch+FIXED/2)/FIXED;
 		PaintSegmentPart(f,clip,cell,x-ScaleMapX(&f->lcdMap,cell.x));

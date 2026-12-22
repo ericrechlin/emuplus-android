@@ -1,8 +1,8 @@
 diff --git a/FACEWIN.C b/FACEWIN.C
-index 8a1187f..7dcd9f5 100644
+index a7f1a80..46182c3 100644
 --- a/FACEWIN.C
 +++ b/FACEWIN.C
-@@ -525,7 +525,11 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
+@@ -526,7 +526,11 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
  		}
  		CopyTile(pix,nPicW,tile,(INT) skin->ann[i].nCx,(INT) skin->ann[i].nCy,aAnn[i].x,aAnn[i].y);
  	}
@@ -14,7 +14,7 @@ index 8a1187f..7dcd9f5 100644
  
  	// A 32 bit DIB section, bottom up, as the main bitmap of the script
  	ZeroMemory(&bmi,sizeof(bmi));
-@@ -545,6 +549,23 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
+@@ -546,6 +550,23 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
  	for (y = 0; y < nPicH; ++y)					// the last line of a bottom up DIB is the top one
  		CopyMemory((LPBYTE) pvBits + (size_t) (nPicH - 1 - y) * nPicW * sizeof(ScalePixel),
  				   pix + (size_t) y * nPicW,(size_t) nPicW * sizeof(ScalePixel));

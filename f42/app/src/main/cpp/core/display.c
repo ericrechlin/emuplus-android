@@ -1789,14 +1789,15 @@ VOID ResizeWindow(VOID)
 {
 	if (hWnd != NULL)						// if window created
 	{
+		RECT rectWindow;
+		RECT rectClient;
+
 		ScaleUpdateWindowStyle();				// resizable window: a sizing frame while a skin is scaled
 		if (ScaleIsActive())					// the client area follows the scale of the window
 		{
 			ScaleResizeWindow();
 			return;
 		}
-		RECT rectWindow;
-		RECT rectClient;
 		if (IsZoomed(hWnd))
 		{
 			GetClientRect(hWnd,&rectClient);

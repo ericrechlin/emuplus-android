@@ -16,6 +16,22 @@
 #if !defined _SCALE_H
 #define _SCALE_H
 
+// 64 bit integers: Visual C++ 6 has __int64, not long long
+#if defined(_MSC_VER) && _MSC_VER < 1300
+typedef __int64 ScaleInt64;
+typedef unsigned __int64 ScaleUint64;
+#else
+typedef long long ScaleInt64;
+typedef unsigned long long ScaleUint64;
+#endif
+
+// Visual C++ 6 cannot convert an unsigned 64 bit integer to a floating point number (C2520), but a signed one
+#if defined(_MSC_VER) && _MSC_VER < 1300
+#define ScaleUint64ToDouble(n) ((double) (ScaleInt64) (n))
+#else
+#define ScaleUint64ToDouble(n) ((double) (n))
+#endif
+
 #include "TERMINAL.H"						// the screen of the HP-IL video device
 
 typedef unsigned int ScalePixel;				// 0x00BBGGRR, the byte order of a 32 bit DIB

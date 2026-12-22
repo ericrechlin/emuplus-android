@@ -8,6 +8,8 @@
 #ifndef ZOOMXY_SHIM_H
 #define ZOOMXY_SHIM_H
 
+#define WINAPI
+
 #include <assert.h>
 #include <limits.h>
 #include <stdint.h>

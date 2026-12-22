@@ -56,6 +56,11 @@
 #define CLL(x)      x ## LL
 #endif
 
+#if defined(_MSC_VER) && _MSC_VER <= 1200 && !defined(EMUPLUS_VC6)
+#define EMUPLUS_VC6 1						// Visual C++ 6: C89 only, the SDK of 1998, the face renderer of face89/
+#endif
+#include "VC6COMPAT.H"					// what its headers lack (only for EMUPLUS_VC6)
+
 #if defined(_MSC_VER) && _MSC_VER <= 1200 // missing type definition in the MSVC6.0 SDK and earlier
 #define __unaligned
 #define SetWindowLongPtr	SetWindowLong

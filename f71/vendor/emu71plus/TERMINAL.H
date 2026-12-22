@@ -35,8 +35,15 @@ typedef struct Terminal
 	int lcdRows;							// the last rows, in the colour of the internal screen of the HP-71B (0: none)
 } Terminal;
 
+/* Visual C++ 6 spells it __inline in C */
+#if defined(_MSC_VER) && _MSC_VER < 1300
+#define TERMINAL_INLINE static __inline
+#else
+#define TERMINAL_INLINE static inline
+#endif
+
 /* The rows shown by the renderer are a window into display memory. */
-static inline const unsigned char *TerminalRow(const Terminal *t, int row)
+TERMINAL_INLINE const unsigned char *TerminalRow(const Terminal *t, int row)
 {
 	return t->cells + (t->firstRow + row) * t->cols;
 }

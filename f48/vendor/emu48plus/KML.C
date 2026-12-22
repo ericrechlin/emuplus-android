@@ -348,7 +348,7 @@ static BOOL KmlAbsolute(LPCTSTR szFile)
 }
 
 // Assets first resolve beside the selected KML, then in the configured
-// emulator directory and beside Emu48.exe (a shared ROM can live there).
+// emulator directory and beside Emu48Plus.exe (a shared ROM can live there).
 static LPCTSTR KmlAsset(LPCTSTR szFile, LPTSTR szPath)
 {
 	TCHAR szExe[MAX_PATH];

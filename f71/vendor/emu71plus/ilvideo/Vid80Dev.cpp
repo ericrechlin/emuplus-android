@@ -38,7 +38,7 @@ struct IlVideo : CIldevBase
 	}
 
 private:
-	uint8_t GetILStatus(WORD &status) override
+	uint8_t GetILStatus(WORD &status) ILPER_OVERRIDE
 	{
 		status = 0x8000 | (screen.insert ? 0x10 : 0)
 		       | (!screen.cursorOn ? 0x08 : 0) | (screen.pal ? 0x04 : 0)
@@ -46,7 +46,7 @@ private:
 		return 2;
 	}
 
-	void ClearDevice() override
+	void ClearDevice() ILPER_OVERRIDE
 	{
 		// Clear and reset the video switches at the current host grid size.
 		TerminalResize(&screen,hostCols,hostRows);
@@ -54,7 +54,7 @@ private:
 		TerminalClear(&screen);
 	}
 
-	void InData(WORD frame) override
+	void InData(WORD frame) ILPER_OVERRIDE
 	{
 		TerminalChar(&screen,static_cast<uint8_t>(frame));
 	}
@@ -63,7 +63,7 @@ private:
 IlVideo *IlVideoCreate(int cols, int rows)
 {
 	try { return new IlVideo(cols,rows); }
-	catch (const std::bad_alloc &) { return nullptr; }
+	catch (const std::bad_alloc &) { return NULL; }
 }
 
 void IlVideoDestroy(IlVideo *video) { delete video; }

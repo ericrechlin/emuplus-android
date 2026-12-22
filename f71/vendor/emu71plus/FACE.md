@@ -293,11 +293,11 @@ from 64 to 8192 pixels.
 
 ## The size of the executable
 
-`Emu71.exe` built with MinGW, 32 bit, the settings of `MINGW.md`:
+`Emu71Plus.exe` built with MinGW, 32 bit, the settings of `MINGW.md`:
 
 | | without a face | with a face |
 |---|---|---|
-| `Emu71.exe` | 517,120 bytes | 592,896 bytes |
+| `Emu71Plus.exe` | 517,120 bytes | 592,896 bytes |
 | growth | | 75,776 bytes, 14.6 % |
 
 | Code | Bytes, before the linker drops what nothing calls |

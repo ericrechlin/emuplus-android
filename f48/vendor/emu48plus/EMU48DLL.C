@@ -141,7 +141,7 @@ BOOL DLLCreateWnd(LPCTSTR lpszFilename, LPCTSTR lpszPort2Name)
 	rectWindow.bottom = 0;
 	AdjustWindowRect(&rectWindow, WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_OVERLAPPED, TRUE);
 
-	hWnd = CreateWindow(MAKEINTATOM(classAtom),_T(PLUS_UNTITLED),
+	hWnd = CreateWindow(MAKEINTATOM(classAtom),PLUS_UNTITLED_T,
 		WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_OVERLAPPED,
 		CW_USEDEFAULT, CW_USEDEFAULT,
 		rectWindow.right  - rectWindow.left,

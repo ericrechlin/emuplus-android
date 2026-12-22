@@ -36,7 +36,7 @@ static int Clamp(int v, int lo, int hi)
 //################
 
 // p / div to the nearest, halves away from zero (div > 0)
-static int RoundDiv(long long p, int div)
+static int RoundDiv(ScaleInt64 p, int div)
 {
 	if (p >= 0) return (int) ((p + div / 2) / div);
 	return (int) -(((-p) + div / 2) / div);
@@ -44,7 +44,7 @@ static int RoundDiv(long long p, int div)
 
 int ScaleMulDiv(int v, int mul, int div)
 {
-	return RoundDiv((long long) v * mul, div);
+	return RoundDiv((ScaleInt64) v * mul, div);
 }
 
 static int Gcd(int a, int b)
@@ -78,7 +78,7 @@ ScaleRatio ScaleRatioMake(int mul, int div)
 
 int ScaleRatioCmp(ScaleRatio a, ScaleRatio b)
 {
-	long long d = (long long) a.mul * b.div - (long long) b.mul * a.div;
+	ScaleInt64 d = (ScaleInt64) a.mul * b.div - (ScaleInt64) b.mul * a.div;
 
 	return d > 0 ? 1 : (d < 0 ? -1 : 0);
 }
@@ -122,14 +122,14 @@ ScaleRect ScaleMapRect(const ScaleMap *m, ScaleRect r)
 // rounding of the size moved.
 ScaleRect ScaleMapExact(const ScaleMap *m, ScaleRect r)
 {
-	long long centreX = 2 * (long long) (r.x - m->srcX) + r.w;		// twice the centre of r, from the origin of the map, in source pixels
-	long long centreY = 2 * (long long) (r.y - m->srcY) + r.h;
+	ScaleInt64 centreX = 2 * (ScaleInt64) (r.x - m->srcX) + r.w;		// twice the centre of r, from the origin of the map, in source pixels
+	ScaleInt64 centreY = 2 * (ScaleInt64) (r.y - m->srcY) + r.h;
 	ScaleRect out;
 
 	out.w = ScaleMulDiv(r.w, m->rx.mul, m->rx.div);
 	out.h = ScaleMulDiv(r.h, m->ry.mul, m->ry.div);
-	out.x = m->clientX + RoundDiv(centreX * m->rx.mul - (long long) out.w * m->rx.div, 2 * m->rx.div);
-	out.y = m->clientY + RoundDiv(centreY * m->ry.mul - (long long) out.h * m->ry.div, 2 * m->ry.div);
+	out.x = m->clientX + RoundDiv(centreX * m->rx.mul - (ScaleInt64) out.w * m->rx.div, 2 * m->rx.div);
+	out.y = m->clientY + RoundDiv(centreY * m->ry.mul - (ScaleInt64) out.h * m->ry.div, 2 * m->ry.div);
 	return out;
 }
 
@@ -230,10 +230,10 @@ static int Band(const ScaleSnap *s, int m, int other)
 // down as far as up.
 static int Place(ScaleRatio r, const ScaleSnap *s, int m)
 {
-	long long d = 10 * ((long long) r.mul * s->den - (long long) m * r.div);
+	ScaleInt64 d = 10 * ((ScaleInt64) r.mul * s->den - (ScaleInt64) m * r.div);
 	int prev = PrevPoint(s, m - 1);
 	int towards = d >= 0 || prev <= 0 ? NextPoint(s, m) : prev;
-	long long band = (long long) Band(s, m, towards) * r.div;
+	ScaleInt64 band = (ScaleInt64) Band(s, m, towards) * r.div;
 
 	return d < -band ? -1 : (d > band ? 1 : 0);
 }
@@ -242,7 +242,7 @@ static int Place(ScaleRatio r, const ScaleSnap *s, int m)
 // nearer one, the lower one exactly in the middle.  0 in no band.
 static int PointAt(const ScaleSnap *s, ScaleRatio r)
 {
-	int a = PrevPoint(s, (int) ((long long) r.mul * s->den / r.div));	// the last point up to the scale
+	int a = PrevPoint(s, (int) ((ScaleInt64) r.mul * s->den / r.div));	// the last point up to the scale
 	int b = NextPoint(s, a);
 	int inA = a > 0 && Place(r, s, a) == 0;
 	int inB = IsPoint(s, b) && Place(r, s, b) == 0;	// above the size of the script there is no point with below
@@ -261,9 +261,9 @@ void ScaleSnapStart(ScaleSnap *s, ScaleRatio now, int zoomX, int zoomY)
 	s->last = now;
 	s->locked = 0;
 	s->below = 0;
-	if (now.mul > 0 && (long long) now.mul * s->den % now.div == 0)
+	if (now.mul > 0 && (ScaleInt64) now.mul * s->den % now.div == 0)
 	{
-		int m = (int) ((long long) now.mul * s->den / now.div);
+		int m = (int) ((ScaleInt64) now.mul * s->den / now.div);
 
 		s->locked = IsPoint(s, m) ? m : 0;		// a window that rests at a point holds it
 	}
@@ -275,15 +275,15 @@ void ScaleSnapStart(ScaleSnap *s, ScaleRatio now, int zoomX, int zoomY)
 void ScaleSnapFace(ScaleSnap *s, int units, ScaleRatio maxZoom)
 {
 	int whole = s->den / units;
-	int limit = 1 + (int) ((long long) maxZoom.mul * s->den / maxZoom.div);
+	int limit = 1 + (int) ((ScaleInt64) maxZoom.mul * s->den / maxZoom.div);
 
 	if (s->whole == whole && s->limit == limit) return;
 	s->whole = whole;
 	s->limit = limit;
 	s->locked = 0;
-	if ((long long) s->last.mul * s->den % s->last.div == 0)
+	if ((ScaleInt64) s->last.mul * s->den % s->last.div == 0)
 	{
-		int m = (int) ((long long) s->last.mul * s->den / s->last.div);
+		int m = (int) ((ScaleInt64) s->last.mul * s->den / s->last.div);
 		if (IsPoint(s, m)) s->locked = m;
 	}
 }
@@ -311,8 +311,8 @@ ScaleRatio ScaleSnapApply(ScaleSnap *s, ScaleRatio raw)
 			lo = raw;
 			hi = s->last;
 		}
-		for (m = Max(FloorDiv((int) (((long long) 10 * lo.mul - lo.div) * s->den), 10 * lo.div), 1);
-			 m <= (int) (((long long) 10 * hi.mul + hi.div) * s->den / (10 * hi.div)); ++m)
+		for (m = Max(FloorDiv((int) (((ScaleInt64) 10 * lo.mul - lo.div) * s->den), 10 * lo.div), 1);
+			 m <= (int) (((ScaleInt64) 10 * hi.mul + hi.div) * s->den / (10 * hi.div)); ++m)
 		{
 			int before, after;
 
@@ -374,7 +374,7 @@ static ScaleRatio Capped(ScaleRatio r, int srcW, int srcH, int maxPixels)
 	if (ScaleRatioCmp(r, cap) > 0) r = cap;
 	w = ScaleMulDiv(srcW, r.mul, r.div);
 	h = ScaleMulDiv(srcH, r.mul, r.div);
-	if ((long long) w * h > maxPixels)
+	if ((ScaleInt64) w * h > maxPixels)
 	{
 		double most = sqrt((double) maxPixels / ((double) srcW * srcH));
 		int units = (int) (most * 10000.0);
@@ -383,7 +383,7 @@ static ScaleRatio Capped(ScaleRatio r, int srcW, int srcH, int maxPixels)
 			r = ScaleRatioMake(units--, 10000);
 			w = ScaleMulDiv(srcW, r.mul, r.div);
 			h = ScaleMulDiv(srcH, r.mul, r.div);
-		} while ((long long) w * h > maxPixels);
+		} while ((ScaleInt64) w * h > maxPixels);
 	}
 	return r;
 }
@@ -417,8 +417,8 @@ void ScaleSizeFit(const ScaleSettings *set, ScaleSizeState *st, int srcW, int sr
 		if (drive < 0)
 		{
 			// the axis that moved further, relative to the size it began at
-			long long dx = (long long) (reqW > st->startW ? reqW - st->startW : st->startW - reqW) * srcH;
-			long long dy = (long long) (reqH > st->startH ? reqH - st->startH : st->startH - reqH) * srcW;
+			ScaleInt64 dx = (ScaleInt64) (reqW > st->startW ? reqW - st->startW : st->startW - reqW) * srcH;
+			ScaleInt64 dy = (ScaleInt64) (reqH > st->startH ? reqH - st->startH : st->startH - reqH) * srcW;
 			drive = dx >= dy ? 0 : 1;
 		}
 		r = drive == 0 ? ScaleRatioMake(reqW, srcW) : ScaleRatioMake(reqH, srcH);
@@ -449,7 +449,7 @@ void ScaleSizeFit(const ScaleSettings *set, ScaleSizeState *st, int srcW, int sr
 
 	clientW = ScaleMulDiv(srcW, outX->mul, outX->div);
 	clientH = ScaleMulDiv(srcH, outY->mul, outY->div);
-	if (!set->lockProportions && (long long) clientW * clientH > st->maxPixels)
+	if (!set->lockProportions && (ScaleInt64) clientW * clientH > st->maxPixels)
 	{
 		// too many pixels: the axis the user is not dragging gives way
 		if (drive == 1)
@@ -666,7 +666,7 @@ static int FaceZoomFits(int srcW, int srcH, int level, int units, const ScaleFac
 // The greatest zoom whose rounded size is at most pixels.
 static int FaceZoomAtMost(int src, int units, int pixels)
 {
-	return (int) (((2LL * pixels + 1) * units - 1) / (2LL * src));
+	return (int) (((((ScaleInt64) 2) * pixels + 1) * units - 1) / (((ScaleInt64) 2) * src));
 }
 
 int ScaleFaceMinZoom(int srcW, int srcH, int units)
@@ -696,13 +696,13 @@ ScaleRatio ScaleFaceDefaultZoom(int srcW, int srcH, int units, const ScaleFaceVi
 	int level, src, side, minW, minH;
 	int landscape = srcW >= srcH;
 
-	if (landscape) target.width = (int) (2LL * target.width / 3);
-	else target.height = (int) (2LL * target.height / 3);
+	if (landscape) target.width = (int) (((ScaleInt64) 2) * target.width / 3);
+	else target.height = (int) (((ScaleInt64) 2) * target.height / 3);
 	level = ScaleFaceMaxZoom(srcW, srcH, units, &target);
 	if (level > 0) return ScaleRatioMake(level, units);
 
 	target = *view;
-	target.height = (int) (9LL * target.height / 10);
+	target.height = (int) (((ScaleInt64) 9) * target.height / 10);
 	ScaleSizeLimit(srcW, srcH, &minW, &minH);
 	src = landscape ? srcW : srcH;
 	if (ScaleFaceMinZoom(srcW, srcH, units) == 1 && FaceZoomFits(srcW, srcH, 1, units, &target))
@@ -852,7 +852,7 @@ void ScaleLayoutMatrix(ScaleFrame *f, ScaleRect area, int smooth)
 	{
 		// Preserve a rectangle that could already be a uniform scale
 		// rounded to device pixels on both axes (including FacePixels).
-		long long difference = (long long)area.w * h - (long long)area.h * w;
+		ScaleInt64 difference = (ScaleInt64)area.w * h - (ScaleInt64)area.h * w;
 		if (2 * difference > w + h)
 			area.w = ScaleMulDiv(w, area.h, h);
 		else if (-2 * difference > w + h)
@@ -892,12 +892,12 @@ void ScaleLayoutMatrix(ScaleFrame *f, ScaleRect area, int smooth)
 }
 
 // p / div downwards resp. upwards, to a whole number (div > 0)
-static int FloorDiv64(long long p, int div)
+static int FloorDiv64(ScaleInt64 p, int div)
 {
 	return p >= 0 ? (int) (p / div) : (int) -(((-p) + div - 1) / div);
 }
 
-static int CeilDiv64(long long p, int div)
+static int CeilDiv64(ScaleInt64 p, int div)
 {
 	return p > 0 ? (int) ((p - 1) / div) + 1 : (int) -((-p) / div);
 }
@@ -909,10 +909,10 @@ static ScaleRect ScaleMapOver(const ScaleMap *m, ScaleRect r)
 {
 	ScaleRect out;
 
-	out.x = m->clientX + FloorDiv64((long long) (r.x - m->srcX) * m->rx.mul, m->rx.div);
-	out.y = m->clientY + FloorDiv64((long long) (r.y - m->srcY) * m->ry.mul, m->ry.div);
-	out.w = m->clientX + CeilDiv64((long long) (r.x + r.w - m->srcX) * m->rx.mul, m->rx.div) - out.x;
-	out.h = m->clientY + CeilDiv64((long long) (r.y + r.h - m->srcY) * m->ry.mul, m->ry.div) - out.y;
+	out.x = m->clientX + FloorDiv64((ScaleInt64) (r.x - m->srcX) * m->rx.mul, m->rx.div);
+	out.y = m->clientY + FloorDiv64((ScaleInt64) (r.y - m->srcY) * m->ry.mul, m->ry.div);
+	out.w = m->clientX + CeilDiv64((ScaleInt64) (r.x + r.w - m->srcX) * m->rx.mul, m->rx.div) - out.x;
+	out.h = m->clientY + CeilDiv64((ScaleInt64) (r.y + r.h - m->srcY) * m->ry.mul, m->ry.div) - out.y;
 	return out;
 }
 

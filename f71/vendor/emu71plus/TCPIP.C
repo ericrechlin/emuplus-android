@@ -18,7 +18,7 @@
 
 // #define DEBUG_TCPIP
 
-#if !defined(_MSC_VER) || _MSC_VER >= 1400						// using VS2005 platform or later
+#if (!defined(_MSC_VER) || _MSC_VER >= 1400) && !defined(EMUPLUS_VC6)	// using VS2005 platform or later
 	#define IPv6_DUAL						// use IPv4 / IPv6 dual stack
 #endif
 
@@ -87,6 +87,10 @@ static BOOL TcpConnect(PTCPIP p, const struct sockaddr *address, int length, BOO
 BOOL TcpConnectClient(PTCPIP p)
 {
 	BOOL bNonBlockedIO = p->dwConnectTimeout < 0xFFFFFFFF;
+	#if !defined IPv6_DUAL
+		SOCKADDR_IN sServer;
+		struct hostent *host;
+	#endif
 
 	if (p->sClient != INVALID_SOCKET) return TRUE;
 	if (!p->wPortOut) return FALSE;
@@ -136,9 +140,6 @@ BOOL TcpConnectClient(PTCPIP p)
 		freeaddrinfo(psAddrInfo);
 	#else
 		// IPv4 implementation
-		SOCKADDR_IN sServer;
-		struct hostent *host;
-
 		sServer.sin_family = AF_INET;
 		sServer.sin_port = htons(p->wPortOut);
 
@@ -635,8 +636,9 @@ WORD HpilController(PTCPIP p, WORD wFrame)
 	int position[ARRAYSIZEOF(internalDevices)];
 	BOOL local = FALSE;
 	BOOL sent = FALSE;
+	UINT i;
 
-	for (UINT i = 0; i < ARRAYSIZEOF(internalDevices); ++i)
+	for (i = 0; i < ARRAYSIZEOF(internalDevices); ++i)
 	{
 		position[i] = internalDevices[i].position();
 		local |= position[i] != HPIL_VIDEO_OFF;
@@ -713,7 +715,7 @@ WORD HpilController(PTCPIP p, WORD wFrame)
 		p->bOriginClient = FALSE;			// frame initiated by server
 	}
 	if (p->bLoopClosed)
-		for (UINT i = 0; i < ARRAYSIZEOF(internalDevices); ++i)
+		for (i = 0; i < ARRAYSIZEOF(internalDevices); ++i)
 			if (position[i] == HPIL_VIDEO_LAST) wFrame = internalDevices[i].frame(wFrame);
 	return wFrame;
 }

@@ -8,7 +8,7 @@
 #define PLUS_MINOR 20
 #define PLUS_BUILD 0
 #define PLUS_FACE 0
-#define PLUS_PREVIEW 23
+#define PLUS_PREVIEW 28
 
 #define PLUS_STR_INNER(n) #n
 #define PLUS_STR(n) PLUS_STR_INNER(n)
@@ -19,6 +19,18 @@
 #define PLUS_SUFFIX ""
 #endif
 #define PLUS_VERSION PLUS_RELEASE "." PLUS_STR(PLUS_BUILD) "." PLUS_STR(PLUS_FACE) PLUS_SUFFIX
+
+/* PLUS_VERSION as a TCHAR string for the program. Visual C++ 6 widens only the first of the literals that
+   a macro expands to, and then refuses to join it to the others (C2308), so each literal is widened here. */
+#if !defined RC_INVOKED
+#if PLUS_PREVIEW
+#define PLUS_SUFFIX_T _T("-preview") _T(PLUS_STR(PLUS_PREVIEW))
+#else
+#define PLUS_SUFFIX_T _T("")
+#endif
+#define PLUS_VERSION_T _T(PLUS_STR(PLUS_MAJOR)) _T(".") _T(PLUS_STR(PLUS_MINOR)) _T(".") \
+                       _T(PLUS_STR(PLUS_BUILD)) _T(".") _T(PLUS_STR(PLUS_FACE)) PLUS_SUFFIX_T
+#endif
 
 /* The numeric file and product version of the version resource, and its
    FileVersion string. Emu71 encodes its own release there (1.19 is 1,1,9,0),

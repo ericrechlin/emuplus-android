@@ -20,7 +20,7 @@
 #include <string.h>
 
 #include "FACE.H"
-#include "face/face_raster.h"
+#include FACE_RASTER_HEADER
 
 
 //################
@@ -206,6 +206,7 @@ void FaceImportAnnunciators(ScaleAnnunciator *ann, int nAnn, const ScaleFrame *f
 
 void FaceFrameLayout(ScaleFrame *f, int smooth)
 {
+  ScaleRect lit_1;
 	FaceFrame *ff = f->face;
 	ScaleLcdLayout *l = &f->layout;
 	ScaleRect none = { 0, 0, 0, 0 }, matrix;
@@ -242,8 +243,7 @@ void FaceFrameLayout(ScaleFrame *f, int smooth)
 		// Rounded artwork edges can leave the glass one pixel short.
 		if (w > display.w + exact) w = display.w;
 		if (h > display.h + exact) h = display.h;
-		matrix = (ScaleRect){display.x + (display.w - w) / 2,
-		                     display.y + (display.h - h) / 2, w, h};
+		matrix = (memset(&lit_1, 0, sizeof lit_1), lit_1.x = display.x + (display.w - w) / 2, lit_1.y = display.y + (display.h - h) / 2, lit_1.w = w, lit_1.h = h, lit_1);
 	}
 	if (ScaleIsEmpty(matrix)) matrix = Box(ff->layout.display);
 	ScaleLayoutMatrix(f, matrix, smooth);
@@ -338,7 +338,11 @@ static void FacePaintButton(FaceFrame *ff, const ScaleFrame *f, int i, const Sca
 {
 	const ScaleButton *b = &f->btn[i];
 	FaceButton *k = &ff->btn[i];
-	ScaleRect all = { 0, 0, f->out->w, f->out->h };
+	ScaleRect all;
+	all.x = 0;
+	all.y = 0;
+	all.w = f->out->w;
+	all.h = f->out->h;
 
 	if (b->type != 0)
 	{
@@ -403,9 +407,15 @@ void FaceFramePaint(const ScaleFrame *f, const ScaleRect *client)
 {
 	FaceFrame *ff = f->face;
 	ScaleSurface *out = f->out;
-	ScaleRect all = { 0, 0, out->w, out->h };
-	ScaleRect r = ScaleIntersect(*client, all);
+	ScaleRect all;
+	ScaleRect r;
 	int i, y;
+	all.x = 0;
+	all.y = 0;
+	all.w = out->w;
+	all.h = out->h;
+	r = ScaleIntersect(*client, all);
+	
 
 	if (ScaleIsEmpty(r) || ff->pix == NULL || ff->w != out->w || ff->h != out->h) return;
 

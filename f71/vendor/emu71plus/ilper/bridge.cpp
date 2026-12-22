@@ -9,6 +9,9 @@
 struct HPILDRIVE
 {
 	CIldrive device;
+	HPILDRIVE(const char *id,uint8_t defaddr,HPILDRIVE_MEDIA *media,bool autoExtAddr,
+	          HPILDRIVE_TRACE trace,void *traceContext)
+		: device(id,defaddr,media,autoExtAddr,trace,traceContext) { }
 };
 
 extern "C" HPILDRIVE *HpilDriveCreate(const char *id,uint8_t defaddr,HPILDRIVE_MEDIA *media,
@@ -16,11 +19,11 @@ extern "C" HPILDRIVE *HpilDriveCreate(const char *id,uint8_t defaddr,HPILDRIVE_M
 {
 	try
 	{
-		return new HPILDRIVE{CIldrive(id,defaddr,media,autoExtAddr != 0,trace,traceContext)};
+		return new HPILDRIVE(id,defaddr,media,autoExtAddr != 0,trace,traceContext);
 	}
 	catch (const std::bad_alloc&)
 	{
-		return nullptr;
+		return NULL;
 	}
 }
 

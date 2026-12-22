@@ -28,7 +28,7 @@
 #include "SCALE.H"
 #include "scalewin.h"
 #include "FACE.H"
-#include "face/face_raster.h"
+#include FACE_RASTER_HEADER
 #include "FACEWIN.H"
 #include <limits.h>
 #include <stdio.h>
@@ -235,9 +235,10 @@ VOID FacePixels(UINT nWidth, UINT nHeight)
 
 VOID FaceFree(VOID)
 {
+	int i;
 	FaceFrameFree(sFrameFace);					// ScaleKmlStop() let it go; a failed InitKML() may not have come that far
 	sFrameFace = NULL;
-	for (int i = 0; i < 2; ++i)
+	for (i = 0; i < 2; ++i)
 	{
 		np_face_free(skins[i].face);
 		if (skins[i].bitmap) DeleteObject(skins[i].bitmap);

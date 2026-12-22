@@ -70,6 +70,7 @@ SYMBFILE.C	SYMBFILE.C
 TIMER.C	TIMER.C
 TYPES.H	TYPES.H
 UDP.C	UDP.C
+VC6COMPAT.H	VC6COMPAT.H
 face/VENDOR.md	face/VENDOR.md
 face/face.c	face/face.c
 face/face.h	face/face.h

@@ -28,7 +28,7 @@
 
 #define PRODUCT_NAME _T("Emu71+")
 static const TCHAR szUntitledCaption[] = _T("Untitled - ") PRODUCT_NAME;
-static const TCHAR szVersion[] = PRODUCT_NAME _T(" ") _T(PLUS_VERSION)
+static const TCHAR szVersion[] = PRODUCT_NAME _T(" ") PLUS_VERSION_T
 #ifdef _DEBUG
                     _T(" Debug")
 #endif
@@ -659,9 +659,10 @@ static LRESULT OnInitMenu(HMENU hMenu)
 static VOID UpdateRotateItem(HMENU popup)
 {
 	TCHAR label[64];
+	UINT i;
 	const UINT commands[] = { ID_VIEW_ROTATE, ID_VIEW_LOCKORIENTATION };
 	if (GetMenuItemID(popup,0) != ID_VIEW_SCRIPT) return;
-	for (UINT i = 0; i < ARRAYSIZEOF(commands); ++i)
+	for (i = 0; i < ARRAYSIZEOF(commands); ++i)
 	{
 		UINT command = commands[i];
 		BOOL present = GetMenuState(popup,command,MF_BYCOMMAND) != (UINT)-1;
@@ -1428,7 +1429,8 @@ static UINT terminalHeld[256];
 
 static void TerminalReleaseKeys(void)
 {
-	for (UINT i = 0; i < ARRAYSIZEOF(terminalHeld); ++i)
+	UINT i;
+	for (i = 0; i < ARRAYSIZEOF(terminalHeld); ++i)
 	{
 		if (terminalHeld[i]) KmlTerminalKey(terminalHeld[i],FALSE);
 		terminalHeld[i] = 0;

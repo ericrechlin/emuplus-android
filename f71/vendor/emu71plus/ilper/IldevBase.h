@@ -12,7 +12,17 @@
 #include <stdint.h>
 #include <string>
 
-using WORD = uint16_t;
+typedef uint16_t WORD;
+
+// C++11 keywords, which Visual C++ 6 does not know: they only make the compiler check (override) or
+// know more (final), so there they are left out
+#if (defined(_MSC_VER) && _MSC_VER < 1300) || defined(EMUPLUS_VC6)
+#define ILPER_OVERRIDE
+#define ILPER_FINAL
+#else
+#define ILPER_OVERRIDE override
+#define ILPER_FINAL final
+#endif
 #include "../third_party/ilper/IL.h"
 
 class CIldevBase : public CIL
@@ -30,7 +40,7 @@ public:
 	bool SetActiveListener(bool bEnable);	// switch to active listener mode
 	bool IsActiveListener();				// check if device is configured as active listener
 
-	WORD Device(WORD wFrame) override;
+	WORD Device(WORD wFrame) ILPER_OVERRIDE;
 
 protected:
 	// HP-IL data and variables

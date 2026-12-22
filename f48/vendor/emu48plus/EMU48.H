@@ -234,7 +234,7 @@ extern VOID    SetSpeed(BOOL bAdjust);
 extern VOID    UpdateKdnBit(VOID);
 extern BOOL    WaitForSleepState(VOID);
 extern UINT    SwitchToState(UINT nNewState);
-extern UINT    WorkerThread(LPVOID pParam);
+extern UINT WINAPI WorkerThread(LPVOID pParam);
 
 // Fetch.c
 extern VOID    EvalOpcode(LPBYTE I);

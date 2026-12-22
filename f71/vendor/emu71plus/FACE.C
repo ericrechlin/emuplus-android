@@ -21,7 +21,7 @@
 
 #include "FACE.H"
 #include "TERMFONT.H"							// the font of the screen of the HP-IL video device
-#include "face/face_raster.h"
+#include FACE_RASTER_HEADER
 #include "third_party/terminus/TERMINUS.H"
 #include "TERMKEY.H"
 
@@ -73,6 +73,7 @@ void FaceFrameFree(FaceFrame *ff)
 
 void FaceFrameInvalidate(FaceFrame *ff)
 {
+  ScaleRect lit_1;
 	int i;
 
 	if (ff == NULL) return;
@@ -92,7 +93,7 @@ void FaceFrameInvalidate(FaceFrame *ff)
 	ff->pix = NULL;
 	np_face_layout_free(&ff->layout);
 	ff->w = ff->h = 0;
-	ff->hintStrip = (ScaleRect){0,0,0,0};
+	ff->hintStrip = (memset(&lit_1, 0, sizeof lit_1), lit_1.x = 0, lit_1.y = 0, lit_1.w = 0, lit_1.h = 0, lit_1);
 	return;
 }
 
@@ -167,8 +168,9 @@ static int FaceArtworkHeight(const FaceFrame *ff, int width, int height)
 
 static int FaceVisibleY(const FaceFrame *ff, int y)
 {
+	int removed;
 	y -= ff->topPixels;
-	int removed = y - ff->omitAt;
+	removed = y - ff->omitAt;
 
 	if (removed <= 0) return y;
 	return y - (removed < ff->omitPixels ? removed : ff->omitPixels);
@@ -214,8 +216,9 @@ static void FaceFitTerminalAnnunciators(np_face_layout *layout, int stripY)
 	int bottom = stripY - layout->display.y - 2;
 	int height = bottom - top;
 
+	int i;
 	if (height < 1) return;
-	for (int i = 0; i < layout->ann_count; ++i)
+	for (i = 0; i < layout->ann_count; ++i)
 	{
 		np_face_box *box = &layout->ann[i];
 		int center = box->y + box->h / 2;
@@ -264,6 +267,10 @@ static double FaceHintEm(HintInk ink, int height, double preferred)
 static double FaceNavigationHints(const np_raster_font fonts[2], ScaleRect strip,
                                   int top, double preferred, np_face_draw *items, int *count)
 {
+  np_face_draw lit_2;
+  np_face_draw lit_3;
+  np_face_draw lit_4;
+  np_face_draw lit_5;
 	enum { NO_BAR, LEFT_BAR, RIGHT_BAR, TOP_BAR, BOTTOM_BAR };
 	static const struct {
 		const char *label, *arrow, *fallback;
@@ -281,17 +288,29 @@ static double FaceNavigationHints(const np_raster_font fonts[2], ScaleRect strip
 	double labelWidth[countHints], arrowWidth[countHints], arrowY[countHints];
 	bool hpGlyph[countHints];
 	HintInk ink = {0,0};
-	int height = strip.y + strip.h - top;
-	double total = 0, em, gap, x;
+	int height;
+	double total, em, gap, x;
 	double y;
-	const uint32_t blue = 0xff234f78;
+	uint32_t blue;
+	int i;
+	
+	
+	
+	
+	
+	
+	height = strip.y + strip.h - top;
+	total = 0;
+	
+	blue = 0xff234f78;
 
-	for (int i = 0; i < countHints; ++i)
+	for (i = 0; i < countHints; ++i)
 	{
+		int bar;
 		hpGlyph[i] = hints[i].arrow && np_raster_covers(&fonts[NP_FACE_BOLD],hints[i].arrow);
 		labelWidth[i] = np_raster_text_width(&fonts[NP_FACE_REGULAR],hints[i].label,1);
 		FaceIncludeHintInk(&ink,&fonts[NP_FACE_REGULAR],hints[i].label,0);
-		int bar = hpGlyph[i] ? hints[i].bar : NO_BAR;
+		bar = hpGlyph[i] ? hints[i].bar : NO_BAR;
 		arrowY[i] = bar == TOP_BAR ? 0.05 : bar == BOTTOM_BAR ? -0.05 : 0;
 		arrowWidth[i] = 0;
 		if (hints[i].arrow)
@@ -313,35 +332,20 @@ static double FaceNavigationHints(const np_raster_font fonts[2], ScaleRect strip
 	y = top + (height - (ink.top + ink.bottom) * em) / 2;
 	gap = (strip.w - 4 - total * em) / countHints;
 	x = strip.x + 2 + gap / 2;
-	for (int i = 0; i < countHints; ++i)
+	for (i = 0; i < countHints; ++i)
 	{
 		double width = arrowWidth[i] * em;
-		items[(*count)++] = (np_face_draw){
-			.kind = NP_FACE_TEXT, .x = x, .y = y, .size = em,
-			.fill = 0xff4e4137, .text = hints[i].label
-		};
+		items[(*count)++] = (memset(&lit_2, 0, sizeof lit_2), lit_2.kind = NP_FACE_TEXT, lit_2.x = x, lit_2.y = y, lit_2.size = em, lit_2.fill = 0xff4e4137, lit_2.text = hints[i].label, lit_2);
 		x += labelWidth[i] * em;
 		if (hints[i].arrow)
 		{
 			int bar = hpGlyph[i] ? hints[i].bar : NO_BAR;
 			double center = x + width / 2;
-			items[(*count)++] = (np_face_draw){
-				.kind = NP_FACE_TEXT, .x = center + (bar == LEFT_BAR ? 0.06 : bar == RIGHT_BAR ? -0.06 : 0) * em,
-				.y = y + arrowY[i] * em,
-				.size = em, .align = NP_FACE_ALIGN_CENTER, .bold = hpGlyph[i] ? NP_FACE_BOLD : NP_FACE_REGULAR, .fill = blue,
-				.text = hpGlyph[i] ? hints[i].arrow : hints[i].fallback
-			};
+			items[(*count)++] = (memset(&lit_3, 0, sizeof lit_3), lit_3.kind = NP_FACE_TEXT, lit_3.x = center + (bar == LEFT_BAR ? 0.06 : bar == RIGHT_BAR ? -0.06 : 0) * em, lit_3.y = y + arrowY[i] * em, lit_3.size = em, lit_3.align = NP_FACE_ALIGN_CENTER, lit_3.bold = hpGlyph[i] ? NP_FACE_BOLD : NP_FACE_REGULAR, lit_3.fill = blue, lit_3.text = hpGlyph[i] ? hints[i].arrow : hints[i].fallback, lit_3);
 			if (bar == LEFT_BAR || bar == RIGHT_BAR)
-				items[(*count)++] = (np_face_draw){
-					.kind = NP_FACE_RECT, .x = bar == LEFT_BAR ? x : x + width - em * 0.09,
-					.y = y - em * 0.29, .w = em * 0.09, .h = em * 0.58, .fill = blue
-				};
+				items[(*count)++] = (memset(&lit_4, 0, sizeof lit_4), lit_4.kind = NP_FACE_RECT, lit_4.x = bar == LEFT_BAR ? x : x + width - em * 0.09, lit_4.y = y - em * 0.29, lit_4.w = em * 0.09, lit_4.h = em * 0.58, lit_4.fill = blue, lit_4);
 			if (bar == TOP_BAR || bar == BOTTOM_BAR)
-				items[(*count)++] = (np_face_draw){
-					.kind = NP_FACE_RECT, .x = center - em * 0.32,
-					.y = y + (bar == TOP_BAR ? -0.36 : 0.29) * em,
-					.w = em * 0.64, .h = em * 0.09, .fill = blue
-				};
+				items[(*count)++] = (memset(&lit_5, 0, sizeof lit_5), lit_5.kind = NP_FACE_RECT, lit_5.x = center - em * 0.32, lit_5.y = y + (bar == TOP_BAR ? -0.36 : 0.29) * em, lit_5.w = em * 0.64, lit_5.h = em * 0.09, lit_5.fill = blue, lit_5);
 		}
 		x += width + gap;
 	}
@@ -351,6 +355,9 @@ static double FaceNavigationHints(const np_raster_font fonts[2], ScaleRect strip
 // Rasterize the Heros outlines once at the current device scale.
 static void FaceRasterHints(FaceFrame *ff, ScaleRect strip)
 {
+  np_face_draw lit_6;
+  np_face_draw lit_7;
+  ScaleRect lit_8;
 #define FUNCTION_HINTS(label, code, shiftedLabel, shiftedCode) {label, shiftedLabel},
 	static const char *const labels[][2] = { TERMINAL_FUNCTION_KEYS(FUNCTION_HINTS) };
 #undef FUNCTION_HINTS
@@ -364,8 +371,12 @@ static void FaceRasterHints(FaceFrame *ff, ScaleRect strip)
 	uint32_t *pixels;
 	int count = 0, functionHeight;
 
+	int navCount;
+	int i;
+	int line_9;
+	int line_10;
 	if (strip.w < 48 || strip.h < 8 || strip.y + strip.h > ff->h) return;
-	for (int i = 0; i < 2; ++i)
+	for (i = 0; i < 2; ++i)
 		fonts[i].data = np_face_font_data(ff->face,i,&fonts[i].size);
 	if (!fonts[NP_FACE_REGULAR].data) return;
 	if (!fonts[NP_FACE_BOLD].data) fonts[NP_FACE_BOLD] = fonts[NP_FACE_REGULAR];
@@ -376,56 +387,57 @@ static void FaceRasterHints(FaceFrame *ff, ScaleRect strip)
 	functionHeight = strip.h * 3 / 4;
 	ff->hintStrip.h = functionHeight;
 	em = functionHeight * 0.31;
-	for (int i = 0; i < 12; ++i)
+	for (i = 0; i < 12; ++i)
 	{
 		ScaleRect slot = FaceHintBounds(ff,i + 1);
-		const char *text[] = {numbers[i],labels[i][0],labels[i][1]};
+		const char *text[3];
+		int line;
+		text[0] = numbers[i];
+		text[1] = labels[i][0];
+		text[2] = labels[i][1];
 
-		for (int line = 0; line < 3; ++line)
+		for (line = 0; line < 3; ++line)
 		{
 			double width = np_raster_text_width(&fonts[weights[line]],text[line],1);
 			if (width > 0) em = fmin(em,fmax(slot.w - 4,slot.w * 0.8) / width);
 			FaceIncludeHintInk(&ink[line],&fonts[weights[line]],text[line],0);
 		}
 	}
-	for (int line = 0; line < 3; ++line)
+	for (line_9 = 0; line_9 < 3; ++line_9)
 	{
-		int top = functionHeight * line / 3, bottom = functionHeight * (line + 1) / 3;
-		em = FaceHintEm(ink[line],bottom - top,em);
+		int top = functionHeight * line_9 / 3, bottom = functionHeight * (line_9 + 1) / 3;
+		em = FaceHintEm(ink[line_9],bottom - top,em);
 	}
-	int navCount = 12 * 4;
+	navCount = 12 * 4;
 	em = FaceNavigationHints(fonts,strip,strip.y + functionHeight,em,items,&navCount);
-	for (int line = 0; line < 3; ++line)
+	for (line_10 = 0; line_10 < 3; ++line_10)
 	{
-		int top = functionHeight * line / 3, bottom = functionHeight * (line + 1) / 3;
-		anchor[line] = strip.y + (top + bottom - (ink[line].top + ink[line].bottom) * em) / 2;
+		int top = functionHeight * line_10 / 3, bottom = functionHeight * (line_10 + 1) / 3;
+		anchor[line_10] = strip.y + (top + bottom - (ink[line_10].top + ink[line_10].bottom) * em) / 2;
 	}
-	for (int i = 0; i < 12; ++i)
+	for (i = 0; i < 12; ++i)
 	{
 		ScaleRect slot = FaceHintBounds(ff,i + 1);
-		const char *text[] = {numbers[i],labels[i][0],labels[i][1]};
+		const char *text[3];
+		int line;
+		text[0] = numbers[i];
+		text[1] = labels[i][0];
+		text[2] = labels[i][1];
 
-		items[count++] = (np_face_draw){
-			.kind = NP_FACE_RECT, .x = slot.x + 1, .y = strip.y + 1,
-			.w = slot.w - 2, .h = functionHeight - 2, .radius = ff->layout.s * 5,
-			.fill = 0xffe2d3bf
-		};
-		for (int line = 0; line < 3; ++line)
+		items[count++] = (memset(&lit_6, 0, sizeof lit_6), lit_6.kind = NP_FACE_RECT, lit_6.x = slot.x + 1, lit_6.y = strip.y + 1, lit_6.w = slot.w - 2, lit_6.h = functionHeight - 2, lit_6.radius = ff->layout.s * 5, lit_6.fill = 0xffe2d3bf, lit_6);
+		for (line = 0; line < 3; ++line)
 		{
-			items[count++] = (np_face_draw){
-				.kind = NP_FACE_TEXT, .x = slot.x + slot.w * 0.5, .y = anchor[line],
-				.fill = colors[line], .size = em, .align = NP_FACE_ALIGN_CENTER,
-				.bold = weights[line], .text = text[line]
-			};
+			items[count++] = (memset(&lit_7, 0, sizeof lit_7), lit_7.kind = NP_FACE_TEXT, lit_7.x = slot.x + slot.w * 0.5, lit_7.y = anchor[line], lit_7.fill = colors[line], lit_7.size = em, lit_7.align = NP_FACE_ALIGN_CENTER, lit_7.bold = weights[line], lit_7.text = text[line], lit_7);
 		}
 	}
 	if (np_raster_paint(fonts,items,navCount,0xffd9c8b1,pixels,strip.w,strip.h,strip.x,strip.y))
 	{
-		for (int y = 0; y < strip.h; ++y)
+		int y;
+		for (y = 0; y < strip.h; ++y)
 			memcpy(ff->pix + (size_t) (strip.y + y) * ff->w + strip.x,
 			       pixels + (size_t) y * strip.w,(size_t) strip.w * sizeof(*pixels));
 	}
-	else ff->hintStrip = (ScaleRect){0,0,0,0};
+	else ff->hintStrip = (memset(&lit_8, 0, sizeof lit_8), lit_8.x = 0, lit_8.y = 0, lit_8.w = 0, lit_8.h = 0, lit_8);
 	free(pixels);
 }
 //################
@@ -436,6 +448,8 @@ static void FaceRasterHints(FaceFrame *ff, ScaleRect strip)
 
 void FaceImportButtons(ScaleButton *btn, int nBtn, const ScaleFrame *f)
 {
+  ScaleRect lit_11;
+  ScaleRect lit_12;
 	FaceFrame *ff = f->face;
 	int i;
 
@@ -446,7 +460,7 @@ void FaceImportButtons(ScaleButton *btn, int nBtn, const ScaleFrame *f)
 
 		if (k < 0 || k >= ff->keys || ff->w != f->out->w || ff->h < f->out->h)
 		{
-			if (f->term) btn[i].pos = ff->btn[i].pos = ff->btn[i].cover = (ScaleRect){0,0,0,0};
+			if (f->term) btn[i].pos = ff->btn[i].pos = ff->btn[i].cover = (memset(&lit_11, 0, sizeof lit_11), lit_11.x = 0, lit_11.y = 0, lit_11.w = 0, lit_11.h = 0, lit_11);
 			continue;
 		}
 		// a key mostly over the LCD follows the screen where the dots take whole pixels
@@ -454,7 +468,7 @@ void FaceImportButtons(ScaleButton *btn, int nBtn, const ScaleFrame *f)
 		else pos = FaceVisibleBox(ff,Box(ff->layout.key[k]));
 		if (f->term && (pos.y < 0 || pos.y + pos.h > (ff->bottomRim ? ff->rimAt : f->out->h)))
 		{
-			btn[i].pos = ff->btn[i].pos = ff->btn[i].cover = (ScaleRect){0,0,0,0};
+			btn[i].pos = ff->btn[i].pos = ff->btn[i].cover = (memset(&lit_12, 0, sizeof lit_12), lit_12.x = 0, lit_12.y = 0, lit_12.w = 0, lit_12.h = 0, lit_12);
 			continue;
 		}
 		btn[i].pos = pos;
@@ -505,15 +519,17 @@ void FaceImportAnnunciators(ScaleAnnunciator *ann, int nAnn, const ScaleFrame *f
 
 void FaceFrameLayout(ScaleFrame *f, int smooth)
 {
+  ScaleRect lit_13;
 	FaceFrame *ff = f->face;
 	ScaleLcdLayout *l = &f->layout;
 	ScaleRect none = { 0, 0, 0, 0 }, matrix;
 
+	int artHeight;
 	l->levelX = l->levelY = 0;
 	l->area = l->rect = none;
 	l->x = l->y = l->stepX = l->stepY = l->pitch = 0;
 	f->lcdMap = f->map;						// a softkey follows the window unless the dots do not
-	int artHeight = FaceArtworkHeight(ff,f->out->w,f->out->h);
+	artHeight = FaceArtworkHeight(ff, f->out->w, f->out->h);
 	if (!FaceFrameResize(ff, f->out->w, artHeight)) return;
 	if (f->term)
 	{
@@ -566,8 +582,7 @@ void FaceFrameLayout(ScaleFrame *f, int smooth)
 		// Rounded artwork edges can leave the glass one pixel short.
 		if (w > display.w + exact) w = display.w;
 		if (h > display.h + exact) h = display.h;
-		matrix = (ScaleRect){display.x + (display.w - w) / 2,
-		                     display.y + (display.h - h) / 2, w, h};
+		matrix = (memset(&lit_13, 0, sizeof lit_13), lit_13.x = display.x + (display.w - w) / 2, lit_13.y = display.y + (display.h - h) / 2, lit_13.w = w, lit_13.h = h, lit_13);
 	}
 	if (ScaleIsEmpty(matrix)) matrix = Box(ff->layout.display);
 	ScaleLayoutMatrix(f, matrix, smooth);
@@ -664,7 +679,11 @@ static void FacePaintButton(FaceFrame *ff, const ScaleFrame *f, int i, const Sca
 {
 	const ScaleButton *b = &f->btn[i];
 	FaceButton *k = &ff->btn[i];
-	ScaleRect all = { 0, 0, f->out->w, f->out->h };
+	ScaleRect all;
+	all.x = 0;
+	all.y = 0;
+	all.w = f->out->w;
+	all.h = f->out->h;
 
 	if (b->type != 0)
 	{
@@ -846,7 +865,9 @@ static int FaceTermInk(FaceFrame *ff, const TerminalStyle *style,
 	if (style->fontData)
 	{
 		int codepoints[TERM_MONITOR_FIRST];
-		np_raster_font font = {style->fontData, style->fontSize};
+		np_raster_font font;
+		font.data = style->fontData;
+		font.size = style->fontSize;
 
 		for (g = 0; g < TERMFONT_COUNT; ++g) codepoints[g] = TERMFONT_FIRST + g;
 		codepoints[TERMFONT_COUNT + TERMFONT_MU] = 956;
@@ -910,14 +931,21 @@ static void FacePaintTerminal(const ScaleFrame *f, const ScaleRect *r)
 	FaceFrame *ff = f->face;
 	const Terminal *t = f->term;
 	ScaleRect display = Box(ff->layout.display);
-	display.y -= ff->topPixels;
-	ScaleRect glass = ScaleIntersect(display, *r);
+	ScaleRect glass;
 	int gridW, gridH, atlasW, atlasH, x0, y0, cx, cy, x, y;
-	int glyphCount = t->roman8 ? TERM_GLYPHS : t->monitorChars ? TERM_ROMAN8_FIRST : TERM_MONITOR_FIRST;
-	ScalePixel ink = f->termStyle.hasColors ? f->termStyle.ink : TERMINAL_INK;
-	ScalePixel paper = f->termStyle.hasColors ? f->termStyle.glass : TERMINAL_GLASS;
-	int padding = f->termStyle.hasColors ? TerminalInset(ff->layout.display.w) : 0;
-	ScalePixel lcdInk = FaceTermLcdInk(ink,paper);
+	int glyphCount;
+	ScalePixel ink;
+	ScalePixel paper;
+	int padding;
+	ScalePixel lcdInk;
+	display.y -= ff->topPixels;
+	glass = ScaleIntersect(display, *r);
+	
+	glyphCount = t->roman8 ? TERM_GLYPHS : t->monitorChars ? TERM_ROMAN8_FIRST : TERM_MONITOR_FIRST;
+	ink = f->termStyle.hasColors ? f->termStyle.ink : TERMINAL_INK;
+	paper = f->termStyle.hasColors ? f->termStyle.glass : TERMINAL_GLASS;
+	padding = f->termStyle.hasColors ? TerminalInset(ff->layout.display.w) : 0;
+	lcdInk = FaceTermLcdInk(ink, paper);
 
 	if (ScaleIsEmpty(glass)) return;
 
@@ -961,22 +989,36 @@ static void FacePaintTerminal(const ScaleFrame *f, const ScaleRect *r)
 	{
 		int top = y0 + ScaleMulDiv(gridH,cy,t->rows);
 		int bottom = y0 + ScaleMulDiv(gridH,cy + 1,t->rows);
-		ScaleRect line = { x0, top, gridW, bottom - top };
-		const unsigned char *characters = TerminalRow(t,cy);
-		ScalePixel rowInk = cy >= t->rows - t->lcdRows ? lcdInk : ink;
+		ScaleRect line;
+		const unsigned char *characters;
+		ScalePixel rowInk;
+		line.x = x0;
+		line.y = top;
+		line.w = gridW;
+		line.h = bottom - top;
+		characters = TerminalRow(t, cy);
+		rowInk = cy >= t->rows - t->lcdRows ? lcdInk : ink;
 
 		if (ScaleIsEmpty(ScaleIntersect(line,glass))) continue;
 		for (cx = 0; cx < t->cols; ++cx)
 		{
 			int left = x0 + ScaleMulDiv(gridW,cx,t->cols);
 			int right = x0 + ScaleMulDiv(gridW,cx + 1,t->cols);
-			ScaleRect cell = { left, top, right - left, bottom - top };
-			ScaleRect clip = ScaleIntersect(cell,glass);
-			int cursor = t->cursorOn && !f->termStyle.blinkOff && cx == t->x && cy == t->y;
-			int ch = characters[cx];
-			int reverse = (ch == 127 || (!t->roman8 && ch >= 128 && ch < 255))
-			              ^ (cursor && !t->insert);
-			int glyph = FaceTermGlyph(t->roman8 ? ch : ch & 127,t->monitorChars,t->roman8);
+			ScaleRect cell;
+			ScaleRect clip;
+			int cursor;
+			int ch;
+			int reverse;
+			int glyph;
+			cell.x = left;
+			cell.y = top;
+			cell.w = right - left;
+			cell.h = bottom - top;
+			clip = ScaleIntersect(cell, glass);
+			cursor = t->cursorOn && !f->termStyle.blinkOff && cx == t->x && cy == t->y;
+			ch = characters[cx];
+			reverse = (ch == 127 || (!t->roman8 && ch >= 128 && ch < 255)) ^ (cursor && !t->insert);
+			glyph = FaceTermGlyph(t->roman8 ? ch : ch & 127, t->monitorChars, t->roman8);
 
 			if (ScaleIsEmpty(clip)) continue;
 			if (reverse)
@@ -1002,8 +1044,10 @@ static void FacePaintPressedHint(const ScaleFrame *f, ScaleRect dirty)
 	const FaceFrame *ff = f->face;
 	ScaleRect r = ScaleIntersect(FaceHintBounds(ff,ff->hintPressed),dirty);
 
-	for (int y = r.y; y < r.y + r.h; ++y)
-		for (int x = r.x; x < r.x + r.w; ++x)
+	int y;
+	int x;
+	for (y = r.y; y < r.y + r.h; ++y)
+		for (x = r.x; x < r.x + r.w; ++x)
 		{
 			ScalePixel *p = Pixel(f->out,x,y);
 			*p = ((*p & 0xfcfcfc) >> 2) * 3;
@@ -1014,9 +1058,15 @@ void FaceFramePaint(const ScaleFrame *f, const ScaleRect *client)
 {
 	FaceFrame *ff = f->face;
 	ScaleSurface *out = f->out;
-	ScaleRect all = { 0, 0, out->w, out->h };
-	ScaleRect r = ScaleIntersect(*client, all);
+	ScaleRect all;
+	ScaleRect r;
 	int i, y;
+	all.x = 0;
+	all.y = 0;
+	all.w = out->w;
+	all.h = out->h;
+	r = ScaleIntersect(*client, all);
+	
 
 	if (ScaleIsEmpty(r) || ff->pix == NULL || ff->w != out->w || ff->h < out->h) return;
 

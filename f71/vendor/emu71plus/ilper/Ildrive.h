@@ -12,7 +12,7 @@
 #include "IldevBase.h"
 #include "../HPILDRIVE.H"
 
-class CIldrive final : public CIldevBase
+class CIldrive ILPER_FINAL : public CIldevBase
 {
 public:
 	CIldrive(const char *id, uint8_t defaddr, HPILDRIVE_MEDIA *media, bool autoExtAddr,
@@ -46,16 +46,16 @@ private:
 	void format_disc();
 	void Note(const char *event, uint32_t value, unsigned status) const;
 
-	uint8_t GetILStatus(WORD& status) override;
+	uint8_t GetILStatus(WORD& status) ILPER_OVERRIDE;
 
 	void copybuf();
 	void exchbuf();
 
-	void ClearDevice() override;			// clear device
-	void InData(WORD wFrame) override;		// listener transfer
-	WORD OutData(WORD wFrame) override;		// talker transfer
+	void ClearDevice() ILPER_OVERRIDE;			// clear device
+	void InData(WORD wFrame) ILPER_OVERRIDE;		// listener transfer
+	WORD OutData(WORD wFrame) ILPER_OVERRIDE;		// talker transfer
 
-	WORD ClassCmdExt(WORD wFrame) override;	// drive specific DDL and DDT commands
+	WORD ClassCmdExt(WORD wFrame) ILPER_OVERRIDE;	// drive specific DDL and DDT commands
 };
 
 #endif // !defined(AFX_ILDRIVE_H__73BF8EF8_0604_49BD_A3E1_7CFEB115B352__INCLUDED_)

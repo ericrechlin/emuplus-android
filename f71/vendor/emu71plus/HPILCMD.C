@@ -333,6 +333,7 @@ static WORD autoaddrloop(PHPILMEM pMem, UINT n)
 	PHPILDATA p = pMem->psData;				// pointer to the I/O RAM data
 
 	WORD wFrame,wAddr;
+	BOOL addressedTcp;
 
 	p->byAAD = 0;							// no last AAD address
 	p->byAEP = 0;							// no last AEP address
@@ -350,7 +351,7 @@ static WORD autoaddrloop(PHPILMEM pMem, UINT n)
 	// loop broken or error
 	if (!pMem->sTcp.bLoopClosed || p->byAbort != 0)
 		return 0;
-	BOOL addressedTcp = pMem->sTcp.sClient != INVALID_SOCKET;
+	addressedTcp = pMem->sTcp.sClient != INVALID_SOCKET;
 
 	if (n == 0)								// extended addressing
 	{

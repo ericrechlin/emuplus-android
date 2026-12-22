@@ -10,7 +10,7 @@
 #define PLUS_MINOR 68
 #define PLUS_BUILD 1
 #define PLUS_FACE 0
-#define PLUS_PREVIEW 9
+#define PLUS_PREVIEW 14
 #define PLUS_STR_INNER(x) #x
 #define PLUS_STR(x) PLUS_STR_INNER(x)
 #define PLUS_UPSTREAM PLUS_STR(PLUS_MAJOR) "." PLUS_STR(PLUS_MINOR)
@@ -23,6 +23,21 @@
 #define PLUS_PRODUCT "Emu48+"
 #define PLUS_UNTITLED "Untitled - " PLUS_PRODUCT
 #define PLUS_TITLE PLUS_PRODUCT " " PLUS_NUMBER
+
+/* The same as TCHAR strings for the program. Visual C++ 6 widens only the first of the literals that a macro
+   expands to, and then refuses to join it to the others (C2308), so each literal is widened here. */
+#if !defined RC_INVOKED
+#if PLUS_PREVIEW
+#define PLUS_SUFFIX_T _T("-preview") _T(PLUS_STR(PLUS_PREVIEW))
+#else
+#define PLUS_SUFFIX_T _T("")
+#endif
+#define PLUS_NUMBER_T _T(PLUS_STR(PLUS_MAJOR)) _T(".") _T(PLUS_STR(PLUS_MINOR)) _T(".") \
+                      _T(PLUS_STR(PLUS_BUILD)) _T(".") _T(PLUS_STR(PLUS_FACE)) PLUS_SUFFIX_T
+#define PLUS_PRODUCT_T _T(PLUS_PRODUCT)
+#define PLUS_TITLE_T PLUS_PRODUCT_T _T(" ") PLUS_NUMBER_T
+#define PLUS_UNTITLED_T _T("Untitled - ") PLUS_PRODUCT_T
+#endif
 
 /* The numeric file and product version of the version resource, and its
    FileVersion string. Emu48 encodes its own service pack there (1.68 is

@@ -252,10 +252,12 @@ const TCHAR * clipboardPasteText() {
                 const jchar *strReturn = (*jniEnv)->GetStringChars(jniEnv, result, 0);
                 jsize length = (*jniEnv)->GetStringLength(jniEnv, result);
                 TCHAR * pasteText = (TCHAR *) GlobalAlloc(0, length + 2);
-                for (int i = 0; i <= length; ++i)
+                // the characters of a Java string do not end with a zero: only the length of them is read
+                for (int i = 0; strReturn && i < length; ++i)
                     pasteText[i] = strReturn[i] & 0xFF;
-                pasteText[length] = 0;
-                (*jniEnv)->ReleaseStringChars(jniEnv, result, strReturn);
+                pasteText[strReturn ? length : 0] = 0;
+                if (strReturn) (*jniEnv)->ReleaseStringChars(jniEnv, result, strReturn);
+                (*jniEnv)->DeleteLocalRef(jniEnv, result);
                 return pasteText;
             }
         }

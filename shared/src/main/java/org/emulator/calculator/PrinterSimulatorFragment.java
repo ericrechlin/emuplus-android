@@ -96,6 +96,13 @@ public class PrinterSimulatorFragment extends AppCompatDialogFragment {
 
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
+        if (printerSimulator == null) {
+            // Android made this screen again by itself (the theme changed to dark, a keyboard was connected,
+            // or the app came back after it was stopped): that copy has no printer and crashed below. It
+            // closes; Show Printer opens the screen of the new activity's printer.
+            if (getShowsDialog()) dismissAllowingStateLoss();
+            return new View(inflater.getContext());
+        }
 
         String title = getString(Utils.resId(this, "string", "dialog_printer_simulator_title"));
         if(printerSimulator != null)

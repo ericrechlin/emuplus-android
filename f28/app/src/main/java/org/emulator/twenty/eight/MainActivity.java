@@ -334,6 +334,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             if (savedInstanceState == null && intent != null
                     && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0)
                 onNewIntent(intent);
+        } else if (savedInstanceState == null && intent != null
+                && "org.emuplus.action.NEW_FACE".equals(intent.getAction())
+                && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
+                && openFaceShortcut(intent, false)) {
+            // New in the list of calculators: a new one, whatever was open last.
+            return;
         } else if (documentToOpenUrl != null && !documentToOpenUrl.isEmpty()) {
             try {
             	// FileOpen auto-open.

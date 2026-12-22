@@ -105,6 +105,9 @@ public class UnsavedCalculatorTest {
         // Not the face the app starts with, so that a fresh calculator cannot pass for this one.
         String kml = Family.is28() ? "real28c-adaptive-compact.kml" : Family.is42() ? "real32sii-adaptive.kml"
                 : Family.is48() ? "real39g-adaptive.kml" : "real71b-adaptive-compact.kml";
+        // A file was open before: New must still give a new calculator.
+        EmuApplication.getSettings().putString("lastDocument",
+                new java.io.File(instrumentation.getTargetContext().getFilesDir(), "earlier-state").getAbsolutePath());
         launch(kml);
         awaitCalculator(kml);
         Bitmap empty = lcd();

@@ -390,7 +390,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             Uri documentToOpenUri = intent.getData();
             if (documentToOpenUri != null
                     && documentToOpenUri.getScheme() != null
-                    && !"file".equals(documentToOpenUri.getScheme())) {
+                    && !"file".equals(documentToOpenUri.getScheme())
+                    && org.emulator.calculator.StateKind.isForThisFamily(this, documentToOpenUri.toString(), intent)) {
                 ensureDocumentSaved(() -> {
                     setIntent(intent);
                     try {
@@ -724,7 +725,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             OnAbout();
         } else if(id >= MRU_ID_START && id < MRU_ID_START + MAX_MRU) {
 	        String url = mruByMenuId.get(id);
-			if(url != null) {
+			if(url != null && !org.emulator.calculator.StateKind.isForThisFamily(this, url, null)) {
+				removeMRU(url);
+			} else if(url != null) {
 				// Increase the file usage count
 				mruLinkedHashMap.get(url);
 
@@ -1623,7 +1626,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     case INTENT_GETOPENFILENAME: {
                     	if(debug) Log.d(TAG, "onActivityResult INTENT_GETOPENFILENAME " + url);
 	                    // FileOpen from the "Open..." menu.
-                        onFileOpen(url, data, null);
+                        if (org.emulator.calculator.StateKind.isForThisFamily(this, url, data))
+                            onFileOpen(url, data, null);
                         break;
                     }
                     case INTENT_GETSAVEFILENAME: {
@@ -1944,10 +1948,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		org.emulator.calculator.HapticFeedback.migrate(settings);   // the old default of 80 ms becomes 30 ms, once
 	}
 
+    /** The calculator that was open, until the file that takes its place is read. */
+    private final org.emulator.calculator.PreviousCalculator previous = new org.emulator.calculator.PreviousCalculator();
+
     private void onFileOpen(String url, Intent intent, String openWithKMLScriptFolder) {
 
     	// Eventually, close the previous state file
 	    if (mainScreenView != null) mainScreenView.releaseHeldInput();
+	    previous.keep(this, url);
 	    NativeLib.onFileClose();
 	    showCalculatorView(false);
 	    displayFilename("");
@@ -2059,13 +2067,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 			settings.putString("settings_kml_folder_embedded", kmlScriptFolder);
 			changeKMLFolder(kmlScriptFolder);
 	        showCalculatorView(true);
-            if (UnsavedState.isFile(this, url)) {
-                NativeLib.forgetStateFilename();
-                displayFilename("");
-            } else {
-                displayFilename(url);
-                saveLastDocument(url);
-            }
+            String name = previous.nameOf(this, url);
+            if (!name.equals(url)) NativeLib.setStateFilename(name);
+            displayFilename(name);
+            if (!name.isEmpty()) saveLastDocument(name);
+            previous.discard(this);
 	        showKMLLog();
 	    } else {
 		    // Because the state file failed to load, we switch to the default settings.
@@ -2111,6 +2117,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 			    showKMLLogForce();
 			    removeMRU(url);
 		    }
+		    String kept = previous.afterFailureOf(this, url);
+		    if (kept != null) onFileOpen(kept, null, null);
 	    }
 		updateNavigationDrawerItems();
 	}

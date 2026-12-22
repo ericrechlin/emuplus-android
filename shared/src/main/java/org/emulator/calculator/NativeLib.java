@@ -128,10 +128,22 @@ public class NativeLib {
         }
     }
 
-    /** After opening the private copy: the calculator has no file name, as before. */
-    public static void forgetStateFilename() {
-        if (Family.opensStateFromDescriptor()) setSavedStateFilename("");
-        else forgetStatePath();
+    /** Writes the open calculator, also one with a file name, to a private file. It keeps its name. */
+    static synchronized boolean keepState(String path) {
+        String name = getCurrentFilename();
+        if (name == null || name.isEmpty() || Family.opensStateFromDescriptor()) return keepUnsavedState(path);
+        setStatePath("");
+        try {
+            return keepUnsavedState(path);
+        } finally {
+            setStatePath(name);
+        }
+    }
+
+    /** After opening a private copy: the calculator has the file name it had before, "" for none. */
+    public static void setStateFilename(String name) {
+        if (Family.opensStateFromDescriptor()) setSavedStateFilename(name);
+        else setStatePath(name);
     }
 
     public static boolean hasStateFileRecovery(String filename) {
@@ -143,7 +155,7 @@ public class NativeLib {
     private static native int saveStateByPath();
     private static native int saveStateAsByPath(String newFilename);
     private static native boolean writeStateCopy(String filename);
-    private static native void forgetStatePath();
+    private static native void setStatePath(String filename);
     // Emu71+: the file is handed over as a descriptor.
     private static native int openStateFromFd(String filename, String kmlFolder, int fd);
     static native boolean writeStateToFd(int fd);

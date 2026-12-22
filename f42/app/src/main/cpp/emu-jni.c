@@ -806,8 +806,13 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy
     return result ? JNI_TRUE : JNI_FALSE;
 }
 
-JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_forgetStatePath(JNIEnv *env, jobject thisz) {
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setStatePath(JNIEnv *env, jobject thisz, jstring filename) {
     szCurrentFilename[0] = 0;
+    if ((*env)->GetStringUTFLength(env, filename) >= (jsize)sizeof(szCurrentFilename)) return;
+    const char *utf8 = (*env)->GetStringUTFChars(env, filename, NULL);
+    if (!utf8) return;
+    strcpy(szCurrentFilename, utf8);
+    (*env)->ReleaseStringUTFChars(env, filename, utf8);
 }
 
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileClose(JNIEnv *env, jobject thisz) {

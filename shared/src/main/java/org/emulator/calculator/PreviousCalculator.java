@@ -1,0 +1,65 @@
+// This program is free software; you can redistribute it and/or modify it
+// under the terms of the GNU General Public License as published by the
+// Free Software Foundation; either version 2 of the License, or (at your
+// option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+package org.emulator.calculator;
+
+import android.content.Context;
+import android.util.Log;
+
+import java.io.File;
+
+/**
+ * The calculator that is closed to open a file. It is kept in a private file until the other one is there, so that
+ * it comes back as it was when the file turns out to be damaged.
+ */
+public final class PreviousCalculator {
+    /** The state file of the kept calculator, "" for one that was never saved; null: nothing is kept. */
+    private String name;
+
+    private static File file(Context context) {
+        return new File(context.getNoBackupFilesDir(), "previous-" + Family.id() + ".state");
+    }
+
+    /** Before the open calculator is closed for the file at this address. */
+    public void keep(Context context, String url) {
+        if (isKept(context, url)) return;
+        name = null;
+        if (!NativeLib.isDocumentAvailable()) return;
+        String current = NativeLib.getCurrentFilename();
+        if (NativeLib.keepState(file(context).getAbsolutePath())) name = current == null ? "" : current;
+        else Log.w("PreviousCalculator", "Could not keep the open calculator");
+    }
+
+    /** The address of the kept calculator, to be opened after this file failed; null if there is none. */
+    public String afterFailureOf(Context context, String url) {
+        return name == null || isKept(context, url) ? null : file(context).getAbsolutePath();
+    }
+
+    /** The name of the calculator just opened from this address: "" if it was never saved to a file. */
+    public String nameOf(Context context, String url) {
+        if (UnsavedState.isFile(context, url)) return "";
+        return name != null && isKept(context, url) ? name : url;
+    }
+
+    /** A calculator is open again. */
+    public void discard(Context context) {
+        name = null;
+        File file = file(context);
+        if (file.exists() && !file.delete()) Log.w("PreviousCalculator", "Could not remove the old copy");
+    }
+
+    private static boolean isKept(Context context, String url) {
+        return file(context).getAbsolutePath().equals(url);
+    }
+}

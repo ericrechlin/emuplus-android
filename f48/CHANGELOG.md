@@ -4,6 +4,7 @@ All notable changes to Emu48+ for Android. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+- **"Open..." with a file of another calculator** (28, 42, 48 or 71) opens it in that calculator. A file that is no saved calculator, cannot be read or is damaged leaves the open calculator as it is; before, it was closed.
 - The calculator core and the Adaptive faceplates are those of Emu48+ 1.68.1.0 for Windows.
 - The photo faceplates for all four calculators come in one package, Emu+ Photo Faceplates.
 - The ROM notices say that the ROM images are copyright by HP and that HP has allowed their distribution for decades.

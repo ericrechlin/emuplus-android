@@ -263,6 +263,51 @@ static void test_create_always_on_a_provider(void) {
 	unlink(name);
 }
 
+// What the dialog code of the layer needs from an app.
+enum DialogBoxMode currentDialogBoxMode;
+TCHAR szCurrentKml[MAX_PATH], szChosenCurrentKml[MAX_PATH];
+BOOL kmlFileNotFound;
+#include "emu.h"
+__typeof__(Chipset) Chipset;
+BOOL getFirstKMLFilenameForType(BYTE chipsetType) { return FALSE; }
+void setKMLIcon(int imageWidth, int imageHeight, LPBYTE buffer, int bufferSize) {}
+#ifndef IDD_USERCODE
+#define IDD_USERCODE 121
+#endif
+
+// As the program list of the HP-32S: every label is built in the same buffer.
+static INT_PTR CALLBACK program_list(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam) {
+	if (message == WM_INITDIALOG) {
+		TCHAR buffer[40];
+		for (int i = 0; i < 3; ++i) {
+			snprintf(buffer, sizeof buffer, "LBL  \"%c\"", 'A' + i);
+			assert(SendMessage(NULL, LB_ADDSTRING, 0, (LPARAM) buffer) == i);
+		}
+		memset(buffer, '?', sizeof buffer - 1);
+	}
+	return TRUE;
+}
+
+static INT_PTR CALLBACK long_list(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam) {
+	if (message == WM_INITDIALOG) {
+		TCHAR label[200];
+		memset(label, 'x', sizeof label - 1);
+		label[sizeof label - 1] = 0;
+		for (int i = 0; i < 2 * MAX_ITEMDATA; ++i) SendMessage(NULL, LB_ADDSTRING, 0, (LPARAM) label);
+	}
+	return TRUE;
+}
+
+static void test_program_list_labels(void) {
+	currentDialogBoxMode = DialogBoxMode_GET_USRPRG32;
+	DialogBoxParam(NULL, MAKEINTRESOURCE(IDD_USERCODE), NULL, program_list, 0);
+	assert(strcmp(labels, "LBL  \"A\"\tLBL  \"B\"\tLBL  \"C\"\t") == 0);
+	// more and longer labels than the list holds stay inside it
+	DialogBoxParam(NULL, MAKEINTRESOURCE(IDD_USERCODE), NULL, long_list, 0);
+	assert(strlen(labels) < MAX_LABEL_SIZE);
+	currentDialogBoxMode = DialogBoxMode_UNKNOWN;
+}
+
 static void test_destroy_window_without_window(void) {
 	// the app's stop() runs DestroyWindow on the calculator's window, which does not exist yet when the
 	// activity is closed right after it started
@@ -352,6 +397,7 @@ int main(void) {
 	test_destroy_window_without_window();
 	test_open_always();
 	test_create_always_on_a_provider();
+	test_program_list_labels();
 	test_rle_bitmap();
 	test_transfers();
 	test_indexed_pixels();

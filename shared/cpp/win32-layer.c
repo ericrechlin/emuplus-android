@@ -1121,8 +1121,8 @@ HANDLE LoadImage(HINSTANCE hInst, LPCSTR name, UINT type, int cx, int cy, UINT f
 
 
 LPARAM itemData[MAX_ITEMDATA];
-TCHAR *itemString[MAX_ITEMDATA];
 int itemDataCount = 0;
+static size_t labelsLength;   // of the list in labels: every label followed by a TAB
 int selItemDataIndex[MAX_ITEMDATA];
 int selItemDataCount = 0;
 TCHAR labels[MAX_LABEL_SIZE];
@@ -1133,8 +1133,17 @@ LRESULT SendMessage(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam) {
 	    || currentDialogBoxMode == DialogBoxMode_GET_USRPRG42
 	    || currentDialogBoxMode == DialogBoxMode_SET_USRPRG32
 	    || currentDialogBoxMode == DialogBoxMode_SET_USRPRG42) {
-		if (Msg == LB_ADDSTRING && itemDataCount < MAX_ITEMDATA) {
-			itemString[itemDataCount] = (TCHAR *) lParam;
+		if (Msg == LB_ADDSTRING) {
+			// The text is copied at once, as a list box does: the program list of the HP-32S builds
+			// every label in one buffer, and a pointer kept until the end showed the last label
+			// (or what was left of the stack) on every line.
+			size_t length = lParam ? _tcslen((LPCTSTR) lParam) : 0;
+			if (itemDataCount >= MAX_ITEMDATA || labelsLength + length + 2 > MAX_LABEL_SIZE)
+				return -1; // LB_ERR
+			memcpy(labels + labelsLength, (LPCTSTR) lParam, length * sizeof(TCHAR));
+			labelsLength += length;
+			labels[labelsLength++] = 9; // Separator (TAB)
+			labels[labelsLength] = 0;
 			return itemDataCount++;
 		} else if (Msg == LB_SETITEMDATA && wParam < MAX_ITEMDATA) {
 			itemData[wParam] = lParam;
@@ -3306,19 +3315,15 @@ DialogBoxParam(HINSTANCE hInstance, LPCTSTR lpTemplateName, HWND hWndParent, DLG
 		    || currentDialogBoxMode == DialogBoxMode_GET_USRPRG42) {
 			itemDataCount = 0;
 			selItemDataCount = 0;
-			lpDialogFunc(NULL, WM_INITDIALOG, 0, 0);
-			LPTSTR lpLabel = labels;
-			for (int i = 0; i < itemDataCount; i++) {
-				_tcscpy(lpLabel, itemString[i]);
-				lpLabel += _tcslen(itemString[i]) * sizeof(TCHAR);
-				*lpLabel = 9; // Separator (TAB)
-				lpLabel++;
-			}
-			*lpLabel = 0; // End of string
+			labelsLength = 0;
+			labels[0] = 0;
+			lpDialogFunc(NULL, WM_INITDIALOG, 0, 0);    // LB_ADDSTRING collects the labels
 			lpDialogFunc(NULL, WM_COMMAND, IDCANCEL, 0);
 		} else if (currentDialogBoxMode == DialogBoxMode_SET_USRPRG32
 		           || currentDialogBoxMode == DialogBoxMode_SET_USRPRG42) {
 			itemDataCount = 0;
+			labelsLength = 0;
+			labels[0] = 0;
 			lpDialogFunc(NULL, WM_INITDIALOG, 0, 0);
 			lpDialogFunc(NULL, WM_COMMAND, IDOK, 0);
 		}

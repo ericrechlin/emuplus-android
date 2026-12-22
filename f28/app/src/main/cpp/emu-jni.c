@@ -985,8 +985,6 @@ JNIEXPORT jobjectArray JNICALL Java_org_emulator_calculator_NativeLib_getObjects
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectSave(JNIEnv *env, jobject thisz, jstring filename, jbooleanArray objectsToSaveItemChecked) {
     //OnObjectSave();
 
-    const char *filenameUTF8 = (*env)->GetStringUTFChars(env, filename , NULL);
-
     if (nState != SM_RUN)
     {
         InfoMessage(_T("The emulator must be running to save an object."));
@@ -998,6 +996,9 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectSave(JNIEn
         InfoMessage(_T("The emulator is busy."));
         return 0;
     }
+
+    // after the two early returns: they left the copy of the name unreleased
+    const char *filenameUTF8 = (*env)->GetStringUTFChars(env, filename , NULL);
 
     _ASSERT(nState == SM_SLEEP);
 

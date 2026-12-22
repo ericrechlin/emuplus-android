@@ -477,6 +477,12 @@ public class Settings extends PreferenceDataStore {
 		if(debug) Log.d(TAG, "saveApplicationSettings()");
 
 		SharedPreferences.Editor settingsEditor = androidSettings.edit();
+		// What is no longer set goes from the file too: a value that Reset to default or a "none" choice
+		// took away was only gone in memory, and was back with the next start of the app.
+		for (String key : androidSettings.getAll().keySet()) {
+			if (!commonSettings.containsKey(key) && !APPLICATION_KEYS.contains(key))
+				settingsEditor.remove(key);
+		}
 		for (String key : commonSettings.keySet()) {
 			Object value = commonSettings.get(key);
 			putKeyValueInEditor(settingsEditor, key, value);

@@ -30,6 +30,22 @@ final class HpilFiles {
         return target;
     }
 
+    /** The disk images inside the app that no drive uses now, the newest first. */
+    static java.util.List<File> kept(File folder, String... mounted) {
+        java.util.List<File> images = new java.util.ArrayList<>();
+        File[] files = folder.listFiles();
+        if (files == null) return images;
+        for (File file : files) {
+            File[] inside = file.isDirectory() ? file.listFiles() : new File[] {file};
+            if (inside == null) continue;
+            for (File image : inside)
+                if (image.isFile() && !image.getName().endsWith(".journal")
+                        && !java.util.Arrays.asList(mounted).contains(image.getAbsolutePath())) images.add(image);
+        }
+        java.util.Collections.sort(images, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        return images;
+    }
+
     static File exportImage(String[] status) throws IOException {
         if (status == null || status.length < 3 || !"1".equals(status[0]) ||
                 status[2] == null || status[2].isEmpty())

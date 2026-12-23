@@ -47,6 +47,7 @@
     <string name="hpil_create">New blank image…</string>
     <string name="hpil_export">Export image…</string>
     <string name="hpil_eject">Eject</string>
+    <string name="hpil_kept">Images used before…</string>
     <string name="hpil_exported">Image exported.</string>
     <string name="doslink_title">Doslink</string>
     <string name="doslink_off">off</string>

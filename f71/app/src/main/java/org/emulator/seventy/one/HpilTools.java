@@ -245,8 +245,13 @@ final class HpilTools {
             labels.add(activity.getString(R.string.hpil_export));
             labels.add(activity.getString(R.string.hpil_eject));
         }
+        // an image that was ejected or replaced stays inside the app: the way back to it
+        final List<File> kept = HpilFiles.kept(dir("hpil"), drivePaths());
+        final int keptItem = kept.isEmpty() ? -1 : labels.size();
+        if (keptItem >= 0) labels.add(activity.getString(R.string.hpil_kept));
         new AlertDialog.Builder(activity).setTitle("HDRIVE" + drive)
                 .setItems(labels.toArray(new String[0]), (d, which) -> {
+                    if (which == keptItem) { keptDialog(drive, kept); return; }
                     switch (which) {
                         case 0: pick(openIntent(false), REQUEST_MOUNT_DRIVE + drive - 1); break;
                         case 1: pick(openIntent(false), REQUEST_MOUNT_READ_ONLY + drive - 1); break;
@@ -254,6 +259,21 @@ final class HpilTools {
                         case 3: exportDrive(drive); break;
                         default: LargeScreen.detachDrive(drive); saveDrives(s[2]); drivesDialog(); break;
                     }
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void keptDialog(final int drive, List<File> kept) {
+        java.text.DateFormat date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
+        String[] items = new String[kept.size()];
+        for (int i = 0; i < items.length; i++)
+            items[i] = kept.get(i).getName() + "\n" + date.format(new java.util.Date(kept.get(i).lastModified()));
+        new AlertDialog.Builder(activity).setTitle("HDRIVE" + drive)
+                .setItems(items, (d, which) -> {
+                    String[] previous = drivePaths();
+                    String error = LargeScreen.mountDrive(drive, kept.get(which).getAbsolutePath(), false);
+                    if (error != null) activity.showAlert(error, true);
+                    else saveDrives(previous);
+                    drivesDialog();
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }
 

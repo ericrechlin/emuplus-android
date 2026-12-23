@@ -129,7 +129,7 @@ for F in ${families//,/ }; do
     if [ $F = f42 ]; then run registers-text -e class org.emulator.calculator.RegistersTextTest; fi
     if [ $F = f48 ]; then run port2card -e class org.emulator.calculator.Port2CardTest; fi
     if [ $F = f71 ]; then
-        for C in LifRuntimeTest HpilFirmwareTest LifUiTest PortUiTest PortConfigReopenTest SaveFailureTest \
+        for C in LifRuntimeTest HpilFirmwareTest LifUiTest DrivesTest PortUiTest PortConfigReopenTest SaveFailureTest \
                  ChristophStateTest IncludedModulesTest DebuggerTest BundledAssetsTest ZoomxyInstrumentedTest \
                  ScreenInsetsTest LargeScreenResumeTest ReviewInputTest PlusFaceplatesTest; do
             run f71-$C -e class org.emulator.calculator.$C

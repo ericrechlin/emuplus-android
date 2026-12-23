@@ -30,6 +30,18 @@ public class HpilFilesTest {
         assertFalse(disk.getParentFile().exists());
     }
 
+    @Test public void imagesNoDriveUsesAreListed() throws IOException {
+        File root = tmp.newFolder();
+        File created = new File(root, "hdrive1-1.dat");
+        Files.write(created.toPath(), new byte[]{1});
+        Files.write(new File(root, "hdrive1-1.dat.journal").toPath(), new byte[]{1});
+        File copied = HpilFiles.stage(root, "disk.lif", new ByteArrayInputStream(new byte[]{2}));
+        assertTrue(created.setLastModified(1000000) && copied.setLastModified(2000000));
+        assertEquals(java.util.Arrays.asList(copied, created), HpilFiles.kept(root, "", ""));
+        assertEquals(java.util.Collections.singletonList(created), HpilFiles.kept(root, copied.getAbsolutePath(), ""));
+        assertTrue(HpilFiles.kept(new File(root, "missing"), "", "").isEmpty());
+    }
+
     @Test public void exportNeedsAnAttachedDriveAfterThePickerReturns() throws IOException {
         assertThrows(IOException.class, () -> HpilFiles.exportImage(new String[6]));
         assertThrows(IOException.class, () -> HpilFiles.exportImage(new String[]{"0", "0", ""}));

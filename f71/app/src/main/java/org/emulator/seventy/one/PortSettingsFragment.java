@@ -363,6 +363,7 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
     }
 
     private boolean saving = false;
+    private boolean addingModule = false;       // a module was being added when Save was pressed
     private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
 
     /**
@@ -382,7 +383,9 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
         }
         saving = true;
         setCancelable(false);
+        addingModule = moduleInEdit;
         moduleInEdit = false;
+        ((Toolbar) requireView().findViewById(R.id.my_toolbar)).setSubtitle(R.string.port_save_switching_off);
         for (View control : new View[]{spinnerSelPort, listViewPortData, buttonAdd, buttonAbort,
                 buttonDelete, buttonApply, spinnerType, spinnerSize, spinnerChips, editTextFile,
                 buttonBrowse, spinnerHardAddr, buttonTCPIP}) control.setEnabled(false);
@@ -410,12 +413,23 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
         }
 
         @Override void finish(boolean changed) {
-            Activity activity = getActivity();
-            dismissAllowingStateLoss();
-            if (!changed && activity != null)
-                Utils.showAlert(activity, activity.getString(R.string.port_save_not_off));
+            if (changed) dismissAllowingStateLoss();
+            else editAgain();
         }
     };
+
+    /** The HP-71B did not switch off: nothing has changed in it, and the editor stays open with what was to be saved. */
+    private void editAgain() {
+        saving = false;
+        setCancelable(true);
+        nOldState = editPortConfigStart();
+        ((Toolbar) requireView().findViewById(R.id.my_toolbar)).setSubtitle(null);
+        spinnerSelPort.setEnabled(true);
+        ShowPortConfig(nActPort);
+        if (addingModule) OnAddPort(nActPort);
+        new androidx.appcompat.app.AlertDialog.Builder(requireActivity())
+                .setMessage(R.string.port_save_not_off).setPositiveButton(android.R.string.ok, null).show();
+    }
 
     // The activity stops the native thread before super.onDestroy() dismisses dialogs.
     void closeEditor() {

@@ -120,7 +120,8 @@
     <string name="port_included_module_item">%1$s\nfrom %2$s</string>
     <string name="port_included_module_only_port">\nPort %1$d only: it replaces the system ROM and shows SELECT TEST; empty Port %1$d and press ON for the HP-71B again</string>
     <string name="port_data_save_failed">The RAM image could not be saved.</string>
-    <string name="port_save_not_off">The HP-71B did not switch off (is a program running? Stop it with ATTN). The ports are unchanged.</string>
+    <string name="port_save_not_off">The HP-71B did not switch off (is a program running? Stop it with ATTN). The ports are unchanged. Your changes are still in Port Configuration: press Save again, or go back to drop them.</string>
+    <string name="port_save_switching_off">Switching the HP-71B off…</string>
     <string name="port_included_module_wrong_port">%1$s works in Port %2$d only, where it replaces the system ROM. Choose Port %2$d first.</string>
     <string name="port_rom_browse_device">Browse device files…</string>
 </resources>

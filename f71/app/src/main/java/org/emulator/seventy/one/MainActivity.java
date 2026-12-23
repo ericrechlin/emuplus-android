@@ -888,7 +888,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         }
         if (entries == null) return;
         for (String entry : entries) {
-            if (!entry.toLowerCase(Locale.ROOT).endsWith(".kml")) continue;
+            // the folder holds the faceplates of all four calculators, and they do not name their model
+            if (!entry.startsWith("real71b") || !entry.endsWith(".kml")) continue;
             try {
                 addScript(assets.open(prefix + "calculators/" + entry), entry, null, group);
             } catch (IOException e) {

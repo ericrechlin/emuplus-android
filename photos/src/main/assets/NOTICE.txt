@@ -10,9 +10,10 @@ not covered by the GPL. Each KML script names its author when it loads. The
 Real faceplates are by Eric Rechlin (https://www.hpcalc.org), several of
 them based on photos or scans by Hewlett-Packard, and are included with his
 permission. The keyboard map files are those of the four Windows programs
-(GNU General Public License, version 2).
+(GNU General Public License, version 2 or any later version; COPYING.txt).
 
 The ROM patch files (*.gpatch, patch.39g) modify HP firmware that ships with
 Emu+, not with this package.
 
-Source: https://github.com/ericrechlin/emuplus-android
+The source is available from the same place you obtained this package, in the
+source ZIP of Emu+.

@@ -7,7 +7,7 @@ One app for the HP calculators Emu28+, Emu42+, Emu48+ and Emu71+ emulate: the 10
 1. Copy `emuplus-0.1.apk` to the phone or tablet and open it. Android asks once whether it may install apps from there.
 2. Open Emu+ and choose a calculator from the list.
 3. The menu is behind the three dots at the top left, or swipe in from the left edge. **New...** starts another calculator and **Settings...** has the display, sound and vibration.
-4. The app keeps the calculator you are using, also when you never saved it. **New...** asks whether to save it to a file; **Save As...** does that at any time. The files also work in the Windows programs. Uninstalling the app removes everything except the files you saved.
+4. The app keeps the calculator you are using, saved to a file or not. If **New...** asks whether to save changes, Yes saves it to a file and No deletes it. **Save As...** saves it at any time. The files also work in the Windows programs. Uninstalling the app removes everything except the files you saved.
 
 If a test build from before 0.1 is installed, save its calculators to files first, then uninstall it: version 0.1 has a new key, and Android does not install it over the test builds. The same goes for the test builds of the photo faceplates.
 
@@ -35,6 +35,10 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 ```
 
 The two packages come out unsigned (`app-release-unsigned.apk`, `photos-release-unsigned.apk`): Android installs them only after you sign both with one key of your own, for example with `apksigner` from the build tools. The application id is `org.emuplus.app`.
+
+## Source
+
+`tools/source-zip.py DIR` writes `emuplus-VERSION-source.zip`, the whole source of one commit. It belongs to every release: offer it beside the packages, because the license asks for the source at the place where the app is. The app builds from the unpacked ZIP alone, as described above; Git is not needed.
 
 ## Checks
 

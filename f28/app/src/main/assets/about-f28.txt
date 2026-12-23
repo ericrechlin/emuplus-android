@@ -4,7 +4,7 @@ The HP-28C starts with 64 KB of RAM and ROM revision 1CC. Open the menu at the t
 
 A calculator you have not saved to a file is kept inside the app and is lost when the app is uninstalled. Use Save As to keep it in a file of your own. Settings includes display, sound, and haptic controls. The printer simulator is available in the menu.
 
-The Windows emulator is by Christoph Giesselink and Sébastien Carlier. Régis Cosnier wrote the original Android port. Faceplates by Eric Rechlin. The emulator is distributed under the GNU General Public License, version 2 or (at your option) any later version. The Adaptive faces use Nonpareil Heros 28C, subset and renamed from TeX Gyre Heros 2.004 by B. Jackowski and J. M. Nowacki under the GUST Font License. The source includes both licenses.
+The Windows emulator is by Christoph Giesselink and Sébastien Carlier. Régis Cosnier wrote the original Android port. Faceplates by Eric Rechlin. The emulator is distributed under the GNU General Public License, version 2 or (at your option) any later version. The Adaptive faces use Nonpareil Heros 28C, subset and renamed from TeX Gyre Heros 2.004 by B. Jackowski and J. M. Nowacki under the GUST Font License. Both licenses are included in this app (COPYING.txt and GUST-FONT-LICENSE.txt). The source code is available from the same place you obtained the app.
 
 The HP-28C ROM image is Hewlett-Packard's software.
 

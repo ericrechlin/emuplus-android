@@ -62,9 +62,9 @@ LICENSE
 
 Emu48+ for Android is free software, distributed under the GNU General
 Public License, version 2 or (at your option) any later version
-(GPL-2.0-or-later). The USB serial
-driver is under the MIT license. The source code is available from the
-same place you obtained the app.
+(GPL-2.0-or-later; COPYING.txt, included in this app). The USB serial
+driver is under the MIT license (LICENSE-MIT.txt, included in this app).
+The source code is available from the same place you obtained the app.
 
 KML scripts, faceplate images, and fonts are copyrighted by their authors
 and carry their own licenses: the SIL Open Font License for Bezel Sans and

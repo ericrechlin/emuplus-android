@@ -34,7 +34,11 @@ step 'About screen: the component versions match the cores'
 python3 -I tools/components.py --check
 
 step 'forbidden fonts'
-if LC_ALL=C git grep -ilE 'eurostile|bookman old style' -- . ':!tools/check.sh'; then
+fonts='eurostile|bookman old style'
+if [ -e .git ]; then set -- git grep -ilE "$fonts" -- . ':!tools/check.sh'
+else set -- grep -rilE "$fonts" . --exclude=check.sh --exclude-dir=build --exclude-dir=.gradle --exclude-dir=.cxx   # the source ZIP
+fi
+if LC_ALL=C "$@"; then
     echo 'A commercial font name appears in the files above.'; exit 1
 else
     [ "$?" = 1 ] || exit 1

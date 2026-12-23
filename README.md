@@ -38,7 +38,7 @@ The two packages come out unsigned (`app-release-unsigned.apk`, `photos-release-
 
 ## Source
 
-`tools/source-zip.py DIR` writes `emuplus-VERSION-source.zip`, the whole source of one commit. It belongs to every release: offer it beside the packages, because the license asks for the source at the place where the app is. The app builds from the unpacked ZIP alone, as described above; Git is not needed.
+`tools/source-zip.py DIR` writes `emuplus-VERSION-source.zip`, the whole source of one commit. It belongs to every release: offer it beside the packages, because the license asks for the source at the place where the app is. The app builds from the unpacked ZIP alone, as described above; Git is not needed. With the same tools it gives the same unsigned packages, byte for byte.
 
 ## Checks
 

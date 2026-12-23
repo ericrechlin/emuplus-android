@@ -19,6 +19,8 @@ android {
     buildTypes {
         release {
             minifyEnabled false
+            // no Git revision in the package: the source ZIP of a release builds the same one
+            vcsInfo.include = false
             // Not signed here. It has to be signed with the same key as the app, or the app ignores the package.
         }
     }

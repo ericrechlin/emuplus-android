@@ -132,7 +132,9 @@ target_link_libraries( # Specifies the target library.
         log)
 
 target_link_options(native-f28 PRIVATE "-Wl,-z,max-page-size=16384")
-target_compile_options(native-f28 PRIVATE "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=app" "-ffile-prefix-map=${COMMON_DIR}=common"
+# The folder this is built in leaves no trace, not in the build ID either: shared/ is outside the app folder.
+get_filename_component(REPOSITORY_DIR ../.. ABSOLUTE)
+target_compile_options(native-f28 PRIVATE "-ffile-prefix-map=${REPOSITORY_DIR}=src" "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=app" "-ffile-prefix-map=${COMMON_DIR}=common"
     "-fdebug-prefix-map=${CMAKE_BINARY_DIR}=native-build" -fno-strict-aliasing)
 target_include_directories(native-f28 PRIVATE src/main/cpp)
 

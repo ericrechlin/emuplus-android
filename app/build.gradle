@@ -34,6 +34,8 @@ android {
     buildTypes {
         release {
             minifyEnabled false
+            // no Git revision in the package: the source ZIP of a release builds the same one
+            vcsInfo.include = false
             // Not signed here: the release key is not on the build machine (docs/VERSIONS.md).
         }
     }

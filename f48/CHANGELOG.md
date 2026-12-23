@@ -4,6 +4,7 @@ All notable changes to Emu48+ for Android. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+- **Connecting or removing a keyboard** no longer restarts the calculator, which stopped it for a moment and closed an open window.
 - **F1 to F12 on a connected keyboard** press the calculator's keys, as in the Windows program: F1 to F6 are the menu keys where the model has them. The KML script decides. A held key is pressed once, and the calculator repeats it itself.
 - **The calculator is no longer darker** when the app is started with a connected keyboard: Android drew its gray mark for the focus over all of it.
 - **The clock** of the calculator no longer goes late while keys are typed. It lost about 12 ms with each key.

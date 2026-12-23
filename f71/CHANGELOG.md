@@ -5,6 +5,7 @@ All notable changes to Emu71+ for Android. The format follows
 
 ## [Unreleased]
 
+- **Connecting or removing a keyboard** no longer restarts the calculator, which stopped it for a moment and closed an open window.
 - **F1 to F5 on a connected keyboard** press the keys the KML script names, as in the Windows program: f, g, RUN, f RUN (SST) and f ON (OFF). In the Large Screen with the PC keyboard they stay PC keys.
 - **The calculator is no longer darker** when the app is started with a connected keyboard: Android drew its gray mark for the focus over all of it.
 - **Keys of a connected keyboard** go straight to the calculator, before the on-screen keyboard: while that one was starting, two keys could change places, and Esc did not reach the calculator.

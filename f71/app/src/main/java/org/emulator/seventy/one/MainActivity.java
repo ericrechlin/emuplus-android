@@ -151,6 +151,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 	private boolean saveWhenLaunchingActivity = true;
 	private HpilTools hpilTools;
+    private android.content.res.Configuration lastConfiguration;
 	private final Handler largeScreenTimer = new Handler();
 	private final Runnable largeScreenTick = new Runnable() {
 		@Override
@@ -252,6 +253,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
         LargeScreen.restore(this);
         hpilTools = new HpilTools(this);
+        lastConfiguration = new android.content.res.Configuration(getResources().getConfiguration());
         drawer.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
             @Override
             public void onDrawerStateChanged(int newState) {
@@ -549,7 +551,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     public void onConfigurationChanged(android.content.res.Configuration configuration) {
-        org.emulator.calculator.DebuggerFragment.dismissIfShowing(getSupportFragmentManager());
+        // a keyboard that comes or goes changes no window
+        int keyboard = android.content.pm.ActivityInfo.CONFIG_KEYBOARD | android.content.pm.ActivityInfo.CONFIG_KEYBOARD_HIDDEN
+                | android.content.pm.ActivityInfo.CONFIG_NAVIGATION;
+        if (lastConfiguration == null || (configuration.diff(lastConfiguration) & ~keyboard) != 0)
+            org.emulator.calculator.DebuggerFragment.dismissIfShowing(getSupportFragmentManager());
+        lastConfiguration = new android.content.res.Configuration(configuration);
         super.onConfigurationChanged(configuration);
         if (NativeLib.isDocumentAvailable()) {
             mainScreenView.releaseHeldInput();

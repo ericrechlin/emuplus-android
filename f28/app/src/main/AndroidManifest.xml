@@ -7,7 +7,7 @@
         <activity android:process="${process28}"
             android:name=".MainActivity"
             android:windowSoftInputMode="stateHidden"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:launchMode="singleTop"
             android:theme="@style/AppTheme.NoActionBar"
 	        android:exported="true">

@@ -17,3 +17,6 @@ Emu+, not with this package.
 
 The source is available from the same place you obtained this package, in the
 source ZIP of Emu+.
+
+HP, Hewlett-Packard and their logos are trademarks of HP Inc or Hewlett
+Packard Enterprise Company.

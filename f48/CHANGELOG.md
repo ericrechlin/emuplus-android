@@ -75,7 +75,7 @@ All notable changes to Emu48+ for Android. The format follows [Keep a Changelog]
 - The ReadMe shown in the app, About, and the store text describe Emu48+ for Android, its firmware, and its license (GPL-2.0-only).
 - Bundled faceplate copies and SD card images are no longer included in Android backups, which they could push past Android's size limit.
 - On a tablet (any screen at least 600 dp wide in both directions), a faceplate with both layouts starts in the calculator's standard view, portrait, instead of the layout that matches the screen's orientation.
-- Photo Faceplates: the HP 49G and 49g+ Photo entries use Eric Rechlin's finished photographs and pressed sprites, the same bytes as the Emu48+ Photo skins (emu48plus 2a01cb5, RealCalcs 66a46cfb). Key and display positions are unchanged.
+- Photo Faceplates: the HP 49G and 49g+ Photo entries use Eric Rechlin's finished photographs and pressed sprites, the same bytes as the Emu48+ Photo skins (emu48plus 2a01cb5). Key and display positions are unchanged.
 
 ### Fixed
 - **Fill Screen** (without Stretch LCD Pixels) showed gray bars above and below the display of a shaded LCD. The space around the display now has the LCD's own background.

@@ -8,4 +8,6 @@ The Windows emulator is by Christoph Giesselink and Sébastien Carlier. Régis C
 
 The HP-28C ROM image is Hewlett-Packard's software.
 
+HP, Hewlett-Packard and their logos are trademarks of HP Inc or Hewlett Packard Enterprise Company.
+
 https://github.com/dgis/emu28android

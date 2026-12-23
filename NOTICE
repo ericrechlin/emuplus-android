@@ -4,3 +4,5 @@ Emu+ for Android combines four Android apps and the Windows cores they emulate w
 - The calculator cores: Emu28+, Emu42+, Emu48+ and Emu71+ (GPL-2.0-or-later), from the emu28plus, emu42plus, emu48plus and emu71plus repositories at the commits named in cores/cores.ini. Their upstream authors are named in the file headers and in the history of those repositories.
 - Third-party notices per calculator: f28/THIRD-PARTY-NOTICES.md, f42/THIRD-PARTY-NOTICES.md, f71/THIRD-PARTY-NOTICES.md, f48/ROM-MANIFEST.txt and f48/ReadMe.txt. The calculator firmware (ROM) terms are in f48/ROM-MANIFEST.txt and f71/ROMS-NOTICE.txt.
 - The animated printer (shared/cpp/printer and shared/src/main/assets/printer): the HP 82240B printer face and carriage artwork, the face parser and rasterizer, and the printer drawing and motion code come from HP82240B+, commit 54c1ec3be3a9cb57a854ce64cba249e148d14cb4 (GPL-2.0-or-later; the source files keep their notices). The artwork uses outlines and needs no font files.
+
+HP, Hewlett-Packard and their logos are trademarks of HP Inc or Hewlett Packard Enterprise Company.

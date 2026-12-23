@@ -53,3 +53,5 @@ None needs a phone. `tools/cores.py verify --upstream` (with `EMU28PLUS_REPO` an
 ## License
 
 GNU General Public License, version 2 or (at your option) any later version ([LICENSE](LICENSE)). Third-party parts and their licenses are listed in [NOTICE](NOTICE) and in each calculator's folder.
+
+HP, Hewlett-Packard and their logos are trademarks of HP Inc or Hewlett Packard Enterprise Company.

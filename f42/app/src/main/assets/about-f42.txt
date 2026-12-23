@@ -248,3 +248,6 @@ Public License. The complete source code is published with every release of this
 CALCULATOR ROMS
 
 The ROM images of the HP calculators are copyrighted by Hewlett-Packard (HP).
+
+HP, Hewlett-Packard and their logos are trademarks of HP Inc or Hewlett
+Packard Enterprise Company.

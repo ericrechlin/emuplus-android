@@ -71,6 +71,10 @@ the app's calculators folder unless noted):
 - ILPer and ILVideo80 sources (GNU GPL version 2 or later).
 
 
+HP, Hewlett-Packard and their logos are trademarks of HP Inc or Hewlett
+Packard Enterprise Company.
+
+
 HISTORY
 
 Emu71 for Android 1.0 (2019) and 1.1 (2022) were released by Regis Cosnier

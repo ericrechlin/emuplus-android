@@ -1,8 +1,20 @@
 diff --git a/TIMER.C b/TIMER.C
-index cd6f47f..22f6dff 100644
+index cd6f47f..ef6e9a9 100644
 --- a/TIMER.C
 +++ b/TIMER.C
-@@ -33,6 +33,15 @@ static WORD  wCnt = 0;						// cycle counter for timing
+@@ -25,7 +25,11 @@ static BOOL bAccurateTimer = FALSE;			// flag if accurate timer is used
+ static volatile BOOL bStarted = FALSE;
+ static volatile DWORD dwTimerRun = 0;		// current timer run, TimeProc() gets it as dwUser
+ 
++#ifdef EMUPLUS_PORT_ANDROID
++static DWORD wCnt = 0;						// a phone that stood still has many ticks to make up
++#else
+ static WORD  wCnt = 0;						// cycle counter for timing
++#endif
+ #ifdef EMUPLUS_PORT_WEB_COOP
+ #include "emu-web-timer.h"
+ #endif
+@@ -33,6 +37,51 @@ static WORD  wCnt = 0;						// cycle counter for timing
  
  #endif
  static DWORD dwRefTime = 0;					// timestamp of 0 reference
@@ -12,23 +24,67 @@ index cd6f47f..22f6dff 100644
 +// clock went late. So the reference time moves on by just the time of the ticks taken from the counter.
 +#define SPAN_CNT	64000					// these ticks
 +#define SPAN_MS		125000					// are exactly this time in ms
-+// But not after a long standstill, of an app in the background: the timer runs twice as fast meanwhile.
-+#define LATE_MAX	60000					// in ms
++
++// Awake, the missing ticks come one at a time, at twice the speed: the ROM counts single changes of the timer
++// when it waits for a key to settle. While the CPU sleeps nobody reads the timers, so all missing ticks are
++// taken at once here, except the last, which TimeProc() takes as always. The timers stop at the tick that may
++// wake the CPU, so none is passed over; what is missing after it comes with the next calls.
++static VOID CatchUp(VOID)
++{
++	LONGLONG llMiss;
++	DWORD    dwTime,dwVal,dwMost;
++	UINT     i;
++
++	if (wCnt == 0 || !Chipset.Shutdn) return;
++
++	dwTime = timeGetTime() - dwRefTime;
++	if (dwTime > 0xFFFF0000) return;		// a call before the reference time, nothing is missing
++
++	llMiss = (LONGLONG) dwTime * 512 / 1000 - wCnt - 1;
++	if (llMiss <= 0) return;
++
++	EnterCriticalSection(&csTLock);
++	{
++		for (i = 0; i < ARRAYSIZEOF(Chipset.dd); ++i)
++		{
++			dwVal = Npack(Chipset.dd[i].IORam + (TIMER1 & 0xFF),6);
++			// the next tick after these goes below zero, or out of the negative half
++			dwMost = (dwVal & 0x800000) ? dwVal - 0x800000 : dwVal;
++			if (llMiss > dwMost) llMiss = dwMost;
++		}
++		for (i = 0; i < ARRAYSIZEOF(Chipset.dd); ++i)
++		{
++			dwVal = Npack(Chipset.dd[i].IORam + (TIMER1 & 0xFF),6);
++			Nunpack(Chipset.dd[i].IORam + (TIMER1 & 0xFF),dwVal - (DWORD) llMiss,6);
++		}
++	}
++	LeaveCriticalSection(&csTLock);
++	wCnt += (DWORD) llMiss;
++	return;
++}
 +#endif
  
  VOID SetHPTime(VOID)						// set date and time
  {
-@@ -207,6 +216,15 @@ reschedule:
+@@ -116,6 +165,9 @@ static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_
+ 	if (!Chipset.Shutdn || !WebTimerStep(TRUE,&bSReq,&bWke))
+ 		goto reschedule;
+ #else
++#ifdef EMUPLUS_PORT_ANDROID
++	CatchUp();								// all missing ticks but the last, when the CPU sleeps
++#endif
+ 	bSReq = FALSE;							// no service request
+ 
+ 	// initialize decrement register belonging to the 1LF3 chips
+@@ -207,6 +259,13 @@ reschedule:
  	}
  	else
  	{
 +#ifdef EMUPLUS_PORT_ANDROID
-+		if (wCnt > SPAN_CNT)
++		while (wCnt > SPAN_CNT)
 +		{
 +			wCnt -= SPAN_CNT;
 +			dwRefTime += SPAN_MS;
-+			if ((LONG) (dwTime - dwRefTime) > LATE_MAX)
-+				dwRefTime = dwTime;
 +		}
 +#endif
  		uDelay = (wCnt * 1000) / 512;		// nominal time for next trigger since dwCnt = 0

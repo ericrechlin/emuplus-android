@@ -174,7 +174,8 @@ public class PrinterPaperView extends View {
         int[] there = new int[2], here = new int[2];
         calculator.getLocationInWindow(there);
         getLocationInWindow(here);
-        return there[1] + calculator.getHeight() / 2f - here[1];
+        // not where the keyboard of the phone has moved the calculator: the printer stays
+        return there[1] - calculator.getTranslationY() + calculator.getHeight() / 2f - here[1];
     }
 
     private static boolean zoomAllowed() {

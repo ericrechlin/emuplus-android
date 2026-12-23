@@ -207,6 +207,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     margins.setMargins(insets.left, insets.top, insets.right, insets.bottom);
                     view.setLayoutParams(margins);
                 }
+                if (mainScreenView != null)
+                    mainScreenView.setKeyboardHeight(windowInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom);
                 return WindowInsetsCompat.CONSUMED;
             });
         }

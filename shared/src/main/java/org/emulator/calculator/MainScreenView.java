@@ -670,6 +670,34 @@ public class MainScreenView extends PanAndScaleView {
         }
     }
 
+    private int keyboardHeight;
+
+    /** How much of the window the keyboard of the phone takes, from below; 0 when it is closed. */
+    public void setKeyboardHeight(int height) {
+        if (keyboardHeight == height) return;
+        keyboardHeight = height;
+        clearTheKeyboard();
+    }
+
+    /**
+     * Moves the calculator up by the part of its display that the keyboard of the phone covers, and back when it
+     * covers none. Only the place changes: Android moves the touches along and nothing is drawn again. A display
+     * higher than the space above the keyboard keeps its lower edge, where one types, in view. The Large Screen
+     * of the HP-71B stays: one types there at the top of a new screen.
+     */
+    private void clearTheKeyboard() {
+        float up = 0;
+        if (keyboardHeight > 0 && !largeScreen() && getHeight() > 0) {
+            int[] at = new int[2];
+            getLocationInWindow(at);
+            float top = at[1] - getTranslationY(), keyboard = getRootView().getHeight() - keyboardHeight;
+            float display = top + viewPanOffsetY + (NativeLib.getScreenPositionY() + NativeLib.getScreenHeight()) * viewScaleFactorY;
+            // no further than the keyboard reaches into the view, also when the display was moved off the screen
+            up = Math.max(0, Math.min(display, top + getHeight()) - keyboard);
+        }
+        setTranslationY((float) -Math.ceil(up));
+    }
+
     public void hideSoftKeyboard() {
         if (getContext() instanceof Activity) {
             Activity activity = (Activity) getContext();
@@ -729,6 +757,7 @@ public class MainScreenView extends PanAndScaleView {
             defaultViewScaleFactorY = viewScaleFactorY;
             defaultViewPanOffsetX = viewPanOffsetX;
             defaultViewPanOffsetY = viewPanOffsetY;
+            post(this::clearTheKeyboard);   // after the phone was turned or another calculator was opened
 
             if(this.onUpdateLayoutListener != null)
                 this.onUpdateLayoutListener.run();

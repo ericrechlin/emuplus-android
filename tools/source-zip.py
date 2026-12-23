@@ -6,9 +6,12 @@
 
 The files are those of the commit, nothing from the working folder, so the same commit gives the same ZIP. The app
 builds from the unpacked ZIP alone (README.md, Build); Git is not needed. The script stops when a file holds a path
-of somebody's own computer, a key or, with --terms, one of the words in FILE (one per line, # starts a comment).
+of somebody's own computer, a key, a comment that names a private list or, with --terms, one of the words in FILE (one per line, # starts a comment).
 """
 import argparse, hashlib, os, re, subprocess, sys, zipfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from plain_comments import plain
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OWN_PATHS = re.compile(rb"/home/[a-z][\w.-]*/|/Users/[A-Za-z][\w.-]*/|[A-Za-z]:[\\\\/]+Users[\\\\/]+\w|/mnt/[a-z]/")
@@ -49,6 +52,8 @@ def main():
             found = OWN_PATHS.search(data) or KEYS.search(data)
             if found or n.lower().endswith(KEY_FILES):
                 print("%s: %s" % (n, found.group().decode(errors="replace") if found else "a key file")); bad += 1
+            if plain(n, data) != data:
+                print("%s: a comment names an issue or item of a private list (tools/plain_comments.py)" % n); bad += 1
             low = (n.encode() + b"\n" + data).lower()
             for i, t in enumerate(terms, 1):
                 if t in low:

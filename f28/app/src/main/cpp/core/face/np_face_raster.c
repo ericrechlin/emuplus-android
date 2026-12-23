@@ -416,7 +416,7 @@ static int light_offset(const np_face_texture *t, int gx, int gy, uint32_t hash)
   return ((a * (256 - fy) + b * fy + (int)(hash >> 16)) >> 16) - 128;
 }
 
-/* per canvas row, the span [l, r) that the items still to come paint with an
+/* Per canvas row, the span [l, r) that the items still to come paint with an
  * opaque fill at full coverage. Such a pixel's final value does not depend on what is under it
  * (blend replaces it), so an earlier item skips it: the result is the same, pixel for pixel. */
 typedef struct {
@@ -1029,7 +1029,7 @@ static bool glyph_small(const canvas *c, const font *f, glyph_buffer *buf, int g
   w = bx1 - bx0, h = by1 - by0;
   if (w <= 0 || h <= 0 || w > 4096 || h > 4096)
     return true;
-  /* a glyph wholly outside the canvas (a switch's or a key's box) draws
+  /* A glyph wholly outside the canvas (a switch's or a key's box) draws
      nothing there; do not rasterize it. One pixel of margin either side. */
   if (!box_meets(c, floor_div(ix + bx0, k) - 1, floor_div(iy + by0, k) - 1,
                  floor_div(ix + bx1, k) + 2, floor_div(iy + by1, k) + 2))

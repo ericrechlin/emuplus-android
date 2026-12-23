@@ -1,5 +1,5 @@
 diff --git a/LOADPROG.C b/LOADPROG.C
-index 19589e5..f058d76 100644
+index 20e9690..12acb7d 100644
 --- a/LOADPROG.C
 +++ b/LOADPROG.C
 @@ -108,6 +108,13 @@ typedef struct

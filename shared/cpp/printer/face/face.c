@@ -964,7 +964,7 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
   if (!strcmp(k, "paperbutton") && n == 5) {
     /* The printer's own button (the Topcats', right of the printer), which
      * clears the paper: hit-tested like a key, but it sends no key code
-     *. */
+     */
     if (f->has_paper_button || !box4(t + 1, &f->pbx, &f->pby, &f->pbw, &f->pbh) ||
         f->pbw < 2 || f->pbh < 2)
       return fail(c, "paperbutton X Y W H (once)");
@@ -2160,7 +2160,7 @@ static bool build(const np_face *f, int width, int height, const np_overlay *ove
     return false;
   np_face_layout *L = &b->layout;
   int floor_w = L->digits.w, floor_x = L->digits.x;
-  /* with the display magnified the digit cells grow
+  /* With the display magnified the digit cells grow
    * inside the glass (the segment polygons, and so the chart, coverage and
    * masks below, all scale with the cell); annunciators keep their place. */
   if (kml->dm_style)

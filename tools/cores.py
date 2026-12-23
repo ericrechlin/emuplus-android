@@ -2,7 +2,8 @@
 """The four Windows cores (Emu28+, Emu42+, Emu48+, Emu71+) as this repository takes them.
 
 third_party/emu*plus/core is the pinned upstream commit, file by file, plus the
-web changes kept as patch files. This script keeps the three in step:
+changes kept as patch files, without the references to
+private lists in comments (tools/plain_comments.py). This script keeps the three in step:
 
   tools/cores.py verify            offline: lists, patches and trees agree (static check)
   tools/cores.py verify --upstream also rebuild every tree from the pinned commits and compare
@@ -25,6 +26,9 @@ base, the patched file ours, the new upstream file theirs). A conflict stops the
 update before anything is written and names the files. GPL-2.0-or-later.
 """
 import argparse, configparser, hashlib, os, shutil, subprocess, sys, tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from plain_comments import plain
 
 ROOT = os.environ.get("EMUPLUS_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONF = os.path.join(ROOT, "cores", "cores.ini")
@@ -109,8 +113,9 @@ def resolve(repo, ref):
 
 
 def show(repo, commit, path):
+    """An upstream file as this repository takes it: with plain comments (tools/plain_comments.py)."""
     p = git(repo, "show", "%s:%s" % (commit, path), check=False)
-    return p.stdout if p.returncode == 0 else None
+    return plain(path, p.stdout) if p.returncode == 0 else None
 
 
 # ---- the lists and patches ------------------------------------------------

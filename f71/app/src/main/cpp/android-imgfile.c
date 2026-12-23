@@ -13,7 +13,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 // The image file of an HP-IL drive (IMGFILE.C) on the file system of Android
-// the same operations as IMGFILEW.C, with POSIX calls. The images
+// with the same operations as IMGFILEW.C, in POSIX calls. The images
 // are files in the storage of the app; the Java side stages the pictures the
 // user chooses there.
 

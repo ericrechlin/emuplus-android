@@ -158,7 +158,7 @@ typedef struct {
   np_face_box switch_area[NP_FACE_MAX_SWITCHES]; /* repainted per position */
   int switch_positions[NP_FACE_MAX_SWITCHES], switch_default[NP_FACE_MAX_SWITCHES];
   int position[NP_FACE_MAX_SWITCHES];  /* by switch number */
-  /* each position's printed label rectangle, resolved like
+  /* Each position's printed label rectangle, resolved like
    * the switch box; a tap there selects that position. */
   bool switch_has_label[NP_FACE_MAX_SWITCHES][NP_FACE_MAX_POSITIONS];
   np_face_box switch_label[NP_FACE_MAX_SWITCHES][NP_FACE_MAX_POSITIONS];
@@ -167,7 +167,7 @@ typedef struct {
   bool has_paper;
   np_face_box paper;
   /* The printer's own button ("paperbutton X Y W H", the Topcats';
-   * the clear button): pressing it clears the paper. Resolved like a key. */
+   * right of the printer): pressing it clears the paper. Resolved like a key. */
   bool has_paper_button;
   np_face_box paper_button;
   size_t draw_count;
@@ -232,7 +232,7 @@ bool np_face_compatible(const np_face *a, const np_face *b, char *error,
                         size_t error_size);
 /* The face to show at width x height, current or other (other may be NULL):
  * the portrait face when the window is taller than square, the landscape face
- * when it is wider, and current when it is exactly square (
+ * when it is wider, and current when it is exactly square (for
  * one adaptive skin per model). A face is landscape when its design is at
  * least as wide as tall. */
 const np_face *np_face_pick(const np_face *current, const np_face *other,
@@ -280,7 +280,7 @@ int np_hp10_compact_digits(np_face_box *cell, int count);
 /* Fit the orientation selected for the available area at its design aspect. */
 bool np_set_render_size_fitted(struct np_app *a, int width, int height);
 bool np_set_render_size(struct np_app *a, int width, int height);
-/* the rectangle {x, y, w, h} the face shown at
+/* The rectangle {x, y, w, h} the face shown at
  * width x height takes in that raster, by np_face_resolve's arithmetic alone
  * (nothing is resolved or painted), and in rect[4] which face that is ('L'
  * or 'P'), chosen as np_set_render_size would choose it. A frontend that

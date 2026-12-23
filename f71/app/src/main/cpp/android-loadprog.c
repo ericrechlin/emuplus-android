@@ -13,7 +13,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 // The programs, the HP-IL drives and DOSLINK for the Java side of the app
-// Load Program (LOADPROG.C, HP71FILE.C, LIF.C of the Windows
+// with Load Program (LOADPROG.C, HP71FILE.C, LIF.C of the Windows
 // program), the internal drives HDRIVE1 and HDRIVE2 (HPILDISK.C) and the
 // DOSLINK device, and the few settings of the Windows program that they read.
 

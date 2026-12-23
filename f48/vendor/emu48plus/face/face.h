@@ -257,7 +257,7 @@ np_face *np_face_load_beside(const char *kml_path, const char *face_name,
                              char *error, size_t error_size);
 int np_face_design_width(const np_face *face);
 int np_face_design_height(const np_face *face);
-/* the whole face's design size, compact or not (the size
+/* The whole face's design size, compact or not (the size
  * 1x is measured on, so a zoom keeps its key size in Compact mode). */
 int np_face_whole_width(const np_face *face);
 int np_face_whole_height(const np_face *face);
@@ -413,12 +413,12 @@ int np_hp10_compact_digits(np_face_box *cell, int count);
 /* Fit the orientation selected for the available area at its design aspect. */
 bool np_set_render_size_fitted(struct np_app *a, int width, int height);
 bool np_set_render_size(struct np_app *a, int width, int height);
-/* whether np_set_render_size(a, width, height) would take the faceplate kept
+/* Whether np_set_render_size(a, width, height) would take the faceplate kept
  * from the size shown before (a phone rotated back): a layout without painting, so a frontend
  * need not announce it as a long one. 0: no; 1: yes; 2: one being painted ahead (np_paint_ahead),
  * which the resize waits for. */
 int np_render_size_kept(struct np_app *a, int width, int height);
-/* paint, on a background thread at the lowest priority, the faceplate a later
+/* Paint, on a background thread at the lowest priority, the faceplate a later
  * np_set_render_size(a, width, height) would show (the other orientation, on a phone just opened),
  * which that resize then takes, waiting for the rest if it is still being painted; and
  * np_render_size_kept says 2 meanwhile, 1 once it is painted. False when there is nothing to
@@ -469,7 +469,7 @@ bool np_is_adaptive(const struct np_app *a);
  * and masks are rebuilt). Calculator state is untouched; the setting is
  * the frontend's to persist.
  *
- * the choice is kept per orientation. np_set_magnify and
+ * The choice is kept per orientation. np_set_magnify and
  * np_magnify act on the orientation shown (np_shown_orientation); a resize
  * that switches to the other face shows it with that orientation's choice.
  * np_set_magnify_orientation sets either one (a frontend restoring its

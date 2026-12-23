@@ -753,7 +753,7 @@ static void FacePaintButton(FaceFrame *ff, const ScaleFrame *f, int i, const Sca
 // What a skin with a Terminal command shows in the glass of its face: the
 // characters the HP-71B sent to the video device of the loop, in a green
 // phosphor on the dark of the screen, instead of the dots of the LCD
-// The glyphs of TERMFONT.H are 8 x 16; each cell of the screen
+// itself. The glyphs of TERMFONT.H are 8 x 16; each cell of the screen
 // takes one, scaled to the cell as the window is, with the coverage of a
 // pixel the share of it that the glyph covers. The coverages are made once
 // for a cell size; a frame then blends them, as it blends an annunciator.

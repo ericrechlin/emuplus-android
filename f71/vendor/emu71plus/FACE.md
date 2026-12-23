@@ -1,13 +1,13 @@
 # Skins drawn from a `.face` file
 
 A KML script of Emu71+ names a picture (`Bitmap`) and says where on it the
-display, the annunciators and the keys lie. A script can name
+display, the annunciators and the keys lie. A script can also name
 a *face* instead: a text file in Nonpareil's `.face` format, which draws the
 calculator with rectangles, curves and text. Nothing in it has a size of its
 own, so the emulator draws it again for every size of the window instead of
 stretching a picture.
 
-The face format came in two phases. The first brought the format, the KML command
+Faces came in two phases. The first brought the format, the KML command
 and the drawing, with one hand-made face to show and to measure them. The
 second brings a face for users: `skins/real71b-adaptive`, Eric Rechlin's "Real HP
 71B" drawn from a `.face` file, whole or without its bezel. `SCALING.md`
@@ -295,7 +295,7 @@ from 64 to 8192 pixels.
 
 `Emu71Plus.exe` built with MinGW, 32 bit, the settings of `MINGW.md`:
 
-| | without a face | with a face |
+| | before faces | with a face |
 |---|---|---|
 | `Emu71Plus.exe` | 517,120 bytes | 592,896 bytes |
 | growth | | 75,776 bytes, 14.6 % |

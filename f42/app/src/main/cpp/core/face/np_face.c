@@ -38,7 +38,7 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
-/* the other orientation's faceplate painted ahead on a thread (np_paint_ahead). */
+/* The other orientation's faceplate painted ahead on a thread (np_paint_ahead). */
 #if (defined __ANDROID__ || defined __linux__) && !defined __EMSCRIPTEN__
 #define NP_FACE_AHEAD 1
 #include <pthread.h>
@@ -1685,7 +1685,7 @@ static np_face *load_face(const char *path, const char *bytes, size_t size,
   if (ok && f->has_paper && (f->px < 0 || f->py < 0 || f->px + f->pw > f->w || f->py + f->ph > f->h))
     ok = fail(&c, "Keep the printer paper area inside the face.");
   if (ok && f->head.present) {
-    /* a printing face may have a compact crop, which moves the
+    /* A printing face may have a compact crop, which moves the
      * head with the paper, and compact groups that are only hidden, but no
      * moved groups or bands, which could part them. */
     size_t i;
@@ -3977,7 +3977,7 @@ static bool build_layout(const np_face *f, int width, int height, const np_overl
         L->digit_pitch = L->digit_span / (L->digit_count - 1);
     }
   } else if (magnify && L->digit_count > 0 && L->display.w > 3 && L->display.h > 3) {
-    /* the cell is cropped to the glyphs' ink, and the ink box
+    /* The cell is cropped to the glyphs' ink, and the ink box
      * grows (np_face_magnify_layout); the plain layout keeps the full cell. */
     np_face_box glass = L->magnified_glass.w ? L->magnified_glass : L->display;
     double ink[4], kx = L->digits.w / L->cell_w, ky = L->digits.h / L->cell_h;
@@ -4054,7 +4054,7 @@ static bool build_layout(const np_face *f, int width, int height, const np_overl
      A guise that does not fit leaves the face as it is. */
   if (guise)
     np_face_apply_guise(guise, L);
-  /* the computer keys over the keys' legends, the guest's too. */
+  /* The computer keys over the keys' legends, the guest's too. */
   if (keymap && !np_face_apply_keymap(keymap, L)) {
     np_face_layout_free(L);
     return false;
@@ -4852,12 +4852,12 @@ bool np_set_render_size_fitted(np_app *a, int width, int height) {
   return np_set_render_size(a, fw, fh);
 }
 
-/* a phone lays the face out again at every rotation, and painting the
+/* A phone lays the face out again at every rotation, and painting the
  * faceplate is most of that. The faceplate of the size being left is kept, and a resize back to
  * it (the same face, size, overlay and magnification: the faceplate depends on nothing else)
  * takes it instead of painting it again. Opening a face, an overlay or magnification drop it.
  *
- * the kept slot can also hold the faceplate of the other orientation painted ahead,
+ * The kept slot can also hold the faceplate of the other orientation painted ahead,
  * on a background thread at the lowest priority, right after a face is opened (np_paint_ahead),
  * so the first rotation is instant too. The slot holds one faceplate at most, painted or being
  * painted: memory for one extra face. Dropping the slot stops a paint in progress. */
@@ -5057,7 +5057,7 @@ bool np_set_render_size(np_app *a, int width, int height) {
   if (width == a->width && height == a->height && pick == a->face)
     return true;
   face_build b;
-  /* the other face shows with its orientation's Magnify Display. */
+  /* The other face shows with its orientation's Magnify Display. */
   bool magnify = face_magnify(a, pick);
   uint32_t *reuse = kept_take(a, pick, width, height);
   bool built = build(pick, width, height, a->overlay, a, magnify, a->kml, &reuse, &b);

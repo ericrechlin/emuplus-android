@@ -71,7 +71,10 @@ win32_select(int __fd_count, fd_set *__read_fds, fd_set *__write_fds, fd_set *__
 		timeout.tv_usec = 0;
 		__timeout = &timeout;
 	}
-	return select(__fd_count, __read_fds, __write_fds, __exception_fds, __timeout);
+	// Winsock does not look at the count, and the HP-IL connection of the HP-71B passes 0. For POSIX that means no
+	// socket at all: a connection that takes any time at all was then given up.
+	(void) __fd_count;
+	return select(FD_SETSIZE, __read_fds, __write_fds, __exception_fds, __timeout);
 }
 
 int win32_ioctlsocket(SOCKET s, long cmd, unsigned long FAR *argp)

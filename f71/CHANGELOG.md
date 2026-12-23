@@ -6,6 +6,7 @@ All notable changes to Emu71+ for Android. The format follows
 ## [Unreleased]
 
 - **Port Configuration > Save** changes the modules of a running HP-71B again. It switches the HP-71B off for this, with the key Shift of a PC keyboard as [f], and with the newer key maps Shift is no longer [f]: the HP-71B stayed on, and after about 20 seconds Save gave up. Save now presses the keys of the HP-71B itself, and waits longer for a busy one. If the HP-71B still does not switch off, a message says so and Port Configuration stays open with your changes; before, they were dropped.
+- **HP-IL over TCP/IP** connects to a device or program on another machine again. The app gave each connection up before it could come about; only one on the same phone sometimes worked.
 - **Sound:** a crash was possible when one tone ended while the next one was added.
 - **Large Screen font:** choosing a file that is not a font no longer replaces the custom font in use.
 - **HP-IL drives:** a disk image that was ejected, or replaced by another one, can be attached again: choose the drive, then Images used before. Until now it stayed inside the app out of reach.

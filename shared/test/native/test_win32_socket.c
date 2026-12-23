@@ -52,6 +52,15 @@ int main(void) {
 	long long elapsed_ns = (after.tv_sec - before.tv_sec) * 1000000000LL + after.tv_nsec - before.tv_nsec;
 	assert(elapsed_ns >= timeout_us * 1000);
 
+	// Winsock ignores the count: a connecting socket asked for with 0 must be seen as ready all the same.
+	fd_set writable;
+	FD_ZERO(&writable);
+	FD_SET(sv[0], &writable);
+	timeout.tv_sec = 0;
+	timeout.tv_usec = timeout_us;
+	assert(win32_select(0, NULL, &writable, NULL, &timeout) == 1);
+	assert(FD_ISSET(sv[0], &writable));
+
 	assert(closesocket(sv[0]) == 0);
 	assert(closesocket(sv[1]) == 0);
 	assert(closesocket(sv[1]) == SOCKET_ERROR);

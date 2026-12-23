@@ -2,7 +2,7 @@ EMU71+ FOR ANDROID
 
 Emu71+ emulates the HP-71B. It works without downloading anything: the
 HP-71B system ROM and Eric Rechlin's Adaptive faceplates are
-included, and the FORTH, HRDFORTH, HP-IL and Math module ROMs are available
+included, and the FORTH/Assembler, HP-IL and Math module ROMs are available
 in Port Configuration. The optional Emu+ Photo Faceplates app adds
 Eric Rechlin's photographs of the HP-71B to the faceplate chooser.
 

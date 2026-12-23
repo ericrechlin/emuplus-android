@@ -61,7 +61,7 @@ final class BundledSkins {
             // The callback itself overwrites the current name. Keep the original for the
             // bundled catalog even if the custom folder has already offered alternatives.
             if (requested == null) requested = savedName;
-            MainActivity.KMLScriptItem candidate = null;
+            MainActivity.KMLScriptItem candidate = null, sameCalculator = null;
             String firmware = null;
             boolean ambiguous = false;
             for (MainActivity.KMLScriptItem item : items) {
@@ -76,12 +76,27 @@ final class BundledSkins {
                     return item;
                 }
                 if (candidate == null) candidate = item;
+                // the shortest name is the plain faceplate, not the compact or the landscape one
+                if (calculator(item.filename).equals(calculator(requested))
+                        && (sameCalculator == null || item.filename.length() < sameCalculator.filename.length())) sameCalculator = item;
+            }
+            // Another faceplate of the same calculator has its firmware too: the photo of a 50g
+            // that is not installed gives way to the Adaptive 50g.
+            if (sameCalculator != null) {
+                tried.add(sameCalculator);
+                return sameCalculator;
             }
             // A 49g+ and a 50g both use model Q. Let the folder chooser resolve
             // a missing script instead of silently switching firmware.
             if (ambiguous) return null;
             if (candidate != null) tried.add(candidate);
             return candidate;
+        }
+
+        /** The calculator in the name of a bundled faceplate: real50g of real50g-xxxl.kml. */
+        private static String calculator(String filename) {
+            int dash = filename == null ? -1 : filename.indexOf('-');
+            return dash < 0 ? "" + filename : filename.substring(0, dash);
         }
     }
 

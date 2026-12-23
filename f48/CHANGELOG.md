@@ -4,6 +4,7 @@ All notable changes to Emu48+ for Android. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+- **Open** of an HP 49g+ or 50g saved with a photo faceplate works without the photo package: it opens with the Adaptive faceplate of the same calculator. It asked for a folder of KML scripts before. An HP 39gs, 40G, 40gs or 39g+ no longer opens with the faceplate of the 39G then.
 - **Settings** changed after Android had to restore the app with the settings open take effect at once. They were stored, but used only after the next start.
 - **Connecting or removing a keyboard** no longer restarts the calculator, which stopped it for a moment and closed an open window.
 - **F1 to F12 on a connected keyboard** press the calculator's keys, as in the Windows program: F1 to F6 are the menu keys where the model has them. The KML script decides. A held key is pressed once, and the calculator repeats it itself.

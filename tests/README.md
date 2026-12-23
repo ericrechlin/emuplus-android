@@ -27,6 +27,7 @@ instrument output and its logcat there, and `summary.tsv` has one line per scena
 | Close and reopen at once | yes | yes | yes | yes |
 | A calculator never saved to a file is still there after the app is closed | yes | yes | yes | yes |
 | New, a home-screen shortcut and the printer screen: what a start asks for is done once, also when Android creates the screen again | yes | yes | yes | yes |
+| A calculator whose faceplate is not installed opens with another one of the same calculator | | | yes | |
 | Stack and Registers: a complex number of the HP-42S and a fraction of the HP 32SII, typed on the calculator | | yes | | |
 | Side panel and animated printer (printing, paper, zoom with two fingers in portrait and landscape, splitter, the setting, the side it is on, the calculator's background in light and dark) | yes | yes | yes | |
 | A file of another calculator, a wrong file and a damaged file | yes | yes | yes | yes |

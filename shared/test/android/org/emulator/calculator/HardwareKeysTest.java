@@ -22,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.junit.After;
+import org.junit.Assume;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -161,6 +162,34 @@ public class HardwareKeysTest {
         ui(() -> key(KeyEvent.ACTION_DOWN, code, downTime));
         SystemClock.sleep(3000);                                 // a key that stayed down repeats
         await("the same as in the usual order", () -> picture().sameAs(typed));    // (the HP-71B's cursor blinks)
+    }
+
+    /** F1 to F12 press what the KML script says: here what the same keys of the faceplate do. */
+    @Test public void functionKeysPressTheMenuKeys() throws Exception {
+        open();
+        await("the calculator has the focus", () -> activity.getCurrentFocus() instanceof MainScreenView);
+        View view = ui(() -> activity.getCurrentFocus());
+        // 28: 1 2, F7 for the TRIG menu, and F1 for SIN in it; 42: 4 and F2, which is 1/x; 48: F1, a menu key;
+        // 71: F1, which is the f key, and D, which then writes RETURN
+        if (Family.is28()) type(KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_F7);
+        else if (Family.is42()) type(KeyEvent.KEYCODE_4);
+        Bitmap before = TestDisplay.settled(this::lcd);
+        type(Family.is42() ? KeyEvent.KEYCODE_F2 : KeyEvent.KEYCODE_F1);
+        if (Family.is71()) type(KeyEvent.KEYCODE_D);
+        Bitmap after = TestDisplay.settled(this::lcd);
+        TestDisplay.save(activity, "function-key-before", before);
+        TestDisplay.save(activity, "function-key-after", after);
+        int changed = 0;
+        for (int y = 0; y < before.getHeight(); y++)
+            for (int x = 0; x < before.getWidth(); x++) if (before.getPixel(x, y) != after.getPixel(x, y)) changed++;
+        // on the whole face of the 28 and the 71 the blinking cursor alone is some 800 and 2200 pixels
+        assertTrue("the key does something: " + changed, changed > (Family.is28() ? 1500 : Family.is71() ? 3500 : 0));
+        for (int code = KeyEvent.KEYCODE_F1; code <= KeyEvent.KEYCODE_F12; code++)
+            for (int action : new int[] {KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+                int key = code;
+                assertTrue("F" + (code - KeyEvent.KEYCODE_F1 + 1), ui(() -> view.dispatchKeyEventPreIme(event(action, key, 0))));
+                SystemClock.sleep(150);
+            }
     }
 
     /** The on-screen keyboard is asked after the calculator, so it can neither delay a key nor keep Esc. */

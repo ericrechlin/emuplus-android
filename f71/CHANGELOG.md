@@ -5,6 +5,7 @@ All notable changes to Emu71+ for Android. The format follows
 
 ## [Unreleased]
 
+- **F1 to F5 on a connected keyboard** press the keys the KML script names, as in the Windows program: f, g, RUN, f RUN (SST) and f ON (OFF). In the Large Screen with the PC keyboard they stay PC keys.
 - **The calculator is no longer darker** when the app is started with a connected keyboard: Android drew its gray mark for the focus over all of it.
 - **Keys of a connected keyboard** go straight to the calculator, before the on-screen keyboard: while that one was starting, two keys could change places, and Esc did not reach the calculator.
 - **The clock** of the calculator no longer goes late when the phone is busy. The timer makes up such delays, but every 128 seconds it forgot what was still missing.

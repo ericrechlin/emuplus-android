@@ -286,6 +286,8 @@ public class MainScreenView extends PanAndScaleView {
         vkmap.put(KeyEvent.KEYCODE_SEMICOLON, 0xBA); // VK_OEM_1 (:);)
         vkmap.put(KeyEvent.KEYCODE_APOSTROPHE, 0xDE);  // VK_OEM_7 (‘ »)
         vkmap.put(KeyEvent.KEYCODE_BACKSLASH, 0xDC);  // VK_OEM_5 (\|)
+        // F1 to F12: the KML script says what they press, the menu keys first, as in the Windows programs
+        for (int i = 0; i < 12; i++) vkmap.put(KeyEvent.KEYCODE_F1 + i, 0x70 + i); // VK_F1 to VK_F12
 
 	    numpadKey = Arrays.asList(
 	    		KeyEvent.KEYCODE_NUMPAD_0,
@@ -416,8 +418,10 @@ public class MainScreenView extends PanAndScaleView {
         && (((event.getSource() & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD) || event.getSource() == InputDevice.SOURCE_UNKNOWN || event.getSource() == 0)) {
         	if(!event.isNumLockOn() && numpadKey.indexOf(keyCode) != -1)
         		return false;
-            if(Family.is71() && event.getRepeatCount() > 0)
-                return true;		// the emulator handles key repeat itself
+            // A held key goes down once, as in the Windows programs: the calculator repeats it itself, and a KML
+            // script that presses several keys for it (Shift+F7 of the HP-42S) would press them again and again.
+            if(event.getRepeatCount() > 0 && (Family.is71() || keyboardKeys.isDown(keyCode)))
+                return true;
             if (dosKeyboard()) {
                 // the Emu71/DOS keyboard of the Large Screen: the keys of a PC
                 boolean ctrl = event.isCtrlPressed() && !event.isAltPressed();

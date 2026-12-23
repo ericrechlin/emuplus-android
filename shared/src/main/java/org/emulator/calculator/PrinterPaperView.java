@@ -8,11 +8,13 @@ package org.emulator.calculator;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.RectF;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 import androidx.core.view.ViewCompat;
 
@@ -23,6 +25,7 @@ import java.io.InputStream;
 /**
  * The HP 82240B at work, as emu-web shows it: the head crosses the paper and the paper feeds as the
  * calculator prints. The power switch and the paper advance button work; a drag on the paper scrolls back.
+ * Two fingers zoom the picture as they zoom the calculator, when the same setting allows it; a drag then moves it.
  */
 public class PrinterPaperView extends View {
 
@@ -45,18 +48,23 @@ public class PrinterPaperView extends View {
     static final RectF ADVANCE = new RectF(622, 1027, 622 + 108, 1027 + 70);
     private static final RectF PAPER = new RectF(151, 0, 151 + PAPER_UNITS, 742);
     private static final double SLIDE_MS = 150;
+    /** Zoomed, the picture is painted up to this wide (five pixels for a printed dot) and enlarged from there. */
+    private static final int SHARP_WIDTH = 1391;
 
     private final PrinterSimulator printer;
     private long renderer;
     private Bitmap picture;
-    private float left, top;                            // of the picture in the view
+    private int normalWidth;                            // of the picture that fits the view
+    private final PrinterZoom place = new PrinterZoom();
+    private final ZoomGesture zoomGesture;
+    private final Paint smooth = new Paint(Paint.FILTER_BITMAP_FLAG);
     private int row = -1, column, paper, rows, scroll;
     private boolean moving, dirty = true, running, powered, repaint;
     private long lastTick, switchedAt;
     private double switchFrom;
-    private float dragY;
-    private int dragScroll;
-    private boolean dragging;
+    private float dragX, dragY, dragScroll;
+    private boolean dragging, touched;                  // a finger moves the paper; a finger is down
+    private RectF pressed;                              // the control under the finger
     private int[] paperBounds = {0, 0};
 
     private final Runnable frame = new Runnable() {
@@ -73,6 +81,25 @@ public class PrinterPaperView extends View {
         this.printer = printer;
         powered = printer.isPowered();
         switchFrom = powered ? 1 : 0;
+        zoomGesture = new ZoomGesture(ViewConfiguration.get(context), getResources().getDisplayMetrics().density, true,
+                new ZoomGesture.Listener() {
+                    @Override
+                    public boolean onKey(int pointerId) {
+                        return false;
+                    }
+
+                    @Override
+                    public void zoomStarted() {
+                        dragging = false;               // the fingers are the zoom's until they lift
+                        pressed = null;
+                    }
+
+                    @Override
+                    public void zoom(float factor, float x, float y) {
+                        place.zoom(factor, x, y);
+                        invalidate();
+                    }
+                });
         setContentDescription(context.getString(R.string.tab_printer_animated));
         ViewCompat.addAccessibilityAction(this, context.getString(R.string.printer_paper_advance),
                 (v, a) -> { advance(); return true; });
@@ -125,32 +152,42 @@ public class PrinterPaperView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldWidth, int oldHeight) {
         int width = Math.min(3986, Math.min(w, h * WIDTH / HEIGHT));
-        int height = Math.round(width * (float) HEIGHT / WIDTH);
-        picture = width >= 2 && height >= 4 ? Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) : null;
-        left = (w - width) / 2;
-        top = 0;
+        picture = newPicture(width);
+        normalWidth = width;
+        place.reset(w, h, width, picture == null ? 0 : picture.getHeight());
         dirty = true;
         repaint = picture != null;
     }
 
+    private static Bitmap newPicture(int width) {
+        int height = Math.round(width * (float) HEIGHT / WIDTH);
+        return width >= 2 && height >= 4 ? Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) : null;
+    }
+
     /**
-     * Where the picture is in the view: centered like the calculator, which is centered in the window, so the
-     * two line up whatever tabs and bars the panel has above the printer. Where the picture fills the height
-     * of the view, or the calculator's center is out of reach, it is as near as it can get.
+     * The height in the view for the middle of the picture: centered like the calculator, which is centered in
+     * the window, so the two line up whatever tabs and bars the panel has above the printer.
      */
-    private float pictureTop() {
-        if (picture == null) return 0;
-        float room = getHeight() - picture.getHeight();
-        if (room <= 0) return 0;
-        float wanted = room / 2;
+    private float center() {
         View calculator = getRootView().findViewById(R.id.main_screen_view);
-        if (calculator != null && calculator.isShown() && calculator != this) {
-            int[] there = new int[2], here = new int[2];
-            calculator.getLocationInWindow(there);
-            getLocationInWindow(here);
-            wanted = there[1] + calculator.getHeight() / 2f - here[1] - picture.getHeight() / 2f;
-        }
-        return Math.max(0, Math.min(room, wanted));
+        if (calculator == null || !calculator.isShown() || calculator == this) return getHeight() / 2f;
+        int[] there = new int[2], here = new int[2];
+        calculator.getLocationInWindow(there);
+        getLocationInWindow(here);
+        return there[1] + calculator.getHeight() / 2f - here[1];
+    }
+
+    private static boolean zoomAllowed() {
+        return EmuApplication.getSettings().getBoolean("settings_allow_pinch_zoom", true);
+    }
+
+    /** After a zoom the picture is painted again at its new size, as far as that stays cheap enough to print in. */
+    private void sharpen() {
+        int width = place.isZoomed() ? Math.max(normalWidth, Math.min(SHARP_WIDTH, Math.round(place.getWidth()))) : normalWidth;
+        if (width == picture.getWidth()) return;
+        picture = newPicture(width);
+        repaint = true;
+        invalidate();
     }
 
     private double switchPosition(long now) {
@@ -164,6 +201,11 @@ public class PrinterPaperView extends View {
             lastTick = 0;
             return;
         }
+        if (place.isZoomed() && !zoomAllowed()) {       // the setting was switched off: there is no other way back
+            place.normal();
+            invalidate();
+        }
+        if (!touched) sharpen();
         long now = SystemClock.uptimeMillis();
         int[] at = printer.getPosition();
         boolean reset = row < 0 || at[2] != paper || at[0] < row;
@@ -201,8 +243,12 @@ public class PrinterPaperView extends View {
             int[] bounds = PrinterRenderer.paint(renderer, picture, powered, switchPosition(SystemClock.uptimeMillis()), scroll);
             if (bounds != null) paperBounds = bounds;
         }
-        top = pictureTop();
-        canvas.drawBitmap(picture, left, top, null);
+        place.setCenter(center());
+        if (place.isZoomed() || picture.getWidth() != normalWidth)
+            canvas.drawBitmap(picture, null, new RectF(place.getLeft(), place.getTop(),
+                    place.getLeft() + place.getWidth(), place.getTop() + place.getHeight()), smooth);
+        else
+            canvas.drawBitmap(picture, place.getLeft(), place.getTop(), null);
     }
 
     private void togglePower() {
@@ -218,39 +264,72 @@ public class PrinterPaperView extends View {
         printer.paperAdvance();
     }
 
+    /** The finger, or the point between the fingers, moved by this much. */
+    private void drag(float dx, float dy, boolean one) {
+        // One dot row in view pixels. The paper follows the finger. In a zoomed picture the paper is one strip:
+        // down goes to the picture's top edge and then back through the paper, up the same way.
+        float dot = place.getWidth() / WIDTH * PAPER_UNITS / PAPER_DOTS;
+        int most = Math.max(0, rows + 8 - (int) (PAPER.bottom * PAPER_DOTS / PAPER_UNITS));
+        boolean paper = dragging && (one || !zoomAllowed());
+        float back = Math.max(0, Math.min(most, dragScroll));
+        if (paper && dy < 0 && back > 0 && place.isZoomed()) {
+            float used = Math.max(dy, -back * dot);
+            dragScroll = back + used / dot;
+            dy -= used;
+        }
+        if (place.isZoomed()) {
+            dy = place.pan(dx, dy);
+            if (dy < 0) dy = 0;
+            else if (dy > 0) dragScroll = back;
+            invalidate();
+        }
+        if (!paper) return;
+        dragScroll += dy / dot;
+        int to = Math.max(0, Math.min(most, Math.round(dragScroll)));
+        if (to != scroll) {
+            scroll = to;
+            dirty = true;
+        }
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (picture == null) return false;
-        float unit = picture.getWidth() / (float) WIDTH;
-        float x = (event.getX() - left) / unit, y = (event.getY() - top) / unit;
-        switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                if (SWITCH.contains(x, y)) togglePower();
-                else if (ADVANCE.contains(x, y)) advance();
-                else if (PAPER.contains(x, y)) {
-                    dragging = true;
-                    dragY = event.getY();
-                    dragScroll = scroll;
-                    getParent().requestDisallowInterceptTouchEvent(true);
-                }
-                return true;
-            case MotionEvent.ACTION_MOVE:
-                if (dragging) {
-                    // one dot row in view pixels; the paper follows the finger
-                    float dot = unit * PAPER_UNITS / PAPER_DOTS;
-                    int capacity = (int) (PAPER.bottom * unit / dot);
-                    int most = Math.max(0, rows + 8 - capacity);
-                    scroll = Math.max(0, Math.min(most, dragScroll + Math.round((event.getY() - dragY) / dot)));
-                    dirty = true;
-                }
-                return true;
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-                dragging = false;
-                return true;
-            default:
-                return true;
+        int action = event.getActionMasked(), lifted = action == MotionEvent.ACTION_POINTER_UP ? event.getActionIndex() : -1;
+        float focusX = 0, focusY = 0;
+        int fingers = event.getPointerCount() - (lifted < 0 ? 0 : 1);
+        for (int i = 0; i < event.getPointerCount(); i++) {
+            if (i == lifted) continue;
+            focusX += event.getX(i) / fingers;
+            focusY += event.getY(i) / fingers;
         }
+        float unit = place.getWidth() / WIDTH;
+        float x = (event.getX() - place.getLeft()) / unit, y = (event.getY() - place.getTop()) / unit;
+        if (action == MotionEvent.ACTION_DOWN) {
+            touched = true;
+            pressed = SWITCH.contains(x, y) ? SWITCH : ADVANCE.contains(x, y) ? ADVANCE : null;
+            dragging = pressed == null && PAPER.contains(x, y);
+            dragScroll = scroll;
+            getParent().requestDisallowInterceptTouchEvent(true);
+        }
+        // The move first, then the zoom about the point the fingers are at now.
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (pressed != null && !pressed.contains(x, y)) pressed = null;
+            if (pressed == null && !zoomGesture.isSliding()) drag(focusX - dragX, focusY - dragY, fingers == 1);
+        } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
+            pressed = null;
+        }
+        dragX = focusX;
+        dragY = focusY;
+        if (zoomAllowed()) zoomGesture.onTouchEvent(event);
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            // A control works when the finger lifts from it: a finger that went down there may be the first of two.
+            if (action == MotionEvent.ACTION_UP && pressed == SWITCH) togglePower();
+            else if (action == MotionEvent.ACTION_UP && pressed == ADVANCE) advance();
+            pressed = null;
+            dragging = touched = false;
+        }
+        return true;
     }
 
     // for the tests of this package
@@ -260,7 +339,12 @@ public class PrinterPaperView extends View {
 
     /** The picture in the view: left, top, width, height; for the tests. */
     float[] pictureForTest() {
-        return picture == null ? null : new float[]{left, top, picture.getWidth(), picture.getHeight()};
+        return picture == null ? null : new float[]{place.getLeft(), place.getTop(), place.getWidth(), place.getHeight()};
+    }
+
+    /** The scrolled-back dot rows, and the width the picture is painted at; for the tests. */
+    int[] scrollAndSharpnessForTest() {
+        return new int[]{scroll, picture == null ? 0 : picture.getWidth()};
     }
 
     boolean movingForTest() {

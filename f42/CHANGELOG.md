@@ -11,6 +11,7 @@ All notable changes to Emu42+ for Android. The format follows [Keep a Changelog]
 - The photo faceplates for all four calculators come in one package, Emu+ Photo Faceplates.
 ### Added
 - The printer screen has an animated HP 82240B as its first page: it prints as the real one does, with its power switch and paper advance, and the paper can be dragged to read it. The text and graphic pages are still there.
+- **Two fingers zoom the animated printer** as they zoom the calculator, on the printer screen and in the side panel, with the same setting (Allow to pinch to zoom) and up to the same eight times. A finger moves the zoomed picture; at its top edge the drag goes on back through the paper. Pinching in brings the normal size back. The power switch and the paper advance now work when the finger lifts.
 - Settings > Side panel (off at first): the printer or Stack and Registers beside the calculator, on the calculators that have them, for tablets and other large screens.
 - Settings > Side panel on the left: the panel is on the left of the calculator and the calculator on the right (the panel is on the right at first). The splitter works on either side.
 - Stack and Registers, in the side menu: the stack and the storage registers of the open calculator, refreshed while it runs, as in the Windows version. It shows what that version shows for every model it knows.

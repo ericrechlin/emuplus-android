@@ -508,6 +508,227 @@ public class SidePanelTest {
         if (room > 4) assertTrue("not at the top: " + where[1], where[1] > 0 || printerCenter > calculatorCenter);
     }
 
+    /** One finger (from == to == 0) or two, one above the other, about a point that moves by dx, dy while their distance changes. */
+    private void fingers(View view, float x, float y, float dx, float dy, float from, float to) throws Exception {
+        boolean two = from > 0;
+        MotionEvent.PointerProperties[] ids = {new MotionEvent.PointerProperties(), new MotionEvent.PointerProperties()};
+        MotionEvent.PointerCoords[] at = {new MotionEvent.PointerCoords(), new MotionEvent.PointerCoords()};
+        for (int i = 0; i < 2; i++) {
+            ids[i].id = i;
+            ids[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
+            at[i].pressure = at[i].size = 1;
+        }
+        long start = SystemClock.uptimeMillis();
+        int second = 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+        ui(() -> {
+            for (int i = -2; i <= 22; i++) {
+                if (!two && (i == -1 || i == 21)) continue;
+                float part = Math.max(0, Math.min(20, i)) / 20f, half = (from + (to - from) * part) / 2;
+                at[0].x = at[1].x = x + dx * part;
+                at[0].y = y + dy * part - half;
+                at[1].y = y + dy * part + half;
+                int action = i == -2 ? MotionEvent.ACTION_DOWN : i == -1 ? MotionEvent.ACTION_POINTER_DOWN | second
+                        : i == 21 ? MotionEvent.ACTION_POINTER_UP | second : i == 22 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
+                MotionEvent event = MotionEvent.obtain(start, start + (i + 2) * 16, action, two && i != -2 && i != 22 ? 2 : 1,
+                        ids, at, 0, 0, 1, 1, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0);
+                view.dispatchTouchEvent(event);
+                event.recycle();
+            }
+            return null;
+        });
+        SystemClock.sleep(500);
+    }
+
+    /** What the printer's zoom has to do, in this view as it is on the screen now. */
+    private void zoomThePrinter(PrinterPaperView paper, String name) throws Exception {
+        float dp = activity.getResources().getDisplayMetrics().density;
+        float width = ui(paper::getWidth), height = ui(paper::getHeight);
+        float[] normal = ui(paper::pictureForTest);
+        picture("zoom-" + name + "-1-normal");
+        Bitmap before = drawn(paper);
+
+        // out on the paper: about 2.5 times, and painted anew at that size
+        fingers(paper, width / 2, height * 0.4f, 0, 0, 40 * dp, 250 * dp);
+        float[] zoomed = ui(paper::pictureForTest);
+        assertTrue(name + ": two fingers zoom in: " + zoomed[2] / normal[2], zoomed[2] / normal[2] > 1.5f && zoomed[2] / normal[2] <= 8);
+        assertEquals("in proportion", zoomed[2] / normal[2], zoomed[3] / normal[3], 0.01f);
+        assertTrue("sharp again after the zoom", ui(paper::scrollAndSharpnessForTest)[1] > normal[2]);
+        assertEquals("the zoom scrolled no paper", 0, ui(paper::scrollAndSharpnessForTest)[0]);
+        picture("zoom-" + name + "-2-zoomed");
+
+        // one finger moves it, beyond the paper too, and never past an edge
+        fingers(paper, width / 2, height / 2, -40 * dp, -60 * dp, 0, 0);
+        float[] moved = ui(paper::pictureForTest);
+        assertTrue(name + ": a finger moves it", moved[0] < zoomed[0] || moved[1] < zoomed[1]);
+        fingers(paper, width / 2, height - 5, -9 * width, -9 * height, 0, 0);
+        moved = ui(paper::pictureForTest);
+        assertEquals("the right edge stops it", Math.min(moved[0], width - moved[2]), moved[0], 1);
+        assertEquals("the bottom edge stops it", height - moved[3], moved[1], 1);
+        picture("zoom-" + name + "-3-bottom");
+
+        // the switch and the button are where they are drawn
+        boolean on = ui(() -> printerOf(paper).isPowered());
+        tapZoomed(paper, PrinterPaperView.SWITCH);
+        assertEquals(name + ": the switch", !on, ui(() -> printerOf(paper).isPowered()));
+        tapZoomed(paper, PrinterPaperView.SWITCH);
+        assertEquals(on, ui(() -> printerOf(paper).isPowered()));
+        int rows = ui(() -> printerOf(paper).getPosition()[0]);
+        tapZoomed(paper, PrinterPaperView.ADVANCE);
+        await(name + ": the paper advance", () -> printerOf(paper).getPosition()[0] > rows);
+        await("the head stops", () -> !paper.movingForTest());
+
+        // down: to the top of the picture, then back through the paper
+        for (int i = 0; i < 9 && ui(paper::scrollAndSharpnessForTest)[0] == 0; i++)
+            fingers(paper, width / 2, height * 0.3f, 0, height, 0, 0);
+        assertEquals(name + ": the top of the picture", 0, ui(paper::pictureForTest)[1], 1);
+        assertTrue(name + ": and on through the paper", ui(paper::scrollAndSharpnessForTest)[0] > 0);
+        picture("zoom-" + name + "-4-paper-back");
+        for (int i = 0; i < 9 && ui(paper::scrollAndSharpnessForTest)[0] > 0; i++)
+            fingers(paper, width / 2, height * 0.3f, 0, -height, 0, 0);
+        assertEquals(name + ": and up again", 0, ui(paper::scrollAndSharpnessForTest)[0]);
+
+        // the most is eight times
+        for (int i = 0; i < 4; i++) fingers(paper, width / 2, height / 2, 0, 0, 40 * dp, 300 * dp);
+        assertEquals(name + ": eight times at most", 8, ui(paper::pictureForTest)[2] / normal[2], 0.01f);
+        picture("zoom-" + name + "-5-most");
+
+        // and back to the normal size by pinching in
+        for (int i = 0; i < 8; i++) fingers(paper, width / 2, height / 2, 0, 0, 300 * dp, 40 * dp);
+        org.junit.Assert.assertArrayEquals(name + ": the normal size and place again", normal, ui(paper::pictureForTest), 0);
+        assertEquals("painted at the normal size", (int) normal[2], ui(paper::scrollAndSharpnessForTest)[1]);
+        Bitmap after = drawn(paper);
+        assertEquals(before.getWidth(), after.getWidth());
+
+        // fingers that begin on the switch zoom, they do not switch
+        float unit = normal[2] / 800f, half = 60 * dp;
+        float sx = normal[0] + PrinterPaperView.SWITCH.centerX() * unit, sy = normal[1] + PrinterPaperView.SWITCH.centerY() * unit;
+        fingers(paper, sx, sy + half / 2, 0, 0, half, 5 * half);
+        assertTrue(name + ": a zoom from the switch", ui(paper::pictureForTest)[2] > normal[2]);
+        assertEquals(name + ": is no switching", on, ui(() -> printerOf(paper).isPowered()));
+
+        // without the setting: normal size, and two fingers zoom nothing
+        change("settings_allow_pinch_zoom", false);
+        SystemClock.sleep(300);
+        org.junit.Assert.assertArrayEquals(name + ": the setting off is the normal size", normal, ui(paper::pictureForTest), 0);
+        fingers(paper, width / 2, height / 2, 0, 0, 40 * dp, 300 * dp);
+        org.junit.Assert.assertArrayEquals(name + ": no zoom without the setting", normal, ui(paper::pictureForTest), 0);
+        change("settings_allow_pinch_zoom", true);
+    }
+
+    private static PrinterSimulator printerOf(PrinterPaperView paper) throws Exception {
+        Field field = PrinterPaperView.class.getDeclaredField("printer");
+        field.setAccessible(true);
+        return (PrinterSimulator) field.get(paper);
+    }
+
+    /** Brings a control of the zoomed printer into the view and taps it where it is drawn. */
+    private void tapZoomed(PrinterPaperView paper, android.graphics.RectF control) throws Exception {
+        float width = ui(paper::getWidth), height = ui(paper::getHeight);
+        for (int i = 0; i < 6; i++) {
+            float[] at = ui(paper::pictureForTest);
+            float unit = at[2] / 800f, x = at[0] + control.centerX() * unit, y = at[1] + control.centerY() * unit;
+            float dx = x < 10 || x > width - 10 ? width / 2 - x : 0, dy = y < 10 || y > height - 10 ? height / 2 - y : 0;
+            if (dx == 0 && dy == 0) {
+                fingers(paper, x, y, 0, 0, 0, 0);
+                return;
+            }
+            // from a place that is no control: just inside the edge the picture moves away from
+            fingers(paper, dx > 0 ? 5 : width - 5, dy > 0 ? 5 : height - 5, dx, dy, 0, 0);
+        }
+        throw new AssertionError("the control did not come into the view");
+    }
+
+    @Test public void twoFingersZoomThePrinter() throws Exception {
+        boolean allowed = EmuApplication.getSettings().getBoolean("settings_allow_pinch_zoom", true);
+        android.app.UiAutomation automation = instrumentation.getUiAutomation();
+        open(printerFace());
+        change("settings_allow_pinch_zoom", true);
+        try {
+            StringBuilder text = new StringBuilder();
+            for (int i = 1; i <= 60; i++) text.append("LINE ").append(i).append('\n');
+            print(text.toString());
+            for (boolean turned : new boolean[]{false, true}) {
+                automation.setRotation(turned ? android.app.UiAutomation.ROTATION_FREEZE_90 : android.app.UiAutomation.ROTATION_FREEZE_0);
+                SystemClock.sleep(3000);
+                await("the panel", () -> tabs().startsWith("Printer"));
+                await("the animated printer", () -> shown(PrinterPaperView.class) != null);
+                PrinterPaperView paper = ui(() -> shown(PrinterPaperView.class));
+                SystemClock.sleep(1000);
+                await("the head stops", () -> !paper.movingForTest());
+                android.util.DisplayMetrics screen = activity.getResources().getDisplayMetrics();
+                zoomThePrinter(paper, screen.widthPixels > screen.heightPixels ? "landscape" : "portrait");
+            }
+        } catch (AssertionError failed) {
+            picture("zoom-failed");
+            throw failed;
+        } finally {
+            change("settings_allow_pinch_zoom", allowed);
+            automation.setRotation(android.app.UiAutomation.ROTATION_UNFREEZE);
+        }
+    }
+
+    /** The printer screen, without the side panel: zoomed, it shares, copies and tears off as before. */
+    @Test public void offByDefaultTheZoomedPrinterScreenSharesAndTearsOff() throws Exception {
+        open(printerFace());
+        change("settings_allow_pinch_zoom", true);
+        choose("nav_show_printer");
+        await("the printer screen", () -> activity.getSupportFragmentManager().findFragmentByTag("PrinterSimulatorFragment") != null);
+        SystemClock.sleep(1500);
+        View screen = activity.getSupportFragmentManager().findFragmentByTag("PrinterSimulatorFragment").requireView();
+        PrinterPaperView paper = ui(() -> {
+            List<PrinterPaperView> all = new ArrayList<>();
+            collect(screen, PrinterPaperView.class, all);
+            return all.get(0);
+        });
+        print("ONE\nTWO\n");
+        SystemClock.sleep(300);
+        await("the head stops", () -> !paper.movingForTest());
+        float dp = activity.getResources().getDisplayMetrics().density;
+        float[] normal = ui(paper::pictureForTest);
+        fingers(paper, ui(paper::getWidth) / 2f, ui(paper::getHeight) * 0.4f, 0, 0, 40 * dp, 200 * dp);
+        assertTrue("zoomed", ui(paper::pictureForTest)[2] > 1.5f * normal[2]);
+        picture("zoom-screen");
+
+        List<Intent> shared = new ArrayList<>();
+        Instrumentation.ActivityMonitor chooser = new Instrumentation.ActivityMonitor() {
+            @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+                if (!Intent.ACTION_CHOOSER.equals(intent.getAction())) return null;
+                shared.add(intent.getParcelableExtra(Intent.EXTRA_INTENT));
+                return new Instrumentation.ActivityResult(0, null);
+            }
+        };
+        instrumentation.addMonitor(chooser);
+        androidx.appcompat.widget.Toolbar bar = screen.findViewById(R.id.my_toolbar);
+        try {
+            ui(() -> bar.getMenu().performIdentifierAction(R.id.menu_printer_simulator_share_text, 0));
+            ui(() -> bar.getMenu().performIdentifierAction(R.id.menu_printer_simulator_share_graphic, 0));
+        } finally {
+            instrumentation.removeMonitor(chooser);
+        }
+        assertEquals("both were shared", 2, shared.size());
+        String text = shared.get(0).getStringExtra(Intent.EXTRA_TEXT);
+        assertTrue(text, text.contains("ONE") && text.contains("TWO"));
+        android.net.Uri image = shared.get(1).getParcelableExtra(Intent.EXTRA_STREAM);
+        try (java.io.InputStream in = activity.getContentResolver().openInputStream(image)) {
+            Bitmap graphic = android.graphics.BitmapFactory.decodeStream(in);
+            assertEquals("the paper itself, not the zoomed picture", (int) ui(() -> printerOf(paper).getImage().getWidth()), graphic.getWidth());
+            assertEquals((int) ui(() -> printerOf(paper).getPaperHeight()), graphic.getHeight());
+        }
+        android.widget.TextView copy = screen.findViewById(R.id.printer_text);
+        assertTrue("the text can be selected and copied", copy.isTextSelectable() && ui(() -> copy.getText().toString()).contains("TWO"));
+
+        int[] full = ui(paper::paperBoundsForTest);
+        ui(() -> bar.getMenu().performIdentifierAction(R.id.menu_printer_simulator_change_paper, 0));
+        await("the paper is torn off", () -> paper.paperBoundsForTest()[1] - paper.paperBoundsForTest()[0] < full[1] - full[0]);
+        assertEquals("", ui(() -> printerOf(paper).getText()));
+        assertTrue("still zoomed", ui(paper::pictureForTest)[2] > 1.5f * normal[2]);
+        picture("zoom-screen-torn");
+        ui(() -> {
+            ((androidx.fragment.app.DialogFragment) activity.getSupportFragmentManager().findFragmentByTag("PrinterSimulatorFragment")).dismiss();
+            return null;
+        });
+    }
+
     /** With a keyboard Android draws its focus highlight, a gray veil, over the view that has the focus: the whole calculator. */
     @Test public void aKeyboardDoesNotDarkenTheCalculator() throws Exception {
         open(printerFace());

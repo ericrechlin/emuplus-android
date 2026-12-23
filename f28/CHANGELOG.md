@@ -14,6 +14,7 @@ All notable changes to Emu28+ for Android. The format follows [Keep a Changelog]
 - The ROM notices say that the ROM images are copyright by HP and that HP has allowed their distribution for decades.
 ### Added
 - The printer screen has an animated HP 82240B as its first page: it prints as the real one does, with its power switch and paper advance, and the paper can be dragged to read it. The text and graphic pages are still there.
+- **Two fingers zoom the animated printer** as they zoom the calculator, on the printer screen and in the side panel, with the same setting (Allow to pinch to zoom) and up to the same eight times. A finger moves the zoomed picture; at its top edge the drag goes on back through the paper. Pinching in brings the normal size back. The power switch and the paper advance now work when the finger lifts.
 - Settings > Side panel (off at first): the printer beside the calculator, on the calculators that have it, for tablets and other large screens.
 - Settings > Side panel on the left: the panel is on the left of the calculator and the calculator on the right (the panel is on the right at first). The splitter works on either side.
 ### Changed

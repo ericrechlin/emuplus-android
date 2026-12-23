@@ -34,7 +34,6 @@ static DWORD lcdArmCycles;                 // Chipset.cycles when the timer of a
 static int lcdRearms;
 static BOOL lcdStopped;                    // the call that follows comes from the stopped display task
 static BOOL lcdForce;                      // the hold ran out: take the display as it is
-static UINT lcdHoldTimer;
 
 // The calculator stopped its display task and composes the display one last time. The 10B stops and
 // starts the task around keys, so a blank display is not shown at once: ScaleLcdChanged() holds it, and
@@ -244,16 +243,19 @@ VOID ScaleResizeWindow(void) {}
 VOID ScaleOnSize(int width, int height) {}
 VOID ScaleLcdChanged(void);
 static void LcdHoldExpired(UINT id, UINT msg, DWORD user, DWORD a, DWORD b) {
-    // 100 ms of the clock, but the calculator may have run less (a busy phone): then wait again (lcd-hold.h)
-    DWORD ran = (DWORD) (Chipset.cycles & 0xFFFFFFFF) - lcdArmCycles;
-    unsigned ranT2 = (ran > 0x10000000 || !dwCyclesRate) ? LCD_HOLD_T2 : ran / dwCyclesRate;
-    if (LcdHoldRearm(ranT2, lcdRearms++)) {
-        lcdHoldTimer = timeSetEvent(LCD_HOLD_MS, 0, (LPTIMECALLBACK) &LcdHoldExpired, 0, TIME_ONESHOT);
-        return;
+    // 100 ms of the clock: wait again until the calculator has had its time (lcd-hold.h)
+    BOOL due, again = FALSE;
+    EnterCriticalSection(&csGDILock);
+    due = LcdHoldDue(&lcdHold, user);
+    if (due) {
+        DWORD ran = (DWORD) (Chipset.cycles & 0xFFFFFFFF) - lcdArmCycles;
+        unsigned ranT2 = (ran > 0x10000000 || !dwCyclesRate) ? LCD_HOLD_T2 : ran / dwCyclesRate;
+        again = LcdHoldRearm(ranT2, lcdRearms++);
+        if (!again) lcdForce = TRUE;
     }
-    lcdForce = TRUE;
-    ScaleLcdChanged();
-    lcdForce = FALSE;
+    LeaveCriticalSection(&csGDILock);
+    if (again) timeSetEvent(LCD_HOLD_MS, 0, (LPTIMECALLBACK) &LcdHoldExpired, user, TIME_ONESHOT);
+    else if (due) ScaleLcdChanged();
 }
 VOID ScaleLcdChanged(void) {
     // The LCD timer has finished composing this frame. The next tick clears
@@ -272,23 +274,22 @@ VOID ScaleLcdChanged(void) {
     BOOL stopped = lcdStopped, force = lcdForce;
     lcdStopped = lcdForce = FALSE;
     BOOL armTimer = FALSE;
+    unsigned serial = 0;
     if (changed && !LcdHoldTake(&lcdHold, DisplayBlank(&next), DisplayBlank(&display), force, ranT2)) {
         changed = FALSE;
         armTimer = stopped;                // no tick follows when the display task stays stopped
-    } else if (!changed) {
-        lcdHold.t2 = 0;
-        lcdHold.ticks = 0;
-    }
+        if (armTimer) {
+            serial = LcdHoldArm(&lcdHold);
+            lcdArmCycles = cycles;
+            lcdRearms = 0;
+        }
+    } else if (!changed) LcdHoldDrop(&lcdHold);
     if (changed) {
         display = next;
         dirty = TRUE;
     }
     LeaveCriticalSection(&csGDILock);
-    if (armTimer) {
-        lcdArmCycles = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
-        lcdRearms = 0;
-    }
-    if (armTimer) lcdHoldTimer = timeSetEvent(LCD_HOLD_MS, 0, (LPTIMECALLBACK) &LcdHoldExpired, 0, TIME_ONESHOT);
+    if (armTimer) timeSetEvent(LCD_HOLD_MS, 0, (LPTIMECALLBACK) &LcdHoldExpired, serial, TIME_ONESHOT);
     if (changed) mainViewUpdateCallback();
 }
 VOID ScaleDrawButton(UINT id, BOOL down) {

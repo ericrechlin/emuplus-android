@@ -27,6 +27,7 @@ All notable changes to Emu42+ for Android. The format follows [Keep a Changelog]
 - The ON legend has one style on every Adaptive faceplate: bold, and the same size relative to its key.
 
 ### Fixed
+- The display of the HP 10B no longer goes blank for a moment while you type fast.
 - New makes a new calculator also when you choose the model that is open.
 - The calculator in use, or the one you opened last, stays when Android builds the screen anew (dark theme, a keyboard, a new font size). Before, the file or the new calculator the app was started with could take its place.
 - The app no longer crashes when that happens with the printer screen open.

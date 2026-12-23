@@ -3,23 +3,40 @@
 // The 10B stops its display task and starts it again around keys, and the 10B, 14B and 17B write the
 // display in two steps: the ROM clears every dot, and a moment later writes the new ones. The LCD timer
 // can compose the picture between the two steps, and the screen flashed blank for a frame at each key.
-// A display with no dot on is therefore taken only when it is still blank after 90 ms of the calculator's own
-// time (the sixth tick when it runs at its speed). The time is the calculator's, not the clock's: a phone that
+// A display with no dot on is therefore taken only when it is still blank after 200 ms of the calculator's own
+// time (the 13th tick after the first blank one when it runs at its speed): the 10B was seen to take up to 130 ms.
+// The time before the first blank one does not count: the 10B often stopped its display task a quarter of a second
+// before, and the display still showed something then. The time is the calculator's, not the clock's: a phone that
 // holds the emulator thread up between the two steps for a second (a busy phone) would otherwise show the blank.
 // A calculator that hardly runs gives the display up after 120 ticks. When the display task stops, no tick
-// follows: a timer takes the display after 100 ms unless the task has started again.
+// follows: a timer takes the display after that time unless the display has shown something since. The timer is for
+// that one blank only: when it runs out during the next one, it must not end the hold of that.
 #ifndef LCD_HOLD_H
 #define LCD_HOLD_H
 
-#define LCD_HOLD_T2 1475                   // 90 ms of the calculator's time, in frames of its 16384 Hz timer
+#define LCD_HOLD_T2 3277                   // 200 ms of the calculator's time, in frames of its 16384 Hz timer
 #define LCD_HOLD_MAX_TICKS 120             // ticks (about 2 s) after which a calculator that hardly runs gives up
-#define LCD_HOLD_MS 100                    // the same hold for a display task that stopped: no tick follows
+#define LCD_HOLD_MS 100                    // how often the timer of a display task that stopped asks: no tick follows
 #define LCD_HOLD_T2_PER_TICK 273           // the calculator's time between two ticks at its own speed
 
 typedef struct {
     unsigned t2;                           // time of the calculator the new display has been blank, while the shown one was not
     int ticks;                             // ticks it has been blank
+    unsigned serial;                       // counts the blanks: the timer of an earlier one is told apart
 } LcdHold;
+
+// The display shows something, or has not changed: whatever was held is over, and so is its timer.
+static inline void LcdHoldDrop(LcdHold *hold)
+{
+    hold->t2 = 0;
+    hold->ticks = 0;
+    hold->serial++;
+}
+
+// Sets the timer for the blank that is held now. The number returned goes with it.
+static inline unsigned LcdHoldArm(LcdHold *hold) { return ++hold->serial; }
+// The timer with this number has run out: whether the blank it was set for is still held.
+static inline int LcdHoldDue(const LcdHold *hold, unsigned serial) { return hold->serial == serial; }
 
 // Whether the display just composed replaces the shown one.
 //   nextBlank  no dot and no indicator is on in the new display
@@ -29,14 +46,12 @@ typedef struct {
 static inline int LcdHoldTake(LcdHold *hold, int nextBlank, int shownBlank, int release, unsigned ranT2)
 {
     if (!nextBlank || shownBlank || release) {
-        hold->t2 = 0;
-        hold->ticks = 0;
+        LcdHoldDrop(hold);
         return 1;
     }
-    hold->t2 += ranT2;
+    if (hold->ticks) hold->t2 += ranT2;
     if (++hold->ticks < LCD_HOLD_MAX_TICKS && hold->t2 < LCD_HOLD_T2) return 0;
-    hold->t2 = 0;
-    hold->ticks = 0;
+    LcdHoldDrop(hold);
     return 1;
 }
 

@@ -5,7 +5,6 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
-import androidx.documentfile.provider.DocumentFile;
 import org.emulator.seventy.one.MainActivity;
 import org.emulator.seventy.one.R;
 import org.junit.Test;
@@ -66,6 +65,14 @@ public class LifUiTest {
         onView(withId(R.id.drawer_layout)).perform(androidx.test.espresso.contrib.DrawerActions.open());
         onView(withId(R.id.nav_view)).perform(androidx.test.espresso.contrib.NavigationViewActions.navigateTo(id));
     }
+    /** Where the system's file picker saves on a device nobody has used it on yet. */
+    private static final String EXPORTED="/sdcard/Download/lif-ui-export.lif";
+    private static String shell(String command) throws Exception {
+        try(java.util.Scanner out=new java.util.Scanner(new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand(command))).useDelimiter("\\A")) {
+            return out.hasNext()?out.next():"";
+        }
+    }
     @Test public void actualDrawerAndSystemPickerExport() throws Exception {
         org.junit.Assume.assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("reviewConfiguredState")));
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
@@ -73,28 +80,27 @@ public class LifUiTest {
             String[] original=new String[3];
             scenario.onActivity(a -> {
                 original[0]=NativeLib.getCurrentFilename(); original[1]=NativeLib.getEmuDirectory(); original[2]=NativeLib.getCurrentKml();
-                DocumentFile dir=DocumentFile.fromTreeUri(a,android.net.Uri.parse(original[1]));
-                DocumentFile old=dir.findFile("astra-ui-export.lif"); if(old!=null) assertTrue(old.delete());
+                for(char c:"10 A=1\n".toCharArray()) ((MainScreenView)a.findViewById(R.id.main_screen_view)).processCharInput(c); // a WORKFILE to export
             });
+            shell("rm -f "+EXPORTED);
+            Thread.sleep(3000);
             try {
                 menu(scenario,R.id.nav_save_object);
                 onView(withId(android.R.id.button1)).check(matches(not(isEnabled())));
-                onView(withText(startsWith("WORKFILE"))).perform(click());
+                onView(withText(startsWith("workfile"))).perform(click());
                 onView(withId(android.R.id.button1)).check(matches(isEnabled())).perform(click());
-                Bundle args=new Bundle(); args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"astra-ui-export.lif");
+                Bundle args=new Bundle(); args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"lif-ui-export.lif");
                 assertTrue(waitNode("filename",true).performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args));
                 tap("Save"); Thread.sleep(1200);
-                scenario.onActivity(a -> {
-                    DocumentFile dir=DocumentFile.fromTreeUri(a,android.net.Uri.parse(original[1]));
-                    DocumentFile exported=dir.findFile("astra-ui-export.lif"); assertNotNull(exported); assertEquals(1024,exported.length());
-                });
+                assertEquals("1024",shell("stat -c %s "+EXPORTED).trim());
+                shell("rm -f "+EXPORTED);
             } finally {
                 AccessibilityNodeInfo root=InstrumentationRegistry.getInstrumentation().getUiAutomation().getRootInActiveWindow();
                 if(root!=null && String.valueOf(root.getPackageName()).contains("documentsui")) {
                     InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand("input keyevent 4").close();
                     Thread.sleep(500);
                 }
-                scenario.onActivity(a -> assertEquals(1,NativeLib.onFileOpen(original[0],original[1])));
+                scenario.onActivity(a -> SavedState.openAgain(original[0],original[1]));
             }
         }
     }

@@ -143,13 +143,8 @@ public class RegistersTextTest {
         }
     }
 
-    private static void press(int... keys) {
-        for (int key : keys) {
-            NativeLib.keyDown(key);
-            SystemClock.sleep(150);
-            NativeLib.keyUp(key);
-            SystemClock.sleep(400);
-        }
+    private void press(int... windowsKeys) {
+        TypedKeys.press(activity, 150, 400, windowsKeys);
         SystemClock.sleep(1000);
     }
 
@@ -171,10 +166,7 @@ public class RegistersTextTest {
             return (Bitmap) field.get(screen(activity.getWindow().getDecorView()));
         });
         int px = Math.round(x * picture.getWidth()), py = Math.round(y * picture.getHeight());
-        NativeLib.buttonDown(px, py);
-        SystemClock.sleep(150);
-        NativeLib.buttonUp(px, py);
-        SystemClock.sleep(600);
+        TypedKeys.touch(activity, px, py, 150, 600);
     }
 
     private void awaitRegisters(String line, String shot) throws Exception {

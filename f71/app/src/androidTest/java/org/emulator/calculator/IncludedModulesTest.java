@@ -33,9 +33,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Port Configuration > Modules: a sample of the included modules
- * (SAMPLE: a two-part module with a hard-addressed part, the HP-41 Translator
- * and a J-F Garnier ROM), by name, goes into an empty port of the Large Screen HP-71B (2 if it is empty) the way the Modules choice adds
+ * Port Configuration > Modules: each module this app includes, by name, goes
+ * into an empty port of the Large Screen HP-71B (2 if it is empty) the way the Modules choice adds
  * it, and the calculator identifies it with CAT :PORT(n) and VER$. The list
  * of the port names the module. HP-IL is the Large Screen calculator's own
  * module (it needs it), so it is identified where it is. The test replaces
@@ -68,10 +67,6 @@ public class IncludedModulesTest {
         FIRST_FILE.put("Joe Horn's Symbolix ROM", "SYMBOLIX");
         FIRST_FILE.put("Scott Adams's Pirate Adventure ROM", "PIRATE");
     }
-
-    // The first file of each module the test plugs: a sample, not every module.
-    private static final List<String> SAMPLE = Arrays.asList(
-            "FORTHROM.BIN", "HP-82490A_HP-41-TRANSLATOR_ROM.BIN", "JPCF05.BIN");
 
     private static MainActivity activity;
 
@@ -402,9 +397,10 @@ public class IncludedModulesTest {
             List<String> failures = new ArrayList<>();
             boolean first = true;
             int plugged = 0;
-            for (BundledModules.Module module : BundledModules.ALL) {
-                if (!SAMPLE.contains(module.parts.get(0).file))
-                    continue;
+            List<BundledModules.Module> included = BundledModules.available(Arrays.asList(activity.getAssets().list("calculators")));
+            for (BundledModules.Module module : included) {
+                if (module.parts.get(0).type == BundledModules.TYPE_HPIL)
+                    continue;                                // below: the Large Screen calculator has it already
                 plugged++;
                 step(module.name + ": plug and Save", 60);      // each module: its own time limit
                 List<String> listed = plug(module, first || module.parts.size() > 1);
@@ -440,11 +436,10 @@ public class IncludedModulesTest {
             Log.i(TAG, "MODULE HP 82401A HP-IL Interface || the Large Screen calculator's || VER$ " + ver);
             if (!ver.contains("HPIL:"))
                 failures.add("HP-IL: VER$ " + ver);
-            step("Diagnostic ROM: new calculator, plug, remove", 120);
+            step("Math Pac: new calculator, plug, remove", 120);
             onMain(a -> NativeLib.onFileClose());
 
-            // The Diagnostic ROM: Port 1 of a plain HP-71B, where it replaces the system ROM
-            // (its SELECT TEST menu is on the LCD: see the screenshots); then Port 1 empty and ON.
+            // The Math Pac in Port 1 of a plain HP-71B, and out again: the HP-71B calculates as before.
             onMain(a -> {
                 Method m = MainActivity.class.getDeclaredMethod("newFileFromKML", String.class, String.class);
                 m.setAccessible(true);
@@ -455,13 +450,15 @@ public class IncludedModulesTest {
             waitFor(10000, NativeLib::isDocumentAvailable);
             waitRunning();
             attn();
-            BundledModules.Module diagnostic = BundledModules.ALL.get(0);
-            List<String> listed = plug(diagnostic, true, 1);   // Save switches off and on: SELECT TEST
+            BundledModules.Module math = null;
+            for (BundledModules.Module module : included) if (module.name.equals("HP 82480A Math Pac")) math = module;
+            assertNotNull("the Math Pac is included", math);
+            List<String> listed = plug(math, true, 1);
             Thread.sleep(1500);
-            shot("diagnostic-1-port1");
-            Log.i(TAG, "MODULE " + diagnostic.name + " || from " + diagnostic.source + " || port 1 list " + listed);
-            if (listed.size() != 1 || !listed.get(0).startsWith("HRD, 00000") || !listed.get(0).contains("\"" + diagnostic.name + "\""))
-                failures.add(diagnostic.name + ": port list " + listed);
+            shot("math-1-port1");
+            Log.i(TAG, "MODULE " + math.name + " || from " + math.source + " || port 1 list " + listed);
+            if (listed.size() != 1 || !listed.get(0).startsWith("ROM") || !listed.get(0).contains("\"" + math.name + "\""))
+                failures.add(math.name + ": port list " + listed);
             onMain(a -> {
                 Method m = MainActivity.class.getDeclaredMethod("OnPortConfiguration");
                 m.setAccessible(true);
@@ -471,15 +468,19 @@ public class IncludedModulesTest {
             onMain(a -> PortSettingsFragment.configModuleDelete(1, -1));
             save();                                          // off, Port 1 empty, on: the HP-71B again
             waitRunning();
-            shot("diagnostic-2-removed");
+            shot("math-2-removed");
             attn();
             type("1+1\n");
-            waitFor(3000, () -> lastRows(1).trim().endsWith("2"));
-            shot("diagnostic-3-on-then-1+1");
+            Thread.sleep(3000);
+            shot("math-3-on-then-1+1");
+            onMain(a -> {
+                assertEquals(1, NativeLib.onFileSaveAs(SavedState.newFile(a, "modules.e71")));
+                assertEquals("1+1 after the module was removed", "2", SavedState.display(SavedState.save(a)));
+            });
             onMain(a -> NativeLib.onFileClose());                   // the test document is not kept
             deadline = Long.MAX_VALUE;
             assertEquals("failures", new ArrayList<String>(), failures);
-            assertEquals("modules of the sample plugged", SAMPLE.size(), plugged);
+            assertEquals("modules plugged: FORTH/Assembler and Math", 2, plugged);
           } catch (Throwable t) {
             failed(t);
             throw t;

@@ -53,7 +53,7 @@ step 'Emu28+: replay of the fixed crash inputs of the bitmap decoder'
 if echo 'int LLVMFuzzerTestOneInput(const char *d, long n) { return 0; }' |
     clang -fsanitize=fuzzer,address -x c - -o /dev/null >/dev/null 2>&1
 then make -C f28/tests/fuzz replay
-else echo 'skipped: no clang with the libFuzzer runtime'; fi
+else make -C f28/tests/fuzz replay-plain; fi          # no clang with the libFuzzer runtime: the same inputs, with cc
 step 'Emu28+: skins and their files'
 python3 f28/tests/check-assets.py
 
@@ -83,6 +83,10 @@ python3 -I f71/tools/fetch-bundled-assets.py --check
 step 'JVM unit tests of the shared layer and of the four calculators'
 lock ./gradlew --max-workers="${HPSLOT_J:-2}" :shared:testReleaseUnitTest \
     :app:testReleaseUnitTest :f28:testReleaseUnitTest :f42:testReleaseUnitTest :f48:testReleaseUnitTest :f71:testReleaseUnitTest
+# a skipped test has tested nothing
+if grep -l '<skipped' shared/build/test-results/*/*.xml app/build/test-results/*/*.xml f??/app/build/test-results/*/*.xml f??/build/test-results/*/*.xml 2>/dev/null; then
+    echo 'Tests in the files above were skipped.'; exit 1
+fi
 [ "$mode" = --full ] || { printf '\nAll checks passed.\n'; exit 0; }
 
 step 'release build and 16 KB pages'

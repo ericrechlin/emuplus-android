@@ -186,7 +186,10 @@ public class ChristophStateTest {
             assertTrue("the calculator runs", poll(10000, () -> NativeLib.getState() == 0 /*SM_RUN*/));
             Thread.sleep(1000);                               // the firmware takes keys
 
-            type("A=12345\n");
+            assertTrue("the firmware has started", waitFor("Memory Lost", 30000)); // the first key after it must not be lost
+            type("A=12345");
+            assertTrue("every key arrived", waitFor("a=12345", 5000));
+            type("\n");
             Thread.sleep(500);
             type("A+1\n");
             assertTrue("A is set", waitFor("12346", 15000));

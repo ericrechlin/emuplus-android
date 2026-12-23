@@ -2,7 +2,6 @@ package org.emulator.calculator;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
-import androidx.documentfile.provider.DocumentFile;
 import org.emulator.seventy.one.MainActivity;
 import org.emulator.seventy.one.PortSettingsFragment;
 import org.emulator.seventy.one.R;
@@ -14,7 +13,7 @@ import java.util.*;
 import static org.junit.Assert.*;
 
 /** Real HP-71/82401 ROM controller talking to an independent, deliberately
- * minimal TCP peer (automatic addressing, accessory ID, device ID). No ROM assets.
+ * minimal TCP peer (automatic addressing, accessory ID, device ID). The HP-IL ROM is the one of the app.
  * Frame meanings: HP82401A HP-IL IDS; cross-checked against pyILPER pildevbase.py.
  * This is not a printer/storage/PILBox implementation or a full protocol test. */
 @RunWith(AndroidJUnit4.class)
@@ -67,28 +66,27 @@ public class HpilFirmwareTest {
         }
     }
     private void enter(ActivityScenario<MainActivity> scenario,String command) throws Exception {
-        scenario.onActivity(a -> { for(char c:(command+"\n").toCharArray()) {
+        SavedState.onMain(a -> { for(char c:(command+"\n").toCharArray()) {
             VirtualKeyMapper.MappedKey k=VirtualKeyMapper.resolve(c);
             assertNotNull(k);assertTrue("firmware command "+command+" key "+(int)c,NativeLib.keyTap(k.vk,k.shift));
         }});
         Thread.sleep(1000);
-        android.util.Log.i("HpilFirmware","entered "+command);
+        SavedState.onMain(a -> android.util.Log.i("HpilFirmware","entered "+command+", the display shows "+SavedState.display(SavedState.save(a))));
     }
     @Test public void realFirmwareResetAndDeviceIdentification() throws Exception {
         org.junit.Assume.assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("reviewConfiguredState")));
         try(Peer peer=new Peer();ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
             Thread.sleep(1500);String[] original=new String[3];peer.start();
-            scenario.onActivity(a -> {
+            SavedState.onMain(a -> {
                 original[0]=NativeLib.getCurrentFilename();original[1]=NativeLib.getEmuDirectory();original[2]=NativeLib.getCurrentKml();
                 assertEquals(1,NativeLib.onFileNew(original[2],original[1]));
             });
             try {
                 Thread.sleep(1000);
-                scenario.onActivity(a -> {
-                    DocumentFile dir=DocumentFile.fromTreeUri(a,android.net.Uri.parse(original[1]));
-                    DocumentFile rom=dir.findFile("astra-hpilrom.bin");assertNotNull("provide external 82401 ROM",rom);
+                SavedState.onMain(a -> {
                     NativeLib.setConfiguration("settings_hpil_real_devices",1,0,0,null);
                     NativeLib.setConfiguration("settings_hpil_loop_timeout",1,500,0,null);
+                    NativeLib.setConfiguration("settings_hpil_connect_timeout",1,1000000,0,null); // us; a busy device takes longer than the usual 10 ms
                     int old=PortSettingsFragment.editPortConfigStart();
                     try {
                         PortSettingsFragment.loadCurrPortConfig();PortSettingsFragment.addNewPort(0,-1);
@@ -96,33 +94,32 @@ public class HpilFirmwareTest {
                         assertTrue(PortSettingsFragment.setPortCfgString(0,module,8,"127.0.0.1"));
                         assertTrue(PortSettingsFragment.setPortCfgInteger(0,module,9,peer.server.getLocalPort()));
                         assertTrue(PortSettingsFragment.setPortCfgInteger(0,module,10,peer.incoming));
-                        assertTrue(PortSettingsFragment.applyPort(0,4,rom.getUri().toString(),0,0,0));
+                        assertTrue(PortSettingsFragment.applyPort(0,4,"assets/calculators/Hpilrom.bin",0,0,0));
                         PortSettingsFragment.saveCurrPortConfig();
                     } finally {PortSettingsFragment.cleanup();PortSettingsFragment.editPortConfigEnd(old);}
                 });
-                scenario.onActivity(a -> NativeLib.onViewReset());
+                SavedState.onMain(a -> NativeLib.onViewReset());
                 Thread.sleep(2000);
-                scenario.onActivity(a -> {NativeLib.keyDown(27);NativeLib.keyUp(27);});
+                SavedState.onMain(a -> {NativeLib.keyDown(27);NativeLib.keyUp(27);});
                 Thread.sleep(500);
+                SavedState.onMain(a -> assertEquals(1,NativeLib.onFileSaveAs(SavedState.newFile(a,"hpil.e71"))));
                 enter(scenario,"reset hpil");
                 enter(scenario,"control on");
                 enter(scenario,"restore io");
                 enter(scenario,"disp devid$(1)");
-                scenario.onActivity(a -> {
-                    DocumentFile dir=DocumentFile.fromTreeUri(a,android.net.Uri.parse(original[1]));
-                    DocumentFile state=dir.findFile("astra-hpil.e71");if(state==null)state=dir.createFile("application/octet-stream","astra-hpil.e71");
-                    assertEquals(1,NativeLib.onFileSaveAs(state.getUri().toString()));
-                    String result=SavedState.display(SavedState.save(a));
+                String result=SavedState.awaitDisplay("ASTRA71",20000);
+                SavedState.onMain(a -> {
                     android.util.Log.i("HpilFirmware","DEVID result="+result+" frames="+peer.frames);
                     assertEquals("ASTRA71",result);
                     assertTrue("ROM sent SDI",peer.frames.contains(0x562));
                     assertNull(peer.failure);
                 });
             } finally {
-                scenario.onActivity(a -> {
+                SavedState.onMain(a -> {
                     ((MainScreenView)a.findViewById(R.id.main_screen_view)).releaseHeldInput();
-                    assertEquals(1,NativeLib.onFileOpen(original[0],original[1]));
+                    SavedState.openAgain(original[0],original[1]);
                     NativeLib.setConfiguration("settings_hpil_real_devices",1,1,0,null);
+                    NativeLib.setConfiguration("settings_hpil_connect_timeout",1,10000,0,null);
                 });
             }
         }

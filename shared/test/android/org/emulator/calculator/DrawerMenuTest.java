@@ -288,28 +288,6 @@ public class DrawerMenuTest {
         ui(() -> { registersScreen().editBox.setChecked(false); return null; });
     }
 
-    /** Taps the key with this number of the face (the "key N x y w h" lines of its .face file) with a finger. */
-    private void tapFaceKey(int number) throws Exception {
-        String kml = NativeLib.getCurrentKml();
-        String name = kml.substring(kml.lastIndexOf('/') + 1).replace(".kml", ".face");
-        double[] at = null;
-        try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(
-                activity.getAssets().open("calculators/" + name), "UTF-8"))) {
-            java.util.regex.Pattern key = java.util.regex.Pattern.compile("^key\\s+" + number + "\\s+([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)");
-            for (String line; (line = in.readLine()) != null && at == null; ) {
-                java.util.regex.Matcher m = key.matcher(line);
-                if (m.find()) at = new double[]{Double.parseDouble(m.group(1)) + Double.parseDouble(m.group(3)) / 2,
-                        Double.parseDouble(m.group(2)) + Double.parseDouble(m.group(4)) / 2};
-            }
-        }
-        assertNotNull("key " + number + " in " + name, at);
-        final int x = (int) Math.round(at[0]), y = (int) Math.round(at[1]);   // the faceplate's own coordinates
-        ui(() -> { NativeLib.touchDown(x, y); });
-        SystemClock.sleep(200);
-        ui(() -> { NativeLib.buttonUp(x, y); });
-        SystemClock.sleep(400);
-    }
-
     /** Saves a picture of the screen for the person reading a failed run (adb pull /data/local/tmp/regs-NAME.png). */
     private void shot(String name) throws Exception {
         try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(
@@ -318,13 +296,8 @@ public class DrawerMenuTest {
         }
     }
 
-    private void typeKeys(int... virtualKeys) throws Exception {
-        for (int vk : virtualKeys) {
-            ui(() -> { NativeLib.keyDown(vk); });
-            SystemClock.sleep(120);
-            ui(() -> { NativeLib.keyUp(vk); });
-            SystemClock.sleep(500);
-        }
+    private void typeKeys(int... windowsKeys) {
+        TypedKeys.press(activity, 120, 500, windowsKeys);
     }
 
     /** The HP-42S with SIZE 400: all 400 registers are on the screen, and the screen scrolls to the last one. */

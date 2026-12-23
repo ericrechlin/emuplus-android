@@ -24,21 +24,23 @@ public class ReviewInputTest {
                 "true".equals(InstrumentationRegistry.getArguments().getString("reviewConfiguredState")));
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             Thread.sleep(2000);
-            scenario.onActivity(activity -> {
+            SavedState.onMain(activity -> {
                 // A moving view changes local coordinates, not screen coordinates.
-                // Simulate two 10px physical moves while the second local X stays20.
+                // A drag starts after a clear movement, from where the finger is then. Two moves of 10 px
+                // follow; the view has moved 10 px before the second one, so its local X stays the same.
                 LCDOverlappingView lcd = new LCDOverlappingView(activity, new MainScreenView(activity));
                 lcd.setOverlappingLCDMode(LCDOverlappingView.OVERLAPPING_LCD_MODE_MANUAL);
                 lcd.setLayoutParams(new FrameLayout.LayoutParams(200, 60));
                 MotionEvent down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 10, 10, 0);
-                MotionEvent first = MotionEvent.obtain(0, 1, MotionEvent.ACTION_MOVE, 20, 10, 0);
-                MotionEvent second = MotionEvent.obtain(0, 2, MotionEvent.ACTION_MOVE, 30, 10, 0);
+                MotionEvent start = MotionEvent.obtain(0, 1, MotionEvent.ACTION_MOVE, 410, 10, 0);
+                MotionEvent first = MotionEvent.obtain(0, 1, MotionEvent.ACTION_MOVE, 420, 10, 0);
+                MotionEvent second = MotionEvent.obtain(0, 2, MotionEvent.ACTION_MOVE, 430, 10, 0);
                 second.offsetLocation(-10, 0);
-                assertEquals(20f, second.getX(), 0f);
-                assertEquals(30f, second.getRawX(), 0f);
-                lcd.onTouchEvent(down); lcd.onTouchEvent(first); lcd.onTouchEvent(second);
+                assertEquals(420f, second.getX(), 0f);
+                assertEquals(430f, second.getRawX(), 0f);
+                lcd.onTouchEvent(down); lcd.onTouchEvent(start); lcd.onTouchEvent(first); lcd.onTouchEvent(second);
                 assertEquals(20, ((FrameLayout.LayoutParams) lcd.getLayoutParams()).leftMargin);
-                down.recycle(); first.recycle(); second.recycle();
+                down.recycle(); start.recycle(); first.recycle(); second.recycle();
                 assertTrue("Configure a real HP-71B state before this test", NativeLib.isDocumentAvailable());
                 Log.i("Emu71Review", "before state=" + NativeLib.getState() + " model=" + NativeLib.getCurrentModel());
                 MainScreenView view = activity.findViewById(R.id.main_screen_view);
@@ -47,13 +49,12 @@ public class ReviewInputTest {
                 NativeLib.keyDown(27); NativeLib.keyUp(27); // ON/ATTN
             });
             Thread.sleep(500); // let the ROM finish its ON/ATTN wakeup before entry
-            scenario.onActivity(activity -> {
+            SavedState.onMain(activity -> {
                 MainScreenView view = activity.findViewById(R.id.main_screen_view);
                 for (char c : "2+3\n".toCharArray()) view.processCharInput(c);
             });
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
-            Thread.sleep(1000);
-            scenario.onActivity(activity -> {
+            Thread.sleep(1500);                    // not waitForIdleSync(): a running calculator is never idle
+            SavedState.onMain(activity -> {
                 assertTrue(NativeLib.isDocumentAvailable());
                 assertEquals(0, NativeLib.getState()); // SM_RUN
                 MainScreenView view = activity.findViewById(R.id.main_screen_view);

@@ -56,6 +56,21 @@ public class LargeScreenResumeTest {
         return pressed[0];
     }
 
+    /** The text of the app's dialogs that are open. */
+    private static String dialogText() {
+        StringBuilder text = new StringBuilder();
+        try {
+            Class<?> global = Class.forName("android.view.WindowManagerGlobal");
+            java.lang.reflect.Field field = global.getDeclaredField("mViews");
+            field.setAccessible(true);
+            for (Object v : (java.util.List<?>) field.get(global.getMethod("getInstance").invoke(null))) {
+                android.view.View message = ((android.view.View) v).findViewById(android.R.id.message);
+                if (message instanceof android.widget.TextView) text.append(((android.widget.TextView) message).getText()).append('\n');
+            }
+        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        return text.toString();
+    }
+
     private static boolean pressDialogButton(int id, long ms) throws InterruptedException {
         long until = System.currentTimeMillis() + ms;
         do {
@@ -132,7 +147,7 @@ public class LargeScreenResumeTest {
             dismissDialogIfShown();
             Log.i(TAG, "first dialog handled");
             final String[] folder = {null};
-            scenario.onActivity(a -> {
+            SavedState.onMain(a -> {
                 activity = a;
                 folder[0] = NativeLib.getEmuDirectory();
                 try {
@@ -145,7 +160,7 @@ public class LargeScreenResumeTest {
             });
             Log.i(TAG, "new Large Screen calculator");
             dismissDialogIfShown();
-            Thread.sleep(2000);
+            assertTrue("the firmware has started", waitFor(scenario, "Memory Lost", 30000));
             onMain(a -> assertTrue("a Large Screen calculator", NativeLib.isDocumentAvailable() && LargeScreen.isActive()));
 
             // File, Load Program: the loader runs on its own thread and waits for the OK of its report
@@ -153,6 +168,7 @@ public class LargeScreenResumeTest {
             loader.start();
             Log.i(TAG, "loading " + reversi);
             Thread.sleep(3000);
+            onMain(a -> Log.i(TAG, "the report says: " + dialogText()));
             assertTrue("the report of the load", pressDialogButton(android.R.id.button1, 30000));
             Log.i(TAG, "load report answered");
             loader.join(30000);

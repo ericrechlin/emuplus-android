@@ -16,6 +16,48 @@ import java.nio.ByteOrder;
 final class SavedState {
     private SavedState() {}
 
+    /** A new, empty file of the test for a state, as the address the system's file picker would give. */
+    static String newFile(MainActivity a, String name) {
+        java.io.File file = LocalFileProvider.file(a, name);
+        if (file.exists() && !file.delete()) throw new AssertionError("cannot delete " + file);
+        return "content://" + LocalFileProvider.AUTHORITY + "/" + name;
+    }
+
+    /** Opens the calculator again that was open before the test; one that was never saved has no file, then none is open. */
+    static void openAgain(String file, String folder) {
+        if (file == null || file.isEmpty()) NativeLib.onFileClose();
+        else assertEquals(1, NativeLib.onFileOpen(file, folder));
+    }
+
+    interface Step { void run(MainActivity a) throws Exception; }
+
+    /** A step on the main thread. ActivityScenario.onActivity() first waits, up to ten minutes, for the app to be idle,
+     *  which it hardly ever is while a calculator runs. */
+    static void onMain(Step step) {
+        final Throwable[] error = {null};
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            try {
+                MainActivity found = null;
+                for (android.app.Activity a : androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                        .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED))
+                    if (a instanceof MainActivity) found = (MainActivity) a;
+                if (found == null) throw new AssertionError("no calculator is on the screen");
+                step.run(found);
+            } catch (Throwable t) { error[0] = t; }
+        });
+        if (error[0] instanceof Error) throw (Error) error[0];
+        if (error[0] != null) throw new AssertionError(error[0]);
+    }
+
+    /** Saves the calculator until its display shows this, at most as many ms; returns what it showed last. */
+    static String awaitDisplay(String wanted, long ms) throws InterruptedException {
+        final String[] shown = {null};
+        for (long end = android.os.SystemClock.uptimeMillis() + ms; ; Thread.sleep(300)) {
+            onMain(a -> shown[0] = display(save(a)));
+            if (wanted.equals(shown[0]) || android.os.SystemClock.uptimeMillis() > end) return shown[0];
+        }
+    }
+
     private static byte[] read(MainActivity a, Uri uri) {
         try (InputStream in = a.getContentResolver().openInputStream(uri); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] b = new byte[4096]; int n;

@@ -1,10 +1,13 @@
 #!/bin/bash
 # The device tests of the one app, on a phone or emulator that is already running.
 #
-#   tools/device-tests [--routine | --release] --apks DIR --out DIR [--serial SERIAL] [--families f28,f42,f48,f71]
+#   tools/device-tests [--routine | --release] --apks DIR --out DIR [--serial SERIAL] [--families f28,f42,f48,f71] [--reversi FILE] [--only PATTERN]
 #
 # DIR holds one folder per calculator with the two APKs of a test build:
 #   DIR/f48/app.apk  DIR/f48/test.apk        (tools/build-device-tests f48 DIR builds them)
+# and for f71 also the photo faceplates, DIR/f71/photos.apk.
+#
+# --reversi FILE: J-F Garnier's REVERSI.B71 for the test of the Large Screen. It is not in this repository.
 #
 # --routine (the default) is the set for every day; --release is the full set on all four
 # calculators and is what runs before any release build. tests/README.md lists both.
@@ -14,10 +17,15 @@
 # trace is a failure the first time. The summary lists the retries on their own, with the load
 # of the machine at each attempt, so a retry cannot hide a real failure.
 #
-# Exit status: 0 all passed (retries are listed but do not fail), 1 at least one failure,
+# A test that skips itself, because a file or an argument is missing, has tested nothing and counts as not
+# passed. Only the tests that belong to other calculators are left out (other_family below).
+#
+# --only PATTERN runs only the scenarios whose names match, such as 'gaps-*' or 'f71-Port*|drawer-menu'.
+#
+# Exit status: 0 all passed (retries are listed but do not fail), 1 at least one failure or skipped test,
 # 2 no failure, but a scenario could not start even after the retry (nothing was judged).
 set -u
-mode=routine; apks=; out=; serial=${ANDROID_SERIAL:-}; families=f28,f42,f48,f71
+mode=routine; apks=; out=; serial=${ANDROID_SERIAL:-}; families=f28,f42,f48,f71; reversi=; only=
 while [ $# -gt 0 ]; do
     case $1 in
         --routine) mode=routine ;;
@@ -26,7 +34,9 @@ while [ $# -gt 0 ]; do
         --out) out=$2; shift ;;
         --serial) serial=$2; shift ;;
         --families) families=$2; shift ;;
-        *) echo "usage: $0 [--routine | --release] --apks DIR --out DIR [--serial SERIAL] [--families LIST]" >&2; exit 64 ;;
+        --reversi) reversi=$2; shift ;;
+        --only) only="|$2|"; shift ;;
+        *) echo "usage: $0 [--routine | --release] --apks DIR --out DIR [--serial SERIAL] [--families LIST] [--reversi FILE] [--only PATTERN]" >&2; exit 64 ;;
     esac
     shift
 done
@@ -52,29 +62,48 @@ SHORT_TRACES=sloppy-tap-10,sloppy-tap-30,double-press-15,two-thumbs-quick,two-th
 
 load() { cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo '?'; }
 
+# The tests of the shared classes that are about something this calculator does not have.
+other_family() {
+    case $F in
+        f28) echo ' stackAndRegistersShowTheCalculator editModeWritesAValueIntoTheIdleCalculator stackAndRegistersShowAllRegistersOfALargeSize panelShowsWhatTheCalculatorHas ' ;;
+        f42) echo ' ' ;;
+        f48) echo ' stackAndRegistersShowTheCalculator editModeWritesAValueIntoTheIdleCalculator stackAndRegistersShowAllRegistersOfALargeSize panelShowsWhatTheCalculatorHas theFirstKeysOfANewCalculatorArrive ' ;;
+        f71) echo ' stackAndRegistersShowTheCalculator editModeWritesAValueIntoTheIdleCalculator stackAndRegistersShowAllRegistersOfALargeSize theSidePanelIsClearOfTheCamera thePrinterScreenIsClearOfTheCamera ' ;;
+    esac
+}
+
 # attempt NAME CLASS-ARGS... : one try; sets status (PASS, FAIL, SKIPPED or LAUNCH) and secs
 attempt() {
     local name=$1; shift
     $A shell am force-stop org.emuplus.app >/dev/null 2>&1; sleep 2; $A logcat -c
-    $A shell am instrument -w "$@" $RUNNER > "$out/$F/$name.txt" 2>&1
+    # half an hour is twice what the longest one takes; one that hangs is a failure and must not stop the others
+    timeout 1800 $A shell am instrument -w "$@" $RUNNER > "$out/$F/$name.txt" 2>&1 || echo 'stopped: no end within 30 minutes, or no device' >> "$out/$F/$name.txt"
     $A logcat -d > "$out/$F/$name.log" 2>&1
     secs=$(grep -m1 '^Time:' "$out/$F/$name.txt" | cut -d' ' -f2)
     if grep -q 'Could not launch intent' "$out/$F/$name.txt"; then status=LAUNCH
-    elif ! grep -q '^OK (' "$out/$F/$name.txt"; then status=FAIL
+    elif ! grep -q '^OK ([1-9]' "$out/$F/$name.txt"; then status=FAIL
     elif grep -q 'GestureTrace: SUMMARY' "$out/$F/$name.log" &&
          ! grep -q 'GestureTrace: SUMMARY [0-9]* traces, 0 failures' "$out/$F/$name.log"; then status=FAIL
     else
-        # a test that found its condition missing (a file, an argument) counts as OK there, but it tested nothing
-        local ran; ran=$(sed -n 's/^OK (\([0-9]*\) test.*/\1/p' "$out/$F/$name.txt")
-        skipped=$(grep -c 'TestRunner: assumption failed: ' "$out/$F/$name.log")
-        if [ "$skipped" -ge "$ran" ]; then status=SKIPPED; else status=PASS; fi
-        [ "$status" = PASS ] && [ "$skipped" -gt 0 ] && echo "   $skipped of $ran skipped: $(sed -n 's/.*TestRunner: assumption failed: \([A-Za-z0-9_]*\).*/\1/p' "$out/$F/$name.log" | tr '\n' ' ')"
+        local t others= skipped=
+        for t in $(sed -n 's/.*TestRunner: assumption failed: \([A-Za-z0-9_]*\).*/\1/p' "$out/$F/$name.log"); do
+            case "$(other_family)" in *" $t "*) others="$others $t" ;; *) skipped="$skipped $t" ;; esac
+        done
+        [ -n "$others" ] && echo "   for other calculators:$others"
+        [ -n "$skipped" ] && echo "   skipped:$skipped"
+        if [ -n "$skipped" ]; then status=SKIPPED; else status=PASS; fi
     fi
 }
 
 # run NAME CLASS-ARGS... : the scenario, with one retry for a launch timeout only
 run() {
-    local name=$1; shift
+    local name=$1 pattern; shift
+    if [ -n "$only" ]; then
+        local match=0 IFS='|'; set -f
+        for pattern in $only; do [[ -n $pattern && $name == $pattern ]] && match=1; done
+        set +f; unset IFS
+        [ $match = 1 ] || return 0
+    fi
     local loads; loads=$(load)
     echo "## $F $name (load $loads)"
     attempt "$name" "$@"
@@ -91,6 +120,7 @@ run() {
         esac
     fi
     echo "   $result"
+    if [ "$result" = FAIL ]; then grep -A4 '^[0-9]*) \|^stopped: \|crashed' "$out/$F/$name.txt" | cut -c1-300 | head -20 | sed 's/^/      /'; fi
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$F" "$name" "$result" "$attempts" "$loads" "${secs:-}" >> "$SUMMARY"
 }
 
@@ -103,12 +133,16 @@ for F in ${families//,/ }; do
     FACES=$(faces_of $F)
     big=0; case $F in f71|f48) big=1 ;; esac
 
+    if [ $F = f71 ] && [ -n "$reversi" ]; then $A push "$reversi" /data/local/tmp/reversi.b71 >/dev/null; $A shell chmod 644 /data/local/tmp/reversi.b71; fi
+    if [ $F = f71 ] && [ -f "$D/photos.apk" ]; then $A push "$D/photos.apk" /data/local/tmp/photos.apk >/dev/null; fi
+
     run saveload -e class org.emulator.calculator.SaveReloadTest
     run reopen -e class org.emulator.calculator.ReopenTest
     run unsaved -e class org.emulator.calculator.UnsavedCalculatorTest
     # types on a clock of its own: run it without other load on the machine, or it fails for the load
     run hardware-keys -e class org.emulator.calculator.HardwareKeysTest
     run start-request -e class org.emulator.calculator.StartRequestTest
+    run open-file -e class org.emulator.calculator.OpenFileTest
     run drawer-menu -e class org.emulator.calculator.DrawerMenuTest
     if [ $F != f71 ]; then run side-panel -e class org.emulator.calculator.SidePanelTest; fi
     run settings-parts -e class org.emulator.calculator.SettingsPartsTest
@@ -129,9 +163,25 @@ for F in ${families//,/ }; do
     fi
     for S in typing rotate lifecycle faces; do
         if [ $mode = routine ] && [ $big = 0 ] && { [ $S = rotate ] || [ $S = lifecycle ]; }; then continue; fi
-        run gaps-$S -e class $GT#gaps -e scenario $S -e faces $FACES -e rounds 1
+        if [ $S = faces ]; then run gaps-$S -e class $GT#gaps -e scenario $S -e faces $FACES -e rounds 1; continue; fi
+        # the calculators are named, so that no run types on whichever one the test before left open
+        case $F in
+            f28) run gaps-$S -e class $GT#gaps -e scenario $S -e calculator real28c-adaptive.kml ;;
+            f42) run gaps-$S -e class $GT#gaps -e scenario $S -e calculator real42s-adaptive.kml
+                 run gaps-$S-10b -e class $GT#gaps -e scenario $S -e calculator real10b-adaptive.kml ;;
+            f48) run gaps-$S -e class $GT#gaps -e scenario $S -e calculator real48gx-adaptive.kml
+                 if [ $S = rotate ]; then
+                     run gaps-$S-38g -e class $GT#gaps -e scenario $S -e calculator real38g-adaptive.kml
+                     run gaps-$S-39g -e class $GT#gaps -e scenario $S -e calculator real39g-adaptive.kml
+                 fi ;;
+            f71) run gaps-$S -e class $GT#gaps -e scenario $S -e calculator real71b-adaptive.kml ;;
+        esac
     done
-    if [ $mode = release ]; then run timing -e class $GT#timing; fi
+    if [ $mode = release ]; then
+        run timing -e class $GT#timing
+        run face-corners -e class org.emulator.calculator.FaceCornerTest
+    fi
+    if [ $F = f28 ] || [ $F = f42 ]; then run screen-insets -e class org.emulator.calculator.ScreenInsetsTest -e screenInsets true; fi
     if [ $F = f42 ]; then run registers-text -e class org.emulator.calculator.RegistersTextTest; fi
     if [ $F = f48 ]; then run port2card -e class org.emulator.calculator.Port2CardTest; fi
     if [ $F = f71 ]; then
@@ -141,7 +191,10 @@ for F in ${families//,/ }; do
             case $C in   # what these tests ask for before they replace the open calculator
                 PortConfigReopenTest|IncludedModulesTest|ChristophStateTest) opt="-e allowNewDocument true" ;;
                 ScreenInsetsTest) opt="-e screenInsets true" ;;
-                DebuggerTest|PortUiTest) opt="-e reviewConfiguredState true" ;;
+                DebuggerTest|PortUiTest|LifRuntimeTest|LifUiTest|HpilFirmwareTest|ReviewInputTest) opt="-e reviewConfiguredState true" ;;
+                LargeScreenResumeTest) opt="-e allowNewDocument true${reversi:+ -e reversi /data/local/tmp/reversi.b71}" ;;
+                PlusFaceplatesTest) $A shell pm clear org.emuplus.app >/dev/null    # it begins with the first start
+                    opt=; if [ -f "$D/photos.apk" ]; then opt="-e companion /data/local/tmp/photos.apk"; fi ;;
                 *) opt= ;;
             esac
             run f71-$C -e class org.emulator.calculator.$C $opt
@@ -154,10 +207,10 @@ echo
 echo "== summary ($mode, $(awk -F'\t' 'NR>1{n++; s+=$6} END{printf "%d scenarios, %.0f s of test time", n, s}' "$SUMMARY"))"
 fail=$(awk -F'\t' '$3=="FAIL"' "$SUMMARY"); launch=$(awk -F'\t' '$3=="LAUNCH-TIMEOUT"' "$SUMMARY"); retried=$(awk -F'\t' '$3=="RETRIED-PASS"' "$SUMMARY")
 skips=$(awk -F'\t' '$3=="SKIPPED"' "$SUMMARY")
-[ -n "$skips" ] && { echo "-- not tested, a condition of the test is missing (family, scenario):"; echo "$skips" | cut -f1,2; }
+[ -n "$skips" ] && { echo "-- NOT PASSED: tests skipped themselves, a condition is missing (family, scenario):"; echo "$skips" | cut -f1,2; }
 [ -n "$retried" ] && { echo "-- passed only after a retry of a launch timeout (family, scenario, attempts, loads):"; echo "$retried" | cut -f1,2,4,5; }
 [ -n "$launch" ] && { echo "-- could not start, even after the retry (nothing was judged):"; echo "$launch" | cut -f1,2,5; }
 [ -n "$fail" ] && { echo "-- FAILED:"; echo "$fail" | cut -f1,2,5; }
-if [ -n "$fail" ]; then echo FAIL; exit 1; fi
+if [ -n "$fail$skips" ]; then echo FAIL; exit 1; fi
 if [ -n "$launch" ]; then echo 'INCONCLUSIVE'; exit 2; fi
 echo PASS; exit 0

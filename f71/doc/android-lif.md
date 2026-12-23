@@ -86,13 +86,10 @@ service requests, secondary addressing, firmware reconnect behavior and physical
 PILBox/serial hardware remain unaccepted. Transport reconnect/expiry is covered
 only by the separate native harness.
 
-External ROM SHA-256 (files stay outside this repository):
+ROM SHA-256 (both are in the app):
 
 - Mainframe: `0863507b7cd8a326515ede1ce29bcd66b46857b261ec852d94559ed5ccb2576f`
 - 82401: `2b7f7c32e2a5a0740af49665d3b5fa004450f62a5ed14f787b813a4575090d36`
-
-The 82401 test image was obtained from Jeff Calc's `emu71/files/rom71.zip`,
-used only on the configured test device, and is not an application/test asset.
 
 ## Reproduction
 
@@ -102,10 +99,6 @@ Build with `:app:testDebugUnitTest :app:nativeLifTest :app:nativeSocketTest
 `python3 tools/test_state_save_failures.py` (the HP-IL TCP transport harness
 is in emu71android).
 
-On an explicitly configured disposable emulator, install both debug APKs and
-run AndroidJUnitRunner with `-e reviewConfiguredState true` and these selected
-classes/methods: `HpilFirmwareTest`, `LifRuntimeTest#mixedInputFirmware`,
-`LifUiTest`, `SaveFailureTest`, `PortUiTest` (all under
-`org.emulator.calculator`). HP-IL needs `astra-hpilrom.bin` in the configured
-folder; LIF tests need the real firmware-created WORKFILE. Tests produce separate `astra-*.e71/.lif` artifacts
-and reopen their original document in `finally`.
+`tools/device-tests --families f71 --only 'f71-*'` runs `HpilFirmwareTest`, `LifRuntimeTest`,
+`LifUiTest`, `SaveFailureTest`, `PortUiTest` and the other device tests of the HP-71B on a
+disposable emulator. They make a new calculator and the files they need themselves.

@@ -65,9 +65,9 @@ public class FaceCornerTest {
         if (activity != null) ui(() -> { activity.finish(); return null; });
     }
 
-    /** The calculator family of a face by its name (the app's assets hold every family's). */
+    /** The calculator family of a face by its name (the app's assets hold every family's; the 28S is one of the 42's). */
     private static boolean mine(String kml) {
-        boolean f28 = kml.startsWith("real28"), f71 = kml.startsWith("real71");
+        boolean f28 = kml.startsWith("real28c"), f71 = kml.startsWith("real71");
         boolean f48 = kml.matches("real(38|39|40|48|49|50).*");
         return Family.is28() ? f28 : Family.is71() ? f71 : Family.is42() ? !(f28 || f71 || f48) : f48;
     }

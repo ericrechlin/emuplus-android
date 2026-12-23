@@ -105,11 +105,7 @@ public class LifRuntimeTest {
             String[] original=new String[2];
             scenario.onActivity(a -> {
                 original[0]=NativeLib.getCurrentFilename(); original[1]=NativeLib.getEmuDirectory();
-                androidx.documentfile.provider.DocumentFile dir=androidx.documentfile.provider.DocumentFile.fromTreeUri(a,android.net.Uri.parse(original[1]));
-                androidx.documentfile.provider.DocumentFile tmp=dir.findFile("astra-input.e71");
-                if(tmp==null) tmp=dir.createFile("application/octet-stream","astra-input.e71");
-                assertNotNull(tmp);
-                assertEquals(1,NativeLib.onFileSaveAs(tmp.getUri().toString()));
+                assertEquals(1,NativeLib.onFileSaveAs(SavedState.newFile(a,"input.e71")));
             });
             try {
                 for (int speed : new int[] {1, 0}) {
@@ -143,7 +139,7 @@ public class LifRuntimeTest {
                 scenario.onActivity(a -> {
                     ((MainScreenView)a.findViewById(R.id.main_screen_view)).releaseHeldInput();
                     NativeLib.setConfiguration("settings_realspeed",1,1,0,null);
-                    assertEquals(1,NativeLib.onFileOpen(original[0],original[1]));
+                    SavedState.openAgain(original[0],original[1]);
                 });
             }
         }

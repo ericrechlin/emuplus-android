@@ -88,7 +88,7 @@ public class PlusFaceplatesTest {
                     if (PHOTO.equals(item)) count++;
                     if (item.startsWith("Adaptive · ")) adaptive++;
                 }
-                assertEquals(8, adaptive);
+                assertEquals(9, adaptive);             // with the Large Screen
                 return count;
             });
             if (photos == expected) return;
@@ -149,9 +149,11 @@ public class PlusFaceplatesTest {
                 Log.i("Plus71Check", "Write initial state");
                 screenshot(a, "hp71b-first-launch");
                 assertEquals(1, NativeLib.onFileSaveAs(file));
-                Log.i("Plus71Check", "Read firmware display");
-                assertEquals("Memory Lost", LifRuntimeTest.savedDisplay(a).trim());
-
+                return null;
+            });
+            Log.i("Plus71Check", "Read firmware display");
+            assertEquals("Memory Lost", SavedState.awaitDisplay("Memory Lost", 20000));
+            onMain(() -> {
                 NativeLib.keyDown(27); NativeLib.keyUp(27);
                 initialRotation[0] = a.getWindowManager().getDefaultDisplay().getRotation();
                 landscape.set(a.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE);

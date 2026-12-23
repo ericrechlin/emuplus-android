@@ -93,13 +93,8 @@ public class OpenFileTest {
         SystemClock.sleep(3000);
     }
 
-    private static void press(int... keys) {
-        for (int key : keys) {
-            NativeLib.keyDown(key);
-            SystemClock.sleep(150);
-            NativeLib.keyUp(key);
-            SystemClock.sleep(400);
-        }
+    private void press(int... windowsKeys) {
+        TypedKeys.press(activity, 150, 400, windowsKeys);
         SystemClock.sleep(1500);
     }
 

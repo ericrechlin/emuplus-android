@@ -53,13 +53,10 @@ public class SaveReloadTest {
         return task.get();
     }
 
-    private static void type(String keys) {
-        for (char c : keys.toCharArray()) {
-            NativeLib.keyDown(c);
-            SystemClock.sleep(120);
-            NativeLib.keyUp(c);
-            SystemClock.sleep(250);
-        }
+    private android.app.Activity activity;
+
+    private void type(String keys) {
+        TypedKeys.press(activity, 120, 250, keys.chars().toArray());
         SystemClock.sleep(500);
     }
 
@@ -69,7 +66,7 @@ public class SaveReloadTest {
         String ext = Family.is28() ? "e28" : Family.is42() ? "e42" : Family.is48() ? "e48" : "e71";
         Intent launch = new Intent().setClassName(pkg, "org.emulator." + name + ".MainActivity");
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        instrumentation.startActivitySync(launch);
+        activity = instrumentation.startActivitySync(launch);
         long deadline = SystemClock.uptimeMillis() + 30000;
         while (!NativeLib.isDocumentAvailable() && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(100);
         assertTrue("the calculator did not start", NativeLib.isDocumentAvailable());

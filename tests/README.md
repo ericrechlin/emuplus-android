@@ -29,6 +29,8 @@ instrument output and its logcat there, and `summary.tsv` has one line per scena
 | New, a home-screen shortcut and the printer screen: what a start asks for is done once, also when Android creates the screen again | yes | yes | yes | yes |
 | Stack and Registers: a complex number of the HP-42S and a fraction of the HP 32SII, typed on the calculator | | yes | | |
 | Side panel and animated printer (printing, paper, zoom with two fingers in portrait and landscape, splitter, the setting, the side it is on, the calculator's background in light and dark) | yes | yes | yes | |
+| A file of another calculator, a wrong file and a damaged file | yes | yes | yes | yes |
+| Toolbars clear of the system bars | yes | yes | | yes |
 | Model list (the first start and New are one screen: 27 calculators, no versions) | yes | | | |
 | Gesture traces | short pass | short pass | all 193 | all 193 |
 | Frames, dark | yes | yes | yes | yes |
@@ -43,8 +45,8 @@ The short pass of the traces is the groups `sloppy-tap-10`, `sloppy-tap-30`, `do
 gesture code is shared by the four calculators and the 71 and 48 run all of it. Rotate and lifecycle are the
 activity code, which is the same for all four. The timing measurement is not in the routine set.
 
-**Release**: everything of the routine set on all four calculators, plus all 193 traces, the light frames
-and the timing measurement on every calculator. Run it before any release build and say so in the report.
+**Release**: everything of the routine set on all four calculators, plus all 193 traces, the light frames,
+the corners of every faceplate and the timing measurement on every calculator. Run it before any release build and say so in the report.
 
 ### Retries
 
@@ -53,7 +55,11 @@ runs once more. Nothing else is retried: an assertion, a bad frame or a failed t
 The summary lists three things separately: scenarios that passed only after a retry, scenarios that could
 not start even after it (nothing was judged), and failures, each with the machine load at every attempt.
 
-Exit status: 0 all passed, 1 a failure, 2 no failure but a scenario that could not start.
+A test that skips itself (a file or an argument is missing) counts as not passed and is listed. The tests that
+belong to another calculator are named and left out; `other_family` in the script lists them.
+`--reversi FILE` gives the Large Screen test J-F Garnier's `REVERSI.B71`, which is not in this repository.
+
+Exit status: 0 all passed, 1 a failure or a skipped test, 2 no failure but a scenario that could not start.
 
 ### What stays on the host
 

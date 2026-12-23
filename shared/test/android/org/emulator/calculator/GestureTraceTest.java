@@ -531,6 +531,14 @@ public class GestureTraceTest {
         final int settledInk;
         final String picture;
         int frames, wrongCorner, whiteCorner, blankLcd, minInk = Integer.MAX_VALUE;
+        int blankRun, blankKey;                // the blank frames in a row, and the key of this phase the first one came at
+        long blankSince;
+        // The one blank that is no fault of the app: the ROM of the HP 38G clears its display and draws it again when
+        // an entry begins, mostly at the first key typed, and the app shows the display as the calculator writes it.
+        // One blank of one frame in a typing phase is allowed, on this model alone.
+        boolean romBlankSeen;
+        String model = "", phase = "";
+        volatile int burst;
         // the LCD overlay (a separate view that shows the display when it is out of sight), when it is on
         boolean overlayOn;
         Bitmap overlayFrame;
@@ -546,6 +554,7 @@ public class GestureTraceTest {
             h = ui(() -> view.getHeight());
             frame = Bitmap.createBitmap(Math.max(1, w), Math.max(1, h), Bitmap.Config.ARGB_8888);
             into = new Canvas(frame);
+            model = ui(() -> KmlChoice.fileName(NativeLib.getCurrentKml()));
             ui(() -> {
                 int bw = view.getBitmap().getWidth(), bh = view.getBitmap().getHeight();
                 double[][] c = {{2, 2}, {bw - 3, 2}, {2, bh - 3}, {bw - 3, bh - 3}};
@@ -598,6 +607,27 @@ public class GestureTraceTest {
             return total - most;
         }
 
+        /** The key of this phase that was pressed last: 1 is the first. From the second burst on it only says "later". */
+        int keyNumber() {
+            int pressed = 16 * burst;
+            synchronized (events) { for (String e : events) if (e.equals("down+")) pressed++; }
+            return pressed;
+        }
+
+        /** A display that was still blank when the typing ended: a fault when it shows something again by itself. */
+        void afterTyping() throws Exception {
+            if (blankRun == 0) return;
+            int ink = 0;
+            for (int i = 0; i < 50 && ink < 20; i++) {
+                if (i > 0) SystemClock.sleep(30);
+                ink = ui(() -> { frame.eraseColor(Color.MAGENTA); view.draw(into); return ink(); });
+            }
+            Log.i("GestureFrames", "BLANK " + model + ", " + phase + ": " + blankRun + " frame(s) up to the end of the typing, the first at key "
+                    + blankKey + (ink < 20 ? ": it stays blank, the typing cleared it" : ", the next picture "
+                    + (SystemClock.uptimeMillis() - blankSince) + " ms after it: a fault"));
+            if (ink >= 20) blankLcd += blankRun;
+        }
+
         /** LCD pixels that are not its most common color. */
         int ink() {
             java.util.HashMap<Integer, Integer> count = new java.util.HashMap<>();
@@ -613,7 +643,8 @@ public class GestureTraceTest {
 
         String type(int bursts) throws Exception {
             final boolean[] running = {true};
-            final int[] last = {settledInk, settledInk};
+            final int[] last = {settledInk};
+            events.clear();
             final int[] olast = {overlaySettledInk, overlaySettledInk};
             final Handler main = new Handler(Looper.getMainLooper());
             final Runnable sampler = new Runnable() {
@@ -637,9 +668,19 @@ public class GestureTraceTest {
                     if (white) whiteCorner++;
                     // A blank display between two frames that show something is a flash; a display the typing
                     // really cleared stays blank, so it is not counted.
-                    boolean flash = last[1] >= 20 && last[0] < 20 && inkNow >= 20;
-                    if (flash) blankLcd++;
-                    last[1] = last[0];
+                    boolean flash = false;
+                    if (inkNow < 20) {
+                        if (last[0] >= 20) { blankRun = 1; blankKey = keyNumber(); blankSince = SystemClock.uptimeMillis(); }
+                        else if (blankRun > 0) blankRun++;
+                    } else if (blankRun > 0) {
+                        flash = !(model.startsWith("real38g") && blankRun == 1 && !romBlankSeen);
+                        Log.i("GestureFrames", "BLANK " + model + ", " + phase + ": " + blankRun + " frame(s), the first at key " + blankKey
+                                + ", the next picture " + (SystemClock.uptimeMillis() - blankSince) + " ms after it" + (flash ? ": a fault"
+                                : ": allowed once in a typing phase, the ROM of the HP 38G clears its display itself"));
+                        if (flash) blankLcd += blankRun;
+                        else romBlankSeen = true;
+                        blankRun = 0;
+                    }
                     last[0] = inkNow;
                     if (overlayOn) {
                         overlayFrame.eraseColor(Color.MAGENTA);
@@ -686,6 +727,7 @@ public class GestureTraceTest {
             reader.start();
             ui(() -> main.post(sampler));
             for (int b = 0; b < bursts; b++) {
+                burst = b;
                 ArrayList<Finger> keys = new ArrayList<>();
                 for (int i = 0; i < 16; i++) {
                     float[] p = rowPoints.get(i % rowPoints.size());
@@ -708,7 +750,78 @@ public class GestureTraceTest {
         }
     }
 
-    private int badFrames, phases, stalePictures, openFailures;
+    private int badFrames, phases, stalePictures, openFailures, unsettled;
+
+    /** The width and height of the place where two pictures of the display differ. */
+    private static int[] changed(int[] a, int[] b, int width) {
+        int left = width, right = -1, top = a.length, bottom = -1;
+        for (int i = 0; i < a.length; i++) if (a[i] != b[i]) {
+            left = Math.min(left, i % width);
+            right = Math.max(right, i % width);
+            top = Math.min(top, i / width);
+            bottom = i / width;
+        }
+        return right < 0 ? new int[]{0, 0} : new int[]{right - left + 1, bottom - top + 1};
+    }
+
+    /**
+     * A new calculator clears and draws its display several times while it starts; that is not what the typing is to
+     * show. So this waits until its display has settled: not blank and without a change for one second, seen at least
+     * ten times. A cursor that blinks is no change: one place no wider than a character that goes between two
+     * pictures. (So a change as narrow as that which comes once and stays is taken for a cursor too, and the second does
+     * not begin again for it.) A display that has not settled after 15 s is a failure, and nothing is typed on that calculator.
+     * Blanks up to then are only logged.
+     */
+    private boolean awaitSettled() throws Exception {
+        FrameProbe probe = new FrameProbe();
+        final int width = probe.row.length, height = Math.max(1, probe.lcd[3] - probe.lcd[1]);
+        int[] first = null, second = null;       // the display, and the display with the cursor the other way
+        long began = SystemClock.uptimeMillis(), since = began, now = began, blankFrom = 0;
+        int blanks = 0, changes = 0, samples = 0;
+        int[] cursor = {0, 0};
+        while (now - began < 15000 && (now - since < 1000 || samples < 10)) {
+            final int[] picture = new int[width * height];
+            int ink = ui(() -> {
+                probe.frame.eraseColor(Color.MAGENTA);
+                view.draw(probe.into);
+                probe.frame.getPixels(picture, 0, width, probe.lcd[0], probe.lcd[1], width, height);
+                return probe.ink();
+            });
+            now = SystemClock.uptimeMillis();
+            samples++;
+            if (ink < 20) {
+                if (first != null) { blanks++; blankFrom = now; }
+                first = second = null;
+                since = now;
+                samples = 0;
+            } else {
+                if (blankFrom > 0) Log.i("GestureFrames", "BLANK " + probe.model + ", while it starts: " + (now - blankFrom) + " ms, not counted");
+                blankFrom = 0;
+                boolean change = first == null;
+                if (!change && !java.util.Arrays.equals(picture, first)) {
+                    if (second == null) {
+                        int[] place = changed(first, picture, width);
+                        change = place[0] > width * 8 / 100;
+                        if (!change) { second = picture; cursor = place; }
+                    } else change = !java.util.Arrays.equals(picture, second);
+                }
+                if (change) {
+                    first = picture;
+                    second = null;
+                    since = now;
+                    samples = 1;
+                    changes++;
+                }
+            }
+            SystemClock.sleep(20);
+        }
+        boolean settled = now - since >= 1000 && samples >= 10;
+        Log.i("GestureFrames", "SETTLED " + probe.model + ": " + (settled ? "after " : "NOT after ") + (now - began) + " ms, " + changes
+                + " change(s), " + blanks + " blank(s), looked " + samples + " times at the last one of " + width + "x" + height
+                + (second != null ? ", a cursor of " + cursor[0] + "x" + cursor[1] + " blinks" : ""));
+        if (!settled) unsettled++;
+        return settled;
+    }
 
     /** Waits up to maxMs for the view to hold the emulator's finished picture; returns the state and how long it took. */
     private String[] pictureCatchUp(long maxMs) throws Exception {
@@ -761,7 +874,9 @@ public class GestureTraceTest {
         String state = first[0];
         long behind = Long.parseLong(first[1]);
         FrameProbe probe = new FrameProbe();
+        probe.phase = label;
         String typed = probe.type(bursts);
+        probe.afterTyping();
         String[] last = pictureCatchUp(1500);   // a blinking cursor keeps the engine painting; a stale picture stays stale
         String after = last[0];
         phases++;
@@ -791,6 +906,7 @@ public class GestureTraceTest {
             Log.i("GestureFrames", String.format(Locale.ROOT, "setup night=%s zoom=%.1f view=%dx%d golden=%s lcd=%d,%d-%d,%d ink=%d",
                     night, zoomArg, probe.w, probe.h, hex(probe.golden), probe.lcd[0], probe.lcd[1], probe.lcd[2], probe.lcd[3], probe.settledInk));
             String typed = probe.type(bursts);
+        probe.afterTyping();
             Log.i("GestureFrames", String.format(Locale.ROOT, "RESULT night=%s zoom=%.1f %s", night, zoomArg, typed));
         } finally {
             instrumentation.runOnMainSync(activity::finish);
@@ -799,8 +915,8 @@ public class GestureTraceTest {
 
     // ------------------------------------------------------------ the other cases
 
-    /** Opens another calculator through the app's own code (what the face picker and New end in). */
-    private void openFace(String kml) throws Exception {
+    /** Opens another calculator through the app's own code (what the face picker and New end in); false if its display did not settle. */
+    private boolean openFace(String kml) throws Exception {
         final Throwable[] error = {null};
         ui(() -> {
             try {
@@ -848,6 +964,8 @@ public class GestureTraceTest {
         if (now == null || !now.endsWith(kml)) openFailures++;
         SystemClock.sleep(1500);
         ui(() -> { if (drawer.isDrawerOpen(GravityCompat.START)) drawer.closeDrawer(GravityCompat.START, false); });
+        awaitLayout();
+        return awaitSettled();
     }
 
     private void rotateCalculator() throws Exception {
@@ -878,6 +996,7 @@ public class GestureTraceTest {
      * faces: opens each of {@code -e faces a.kml,b.kml} {@code -e rounds N} times and types after each.
      * rotate: turns the phone (user rotation) and the calculator (Rotate Calculator) and types after each.
      * lifecycle: home and back, screen off and on, both together, typing after each.
+     * {@code -e calculator a.kml} opens this one first.
      */
     @Test public void gaps() throws Exception {
         android.os.Bundle args = InstrumentationRegistry.getArguments();
@@ -888,21 +1007,31 @@ public class GestureTraceTest {
         if (!args.getString("overlay", "").isEmpty()) setOverlay(args.getString("overlay", ""));
         android.app.UiAutomation ua = instrumentation.getUiAutomation();
         try {
-            phase(scenario + " start", bursts);
+            // the calculator is named: otherwise it is whichever one the test before left open
+            String calculator = args.getString("calculator", "");
+            boolean settled;
+            if (calculator.isEmpty()) settled = awaitSettled();
+            else {
+                int failures = openFailures;
+                settled = openFace(calculator);
+                assertEquals(calculator + " is open", failures, openFailures);
+            }
+            if (settled) phase(scenario + " start", bursts);
+            else if (!scenario.equals("faces")) throw new AssertionError("the display did not settle in 15 s, nothing typed");
             if (scenario.equals("faces")) {
                 String[] faces = args.getString("faces", "").split(",");
                 int rounds = Integer.parseInt(args.getString("rounds", "2"));
                 for (int r = 1; r <= rounds; r++)
                     for (String face : faces) {
-                        openFace(face);
-                        phase("faces round=" + r + " " + face, bursts);
+                        if (openFace(face)) phase("faces round=" + r + " " + face, bursts);
                     }
                 // the first face again, then the Rotate Calculator turn of it (the wide layout of a portrait face)
-                openFace(faces[0]);
-                rotateCalculator();
-                phase("faces " + faces[0] + " rotated-calculator", bursts);
-                rotateCalculator();
-                phase("faces " + faces[0] + " rotated-back", bursts);
+                if (openFace(faces[0])) {
+                    rotateCalculator();
+                    phase("faces " + faces[0] + " rotated-calculator", bursts);
+                    rotateCalculator();
+                    phase("faces " + faces[0] + " rotated-back", bursts);
+                }
             } else if (scenario.equals("typing")) {
                 for (int i = 1; i <= 6; i++) phase("typing " + i, bursts);
             } else if (scenario.equals("rotate")) {
@@ -954,12 +1083,13 @@ public class GestureTraceTest {
                     phase("lifecycle home, screen off, on, back " + i, bursts);
                 }
             }
-            Log.i("GestureFrames", String.format(Locale.ROOT, "SUMMARY scenario=%s phases=%d badFrames=%d stalePictures=%d openFailures=%d",
-                    scenario, phases, badFrames, stalePictures, openFailures));
+            Log.i("GestureFrames", String.format(Locale.ROOT, "SUMMARY scenario=%s phases=%d badFrames=%d stalePictures=%d openFailures=%d unsettled=%d",
+                    scenario, phases, badFrames, stalePictures, openFailures, unsettled));
             // A blank display, a wrong corner or a stale picture in any phase is a failure of the test.
             assertEquals("bad frames (blank display, wrong corner)", 0, badFrames);
             assertEquals("stale pictures", 0, stalePictures);
             assertEquals("faces that did not open", 0, openFailures);
+            assertEquals("new calculators whose display did not settle in 15 s", 0, unsettled);
         } finally {
             try { ua.setRotation(android.app.UiAutomation.ROTATION_FREEZE_0); } catch (Throwable ignored) { }
             instrumentation.runOnMainSync(activity::finish);

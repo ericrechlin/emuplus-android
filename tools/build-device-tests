@@ -2,6 +2,7 @@
 # The test build of one calculator for tools/device-tests:
 #
 #   tools/build-device-tests f28|f42|f48|f71 DIR     writes DIR/FAMILY/app.apk and DIR/FAMILY/test.apk
+#                                                    (f71: also photos.apk, the photo faceplates)
 #
 # A test build holds that one calculator in the app's own process (-PtestFamily), so the
 # instrumented tests can start it directly. Set ANDROID_HOME (the Android SDK). Both APKs are signed with a test
@@ -23,4 +24,8 @@ sign() {
 }
 sign app/build/outputs/apk/release/app-release-unsigned.apk "$dir/app.apk"
 sign "$(ls app/build/outputs/apk/androidTest/release/*.apk | head -1)" "$dir/test.apk"
+if [ "$family" = f71 ]; then
+    run ./gradlew --no-configuration-cache --max-workers="${HPSLOT_J:-2}" :photos:assembleRelease
+    sign photos/build/outputs/apk/release/photos-release-unsigned.apk "$dir/photos.apk"
+fi
 echo "built $dir"

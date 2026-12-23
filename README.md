@@ -9,8 +9,6 @@ One app for the HP calculators Emu28+, Emu42+, Emu48+ and Emu71+ emulate: the 10
 3. The menu is behind the three dots at the top left, or swipe in from the left edge. **New...** starts another calculator and **Settings...** has the display, sound and vibration.
 4. The app keeps the calculator you are using, saved to a file or not. If **New...** asks whether to save changes, Yes saves it to a file and No deletes it. **Save As...** saves it at any time. The files also work in the Windows programs. Uninstalling the app removes everything except the files you saved.
 
-If a test build from before 0.1 is installed, save its calculators to files first, then uninstall it: version 0.1 has a new key, and Android does not install it over the test builds. The same goes for the test builds of the photo faceplates.
-
 ## Photo faceplates
 
 The photographic faceplates of all four calculators are one optional second package, **Emu+ Photo Faceplates** (`emuplus-photo-faceplates-0.1.apk`, application id `org.emuplus.photos`). Install it beside Emu+ and they appear in **Change KML Script**. Both packages must be signed with the same key.

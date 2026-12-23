@@ -9,7 +9,7 @@ The files of a release are `emuplus-VERSION.apk`, `emuplus-photo-faceplates-VERS
 (`tools/source-zip.py`, from the same commit). The build leaves
 them unsigned; both are signed afterwards with the release key, which is kept outside the repository and the build
 machine. The app reads the photo faceplates only when both have the same key, and Android installs an update only
-over an app with the same key, so the key stays the same from 0.1 on. The test builds before 0.1 had another key.
+over an app with the same key, so the key stays the same from 0.1 on.
 
 Each version is built from the Windows emulators' preview releases: `cores/cores.ini` pins the exact commit of
 each core, and `tools/components.py` lists those commits in About. To make the next version, move the pins

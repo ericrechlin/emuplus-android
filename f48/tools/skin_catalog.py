@@ -53,7 +53,7 @@ if __name__ == '__main__':
     firmware = set()
     # the app's own faceplates, and ours in the one Photo Faceplates package of Emu+
     for module, assets, expected in (('app', ROOT / 'app/src/main/assets', 48),
-                                     ('photos', ROOT.parent / 'photos/src/main/assets/f48', 13)):
+                                     ('photos', ROOT.parent / 'photos/src/main/assets/f48', 12)):
         path, content = catalog(assets)
         if args.check:
             if path.read_text() != content:

@@ -145,6 +145,7 @@ for F in ${families//,/ }; do
     run start-request -e class org.emulator.calculator.StartRequestTest
     run open-file -e class org.emulator.calculator.OpenFileTest
     if [ $F = f48 ]; then run missing-face -e class org.emulator.calculator.MissingFaceTest; fi
+    run turned-keyboard -e class org.emulator.calculator.TurnedKeyboardTest
     run drawer-menu -e class org.emulator.calculator.DrawerMenuTest
     if [ $F != f71 ]; then run side-panel -e class org.emulator.calculator.SidePanelTest; fi
     run settings-parts -e class org.emulator.calculator.SettingsPartsTest

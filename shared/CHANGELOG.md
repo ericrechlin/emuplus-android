@@ -33,6 +33,7 @@ The apps pin commits of this repository, not versions.
 
 ### Fixed
 
+- **Virtual Keyboard** on a turned phone no longer takes the whole screen; the calculator stays in view.
 - **Closing a calculator right after it started** no longer crashes: `DestroyWindow(NULL)` returns at once (the app's `stop()` ran it before the calculator's window existed).
 - **A calculator picture that stayed blank after two resizes in a row.** `FramePublisher` only dropped its copies when a picture was showing; resized again before the first copy of the new size was taken, every later copy was refused until the next resize. A new size now replaces all four bitmaps at once.
 - Opening a state file can no longer override recent files or default KML settings for the app.

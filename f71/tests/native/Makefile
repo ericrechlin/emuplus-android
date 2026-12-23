@@ -1,0 +1,25 @@
+# Host build of the timer test: the core's timer.c as the app builds it, with a clock of the test's own.
+#   make -C tests/native            build and run (ASan + UBSan)
+ROOT    := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
+CORE    := $(ROOT)/vendor/emu71plus
+COMMON  := $(ROOT)/../shared
+OUT     ?= $(ROOT)/build/native-test
+CC      ?= cc
+JAVA_HOME ?= $(abspath $(dir $(realpath $(shell command -v javac)))/..)
+SAN     ?= -fsanitize=address,undefined -fno-sanitize-recover=undefined
+CFLAGS  ?= -O1 -g
+TIMERDEFS ?= -DEMUPLUS_PORT -DEMUPLUS_PORT_ANDROID
+INCLUDES := -include $(COMMON)/test/native/host-stubs/host-prelude.h -I$(COMMON)/test/native/host-stubs -I$(JAVA_HOME)/include -I$(JAVA_HOME)/include/linux \
+	-I$(COMMON)/cpp/win32 -I$(COMMON)/cpp -I$(ROOT)/app/src/main/cpp/win32 -I$(OUT)/core -I$(CORE) -I$(ROOT)/app/src/main/cpp
+
+.PHONY: check
+check: $(OUT)/test_timer_late
+	$(OUT)/test_timer_late
+
+# The names of the core's files as its sources spell them (plus-core.cmake).
+$(OUT)/test_timer_late: test_timer_late.c $(wildcard $(CORE)/*.C $(CORE)/*.H)
+	mkdir -p $(OUT)/core
+	for f in $(notdir $(wildcard $(CORE)/*.H)) TIMER.C; do cp "$(CORE)/$$f" "$(OUT)/core/$$(echo $$f | tr A-Z a-z)"; done
+	cp $(CORE)/EMU71.H $(OUT)/core/Emu71.h
+	$(CC) -std=gnu11 -w $(CFLAGS) $(SAN) -DEMUXX=71 -DNDEBUG $(TIMERDEFS) $(INCLUDES) -ffunction-sections -fdata-sections \
+		test_timer_late.c -Wl,--gc-sections -o $@

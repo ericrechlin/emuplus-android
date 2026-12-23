@@ -65,6 +65,8 @@ make -C f48/tests/native
 step 'Emu48+: skin catalog'
 (cd f48 && python3 tools/skin_catalog.py --check)
 
+step 'Emu71+: the clock when the timer comes late (ASan, UBSan)'
+make -C f71/tests/native
 step 'Emu71+: state save, module images, timer, LCD zoom, bundled files'
 for t in test_state_save_failures test_port_images test_timer_oneshot test_bundled_assets; do
     python3 -I "f71/tools/$t.py"

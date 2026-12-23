@@ -6,6 +6,7 @@ All notable changes to Emu71+ for Android. The format follows
 ## [Unreleased]
 
 - **Keys of a connected keyboard** go straight to the calculator, before the on-screen keyboard: while that one was starting, two keys could change places, and Esc did not reach the calculator.
+- **The clock** of the calculator no longer goes late when the phone is busy. The timer makes up such delays, but every 128 seconds it forgot what was still missing.
 - The two HP-IL time limits in the settings no longer show a value below their minimum (100 ms and 1000 µs).
 - **"Open..." with a file of another calculator** (28, 42, 48 or 71) opens it in that calculator. A file that is no saved calculator, cannot be read or is damaged leaves the open calculator as it is; before, it was closed.
 - **Included modules:** this app includes three HP-71B plug-in modules, the HP 82401A HP-IL Interface, the HP 82441A FORTH/Assembler ROM and the HP 82480A Math Pac. The other modules named under 1.20.20.1 below are not in it; you can load your own module image files in Port Configuration.

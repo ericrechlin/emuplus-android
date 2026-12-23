@@ -1,0 +1,36 @@
+diff --git a/TIMER.C b/TIMER.C
+index cd6f47f..22f6dff 100644
+--- a/TIMER.C
++++ b/TIMER.C
+@@ -33,6 +33,15 @@ static WORD  wCnt = 0;						// cycle counter for timing
+ 
+ #endif
+ static DWORD dwRefTime = 0;					// timestamp of 0 reference
++#ifdef EMUPLUS_PORT_ANDROID
++// When the timer comes late, on a busy phone for example, it makes up the missing ticks afterwards. A new
++// reference time at each overflow of the counter, every 128 s, gave up what was still missing, and the
++// clock went late. So the reference time moves on by just the time of the ticks taken from the counter.
++#define SPAN_CNT	64000					// these ticks
++#define SPAN_MS		125000					// are exactly this time in ms
++// But not after a long standstill, of an app in the background: the timer runs twice as fast meanwhile.
++#define LATE_MAX	60000					// in ms
++#endif
+ 
+ VOID SetHPTime(VOID)						// set date and time
+ {
+@@ -207,6 +216,15 @@ reschedule:
+ 	}
+ 	else
+ 	{
++#ifdef EMUPLUS_PORT_ANDROID
++		if (wCnt > SPAN_CNT)
++		{
++			wCnt -= SPAN_CNT;
++			dwRefTime += SPAN_MS;
++			if ((LONG) (dwTime - dwRefTime) > LATE_MAX)
++				dwRefTime = dwTime;
++		}
++#endif
+ 		uDelay = (wCnt * 1000) / 512;		// nominal time for next trigger since dwCnt = 0
+ 		dwTime -= dwRefTime;				// elapsed time since dwCnt = 0
+ 		if (uDelay > dwTime)				// nominal time > elapsed time

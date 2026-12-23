@@ -106,6 +106,11 @@ for F in ${families//,/ }; do
     run drawer-menu -e class org.emulator.calculator.DrawerMenuTest
     if [ $F != f71 ]; then run side-panel -e class org.emulator.calculator.SidePanelTest; fi
     run settings-parts -e class org.emulator.calculator.SettingsPartsTest
+    # an emulator can show a camera cutout; a phone shows its own
+    case $($A get-serialno 2>/dev/null) in emulator-*) cutout=com.android.internal.display.cutout.emulation.tall ;; *) cutout= ;; esac
+    if [ -n "$cutout" ]; then $A shell cmd overlay enable-exclusive --category $cutout; sleep 4; fi
+    run cutout -e class org.emulator.calculator.CutoutTest
+    if [ -n "$cutout" ]; then $A shell cmd overlay disable $cutout; sleep 4; fi
     if [ $F = f28 ]; then run model-list -e class org.emuplus.app.ModelListTest; fi
     if [ $mode = release ] || [ $big = 1 ]; then
         run traces -e class $GT#traces

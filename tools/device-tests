@@ -52,7 +52,7 @@ SHORT_TRACES=sloppy-tap-10,sloppy-tap-30,double-press-15,two-thumbs-quick,two-th
 
 load() { cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo '?'; }
 
-# attempt NAME CLASS-ARGS... : one try; sets status (PASS, FAIL or LAUNCH) and secs
+# attempt NAME CLASS-ARGS... : one try; sets status (PASS, FAIL, SKIPPED or LAUNCH) and secs
 attempt() {
     local name=$1; shift
     $A shell am force-stop org.emuplus.app >/dev/null 2>&1; sleep 2; $A logcat -c
@@ -63,7 +63,13 @@ attempt() {
     elif ! grep -q '^OK (' "$out/$F/$name.txt"; then status=FAIL
     elif grep -q 'GestureTrace: SUMMARY' "$out/$F/$name.log" &&
          ! grep -q 'GestureTrace: SUMMARY [0-9]* traces, 0 failures' "$out/$F/$name.log"; then status=FAIL
-    else status=PASS; fi
+    else
+        # a test that found its condition missing (a file, an argument) counts as OK there, but it tested nothing
+        local ran; ran=$(sed -n 's/^OK (\([0-9]*\) test.*/\1/p' "$out/$F/$name.txt")
+        skipped=$(grep -c 'TestRunner: assumption failed: ' "$out/$F/$name.log")
+        if [ "$skipped" -ge "$ran" ]; then status=SKIPPED; else status=PASS; fi
+        [ "$status" = PASS ] && [ "$skipped" -gt 0 ] && echo "   $skipped of $ran skipped: $(sed -n 's/.*TestRunner: assumption failed: \([A-Za-z0-9_]*\).*/\1/p' "$out/$F/$name.log" | tr '\n' ' ')"
+    fi
 }
 
 # run NAME CLASS-ARGS... : the scenario, with one retry for a launch timeout only
@@ -80,7 +86,7 @@ run() {
         attempt "$name" "$@"
         case $status in
             PASS) result=RETRIED-PASS ;;
-            FAIL) result=FAIL ;;
+            FAIL|SKIPPED) result=$status ;;
             LAUNCH) result=LAUNCH-TIMEOUT ;;
         esac
     fi
@@ -132,7 +138,13 @@ for F in ${families//,/ }; do
         for C in LifRuntimeTest HpilFirmwareTest LifUiTest DrivesTest PortUiTest PortConfigReopenTest SaveFailureTest \
                  ChristophStateTest IncludedModulesTest DebuggerTest BundledAssetsTest ZoomxyInstrumentedTest \
                  ScreenInsetsTest LargeScreenResumeTest ReviewInputTest PlusFaceplatesTest; do
-            run f71-$C -e class org.emulator.calculator.$C
+            case $C in   # what these tests ask for before they replace the open calculator
+                PortConfigReopenTest|IncludedModulesTest|ChristophStateTest) opt="-e allowNewDocument true" ;;
+                ScreenInsetsTest) opt="-e screenInsets true" ;;
+                DebuggerTest|PortUiTest) opt="-e reviewConfiguredState true" ;;
+                *) opt= ;;
+            esac
+            run f71-$C -e class org.emulator.calculator.$C $opt
         done
     fi
     $A shell am force-stop org.emuplus.app >/dev/null 2>&1
@@ -141,6 +153,8 @@ done
 echo
 echo "== summary ($mode, $(awk -F'\t' 'NR>1{n++; s+=$6} END{printf "%d scenarios, %.0f s of test time", n, s}' "$SUMMARY"))"
 fail=$(awk -F'\t' '$3=="FAIL"' "$SUMMARY"); launch=$(awk -F'\t' '$3=="LAUNCH-TIMEOUT"' "$SUMMARY"); retried=$(awk -F'\t' '$3=="RETRIED-PASS"' "$SUMMARY")
+skips=$(awk -F'\t' '$3=="SKIPPED"' "$SUMMARY")
+[ -n "$skips" ] && { echo "-- not tested, a condition of the test is missing (family, scenario):"; echo "$skips" | cut -f1,2; }
 [ -n "$retried" ] && { echo "-- passed only after a retry of a launch timeout (family, scenario, attempts, loads):"; echo "$retried" | cut -f1,2,4,5; }
 [ -n "$launch" ] && { echo "-- could not start, even after the retry (nothing was judged):"; echo "$launch" | cut -f1,2,5; }
 [ -n "$fail" ] && { echo "-- FAILED:"; echo "$fail" | cut -f1,2,5; }

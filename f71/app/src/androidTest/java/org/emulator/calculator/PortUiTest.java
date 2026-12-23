@@ -53,7 +53,8 @@ public class PortUiTest {
                 scenario.onActivity(a -> {
                     androidx.fragment.app.Fragment f=a.getSupportFragmentManager().findFragmentByTag("PortConfigurationFragment");
                     if(f instanceof androidx.fragment.app.DialogFragment) ((androidx.fragment.app.DialogFragment)f).dismissNow();
-                    assertEquals(1,NativeLib.onFileOpen(original[0],original[1]));
+                    if(original[0]!=null && !original[0].isEmpty()) // a new calculator has no file to open again
+                        assertEquals(1,NativeLib.onFileOpen(original[0],original[1]));
                 });
             }
         }

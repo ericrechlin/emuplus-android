@@ -5,6 +5,7 @@ All notable changes to Emu71+ for Android. The format follows
 
 ## [Unreleased]
 
+- **Sound:** a crash was possible when one tone ended while the next one was added.
 - **Large Screen font:** choosing a file that is not a font no longer replaces the custom font in use.
 - **HP-IL drives:** a disk image that was ejected, or replaced by another one, can be attached again: choose the drive, then Images used before. Until now it stayed inside the app out of reach.
 - **Settings** changed after Android had to restore the app with the settings open take effect at once. They were stored, but used only after the next start.

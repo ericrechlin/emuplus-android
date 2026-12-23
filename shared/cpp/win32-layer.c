@@ -1275,6 +1275,8 @@ void onPlayerDone(HWAVEOUT hwo) {
 void bqPlayerCallback(SLAndroidSimpleBufferQueueItf bq, void *context) {
 	WAVE_OUT_LOGD("waveOut bqPlayerCallback()");
 	HWAVEOUT hwo = context;
+	// waveOutWrite() adds to this list on the thread of the emulator
+	pthread_mutex_lock(&hwo->audioEngineLock);
 	if (hwo->pWaveHeaderNext != NULL) {
 		LPWAVEHDR pWaveHeaderNext = hwo->pWaveHeaderNext->lpNext;
 		free(hwo->pWaveHeaderNext->lpData);
@@ -1289,7 +1291,6 @@ void bqPlayerCallback(SLAndroidSimpleBufferQueueItf bq, void *context) {
 				WAVE_OUT_LOGD("waveOut bqPlayerCallback() Enqueue Error %d", result);
 				onPlayerDone(hwo);
 				// Error
-				//pthread_mutex_unlock(&hwo->audioEngineLock);
 //                return;
 			}
 //            return;
@@ -1301,6 +1302,7 @@ void bqPlayerCallback(SLAndroidSimpleBufferQueueItf bq, void *context) {
 		WAVE_OUT_LOGD("waveOut bqPlayerCallback() Nothing to play? So, this is the end");
 		onPlayerDone(hwo);
 	}
+	pthread_mutex_unlock(&hwo->audioEngineLock);
 }
 
 // Timer to replace the missing bqPlayerCallback
@@ -1506,7 +1508,9 @@ MMRESULT waveOutOpen(LPHWAVEOUT phwo, UINT uDeviceID, LPCWAVEFORMATEX pwfx, DWOR
 	timer_t *timer = &(handle->playerDoneTimer);
 	if (timer_create(CLOCK_MONOTONIC, &sev, timer) == -1) {
 		WAVE_OUT_LOGD("waveOutOpen() ERROR in timer_create");
-		return NULL;
+		handle->playerDoneTimer = 0;
+		waveOutClose(handle);
+		return MMSYSERR_ERROR;
 	}
 
 	long delayInMilliseconds = 1000; // msecs
@@ -1628,6 +1632,7 @@ MMRESULT waveOutWrite(HWAVEOUT hwo, LPWAVEHDR pwh, UINT cbwh) {
 #else
 
 	pwh->lpNext = NULL;
+	pthread_mutex_lock(&hwo->audioEngineLock);
 	if (hwo->pWaveHeaderNext == NULL) {
 		hwo->pWaveHeaderNext = pwh;
 		WAVE_OUT_LOGD("waveOutWrite() bqPlayerBufferQueue->Enqueue() play right now");
@@ -1637,8 +1642,10 @@ MMRESULT waveOutWrite(HWAVEOUT hwo, LPWAVEHDR pwh, UINT cbwh) {
 			WAVE_OUT_LOGD(
 					"waveOutWrite() bqPlayerBufferQueue->Enqueue() error: %d (SL_RESULT_BUFFER_INSUFFICIENT=7)",
 					result);
-			//onPlayerDone(hwo);
-			//pthread_mutex_unlock(&hwo->audioEngineLock);
+			hwo->pWaveHeaderNext = NULL;	// not queued: the next one starts anew
+			free(pwh->lpData);
+			free(pwh);
+			pthread_mutex_unlock(&hwo->audioEngineLock);
 			return MMSYSERR_ERROR;
 		}
 	} else {
@@ -1648,6 +1655,7 @@ MMRESULT waveOutWrite(HWAVEOUT hwo, LPWAVEHDR pwh, UINT cbwh) {
 		WAVE_OUT_LOGD("waveOutWrite() play when finishing the current one");
 		pWaveHeaderNext->lpNext = pwh;
 	}
+	pthread_mutex_unlock(&hwo->audioEngineLock);
 
 	if (timer_settime(hwo->playerDoneTimer, 0, &(hwo->playerDoneTimerSetTimes), NULL) == -1) {
 		WAVE_OUT_LOGD("waveOutWrite() ERROR in timer_settime (playerDoneTimerSetTimes)");

@@ -39,6 +39,15 @@ static UINT uT2MaxTicks;					// max. timer2 ticks handled by one timer event
 static DWORD dwT2Ref;						// timer2 value at last timer2 access
 static DWORD dwT2Cyc;						// cpu cycle counter at last timer2 access
 
+#ifdef EMUPLUS_PORT_ANDROID
+// When the emulation was held up for some ms, by drawing for example, CalcT2() lets the timer go on slowly
+// from the value read before, and the processor makes up the time. The calculator sets the timer anew at
+// each key, often before that is done, and what was still missing was lost for good: the clock of an
+// HP-48GX went about 12 ms late with each key. So a timer that is set anew stays as late as it was.
+#define LATE_MAX	0x100					// CalcT2() lets it be late by no more
+static DWORD dwT2Late = 0;					// timer2 ticks the calculator is behind the real time
+#endif
+
 static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_PTR dw1, DWORD_PTR dw2);
 
 static DWORD CalcT2(VOID)					// calculate timer2 value
@@ -46,6 +55,9 @@ static DWORD CalcT2(VOID)					// calculate timer2 value
 	DWORD dwT2 = Chipset.t2;				// get value from chipset
 	if (bStarted)							// timer2 running
 	{
+#ifdef EMUPLUS_PORT_ANDROID
+		DWORD         dwT2Real;
+#endif
 		LARGE_INTEGER lT2Act;
 		DWORD         dwT2Dif;
 
@@ -58,6 +70,9 @@ static DWORD CalcT2(VOID)					// calculate timer2 value
 		dwT2 -= (DWORD)
 				(((lT2Act.QuadPart - lT2Ref.QuadPart) * T2_FREQ)
 				/ lFreq.QuadPart);
+#ifdef EMUPLUS_PORT_ANDROID
+		dwT2Real = dwT2;
+#endif
 
 		dwT2Dif = dwT2Ref - dwT2;			// timer2 ticks since last request
 
@@ -100,6 +115,10 @@ static DWORD CalcT2(VOID)					// calculate timer2 value
 		}
 
 		dwT2Ref = dwT2;						// new reference time
+#ifdef EMUPLUS_PORT_ANDROID
+		dwT2Late = dwT2 - dwT2Real;
+		if (dwT2Late > LATE_MAX) dwT2Late = 0; // not such a delay, or not late
+#endif
 	}
 	return dwT2;
 }
@@ -182,6 +201,12 @@ static VOID RescheduleT2(BOOL bRefPoint)
 		dwT2Cyc = (DWORD) (Chipset.cycles & 0xFFFFFFFF); // cpu cycle counter at last timer2 access
 		QueryPerformanceCounter(&lT2Ref);	// time of corresponding Chipset.t2 value
 		uDelay = Chipset.t2;				// timer value for delay
+#ifdef EMUPLUS_PORT_ANDROID
+		// as if set so much earlier
+		lT2Ref.QuadPart -= ((LONGLONG) dwT2Late * lFreq.QuadPart + T2_FREQ - 1) / T2_FREQ;
+		uDelay -= __min(uDelay,dwT2Late);
+		dwT2Late = 0;
+#endif
 	}
 	else									// called without new refpoint, restart t2 with actual value
 	{
@@ -329,6 +354,9 @@ VOID StartTimers(VOID)
 		bAccurateTimer = (timeBeginPeriod(tc.wPeriodMin) == TIMERR_NOERROR);
 		// set timer1 with given period
 		VERIFY(uT1TimerId = timeSetEvent(T1_FREQ,0,&TimeProc,1,TIME_PERIODIC));
+#ifdef EMUPLUS_PORT_ANDROID
+		dwT2Late = 0;
+#endif
 		RescheduleT2(TRUE);					// start timer2
 	}
 	return;
@@ -380,6 +408,9 @@ VOID SetT2(DWORD dwValue)
 		AbortT2();							// stop timer2
 	EnterCriticalSection(&csT2Lock);
 	{
+#ifdef EMUPLUS_PORT_ANDROID
+		CalcT2();							// how late is it now?
+#endif
 		Chipset.t2 = dwValue;				// set new value
 		CheckT2(Chipset.t2);				// test timer2 control bits
 		if (bStarted)						// timer running

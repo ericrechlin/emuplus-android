@@ -60,6 +60,8 @@ step 'Emu42+: chooser index and ROMs'
 
 step 'Emu48+: debugger JNI and bitmap decoder (ASan, UBSan)'
 bash f48/app/src/test/native/build-host-test.sh
+step 'Emu48+: the timer when the emulation is held up (ASan, UBSan)'
+make -C f48/tests/native
 step 'Emu48+: skin catalog'
 (cd f48 && python3 tools/skin_catalog.py --check)
 

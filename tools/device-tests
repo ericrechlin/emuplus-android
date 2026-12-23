@@ -190,7 +190,7 @@ for F in ${families//,/ }; do
     if [ $F = f71 ]; then
         for C in LifRuntimeTest HpilFirmwareTest LifUiTest DrivesTest PortUiTest PortConfigReopenTest SaveFailureTest \
                  ChristophStateTest IncludedModulesTest DebuggerTest BundledAssetsTest ZoomxyInstrumentedTest \
-                 ScreenInsetsTest LargeScreenResumeTest ReviewInputTest PlusFaceplatesTest; do
+                 ScreenInsetsTest LargeScreenResumeTest ReviewInputTest LargeScreenIdleTest PlusFaceplatesTest; do
             case $C in   # what these tests ask for before they replace the open calculator
                 PortConfigReopenTest|IncludedModulesTest|ChristophStateTest) opt="-e allowNewDocument true" ;;
                 ScreenInsetsTest) opt="-e screenInsets true" ;;

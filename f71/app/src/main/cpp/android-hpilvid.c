@@ -26,6 +26,7 @@
 #include "hpil.h"
 #include "scalewin.h"
 #include "android-hpil.h"
+#include "line-seen.h"
 #include "ilvideo/video.h"
 
 static IlVideo *video;
@@ -129,6 +130,9 @@ static void VideoChanged(void)
 
 // The display line of the calculator, 96 characters in two nibbles each
 #define DSPBUF		0x2F480
+// The state of the ROM's display device and its address, one and four nibbles (HPIL.C)
+#define DSPSET		0x2F7B1
+#define DSPDEV		0x2F78D
 
 // The line of the calculator on the last rows of the screen, inverse, as the
 // calculator itself shows it while the ROM displays there and not on the
@@ -282,10 +286,29 @@ void HpilVideoMessage(void)
 // device of the ROM is followed; with it, the line of the calculator is shown
 // from the moment the ROM gave the loop display up until the calculator
 // displays on the loop again
+// With the Large Screen the core calls this at every tick of its display timer, about 60 times a second,
+// also when nothing changed. Only another display line, or a line that comes or goes, is painted then: a
+// phone would otherwise paint the screen without a pause while the calculator waits. The state of the ROM's
+// display device counts too, as the view follows it when it paints (HpilDisplayState()). A repaint that the
+// view dropped is found by its timer (HpilVideoStale())
 void HpilVideoLcdChanged(void)
 {
-	if ((attached && (ScaleLcdShown() || HpilDisplayOnCalculator())) || calculatorShown ||
-		(HpilVideoInternalScreen() && !ScaleLcdShown())) VideoChanged();
+	static LineSeen seen = { .state = -1 };
+	BOOL changed;
+	int state;
+
+	if (!((attached && (ScaleLcdShown() || HpilDisplayOnCalculator())) || calculatorShown ||
+		(HpilVideoInternalScreen() && !ScaleLcdShown()))) return;
+	if (!ScaleLcdShown() && bDocumentAvail)
+	{
+		state = (attached ? 1 : 0) | (HpilDisplayOnCalculator() ? 2 : 0) | (calculatorShown ? 4 : 0) |
+			(HpilVideoInternalScreen() ? 8 : 0);
+		HpilVideoLock();
+		changed = LineSeenChanged(&seen,state,IRAM(DSPBUF),IRAM(DSPSET),IRAM(DSPDEV));
+		HpilVideoUnlock();
+		if (!changed) return;
+	}
+	VideoChanged();
 }
 
 // The timer of the terminal follows the display of the calculator. When ON

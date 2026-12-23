@@ -5,7 +5,8 @@
   tools/source-zip.py DIR [--commit HEAD] [--terms FILE]
 
 The files are those of the commit, nothing from the working folder, so the same commit gives the same ZIP. Each file
-carries the time (UTC) of the commit that last changed it, which needs the whole history of the repository. The app
+carries the time (UTC) of the commit that last changed it, which needs the whole history of the repository;
+file-times.txt, the only file added, lists these times for the build (gradle/file-times.gradle). The app
 builds from the unpacked ZIP alone (README.md, Build); Git is not needed. The script stops when a file holds a path
 of somebody's own computer, a key, a comment that names a private list or, with --terms, one of the words in FILE (one per line, # starts a comment).
 """
@@ -17,6 +18,7 @@ from plain_comments import plain
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OWN_PATHS = re.compile(rb"/home/[a-z][\w.-]*/|/Users/[A-Za-z][\w.-]*/|[A-Za-z]:[\\\\/]+Users[\\\\/]+\w|/mnt/[a-z]/")
 KEYS = re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----")
+LIST = "file-times.txt"
 KEY_FILES = (".jks", ".keystore", ".p12", ".pfx", ".pem")
 
 
@@ -43,6 +45,10 @@ def set_times(path, prefix, times):
     with zipfile.ZipFile(path) as old:
         entries = [(i, old.read(i)) for i in old.infolist() if not i.is_dir()]
         comment = old.comment
+    names = zipfile.ZipInfo(prefix + LIST)
+    names.compress_type = zipfile.ZIP_DEFLATED
+    entries.append((names, "".join("%d\t%s\n" % (times[n], n) for n in sorted(times)).encode()))
+    times = dict(times, **{LIST: max(times.values())})
     with zipfile.ZipFile(path, "w") as new:
         new.comment = comment
         for i, data in entries:
@@ -85,8 +91,8 @@ def main():
     bad = 0
     with zipfile.ZipFile(out) as z:
         packed = {n[len(name) + 1:] for n in z.namelist() if not n.endswith("/")}
-        if packed != listed:
-            print("not the files of the commit:", sorted(packed ^ listed)[:10]); bad += 1
+        if packed != listed | {LIST}:
+            print("not the files of the commit:", sorted(packed ^ listed ^ {LIST})[:10]); bad += 1
         for n in sorted(packed):
             data = z.read(name + "/" + n)
             found = OWN_PATHS.search(data) or KEYS.search(data)
@@ -102,7 +108,7 @@ def main():
         os.remove(out)
         sys.exit("no ZIP written")
     print("%s  %s" % (hashlib.sha256(open(out, "rb").read()).hexdigest(), out))
-    print("%d files of commit %s, %.1f MB" % (len(packed), commit, os.path.getsize(out) / 1e6))
+    print("%d files of commit %s and file-times.txt, %.1f MB" % (len(listed), commit, os.path.getsize(out) / 1e6))
     day = lambda t: time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(t))
     print("last changed from %s to %s UTC, %d different times" % (day(min(times.values())), day(max(times.values())), len(set(times.values()))))
 

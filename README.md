@@ -34,11 +34,11 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 ./gradlew :app:assembleRelease :photos:assembleRelease
 ```
 
-The two packages come out unsigned (`app-release-unsigned.apk`, `photos-release-unsigned.apk`): Android installs them only after you sign both with one key of your own, for example with `apksigner` from the build tools. The application id is `org.emuplus.app`.
+The two packages come out unsigned (`app-release-unsigned.apk`, `photos-release-unsigned.apk`): Android installs them only after you sign both with one key of your own, for example with `apksigner` from the build tools. Every file in them has the date and time of its own last change (UTC), which the build reads from the Git history, so a clone has to be a full one. The application id is `org.emuplus.app`.
 
 ## Source
 
-`tools/source-zip.py DIR` writes `emuplus-VERSION-source.zip`, the whole source of one commit. It belongs to every release: offer it beside the packages, because the license asks for the source at the place where the app is. The app builds from the unpacked ZIP alone, as described above; Git is not needed. With the same tools it gives the same unsigned packages, byte for byte.
+`tools/source-zip.py DIR` writes `emuplus-VERSION-source.zip`, the whole source of one commit. It belongs to every release: offer it beside the packages, because the license asks for the source at the place where the app is. The app builds from the unpacked ZIP alone, as described above; Git is not needed. Each file in it has the time of its own last change; `file-times.txt` lists these times for the build. With the same tools it gives the same unsigned packages, byte for byte.
 
 ## Checks
 

@@ -95,4 +95,6 @@ shared/tools/check-16k-pages app/build/outputs/apk/release/*.apk
 step 'no build or home folder inside the APK'
 python3 -I tools/check-apk-paths app/build/outputs/apk/release/app-release-unsigned.apk
 python3 -I tools/check-apk-paths photos/build/outputs/apk/release/photos-release-unsigned.apk
+step 'every file in the packages has the time of its own last change'
+python3 -I tools/check-file-times app/build/outputs/apk/release/app-release-unsigned.apk photos/build/outputs/apk/release/photos-release-unsigned.apk
 printf '\nAll checks passed.\n'

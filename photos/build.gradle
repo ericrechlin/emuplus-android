@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply from: rootProject.file('gradle/file-times.gradle')
 
 // Emu+ Photo Faceplates: assets only, one package for all four calculators. The calculators read it
 // when both packages are signed with the same certificate. Versioned like the app.

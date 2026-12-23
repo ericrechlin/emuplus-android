@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Every file in a release package carries the date and time (UTC) of its own last change: a file taken over as it
+// is the time of the commit that last changed it, a generated one that of the newest commit among its sources. The
+// build tools write 1981-01-01 everywhere. Only the time fields of the ZIP change, before the package is signed.
+// The times come from the history or, in the unpacked source ZIP, from its file-times.txt.
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+
+ext.fileTimes = null
+
+def lastChanges = {
+    if (ext.fileTimes != null) return ext.fileTimes
+    def times = new TreeMap<String, Long>()
+    def list = new File(rootDir, 'file-times.txt')
+    if (new File(rootDir, '.git').exists()) {
+        def git = { List<String> args ->
+            def p = new ProcessBuilder(['git', '-C', rootDir.path] + args).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+            p.outputStream.close()
+            def text = p.inputStream.getText('UTF-8')
+            if (p.waitFor() != 0) throw new GradleException("git ${args[0]} failed")
+            text
+        }
+        if (git(['rev-parse', '--is-shallow-repository']).trim() != 'false')
+            throw new GradleException('The times of the files need the whole history: git fetch --unshallow')
+        def files = git(['ls-tree', '-r', '--name-only', '-z', 'HEAD']).split('\u0000') as Set
+        long when = 0
+        git(['log', '--topo-order', '-c', '--no-renames', '--format=%x01%ct', '--name-only', '-z', 'HEAD']).split('[\u0000\n]').each {
+            if (it.startsWith('\u0001')) when = it.substring(1) as long
+            else if (it in files && !times.containsKey(it)) times[it] = when
+        }
+    } else if (list.exists()) {
+        list.eachLine('UTF-8') { def p = it.split('\t', 2); times[p[1]] = p[0] as long }
+    } else {
+        throw new GradleException('No history and no file-times.txt: build from a clone or from the source ZIP of a release')
+    }
+    ext.fileTimes = times
+}
+
+def digest = { byte[] data -> MessageDigest.getInstance('SHA-256').digest(data).encodeHex().toString() }
+
+def setTimes = { File apk, Map<String, Long> times ->
+    def newest = { String pattern ->
+        def found = times.findAll { it.key ==~ pattern }.values()
+        if (!found) throw new GradleException("no source matches ${pattern}")
+        found.max()
+    }
+    boolean photos = project.name == 'photos'
+    def build = /build\.gradle|settings\.gradle|gradle\.properties|VERSION|gradle\/.*/
+    def modules = photos ? 'photos' : '(?:app|shared|f\\d\\d/app)'
+    long libraries = newest(/gradle\/libs\.versions\.toml/)
+    long resources = newest("${modules}/(?:src/main/(?:res/.*|AndroidManifest\\.xml)|build\\.gradle)|${build}")
+    long code = photos ? resources : Math.max(resources, newest("${modules}/src/main/java/.*"))
+    def generated = { String name ->
+        def lib = name =~ /^lib\/[^\/]+\/lib(?:native-(f\d\d)|emuplus_printer)\.so$/
+        if (lib) return lib[0][1] ? newest("${lib[0][1]}/(?:vendor/.*|app/src/main/cpp/.*|app/CMakeLists\\.txt|app/build\\.gradle)|shared/cpp/.*|${build}")
+                : newest("shared/(?:cpp/.*|build\\.gradle)|${build}")
+        if (name ==~ /classes\d*\.dex|assets\/dexopt\/.*/) return code
+        if (name == 'AndroidManifest.xml' || name == 'resources.arsc' || name.startsWith('res/')) return resources
+        if (name ==~ /META-INF\/.*|kotlin\/.*|DebugProbesKt\.bin|lib\/.*/) return libraries
+        throw new GradleException("${apk.name}: the source of ${name} is not known (gradle/file-times.gradle)")
+    }
+    def asIs = [:]
+    times.each { path, when ->
+        if (!(path ==~ "${modules}/src/main/(?:assets|res)/.*")) return
+        def key = digest(new File(rootDir, path).bytes)
+        asIs[key] = Math.max(when, (asIs[key] ?: 0L) as long)
+    }
+    def when = [:]
+    new java.util.zip.ZipFile(apk).withCloseable { z ->
+        z.entries().each { e ->
+            def same = (e.name.startsWith('assets/') || e.name.startsWith('res/')) ? asIs[digest(z.getInputStream(e).bytes)] : null
+            when[e.name] = same ?: generated(e.name)
+        }
+    }
+    new RandomAccessFile(apk, 'rw').withCloseable { f ->
+        def b = f.channel.map(java.nio.channels.FileChannel.MapMode.READ_WRITE, 0, f.length()).order(ByteOrder.LITTLE_ENDIAN)
+        int end = b.capacity() - 22
+        while (end >= 0 && b.getInt(end) != 0x06054b50) end--
+        if (end < 0) throw new GradleException("${apk.name} is no ZIP")
+        int at = b.getInt(end + 16), count = b.getShort(end + 10) & 0xffff
+        count.times {
+            if (b.getInt(at) != 0x02014b50) throw new GradleException("${apk.name}: broken list of files")
+            byte[] name = new byte[b.getShort(at + 28) & 0xffff]
+            for (int i = 0; i < name.length; i++) name[i] = b.get(at + 46 + i)
+            def t = java.time.Instant.ofEpochSecond(when[new String(name, 'UTF-8')] as long).atOffset(java.time.ZoneOffset.UTC)
+            short time = (short) ((t.hour << 11) | (t.minute << 5) | (t.second >> 1))
+            short date = (short) (((t.year - 1980) << 9) | (t.monthValue << 5) | t.dayOfMonth)
+            int local = b.getInt(at + 42)
+            if (b.getInt(local) != 0x04034b50) throw new GradleException("${apk.name}: broken file header")
+            b.putShort(at + 12, time); b.putShort(at + 14, date)
+            b.putShort(local + 10, time); b.putShort(local + 12, date)
+            at += 46 + name.length + (b.getShort(at + 30) & 0xffff) + (b.getShort(at + 32) & 0xffff)
+        }
+        b.force()
+    }
+}
+
+tasks.matching { it.name == 'packageRelease' }.configureEach {
+    inputs.property('fileTimes', providers.provider { digest(lastChanges().toString().getBytes('UTF-8')) })
+    doLast {
+        fileTree(new File(buildDir, 'outputs/apk/release')) { include '*.apk' }.each { setTimes(it, lastChanges()) }
+    }
+}

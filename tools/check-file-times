@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Fail when a file in a package does not carry the time of its own last change (gradle/file-times.gradle).
+
+    tools/check-file-times PACKAGE...
+
+Asks Git file by file, not the way the build does: a file that is in the repository as it is must have the time of
+the last commit that changed it, any other the time of some commit.
+"""
+import hashlib
+import os
+import subprocess
+import sys
+import time
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def git(*args):
+    return subprocess.run(['git', '-C', ROOT] + list(args), check=True, capture_output=True).stdout.decode()
+
+
+def dos(seconds):
+    t = time.gmtime(int(seconds))
+    return t[:5] + (t[5] // 2 * 2,)
+
+
+def main(packages):
+    commits = {dos(s) for s in git('log', '--format=%ct').split()}
+    sources = {}
+    for path in git('ls-files', '-z').split('\0'):
+        if '/src/main/assets/' in path or '/src/main/res/' in path:
+            with open(os.path.join(ROOT, path), 'rb') as f:
+                sources.setdefault(hashlib.sha256(f.read()).digest(), []).append(path)
+    known, bad = {}, 0
+    for package in packages:
+        same = other = 0
+        with zipfile.ZipFile(package) as z:
+            for i in z.infolist():
+                paths = sources.get(hashlib.sha256(z.read(i)).digest(), []) if i.filename.startswith(('assets/', 'res/')) else []
+                for p in paths:
+                    if p not in known:
+                        known[p] = dos(git('log', '-1', '--format=%ct', '--', p))
+                right = {known[p] for p in paths} or commits
+                same, other = same + bool(paths), other + (not paths)
+                if i.date_time not in right:
+                    print(f'{i.filename}: {i.date_time}, not {sorted(right)[-1]}')
+                    bad += 1
+            print(f'{package}: {same} files as in the repository, {other} generated, '
+                  f'{len({i.date_time for i in z.infolist()})} different times')
+    if bad:
+        print(f'FAIL: {bad} file(s) with a wrong time')
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    if len(sys.argv) < 2:
+        sys.exit('usage: tools/check-file-times PACKAGE...')
+    sys.exit(main(sys.argv[1:]))

@@ -4,6 +4,7 @@ All notable changes to Emu28+ for Android. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+- **Settings** changed after Android had to restore the app with the settings open take effect at once. They were stored, but used only after the next start.
 - **Connecting or removing a keyboard** no longer restarts the calculator, which stopped it for a moment and closed an open window.
 - **A new HP-28C no longer asks whether to save it** before anything was done with it. While the question was open, keys typed on a keyboard went to it and not to the calculator.
 - **F1 to F12 on a connected keyboard** press the calculator's keys, as in the Windows program: F1 to F6 are the menu keys where the model has them. The KML script decides. A held key is pressed once, and the calculator repeats it itself.

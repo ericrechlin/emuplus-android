@@ -1058,6 +1058,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     private void OnSettings() {
 	    SettingsFragment settingsFragment = new SettingsFragment();
+	    applySettingsOf(settingsFragment);
+	    settingsFragment.show(getSupportFragmentManager(), "SettingsFragment");
+    }
+
+    /** Also for settings that were open when Android made this screen again. */
+    void applySettingsOf(SettingsFragment settingsFragment) {
 	    settingsFragment.registerOnSettingsKeyChangedListener(settingsKeyChanged -> {
 		    HashSet<String> changedKeysCleaned = new HashSet<>();
 		    for (String key : settingsKeyChanged) {
@@ -1082,7 +1088,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		    }
 		    settingsFragment.unregisterOnSettingsKeyChangedListener();
 	    });
-	    settingsFragment.show(getSupportFragmentManager(), "SettingsFragment");
     }
 
 	private void OnPortConfiguration() {

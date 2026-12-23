@@ -144,4 +144,35 @@ public class SettingsPartsTest {
         assertFalse(EmuApplication.getSettings().getBoolean("settings_hide_bar_status", false));
         assertTrue(EmuApplication.getSettings().hasValue("settings_hide_button_menu"));
     }
+
+    /** Android made the screen again with the settings open: what is changed in them then still takes effect. */
+    @Test public void aRestoredSettingsScreenAppliesItsChanges() throws Exception {
+        choose("nav_settings");
+        await("the settings", () -> list() != null);
+        FragmentActivity before = activity;
+        ui(() -> { before.recreate(); return null; });
+        await("the screen is made again", () -> {
+            for (android.app.Activity a : androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                    .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED))
+                if (a != before && a.getClass() == before.getClass()) activity = (FragmentActivity) a;
+            return activity != before && list() != null;
+        });
+        SystemClock.sleep(1500);
+        View button = activity.findViewById(activity.getResources().getIdentifier("button_menu", "id", activity.getPackageName()));
+        assertEquals(View.VISIBLE, button.getVisibility());
+        ui(() -> {
+            EmuApplication.getSettings().putBoolean("settings_hide_button_menu", true);
+            for (Fragment f : activity.getSupportFragmentManager().getFragments())
+                if (f instanceof DialogFragment && f.isAdded()) ((DialogFragment) f).requireDialog().onBackPressed();
+            return null;
+        });
+        await("the menu button is hidden", () -> button.getVisibility() == View.GONE);
+    }
+
+    @Test public void aKeyboardDoesNotRestartTheCalculator() throws Exception {
+        int handled = activity.getPackageManager().getActivityInfo(activity.getComponentName(), 0).configChanges;
+        int keyboard = android.content.pm.ActivityInfo.CONFIG_KEYBOARD | android.content.pm.ActivityInfo.CONFIG_KEYBOARD_HIDDEN
+                | android.content.pm.ActivityInfo.CONFIG_NAVIGATION;
+        assertEquals(keyboard, handled & keyboard);
+    }
 }

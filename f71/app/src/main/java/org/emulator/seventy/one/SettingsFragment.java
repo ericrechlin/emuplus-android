@@ -80,6 +80,8 @@ public class SettingsFragment extends AppCompatDialogFragment {
 
 		settings = EmuApplication.getSettings();
 		settings.registerOnOneKeyChangeListener(sharedPreferenceChangeListener);
+		if (onSettingsKeyChangedListener == null && getActivity() instanceof MainActivity)
+			((MainActivity) getActivity()).applySettingsOf(this);
 
 		setStyle(AppCompatDialogFragment.STYLE_NO_FRAME, R.style.AppTheme);
 	}

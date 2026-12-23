@@ -4,7 +4,8 @@
 #   tools/build-device-tests f28|f42|f48|f71 DIR     writes DIR/FAMILY/app.apk and DIR/FAMILY/test.apk
 #
 # A test build holds that one calculator in the app's own process (-PtestFamily), so the
-# instrumented tests can start it directly. Set ANDROID_HOME (the Android SDK).
+# instrumented tests can start it directly. Set ANDROID_HOME (the Android SDK). Both APKs are signed with a test
+# key made here (build/device-tests.keystore), because the build itself signs nothing.
 set -eu
 cd "$(dirname "$0")/.."
 case "${1-}" in f28|f42|f48|f71) ;; *) echo 'usage: tools/build-device-tests f28|f42|f48|f71 DIR' >&2; exit 2 ;; esac
@@ -14,6 +15,12 @@ run() { if [ -n "${BUILD_LOCK-}" ]; then flock "$BUILD_LOCK" "$@"; else "$@"; fi
 run ./gradlew --no-configuration-cache --max-workers="${HPSLOT_J:-2}" -PtestFamily="$family" \
     :app:assembleRelease :app:assembleReleaseAndroidTest
 mkdir -p "$dir"
-cp app/build/outputs/apk/release/app-release.apk "$dir/app.apk"
-cp "$(ls app/build/outputs/apk/androidTest/release/*.apk | head -1)" "$dir/test.apk"
+key=build/device-tests.keystore
+[ -f "$key" ] || { mkdir -p build; keytool -genkeypair -keystore "$key" -storetype PKCS12 -storepass android \
+    -alias test -keyalg RSA -keysize 2048 -validity 10000 -dname CN=test >/dev/null 2>&1; }
+sign() {
+    "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" sign --ks "$key" --ks-pass pass:android --ks-key-alias test --v4-signing-enabled false --out "$2" "$1"
+}
+sign app/build/outputs/apk/release/app-release-unsigned.apk "$dir/app.apk"
+sign "$(ls app/build/outputs/apk/androidTest/release/*.apk | head -1)" "$dir/test.apk"
 echo "built $dir"

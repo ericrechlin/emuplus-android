@@ -19,7 +19,7 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug   // the same key as the app, or the app ignores the package
+            // Not signed here. It has to be signed with the same key as the app, or the app ignores the package.
         }
     }
     lint { abortOnError false }

@@ -85,6 +85,6 @@ step 'release build and 16 KB pages'
 lock ./gradlew --no-build-cache --max-workers="${HPSLOT_J:-2}" :app:assembleRelease :photos:assembleRelease
 shared/tools/check-16k-pages app/build/outputs/apk/release/*.apk
 step 'no build or home folder inside the APK'
-python3 -I tools/check-apk-paths app/build/outputs/apk/release/app-release.apk
-python3 -I tools/check-apk-paths photos/build/outputs/apk/release/photos-release.apk
+python3 -I tools/check-apk-paths app/build/outputs/apk/release/app-release-unsigned.apk
+python3 -I tools/check-apk-paths photos/build/outputs/apk/release/photos-release-unsigned.apk
 printf '\nAll checks passed.\n'

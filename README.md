@@ -25,7 +25,7 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 ./gradlew :app:assembleRelease :photos:assembleRelease
 ```
 
-The release build is signed with the debug key until a release key exists. The application id is `org.emuplus.app`.
+The two packages come out unsigned (`app-release-unsigned.apk`, `photos-release-unsigned.apk`): Android installs them only after you sign both with one key of your own, for example with `apksigner` from the build tools. The application id is `org.emuplus.app`.
 
 ## Checks
 
@@ -35,7 +35,7 @@ tools/check.sh           # also the JVM unit tests of every module
 tools/check.sh --full    # also the release build and the 16 KB page check
 ```
 
-None needs a phone. `tools/cores.py verify --upstream` (with `EMU28PLUS_REPO` and the three other variables pointing to clones of the Windows repositories) also rebuilds every vendored core from its pinned commit. The device tests are instrumented tests: `./gradlew -PtestFamily=f48 :app:assembleRelease :app:assembleReleaseAndroidTest` builds one calculator into the app's own process so the tests can run in it (`f48` can be `f28`, `f42` or `f71`); the shared tests (gestures, frames, Save As and reload) run for every calculator, and each calculator's own device tests under `fNN/app/src/androidTest` run with it.
+None needs a phone. `tools/cores.py verify --upstream` (with `EMU28PLUS_REPO` and the three other variables pointing to clones of the Windows repositories) also rebuilds every vendored core from its pinned commit. The device tests are instrumented tests: `tools/build-device-tests f48 DIR` builds one calculator into the app's own process so the tests can run in it (`f48` can be `f28`, `f42` or `f71`), and signs it with a test key it makes itself; the shared tests (gestures, frames, Save As and reload) run for every calculator, and each calculator's own device tests under `fNN/app/src/androidTest` run with it.
 
 ## License
 

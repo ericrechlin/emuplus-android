@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when a file in the APK (a library, an asset, anything) holds a build or home folder.
 
-    tools/check-apk-paths app/build/outputs/apk/release/app-release.apk
+    tools/check-apk-paths app/build/outputs/apk/release/app-release-unsigned.apk
 
 Compiled code carries the folder of its sources unless the build maps it away
 (-ffile-prefix-map); an APK with /tmp/ or /home/ in it shows who built it and where.

@@ -34,7 +34,7 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug   // the debug key only; there is no release key yet
+            // Not signed here: the release key is not on the build machine (docs/VERSIONS.md).
         }
     }
     testBuildType 'release'

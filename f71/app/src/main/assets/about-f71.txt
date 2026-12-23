@@ -1,9 +1,9 @@
 EMU71+ FOR ANDROID
 
-Emu71+ emulates the HP-71B. It opens a working calculator on the first
-launch: the HP-71B system ROM and Eric Rechlin's Adaptive faceplates are
+Emu71+ emulates the HP-71B. It works without downloading anything: the
+HP-71B system ROM and Eric Rechlin's Adaptive faceplates are
 included, and the FORTH, HRDFORTH, HP-IL and Math module ROMs are available
-in Port Configuration. The optional Emu71+ Photo Faceplates app adds
+in Port Configuration. The optional Emu+ Photo Faceplates app adds
 Eric Rechlin's photographs of the HP-71B to the faceplate chooser.
 
 The emulator core is Emu71+, which is based on Christoph Giesselink's Emu71
@@ -13,7 +13,7 @@ for Windows. It reads and writes the same state files (.e71).
 GETTING STARTED
 
 1. Swipe from the left edge, or tap the menu button, to open the menu.
-2. The calculator is already running. Use New to start a fresh calculator,
+2. Use New to start a fresh calculator,
    Change KML Script to choose another faceplate, and Port Configuration to
    plug in modules.
 3. On a Large Screen faceplate, the Large Screen menu group sets the screen
@@ -55,8 +55,8 @@ LICENSES
 
 Emu71+ for Android is free software, distributed under the GNU General
 Public License, version 2 or (at your option) any later version
-(COPYING.txt, included in this app). The complete corresponding source code is
-published with each release as Emu71Plus-source.zip.
+(COPYING.txt, included in this app). The source code is available from the
+same place you obtained the app.
 
 Included third-party components and their licenses (the full texts are in
 the app's calculators folder unless noted):

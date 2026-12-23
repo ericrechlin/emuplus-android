@@ -1,10 +1,19 @@
 # Emu+ for Android
 
-One app for the HP calculators Emu28+, Emu42+, Emu48+ and Emu71+ emulate: the 10B to 42S, the 28C/28S, the 38G to 50g, and the 71B. Open it and it shows the calculator you used last; **New** shows one list of all models, grouped by kind.
+One app for the HP calculators Emu28+, Emu42+, Emu48+ and Emu71+ emulate: the 10B to 42S, the 28C/28S, the 38G to 50g, and the 71B. Open it and it shows the calculator you used last; **New** shows one list of all models, grouped by kind. All ROMs are included. It needs Android 6.0 or later.
+
+## Install and first steps
+
+1. Copy `emuplus-0.1.apk` to the phone or tablet and open it. Android asks once whether it may install apps from there.
+2. Open Emu+ and choose a calculator from the list.
+3. The menu is behind the three dots at the top left, or swipe in from the left edge. **New...** starts another calculator and **Settings...** has the display, sound and vibration.
+4. The app keeps the calculator you are using, also when you never saved it. **New...** asks whether to save it to a file; **Save As...** does that at any time. The files also work in the Windows programs. Uninstalling the app removes everything except the files you saved.
+
+If a test build from before 0.1 is installed, save its calculators to files first, then uninstall it: version 0.1 has a new key, and Android does not install it over the test builds. The same goes for the test builds of the photo faceplates.
 
 ## Photo faceplates
 
-The photographic faceplates of all four calculators are one optional second package, **Emu+ Photo Faceplates** (`org.emuplus.photos`). Install it beside Emu+ and they appear in **Change KML Script**. Both packages must be signed with the same key.
+The photographic faceplates of all four calculators are one optional second package, **Emu+ Photo Faceplates** (`emuplus-photo-faceplates-0.1.apk`, application id `org.emuplus.photos`). Install it beside Emu+ and they appear in **Change KML Script**. Both packages must be signed with the same key.
 
 ## How it is built
 

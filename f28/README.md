@@ -1,8 +1,8 @@
 # Emu28+ for Android
 
-Emu28+ opens an HP-28C with 64 KB of RAM and ROM revision 1CC on first launch. The main app includes Eric Rechlin’s Adaptive and Adaptive (Compact) faceplates. Install **Emu28+ Photo Faceplates** alongside it to add the Photo (XL) skin. Open the menu and choose **Change KML Script** to switch faces while keeping the stack.
+Emu28+ opens an HP-28C with 64 KB of RAM and ROM revision 1CC. The main app includes Eric Rechlin’s Adaptive and Adaptive (Compact) faceplates. Install **Emu+ Photo Faceplates** alongside it to add the Photo (XL) skin. Open the menu and choose **Change KML Script** to switch faces while keeping the stack.
 
-The Android menu provides saved documents, RAM backups, object transfer, printer simulation, sound, haptic feedback, and display settings. The initial calculator uses an app-private state file. Use **Save As** to keep a document in a folder of your choice. Uninstalling the main app removes its private state.
+The Android menu provides saved documents, RAM backups, object transfer, printer simulation, sound, haptic feedback, and display settings. A calculator that was not saved to a file is kept inside the app. Use **Save As** to keep a document in a folder of your choice. Uninstalling the app removes what is kept inside it.
 
 ## Source
 

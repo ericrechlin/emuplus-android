@@ -2,7 +2,7 @@
 
 Emu71+ emulates the HP-71B. When there is no calculator to open, it starts one with the Adaptive 7:9 face. The main app includes Eric Rechlin’s eight Adaptive layouts, the HP-71B system ROM, and three plug-in modules from hpcalc.org: the HP-IL Interface, the FORTH/Assembler ROM and the Math Pac. In **Port Configuration**, **Modules** lists them by name and adds the one you choose to the port; Save plugs it in: as the Emu71 manual asks, and as on a real HP-71B, it switches a running calculator off, changes the modules while it is off and switches it on again. (A module pulled while the HP-71B runs can leave it unable to configure the next one, `ERR:Insufficient Memory`.) You can also load your own module image files there. Use **Change KML Script** to change the face of a running calculator.
 
-Install **Emu71+ Photo Faceplates** to add the photographic HP-71B to the same chooser. Both apps must have the same signing certificate. Installing or removing the companion refreshes the chooser. The main package is `org.emu71.plus` and can coexist with earlier Emu71 apps.
+Install **Emu+ Photo Faceplates** to add the photographic HP-71B to the same chooser. Both apps must have the same signing certificate. Installing or removing the companion refreshes the chooser. Emu+ can be installed beside earlier Emu71 apps.
 
 Adaptive skins use the Emu71+ vector renderer, including Compact geometry, independent LCD pixel proportions, pressed-key artwork, and paired portrait and landscape faces. Android renders the two orientations at load time and scales the resulting surfaces during pinch zoom and window resizing. Rotation changes the artwork and key hit boxes while the calculator continues running. The Photo skin has a single landscape layout.
 

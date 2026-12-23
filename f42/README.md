@@ -1,8 +1,8 @@
 # Emu42+ for Android
 
-Emu42+ opens an HP 42S on first launch. Use **New** to choose among 13 calculator models. The application includes the ROMs, 82 Adaptive layouts, fonts, and keyboard mappings. Paired faces switch their artwork, LCD, and touch targets when the device rotates.
+Use **New** to choose among 13 calculator models. The application includes the ROMs, 82 Adaptive layouts, fonts, and keyboard mappings. Paired faces switch their artwork, LCD, and touch targets when the device rotates.
 
-Install **Emu42+ Photo Faceplates** alongside Emu42+ to add 15 Photo layouts to the chooser. The packages must have the same Android signing certificate. Open **Change KML Script** to change the current calculator’s face without clearing memory. Use **Save As** to keep a named state and **Open** to restore it. The navigation menu also includes the upstream printer simulator, audio, haptics, and LCD settings.
+Install **Emu+ Photo Faceplates** alongside Emu+ to add 15 Photo layouts to **Change KML Script**. The packages must have the same Android signing certificate. Open **Change KML Script** to change the current calculator’s face without clearing memory. Use **Save As** to keep a named state and **Open** to restore it. The navigation menu also includes the upstream printer simulator, audio, haptics, and LCD settings.
 
 The launcher artwork uses the default Adaptive HP 42S face. Display settings control whether the face fills the view and whether its LCD stretches along with it. Key hit areas extend into adjacent gaps by default. **Add to Home Screen** saves a shortcut to the current faceplate.
 

@@ -1,8 +1,8 @@
 # Emu48+ for Android
 
-Emu48+ opens an HP 48GX on first launch. Use **New** in the navigation menu to choose among the 38G, 39G, 39g+, 39gs, 40G, 40gs, 48gII, 48GX, 48SX, 49G, 49g+, and 50g. The calculator firmware and ROM patches are included. **Save As** and **Open** use Android's document picker.
+Use **New** in the navigation menu to choose among the 38G, 39G, 39g+, 39gs, 40G, 40gs, 48gII, 48GX, 48SX, 49G, 49g+, and 50g. The calculator firmware and ROM patches are included. **Save As** and **Open** use Android's document picker.
 
-Install **Emu48+ Photo Faceplates** alongside the main app for the Photo entries in the calculator chooser. Both packages must have the same Android signing certificate. The main app reads the companion's assets using a package context after checking the certificate. Selecting a built-in script copies its dependencies to private app storage so the native face renderer can open its fonts and artwork.
+Install **Emu+ Photo Faceplates** alongside the main app for the Photo entries in **Change KML Script**. Both packages must have the same Android signing certificate. The main app reads the companion's assets using a package context after checking the certificate. Selecting a built-in script copies its dependencies to private app storage so the native face renderer can open its fonts and artwork.
 
 The emulator uses the Emu48+ Windows core at the commit pinned in `cores/cores.ini` (see `cores/README.md`). The native build compiles the vendored C files, including the Saturn CPU, KML parser, guarded patch loader, state reader, vector face renderer, and the SD-card hardware. The Android window and input layer are based on Régis Cosnier's Emu48 for Android 3.2 at `0e5908bcbcb068019ac5ea7ec1b2f52bbe9eb809`. See [the app's ReadMe](app/src/main/assets/ReadMe.txt) for credits and license information, [firmware sources, digests, and copyright](ROM-MANIFEST.txt), and the license files accompanying the skins. The upstream Emu48 for Android ReadMe is kept as [ReadMe.txt](ReadMe.txt).
 

@@ -1,8 +1,7 @@
 EMU42+ FOR ANDROID
 
 Emu42+ emulates the HP Pioneer calculators: the HP 10B, 14B, 17B, 17BII,
-19BII, 20S, 21S, 22S, 27S, 28S, 32S, 32SII and 42S. It opens an HP 42S on
-first launch. Every built-in model includes its ROM, so each calculator works
+19BII, 20S, 21S, 22S, 27S, 28S, 32S, 32SII and 42S. Every built-in model includes its ROM, so each calculator works
 without downloading anything.
 
 
@@ -10,7 +9,7 @@ GETTING STARTED
 
 - Open the navigation menu with the button at the top left, or by swiping in
   from the left edge.
-- New... chooses another model and faceplate. Change KML Script... changes the
+- New... chooses another model. Change KML Script... changes the
   faceplate of the current calculator without clearing its memory.
 - Save As... keeps a named calculator state, Open... restores it, and Recent
   lists the last ones. Saved states are compatible with Emu42+ for Windows.
@@ -21,10 +20,10 @@ FACEPLATES
 
 - The application includes 82 Adaptive faceplates. Paired faceplates switch
   their artwork, LCD and keys when the device rotates.
-- Install the Emu42+ Photo Faceplates application to add 15 photographic
-  faceplates to New... and Change KML Script... It must come from the same
-  source as Emu42+ (the same signing certificate).
-- New... also accepts a folder of your own KML scripts and ROM files. File
+- Install the Emu+ Photo Faceplates application to add 15 photographic
+  faceplates to Change KML Script... It must come from the same source as
+  Emu+ (the same signing certificate).
+- Change KML Script... also accepts a folder of your own KML scripts and ROM files. File
   names in KML scripts are case-sensitive on Android.
 
 

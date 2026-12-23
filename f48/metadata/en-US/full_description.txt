@@ -1,7 +1,7 @@
 Emu48+ emulates the HP 38G, 39G, 39g+, 39gs, 40G, 40gs, 48gII, 48GX, 48SX, 49G, 49g+, and 50g graphing calculators. It runs the Emu48+ 1.68 core, the same Saturn emulator as Emu48+ for Windows, and opens and saves the same state files.
 
 - The firmware for every model is included. The ROM images are copyright by HP, and HP has allowed their distribution for decades.
-- Adaptive vector faceplates stay sharp at any size, in portrait and landscape. The optional Emu48+ Photo Faceplates app adds photographic faceplates.
+- Adaptive vector faceplates stay sharp at any size, in portrait and landscape. The optional Emu+ Photo Faceplates app adds photographic faceplates.
 - A Saturn debugger and disassembler, with breakpoints and stepping.
 - SD card images for the 49g+ and 50g, RAM cards for the 48SX and 48GX, and flash ROM management for the 49 series.
 - Printer simulator, macros, copy and paste of the stack, and USB OTG serial adapters.

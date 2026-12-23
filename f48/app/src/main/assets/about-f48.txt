@@ -7,8 +7,8 @@ as Emu48+ for Windows, and it opens and saves the same state files
 
 The firmware for every model is included, so each calculator works as soon
 as it is created. The built-in faceplates are the Adaptive vector faces.
-Install Emu48+ Photo Faceplates, signed with the same certificate, to add
-the photographic faceplates to the chooser.
+Install Emu+ Photo Faceplates, signed with the same certificate, to add
+the photographic faceplates to Change KML Script.
 
 
 QUICK START
@@ -18,8 +18,6 @@ QUICK START
 2. Touch New... and choose a calculator.
 3. Use Save As... to keep the calculator in a state file and Open... to
    reopen it. Both use Android's document picker.
-
-Emu48+ opens an HP 48GX the first time it starts.
 
 
 FEATURES

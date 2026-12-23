@@ -420,8 +420,11 @@ final class HpilTools {
                 }
                 case REQUEST_FONT: {
                     if (uri == null) break;
-                    File font = copyIn(uri, dir("fonts"), "custom-font");
-                    boolean ok = LargeScreen.setFont(LargeScreen.FONT_CUSTOM, font.getAbsolutePath());
+                    // tried under another name, so that a file that is no font does not replace the font in use
+                    File tried = copyIn(uri, dir("fonts"), "custom-font-new"), font = new File(dir("fonts"), "custom-font");
+                    boolean ok = LargeScreen.setFont(LargeScreen.FONT_CUSTOM, tried.getAbsolutePath())
+                            && tried.renameTo(font) && LargeScreen.setFont(LargeScreen.FONT_CUSTOM, font.getAbsolutePath());
+                    if (!ok) tried.delete();
                     activity.showAlert(activity.getString(ok ? R.string.large_font_set : R.string.large_font_error));
                     LargeScreen.save(activity);
                     break;

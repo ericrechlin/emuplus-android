@@ -10,7 +10,7 @@ public class PortPowerCycleTest {
         Runnable pending;
         int state;
         @Override int offState() { return state; }
-        @Override void key(int code, boolean down) { events.append(down ? "+" : "-").append(code); }
+        @Override void key(int code, boolean down) { events.append(down ? "+" : "-").append(code == F ? "f" : code == ATTN ? "ON" : "?"); }
         @Override void later(int ms, Runnable action) { assertNull(pending); pending = action; }
         @Override boolean changeWhileAsleep() { events.append("change"); return true; }
         @Override void finish(boolean changed) { events.append(changed ? "saved" : "failed"); }
@@ -32,7 +32,7 @@ public class PortPowerCycleTest {
             cycle.start(wasOn);
             cycle.state = 1; // firmware never reaches SHUTDN
             cycle.drain();
-            assertEquals(wasOn ? "+16+27-27-16failed" : "failed", cycle.events.toString());
+            assertEquals(wasOn ? "+f+ON-ON-ffailed" : "failed", cycle.events.toString());
         }
     }
 
@@ -45,7 +45,7 @@ public class PortPowerCycleTest {
         cycle.pending = null; // dialog cancels the handler
         cycle.releaseKeys();
         cycle.releaseKeys();
-        assertEquals("+16+27-27-16", cycle.events.toString());
+        assertEquals("+f+ON-ON-f", cycle.events.toString());
     }
 
     @Test public void onlyWakeACalculatorWeSwitchedOff() {
@@ -55,7 +55,7 @@ public class PortPowerCycleTest {
             cycle.start(wasOn);
             cycle.state = PortPowerCycle.ASLEEP;
             cycle.drain();
-            assertEquals(wasOn ? "+16+27-27-16change+27-27saved" : "changesaved", cycle.events.toString());
+            assertEquals(wasOn ? "+f+ON-ON-fchange+ON-ONsaved" : "changesaved", cycle.events.toString());
         }
     }
 }

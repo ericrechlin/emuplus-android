@@ -1248,6 +1248,12 @@ JNIEXPORT jint JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_calcul
     return Chipset.Shutdn ? 2 : 1;
 }
 
+// Presses or lifts a key of the first row of the HP-71B, whatever keys the KML script names.
+JNIEXPORT void JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_calculatorKey(JNIEnv *env, jclass clazz, jint column, jboolean down) {
+    if (AndroidReloadBusy()) return;
+    KeyboardEvent(down, 0, (UINT) column);
+}
+
 JNIEXPORT jint JNICALL Java_org_emulator_seventy_one_PortSettingsFragment_getPortCfgModuleIndex(JNIEnv *env, jobject thisz, jint port) {
     PPORTCFG psCfg = psPortCfg[port];
     if(!psCfg)

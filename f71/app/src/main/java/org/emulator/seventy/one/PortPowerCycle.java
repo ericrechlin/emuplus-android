@@ -3,8 +3,10 @@ package org.emulator.seventy.one;
 /** Firmware power sequence for a running HP-71B. All callbacks run on the UI thread. */
 abstract class PortPowerCycle {
     static final int ON = 0, ASLEEP = 2;
-    private static final int SHIFT = 16, ATTN = 27;
-    private boolean shiftDown, attnDown;
+    // Keys of the HP-71B itself, [f] and [ON], as KML scripts name them (OutIn 0 2, OutIn 0 32769). Keys of a PC
+    // keyboard would not do: each KML script gives them a meaning of its own.
+    static final int F = 2, ATTN = 32769;
+    private boolean fDown, attnDown;
 
     abstract int offState();
     abstract void key(int code, boolean down);
@@ -18,9 +20,9 @@ abstract class PortPowerCycle {
         else waitForSleep(2000, false);
     }
 
-    private void shift(boolean down) {
-        shiftDown = down;
-        key(SHIFT, down);
+    private void shiftF(boolean down) {
+        fDown = down;
+        key(F, down);
     }
 
     private void attn(boolean down) {
@@ -29,7 +31,7 @@ abstract class PortPowerCycle {
     }
 
     private void turnOff(int attempt) {
-        shift(true);
+        shiftF(true);
         later(80, () -> pressAttn(() -> waitForDisplay(attempt, 4000)));
     }
 
@@ -38,8 +40,8 @@ abstract class PortPowerCycle {
         later(80, () -> {
             attn(false);
             later(40, () -> {
-                if (shiftDown) {
-                    shift(false);
+                if (fDown) {
+                    shiftF(false);
                     later(40, next);
                 } else next.run();
             });
@@ -65,6 +67,6 @@ abstract class PortPowerCycle {
 
     void releaseKeys() {
         if (attnDown) attn(false);
-        if (shiftDown) shift(false);
+        if (fDown) shiftF(false);
     }
 }

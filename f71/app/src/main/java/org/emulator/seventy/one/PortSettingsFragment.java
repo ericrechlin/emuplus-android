@@ -100,6 +100,7 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
     public static native int editPortConfigStart();
     public static native void editPortConfigEnd(int nOldState);
     public static native int calculatorOffState();
+    private static native void calculatorKey(int column, boolean down);
     public static native int getPortCfgModuleIndex(int port);
     public static native void loadCurrPortConfig();
     public static native void saveCurrPortConfig();
@@ -394,10 +395,7 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
     private final PortPowerCycle power = new PortPowerCycle() {
         @Override int offState() { return calculatorOffState(); }
         @Override void later(int ms, Runnable action) { mainHandler.postDelayed(action, ms); }
-        @Override void key(int code, boolean down) {
-            if (down) NativeLib.keyDown(code);
-            else NativeLib.keyUp(code);
-        }
+        @Override void key(int column, boolean down) { calculatorKey(column, down); }
 
         @Override boolean changeWhileAsleep() {
             int previous = editPortConfigStart();

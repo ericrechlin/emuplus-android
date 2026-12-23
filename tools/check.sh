@@ -56,6 +56,7 @@ then make -C f28/tests/fuzz replay
 else make -C f28/tests/fuzz replay-plain; fi          # no clang with the libFuzzer runtime: the same inputs, with cc
 step 'Emu28+: skins and their files'
 python3 f28/tests/check-assets.py
+python3 f28/tests/check-display-lock.py
 
 step 'Emu42+: debugger JNI and bitmap decoder (ASan, UBSan)'
 sh f42/tests/native/debugger-test.sh

@@ -315,7 +315,9 @@ public class PrinterPaperView extends View {
         // The move first, then the zoom about the point the fingers are at now.
         if (action == MotionEvent.ACTION_MOVE) {
             if (pressed != null && !pressed.contains(x, y)) pressed = null;
-            if (pressed == null && !zoomGesture.isSliding()) drag(focusX - dragX, focusY - dragY, fingers == 1);
+            // a second tap that may still become the one-finger zoom moves nothing
+            boolean sliding = zoomAllowed() && (zoomGesture.isSliding() || zoomGesture.isSlideCandidate());
+            if (pressed == null && !sliding) drag(focusX - dragX, focusY - dragY, fingers == 1);
         } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
             pressed = null;
         }

@@ -510,6 +510,10 @@ public class SidePanelTest {
 
     /** One finger (from == to == 0) or two, one above the other, about a point that moves by dx, dy while their distance changes. */
     private void fingers(View view, float x, float y, float dx, float dy, float from, float to) throws Exception {
+        fingers(view, x, y, dx, dy, from, to, 500);
+    }
+
+    private void fingers(View view, float x, float y, float dx, float dy, float from, float to, long pause) throws Exception {
         boolean two = from > 0;
         MotionEvent.PointerProperties[] ids = {new MotionEvent.PointerProperties(), new MotionEvent.PointerProperties()};
         MotionEvent.PointerCoords[] at = {new MotionEvent.PointerCoords(), new MotionEvent.PointerCoords()};
@@ -529,14 +533,14 @@ public class SidePanelTest {
                 at[1].y = y + dy * part + half;
                 int action = i == -2 ? MotionEvent.ACTION_DOWN : i == -1 ? MotionEvent.ACTION_POINTER_DOWN | second
                         : i == 21 ? MotionEvent.ACTION_POINTER_UP | second : i == 22 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
-                MotionEvent event = MotionEvent.obtain(start, start + (i + 2) * 16, action, two && i != -2 && i != 22 ? 2 : 1,
+                MotionEvent event = MotionEvent.obtain(start, start + (i + 2) * 8, action, two && i != -2 && i != 22 ? 2 : 1,
                         ids, at, 0, 0, 1, 1, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0);
                 view.dispatchTouchEvent(event);
                 event.recycle();
             }
             return null;
         });
-        SystemClock.sleep(500);
+        SystemClock.sleep(pause);
     }
 
     /** What the printer's zoom has to do, in this view as it is on the screen now. */
@@ -598,6 +602,20 @@ public class SidePanelTest {
         assertEquals("painted at the normal size", (int) normal[2], ui(paper::scrollAndSharpnessForTest)[1]);
         Bitmap after = drawn(paper);
         assertEquals(before.getWidth(), after.getWidth());
+
+        // one finger: a tap, then a slide down zooms; neither the paper nor the picture moves before it does
+        fingers(paper, width / 2, normal[1] + normal[3] * 0.2f, 0, 0, 0, 0, 0);
+        fingers(paper, width / 2, normal[1] + normal[3] * 0.2f, 0, 45 * dp, 0, 0, 0);
+        org.junit.Assert.assertArrayEquals(name + ": too short for a zoom", normal, ui(paper::pictureForTest), 0);
+        assertEquals(name + ": and no scrolling", 0, ui(paper::scrollAndSharpnessForTest)[0]);
+        SystemClock.sleep(500);
+        fingers(paper, width / 2, normal[1] + normal[3] * 0.2f, 0, 0, 0, 0, 0);
+        fingers(paper, width / 2, normal[1] + normal[3] * 0.2f, 0, 130 * dp, 0, 0, 500);
+        assertTrue(name + ": tap and slide zooms", ui(paper::pictureForTest)[2] > 1.5f * normal[2]);
+        assertEquals(name + ": and scrolls no paper", 0, ui(paper::scrollAndSharpnessForTest)[0]);
+        fingers(paper, width / 2, height * 0.8f, 0, 0, 0, 0, 0);
+        fingers(paper, width / 2, height * 0.8f, 0, -300 * dp, 0, 0, 500);
+        org.junit.Assert.assertArrayEquals(name + ": the same way back", normal, ui(paper::pictureForTest), 0);
 
         // fingers that begin on the switch zoom, they do not switch
         float unit = normal[2] / 800f, half = 60 * dp;

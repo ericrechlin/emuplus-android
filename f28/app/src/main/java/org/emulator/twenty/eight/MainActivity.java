@@ -476,7 +476,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     if (action == CalculatorLaunch.FaceAction.SWITCH)
                         switchFace(item);
                     else
-                        newFileFromKML(item.filename, item.folder);
+                        createCalculator(item.filename, item.folder);   // nothing to save yet: no question
                 };
                 if (running) ensureDocumentSaved(open);
                 else open.run();

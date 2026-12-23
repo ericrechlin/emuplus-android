@@ -84,11 +84,8 @@ public class HardwareKeysTest {
         await(kml + " is open", () -> NativeLib.isDocumentAvailable()
                 && kml.equals(KmlChoice.fileName(NativeLib.getCurrentKml())));
         SystemClock.sleep(3000);
-        // the 28C offers to save the new calculator: that window would take the keys
-        for (int i = 0; i < 3 && !ui(() -> activity.hasWindowFocus()); i++) {
-            instrumentation.getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
-            SystemClock.sleep(1000);
-        }
+        // a question over the new calculator would take the keys
+        await("nothing is asked about a new calculator", () -> activity.hasWindowFocus());
     }
 
     private boolean key(int action, int code, long downTime) {
@@ -162,6 +159,34 @@ public class HardwareKeysTest {
         ui(() -> key(KeyEvent.ACTION_DOWN, code, downTime));
         SystemClock.sleep(3000);                                 // a key that stayed down repeats
         await("the same as in the usual order", () -> picture().sameAs(typed));    // (the HP-71B's cursor blinks)
+    }
+
+    /** Typed as soon as a new calculator is there: every key arrives, as when it is typed later. */
+    @Test public void theFirstKeysOfANewCalculatorArrive() throws Exception {
+        Assume.assumeTrue("a new HP-48 asks a question first", !Family.is48());
+        String kml = Family.is28() ? "real28c-adaptive.kml" : Family.is42() ? "real42s-adaptive.kml" : "real71b-adaptive.kml";
+        int[] keys = {KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_8, KeyEvent.KEYCODE_5};
+        Bitmap[] typed = new Bitmap[1];
+        for (int i = 0; i < 2; i++) {
+            launch(kml);
+            if (i == 0) {
+                await("the new calculator", () -> NativeLib.isDocumentAvailable()
+                        && activity.hasWindowFocus() && activity.getCurrentFocus() instanceof MainScreenView);
+                SystemClock.sleep(1000);                         // nobody is faster
+            } else awaitCalculator(kml);
+            for (int code : keys)
+                for (int action : new int[] {KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+                    ui(() -> activity.dispatchKeyEvent(event(action, code, 0)));
+                    SystemClock.sleep(150);
+                }
+            SystemClock.sleep(1500);
+            Bitmap now = TestDisplay.settled(this::lcd);
+            TestDisplay.save(activity, "first-keys-" + (i == 0 ? "at-once" : "later"), now);
+            if (i == 0) typed[0] = now;
+            else await("the same as typed later", () -> picture().sameAs(typed[0]));   // the cursor may blink
+            close();
+            UnsavedState.discard(instrumentation.getTargetContext());
+        }
     }
 
     /** F1 to F12 press what the KML script says: here what the same keys of the faceplate do. */

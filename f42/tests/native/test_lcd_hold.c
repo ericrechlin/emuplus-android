@@ -68,6 +68,17 @@ int main(void)
     CHECK(!LcdHoldDue(&h, first) && LcdHoldDue(&h, second));
     LcdHoldDrop(&h);                                // back with the same dots as before
     CHECK(!LcdHoldDue(&h, second));
+    // the 10B shows no number while only annunciators are on, and shows one with any segment of a digit: kinds 0 to 6
+    // are the digits, 7 and 8 the point and the comma, 9 and up the annunciators (UpdateDisplayBert in display.c)
+    unsigned short segments[24] = {0};
+    CHECK(LcdHoldNoNumber(segments));
+    for (int i = 9; i < 24; i++) segments[i] = 1;
+    CHECK(LcdHoldNoNumber(segments));
+    for (int i = 0; i < 9; i++) {
+        segments[i] = 1 << 11;
+        CHECK(!LcdHoldNoNumber(segments));
+        segments[i] = 0;
+    }
     if (!failures) printf("lcd hold: all checks passed\n");
     return failures != 0;
 }

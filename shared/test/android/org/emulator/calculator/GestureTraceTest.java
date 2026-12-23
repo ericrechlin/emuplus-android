@@ -535,7 +535,8 @@ public class GestureTraceTest {
         long blankSince;
         // The one blank that is no fault of the app: the ROM of the HP 38G clears its display and draws it again when
         // an entry begins, mostly at the first key typed, and the app shows the display as the calculator writes it.
-        // One blank of one frame in a typing phase is allowed, on this model alone.
+        // The HP 10B clears its number and writes the new one, now and then later than the app waits for it (lcd-hold.h).
+        // One blank of one frame in a typing phase is allowed, on these two models alone.
         boolean romBlankSeen;
         String model = "", phase = "";
         volatile int burst;
@@ -673,9 +674,10 @@ public class GestureTraceTest {
                         if (last[0] >= 20) { blankRun = 1; blankKey = keyNumber(); blankSince = SystemClock.uptimeMillis(); }
                         else if (blankRun > 0) blankRun++;
                     } else if (blankRun > 0) {
-                        flash = !(model.startsWith("real38g") && blankRun == 1 && !romBlankSeen);
+                        flash = !((model.startsWith("real38g") || model.startsWith("real10b")) && blankRun == 1 && !romBlankSeen);
                         Log.i("GestureFrames", "BLANK " + model + ", " + phase + ": " + blankRun + " frame(s), the first at key " + blankKey
                                 + ", the next picture " + (SystemClock.uptimeMillis() - blankSince) + " ms after it" + (flash ? ": a fault"
+                                : model.startsWith("real10b") ? ": allowed once in a typing phase on the HP 10B"
                                 : ": allowed once in a typing phase, the ROM of the HP 38G clears its display itself"));
                         if (flash) blankLcd += blankRun;
                         else romBlankSeen = true;

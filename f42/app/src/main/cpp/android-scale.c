@@ -42,12 +42,9 @@ VOID ScaleLcdHoldRelease(void) { lcdStopped = TRUE; }
 
 static BOOL DisplayBlank(const AndroidDisplay *d) {
     // The dot matrix calculators (Sacajawea, Lewis) show dots; the Bert (10B) a composed image of segments.
-    if (d->lcd.kind == SCALE_LCD_ART) {
-        for (size_t i = 0; i < ARRAYSIZEOF(d->segments); ++i) if (d->segments[i]) return FALSE;
-    } else {
-        if (d->lcd.kind != SCALE_LCD_DOTS) return FALSE;
-        for (size_t i = 0; i < sizeof(d->dots); ++i) if (d->dots[i]) return FALSE;
-    }
+    if (d->lcd.kind == SCALE_LCD_ART) return LcdHoldNoNumber(d->segments);
+    if (d->lcd.kind != SCALE_LCD_DOTS) return FALSE;
+    for (size_t i = 0; i < sizeof(d->dots); ++i) if (d->dots[i]) return FALSE;
     for (size_t i = 0; i < sizeof(d->indicators); ++i) if (d->indicators[i]) return FALSE;
     return TRUE;
 }

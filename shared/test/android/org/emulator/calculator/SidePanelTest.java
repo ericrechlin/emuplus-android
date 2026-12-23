@@ -508,6 +508,31 @@ public class SidePanelTest {
         if (room > 4) assertTrue("not at the top: " + where[1], where[1] > 0 || printerCenter > calculatorCenter);
     }
 
+    /** With a keyboard Android draws its focus highlight, a gray veil, over the view that has the focus: the whole calculator. */
+    @Test public void aKeyboardDoesNotDarkenTheCalculator() throws Exception {
+        open(printerFace());
+        instrumentation.setInTouchMode(false);
+        try {
+            MainScreenView calculator = ui(() -> shown(MainScreenView.class));
+            // the focus comes while the keyboard is in use, as when the app is started from it
+            ui(() -> { calculator.clearFocus(); return calculator.requestFocus(); });
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_1);
+            SystemClock.sleep(1000);
+            assertTrue("the calculator has the focus", ui(calculator::isFocused));
+            assertFalse("no touch mode", ui(calculator::isInTouchMode));
+            picture("keyboard-focus");
+            Bitmap screen = instrumentation.getUiAutomation().takeScreenshot();
+            int[] at = new int[2];
+            ui(() -> { calculator.getLocationOnScreen(at); return null; });
+            boolean clean = false;                      // the surround on either side, whatever the face leaves of it
+            for (int y = at[1] + 5; y < at[1] + calculator.getHeight(); y += 50)
+                clean |= screen.getPixel(at[0] + 2, y) == themeBackground();
+            assertTrue("the surround has the theme's own color", clean);
+        } finally {
+            instrumentation.setInTouchMode(true);
+        }
+    }
+
     @Test public void thePanelCanBeOnTheLeft() throws Exception {
         open(printerFace());
         await("the panel", () -> tabs().startsWith("Printer"));

@@ -418,6 +418,8 @@ public class PanAndScaleView extends View {
 		
 		this.setFocusable(true);
 		this.setFocusableInTouchMode(true);
+		// With a keyboard connected Android draws a gray veil over the view with the focus: here the whole calculator.
+		if(android.os.Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false);
 
 		// This call is necessary, or else the draw method will not be called.
 		setWillNotDraw(false);

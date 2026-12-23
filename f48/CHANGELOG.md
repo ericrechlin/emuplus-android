@@ -4,6 +4,7 @@ All notable changes to Emu48+ for Android. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+- **The calculator is no longer darker** when the app is started with a connected keyboard: Android drew its gray mark for the focus over all of it.
 - **The clock** of the calculator no longer goes late while keys are typed. It lost about 12 ms with each key.
 - **Keys of a connected keyboard** go straight to the calculator, before the on-screen keyboard: while that one was starting, two keys could change places, and Esc did not reach the calculator.
 - **"Open..." with a file of another calculator** (28, 42, 48 or 71) opens it in that calculator. A file that is no saved calculator, cannot be read or is damaged leaves the open calculator as it is; before, it was closed.

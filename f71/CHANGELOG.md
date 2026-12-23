@@ -5,6 +5,7 @@ All notable changes to Emu71+ for Android. The format follows
 
 ## [Unreleased]
 
+- **The calculator is no longer darker** when the app is started with a connected keyboard: Android drew its gray mark for the focus over all of it.
 - **Keys of a connected keyboard** go straight to the calculator, before the on-screen keyboard: while that one was starting, two keys could change places, and Esc did not reach the calculator.
 - **The clock** of the calculator no longer goes late when the phone is busy. The timer makes up such delays, but every 128 seconds it forgot what was still missing.
 - The two HP-IL time limits in the settings no longer show a value below their minimum (100 ms and 1000 µs).

@@ -4,7 +4,7 @@ apply from: rootProject.file('gradle/file-times.gradle')
 // Emu+ Photo Faceplates: assets only, one package for all four calculators. The calculators read it
 // when both packages are signed with the same certificate. Versioned like the app.
 def appVersion = rootProject.file('VERSION').text.trim()
-def appVersionCode = appVersion.split('\\.').collect { it as int }.with { it[0] * 100 + it[1] }
+def appVersionCode = appVersion.split('\\.').collect { it as int }.with { it[0] * 100 + it[1] + (it[2] ?: 0) }
 
 android {
     namespace 'org.emuplus.photos'

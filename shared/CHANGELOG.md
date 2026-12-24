@@ -1,5 +1,9 @@
 # Changelog: The layer the four calculators share
 
+## 0.1.1
+
+- HP-71B: a short tap on the faceplate, ON too, is held until the calculator has taken it. Emu+ 0.1 could lose one, or type a wrong character for ON.
+
 ## 0.1
 
 The first public version.

@@ -1,5 +1,10 @@
 # Changelog: Emu71+ for Android
 
+## 0.1.1
+
+- Short taps on the faceplate no longer get lost. A key is held until the calculator has taken it, ON too; a short ON could leave the line standing or type a Z.
+- The same for the keys of the Large Screen, on the screen and on a connected keyboard.
+
 ## 0.1
 
 The first public version: the HP-71B in Emu+ for Android.

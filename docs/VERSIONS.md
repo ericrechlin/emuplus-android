@@ -1,9 +1,10 @@
 # Emu+ versions
 
-The app's version is the single line in `VERSION` at the top of the repository: `MAJOR.MINOR`.
-Builds are numbered 0.1, 0.2, 0.3 and so on until the public 1.0. The About screen shows it, and the
-build takes `versionName` from it. `versionCode` is `MAJOR * 100 + MINOR` (0.2 is 2, 1.0 is 100), so a later
-version always installs over an earlier one.
+The app's version is the single line in `VERSION` at the top of the repository: `MAJOR.MINOR`,
+or `MAJOR.MINOR.PATCH` for a version that only repairs the one before it. The About screen shows it, and the
+build takes `versionName` from it. `versionCode` is `MAJOR * 100 + MINOR + PATCH` (0.1 is 1, 0.1.1 is 2, 1.0 is 100),
+so a later version always installs over an earlier one. The version after a repair has to skip the codes it used:
+no 0.2 after 0.1.1.
 
 The files of a release are `emuplus-VERSION.apk`, `emuplus-photo-faceplates-VERSION.apk` and `emuplus-VERSION-source.zip`
 (`tools/source-zip.py`, from the same commit). The build leaves

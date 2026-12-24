@@ -1,5 +1,5 @@
 /* HP-71 MAIN file-chain snapshot and LIF interchange.
- * Copyright (C) 2026 the Nonpareil+ authors. GPL-2.0-or-later; see COPYING.TXT.
+ * Copyright (C) 2026 Eric Rechlin. GPL-2.0-or-later; see COPYING.TXT.
  * MAINST/MAINEN: HP-71 mainframe system assignments (2F558/2F571).
  * The chain ends with a two-nibble zero name, included in MAINEN.
  * Export only: Android has no Import LIF; Edit, Load Program loads LIF files.

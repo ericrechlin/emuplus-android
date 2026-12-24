@@ -115,6 +115,35 @@ public class Port2CardTest {
         Log.i("Port2Card", "RESULT PASS");
     }
 
+    /** The file of the card refuses to be written: the app must know, and must not once the file takes it again. */
+    @Test public void refusedCardIsNoticed() throws Exception {
+        launch(true);
+        String name = "card-" + System.nanoTime() + ".bin", card = "content://" + LocalFileProvider.AUTHORITY + "/" + name;
+        makeCard(card);
+        java.lang.reflect.Method failed = activity.getClass().getDeclaredMethod("port2CardFailed");
+        failed.setAccessible(true);
+        for (boolean refuse : new boolean[]{true, false}) {
+            android.os.Bundle bytes = new android.os.Bundle();
+            bytes.putLong("bytes", 100);
+            instrumentation.getTargetContext().getContentResolver()
+                    .call(android.net.Uri.parse(card), refuse ? "cut" : "whole", name, bytes);
+            settings(false, "");
+            settings(true, card);
+            assertTrue("the card is plugged and writable", NativeLib.getPort2Plugged() && NativeLib.getPort2Writable());
+            state("p2-refused-" + System.nanoTime());
+            final Object[] said = new Object[1];
+            final Throwable[] failure = new Throwable[1];
+            instrumentation.runOnMainSync(() -> {
+                try { said[0] = failed.invoke(activity); } catch (Throwable e) { failure[0] = e; }
+            });
+            assertTrue("asking the app: " + failure[0], failure[0] == null);
+            assertEquals("the app says that the card is not written", refuse, said[0]);
+        }
+        settings(false, "");
+        state("p2-none-" + System.nanoTime());
+        assertTrue("no card, no message", NativeLib.isPort2CardWritten());
+    }
+
     /**
      * The Port 2 choice is saved with the calculator's state file, as the app does it for Save As and when it leaves
      * the screen: after the card is unplugged, opening the state file plugs it again.

@@ -813,6 +813,8 @@ static BOOL flashChanged() {
     return FALSE;
 }
 
+static BOOL bPort2Written = TRUE;     // by the last writeStateCopy()
+
 // Write the open calculator, which has no name for this, to a private file and leave it without a name
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy(JNIEnv *env, jobject thisz, jstring filename) {
     TCHAR path[MAX_PATH];
@@ -823,7 +825,8 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy
     (*env)->ReleaseStringUTFChars(env, filename, utf8);
     UINT previous = SwitchToState(SM_INVALID);
     BOOL result = SaveDocumentAs(path);
-    SaveMapViewToFile(pbyPort2);
+    // A card that could only be opened for reading was never changed.
+    bPort2Written = !pbyPort2 || !bPort2Writeable || SaveMapViewToFile(pbyPort2);
     szCurrentFilename[0] = 0;
     // With changes for the user's Flash ROM file the calculator waits until this copy is in its place:
     // what is in that file must be what this state was saved with.
@@ -840,6 +843,10 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_endStateCopy(JNIEn
     if (inPlace && !WriteRomChanges()) LOGE("The changes of the flash memory could not be written, the next save tries again");
     copyWaits = FALSE;
     SwitchToState(stateBeforeCopy);
+}
+
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_isPort2CardWritten(JNIEnv *env, jobject thisz) {
+    return bPort2Written ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setStatePath(JNIEnv *env, jobject thisz, jstring filename) {

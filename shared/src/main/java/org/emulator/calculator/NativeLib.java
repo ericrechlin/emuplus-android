@@ -71,6 +71,8 @@ public class NativeLib {
     // Emu48+ only: the RAM card in Port 2 (the other calculators have no such card)
     public static native boolean getPort2Plugged();
     public static native boolean getPort2Writable();
+    /** False when the file of the card in Port 2 refused what was to be written with the last save. */
+    public static native boolean isPort2CardWritten();
     public static native boolean getPort1Writable();
     public static native boolean getSoundEnabled();
     public static native int getGlobalColor();

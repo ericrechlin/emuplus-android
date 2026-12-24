@@ -694,8 +694,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 		    if (NativeLib.isDocumentAvailable() && settings.getBoolean("settings_autosave", true)) {
 			    String currentFilename = NativeLib.getCurrentFilename();
-			    if (currentFilename != null && !currentFilename.isEmpty()
-					    && !finishSave(NativeLib.onFileSave(), () -> documentSaved(currentFilename, null), null))
+			    if (currentFilename == null || currentFilename.isEmpty())
+				    port2CardFailed();
+			    else if (!finishSave(NativeLib.onFileSave(), () -> documentSaved(currentFilename, null), null))
 				    FailedSave.whileLeaving(this);
 		    }
 
@@ -1752,6 +1753,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     	// Eventually, close the previous state file
 	    previous.keep(this, url);
+	    port2CardFailed();
 	    closeCurrentDocument();
 	    showCalculatorView(false);
 	    displayFilename("");
@@ -1955,11 +1957,20 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             Utils.makeUriPersistable(this, saveAs, saveAs.getData());
             saveLastDocument(url);
         }
+        if (port2CardFailed()) return;
         String flash = settings.getString("settings_flash_port2", null);
         if (flash != null && !flash.isEmpty())
             showAlert(getString(R.string.f48_message_state_and_flash_saved, getFilenameFromURL(url), getFilenameFromURL(flash)));
         else
             showAlert(getString(R.string.message_state_saved, getFilenameFromURL(url)));
+    }
+
+    /** Says so when the card in Port 2 could not be written together with the calculator. */
+    private boolean port2CardFailed() {
+        if (!NativeLib.isDocumentAvailable() || NativeLib.isPort2CardWritten()) return false;
+        showAlert(getString(R.string.f48_message_port2_save_failed,
+                getFilenameFromURL(settings.getString("settings_port2load", ""))), true);
+        return true;
     }
 
     private void displayFilename(String stateFileURL) {

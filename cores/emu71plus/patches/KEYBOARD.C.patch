@@ -1,8 +1,8 @@
 diff --git a/KEYBOARD.C b/KEYBOARD.C
-index fc5eb1d..a9ddea4 100644
+index fc5eb1d..4c12f9e 100644
 --- a/KEYBOARD.C
 +++ b/KEYBOARD.C
-@@ -12,6 +12,13 @@
+@@ -12,6 +12,16 @@
  
  DWORD dwKeyMinDelay = 50;					// minimum time for key hold in ms
  
@@ -11,12 +11,15 @@ index fc5eb1d..a9ddea4 100644
 +__thread BOOL bSyntheticKeyTap=FALSE;
 +__thread BOOL bSyntheticKeyFailed=FALSE;
 +__thread DWORD dwSyntheticKeyStarted;
++// The calculator's program has read the input register with the ON key down, since it went down. ON is not in
++// the keys that KEYSCN stores, so this is the only sign that the calculator took it.
++volatile BOOL bOnKeyRead=FALSE;
 +#endif
 +
  // Plus: with Authentic Calculator Speed the calculator is slow, and a
  // key held a fixed time can come and go between two reads of its keyboard:
  // letters were lost, and a key typed twice ran together into one. So a key
-@@ -100,7 +107,7 @@ static VOID KeyboardHold(BOOL bPress, BOOL bScan, DWORD dwEntries)
+@@ -100,7 +110,7 @@ static VOID KeyboardHold(BOOL bPress, BOOL bScan, DWORD dwEntries)
  			}
  		}
  	}
@@ -25,7 +28,27 @@ index fc5eb1d..a9ddea4 100644
  	if (bPress && bScan && nState == SM_RUN && (!bDeaf || (int) (GetTickCount() - dwDeafUntil) >= 0) && KeyscnRom())
  	{
  		// KEYSCN started after the key went down: dwKeyscnEntries moved
-@@ -270,6 +277,26 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
+@@ -178,6 +188,9 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
+ 		if (Chipset.out != 0)				// ON key is wired to the OR0 output pin
+ 		{
+ 			Chipset.in |= Chipset.IR15X;	// add ON key to in register
++#ifdef EMUPLUS_PORT_ANDROID
++			if (bActive && !bReset && Chipset.IR15X) bOnKeyRead = TRUE;
++#endif
+ 		}
+ 
+ 		// interrupt for any new pressed keys?
+@@ -253,6 +266,9 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
+ 
+ 	if ((in & 0x8000) != 0)					// ON key ?
+ 	{
++#ifdef EMUPLUS_PORT_ANDROID
++		bOnKeyRead = FALSE;
++#endif
+ 		Chipset.IR15X = bPress?0x8000:0x0000; // refresh special ON key flag
+ 	}
+ 
+@@ -270,6 +286,26 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
  	KeyboardWatch(out,in);
  	ScanKeyboard(FALSE,FALSE);				// update Chipset.in register by 1ms keyboard poll
  	KeyboardHold(bPress,in != 0x8000,dwEntries);	// hold key state for a definite time (the ON key is not scanned by KEYSCN)

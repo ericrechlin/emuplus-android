@@ -367,6 +367,16 @@ int touchDown(int x, int y) {
 	return button >= 0 ? button : -2;
 }
 
+// What touchDown would press at (x, y), without pressing it, with the same numbers. Whether a key hint is held is
+// not asked: that one may be on its way up.
+int touchTarget(int x, int y) {
+	WORD wx = (WORD) x, wy = (WORD) y;
+	if (nState != SM_RUN || nMacroState == MACRO_PLAY) return -1;
+	if (ScaleTerminalHintAt(wx + nBackgroundX, wy + nBackgroundY)) return -2;
+	ExpandTouch(&wx, &wy);
+	return KmlButtonAt(wx, wy);
+}
+
 void releaseButton(int button) {
 	if (button == -2) { AndroidTerminalHintUp(); return; }
 	if (nMacroState == MACRO_PLAY) return;	// playing macro

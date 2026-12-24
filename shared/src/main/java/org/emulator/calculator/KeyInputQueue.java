@@ -54,10 +54,10 @@ final class KeyInputQueue {
         this.scanning = scanning;
     }
 
-    /** A hardware key goes down: at once if nothing is before it. */
+    /** A key of a connected keyboard or of the faceplate goes down: at once if nothing is before it. */
     void press(Runnable action) { add(Kind.PRESS, action); }
 
-    /** A hardware key comes up: at once if nothing is before it. */
+    /** It comes up: at once if nothing is before it. */
     void release(Runnable action) { add(Kind.RELEASE, action); }
 
     private void add(Kind kind, Runnable action) {

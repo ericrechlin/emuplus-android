@@ -53,6 +53,8 @@ public class NativeLib {
     public static native void buttonUp(int x, int y);
     public static native int touchDown(int x, int y);
     public static native void releaseButton(int button);
+    /** Emu71+: what {@link #touchDown} would press there, without pressing it. */
+    public static native int touchTarget(int x, int y);
     public static native void keyDown(int virtKey);
     public static native void keyUp(int virtKey);
 

@@ -17,6 +17,9 @@ DWORD dwKeyMinDelay = 50;					// minimum time for key hold in ms
 __thread BOOL bSyntheticKeyTap=FALSE;
 __thread BOOL bSyntheticKeyFailed=FALSE;
 __thread DWORD dwSyntheticKeyStarted;
+// The calculator's program has read the input register with the ON key down, since it went down. ON is not in
+// the keys that KEYSCN stores, so this is the only sign that the calculator took it.
+volatile BOOL bOnKeyRead=FALSE;
 #endif
 
 // Plus: with Authentic Calculator Speed the calculator is slow, and a
@@ -185,6 +188,9 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
 		if (Chipset.out != 0)				// ON key is wired to the OR0 output pin
 		{
 			Chipset.in |= Chipset.IR15X;	// add ON key to in register
+#ifdef EMUPLUS_PORT_ANDROID
+			if (bActive && !bReset && Chipset.IR15X) bOnKeyRead = TRUE;
+#endif
 		}
 
 		// interrupt for any new pressed keys?
@@ -260,6 +266,9 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
 
 	if ((in & 0x8000) != 0)					// ON key ?
 	{
+#ifdef EMUPLUS_PORT_ANDROID
+		bOnKeyRead = FALSE;
+#endif
 		Chipset.IR15X = bPress?0x8000:0x0000; // refresh special ON key flag
 	}
 

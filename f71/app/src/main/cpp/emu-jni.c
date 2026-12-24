@@ -588,6 +588,10 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_touchDown(JNIEnv *
     if (AndroidReloadBusy()) return -1;
     return touchDown(x, y);
 }
+extern int touchTarget(int x, int y);
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_touchTarget(JNIEnv *env, jobject thisz, jint x, jint y) {
+    return AndroidReloadBusy() ? -1 : touchTarget(x, y);
+}
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_releaseButton(JNIEnv *env, jobject thisz, jint button) {
     if (AndroidReloadBusy()) return;
     releaseButton(button);
@@ -620,9 +624,12 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_keyUp(JNIEnv *env,
     keyUp(virtKey);
 }
 // Has the ROM taken the keyboard as it is now? Its key scan, KEYSCN, stores the keys it found at KEYSAV. A read
-// of a key's row alone does not say so: the ROM's debounce wait reads the rows too, and stores nothing.
+// of a key's row alone does not say so: the ROM's debounce wait reads the rows too, and stores nothing. ON is not
+// among those keys: it is taken when the ROM has read the input register with ON down.
+extern volatile BOOL bOnKeyRead;
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_keyboardTaken(JNIEnv *env, jobject thisz) {
     if (AndroidReloadBusy() || nState != SM_RUN || !bDocumentAvail || !KeyscnRom()) return JNI_TRUE;
+    if (Chipset.IR15X && !bOnKeyRead) return JNI_FALSE;
     for (UINT col = 0; col < 14; ++col) {
         BYTE saved, down = 0;
         for (UINT row = 0; row < 4; ++row)

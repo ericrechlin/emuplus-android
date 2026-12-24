@@ -313,11 +313,13 @@ public class MainScreenView extends PanAndScaleView {
 	// Prevent accidental scroll when taping a calc button
     // Each finger on the faceplate holds its own key until it lifts (hold ALPHA with one finger,
     // tap keys with another), told apart by pointer id.
-    protected final TouchKeys touchKeys = new TouchKeys(new TouchKeys.Calculator() {
+    protected final TouchKeys touchKeys = new TouchKeys(new QueuedTouch(new QueuedTouch.Core() {
+        @Override public boolean queued() { return Family.is71(); }      // the other engines have a queue of their own
+        @Override public int target(int x, int y) { return NativeLib.touchTarget(x, y); }
         @Override public int touchDown(int x, int y) { int button = NativeLib.touchDown(x, y); stepKeys(); return button; }
         @Override public void releaseButton(int button) { NativeLib.releaseButton(button); stepKeys(); }
         @Override public void buttonUp(int x, int y) { NativeLib.buttonUp(x, y); stepKeys(); }
-    });
+    }, keyInput));
     @SuppressLint("ClickableViewAccessibility")
     public boolean onTouchEvent(MotionEvent event) {
         if (!nativeInputEnabled) return false;

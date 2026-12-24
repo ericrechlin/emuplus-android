@@ -63,7 +63,7 @@ public final class TouchKeys {
 			return;
 		}
 		if (pressed == null) return;              // it held nothing; the others keep theirs
-		if (pressed >= 0 && held.containsValue(pressed)) return;   // another finger is on the same button
+		if (held.containsValue(pressed)) return;   // another finger is on the same button
 		calculator.releaseButton(pressed);
 	}
 

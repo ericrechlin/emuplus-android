@@ -4,7 +4,7 @@
  *   This file is part of Emu71
  *
  *   HP-71 files as they come from a PC: what Emu71+ loads into the calculator
- *  
+ *
  *
  *   Free software, under the terms of the GNU General Public License as
  *   published by the Free Software Foundation: version 2 of the License, or

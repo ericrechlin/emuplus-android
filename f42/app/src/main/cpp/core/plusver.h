@@ -4,7 +4,8 @@
    Emu42+ releases on that base, from 0, and starts again at 0 with a new
    Emu42 release. FACE is 0 on Windows. PREVIEW numbers the previews and keeps
    counting from one public release to the next; it is 0 for a public release.
-   For example, 1.33.0.0-preview4 precedes the public release 1.33.0.0. */
+   For example, 1.33.1.0-preview1 precedes the public release 1.33.1.0. */
+/* A new number here is also written into PLUS_RC_VERSION below, by hand: a build does not do it. */
 #define PLUS_MAJOR 1
 #define PLUS_MINOR 33
 #define PLUS_BUILD 0
@@ -37,10 +38,7 @@
 #define PLUS_UNTITLED_T _T("Untitled - ") PLUS_PRODUCT_T
 #endif
 
-/* The numeric file and product version of the version resource, and its
-   FileVersion string. Emu42 encodes its own release there (1.33 is 1,3,3,0),
-   which leaves no field for the Emu42+ release, so these keep the values they
-   had before this version scheme until that is settled. PLUS_NUMBER is the
-   resource's ProductVersion string. */
-#define PLUS_VERSION 1,33,4,0
-#define PLUS_FILE_NUMBER "1.33.4.0"
+/* The version resource shows the version above: FILEVERSION and PRODUCTVERSION take its four numbers. Its
+   two strings are written out here, as Visual C++ 6's rc.exe is not relied on to stringize or join literals;
+   tools/check_exe_version.py compares them with the numbers in every Windows package. */
+#define PLUS_RC_VERSION "1.33.0.0"

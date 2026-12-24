@@ -1,8 +1,8 @@
 diff --git a/FACEWIN.C b/FACEWIN.C
-index f001cef..85427bc 100644
+index aa55e98..704225f 100644
 --- a/FACEWIN.C
 +++ b/FACEWIN.C
-@@ -512,7 +512,7 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
+@@ -509,7 +509,7 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
  			goto oom;
  		}
  		if (!bDown)								// no artwork of its own: half the brightness, as Nonpareil presses a key
@@ -11,7 +11,7 @@ index f001cef..85427bc 100644
  		CopyTile(pix,nPicW,tile,box.w,box.h,aKey[i].x,aKey[i].y);
  	}
  	for (i = 0; i < ARRAYSIZEOF(pAnnunciator); ++i)
-@@ -527,11 +527,15 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
+@@ -524,11 +524,15 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
  		for (n = 0; n < (UINT) skin->ann[i].nCx * skin->ann[i].nCy; ++n)
  		{
  			g = 255 - (INT) (tile[n] >> 24);
@@ -28,7 +28,7 @@ index f001cef..85427bc 100644
  
  	// A 32 bit DIB section, bottom up, as the main bitmap of the script
  	ZeroMemory(&bmi,sizeof(bmi));
-@@ -551,6 +555,23 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
+@@ -548,6 +552,23 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
  	for (y = 0; y < nPicH; ++y)					// the last line of a bottom up DIB is the top one
  		CopyMemory((LPBYTE) pvBits + (size_t) (nPicH - 1 - y) * nPicW * sizeof(ScalePixel),
  				   pix + (size_t) y * nPicW,(size_t) nPicW * sizeof(ScalePixel));

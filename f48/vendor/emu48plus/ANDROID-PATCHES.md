@@ -1,6 +1,6 @@
 # Android changes to the vendored Emu48+ core
 
-`vendor/emu48plus` is a byte-for-byte copy of Emu48+ at the commit in `UPSTREAM-COMMIT`, except for the files marked `android` in `UPSTREAM.sha256`. `python3 tools/check_vendor.py` verifies this.
+`vendor/emu48plus` is a copy of Emu48+ at the commit in `cores/cores.ini`, with the changes in `cores/emu48plus/patches`. `python3 tools/cores.py verify --upstream` checks this.
 
 ## ANNUNC.C
 
@@ -22,19 +22,12 @@ The tiles of the annunciators and of the pressed keys keep that coverage too (in
 
 `EMUPLUS_ON_TURNS`: ON is held until the ROM has read it (`shared/cpp/key-on.inc`). `KEYBOARD.C` tells it of each press and each read, `OPCODES.C` of the end of an interrupt routine (RTI).
 
-## face/vendor.sh
-
-The upstream script fetches the Nonpareil+ sources from a built-in address. This copy takes the address from `$NONPAREIL_URL` (or a checkout from `$NONPAREIL_DIR`), so the repository holds no address. Drop this patch when the upstream script does the same.
-
 ## KML.C and KML.H
 
 `KmlButtonAt(x, y)` and `KmlReleaseButton(nId)`, exported in `KML.H`, from Emu48+ `0c2c80d0d4907340738f12be585733396d66bcdc` (the same text). On a touch screen each finger holds its own key: `TouchKeys` (common/) releases only the key of a finger that lifts while others hold theirs, instead of `MouseButtonUpAt`, which releases every key. Drop this patch when the vendored core reaches that commit.
 
 ## Updating the core
 
-1. Copy the new upstream files into `vendor/emu48plus`, keeping the files listed here.
-2. Reapply the changes above to each `android` file, or drop them if upstream now provides a hook.
-3. Write the new commit to `UPSTREAM-COMMIT`. Regenerate `UPSTREAM.sha256` from the upstream checkout for `upstream` files and from this tree for `android` files.
-4. Run `python3 tools/check_vendor.py` and `python3 tools/skin_catalog.py --check`.
+`cores/README.md` says how. Then run `(cd f48 && python3 tools/skin_catalog.py --check)`.
 
 The better long-term fix is to add a small platform hook for annunciator painting to emu48plus itself, so that `ANNUNC.C` can be vendored unchanged.

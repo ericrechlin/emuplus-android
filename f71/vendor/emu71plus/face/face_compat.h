@@ -69,8 +69,6 @@ typedef int atomic_bool;
 #define fmin np_face_c89_fmin
 #define fmax np_face_c89_fmax
 #define isfinite(x) np_face_c89_isfinite(x)
-#define snprintf np_face_c89_snprintf
-#define vsnprintf np_face_c89_vsnprintf
 
 static __inline double np_face_c89_round(double x) {
   double a = x < 0 ? -x : x, f = floor(a);
@@ -104,6 +102,9 @@ static __inline int NP_FACE_CDECL np_face_c89_snprintf(char *buf, size_t size, c
   va_end(ap);
   return n;
 }
+/* only now: outside Windows NP_FACE_VSNPRINTF is vsnprintf itself, which the name would turn into a call of itself */
+#define snprintf np_face_c89_snprintf
+#define vsnprintf np_face_c89_vsnprintf
 #endif
 
 #else

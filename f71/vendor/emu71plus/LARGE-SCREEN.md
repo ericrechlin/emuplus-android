@@ -1,7 +1,7 @@
 # Large Screen
 
 Choose **Eric's Real HP-71B, Large Screen** in **File → New**. The Adaptive
-skin package includes the HP-71B and HP-IL ROMs. A new Large Screen calculator
+faceplate package includes the HP-71B and HP-IL ROMs. A new Large Screen calculator
 starts with the HP-IL interface and its ROM in Port 1. The Large Screen is the
 display of an HP-IL loop, so a calculator that gets a Large Screen face with
 **View → Change KML Script**, or a Large Screen calculator opened without the
@@ -132,7 +132,7 @@ adjust the current size. The terminal draws outlines at the current cell
 size. The two bitmap fonts use the preferred zoom steps and follow the snap
 settings. Their 1× preset displays each glyph at its native 8 × 16 pixels. Missing characters use Spleen. The included
 terminal fonts use the BSD 2-Clause or SIL Open Font License 1.1. The
-Adaptive skin ZIP includes their license texts.
+Adaptive faceplate package includes their license texts.
 
 ## Authoring a skin
 

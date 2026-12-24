@@ -93,8 +93,10 @@ typedef struct {
   int when, when_position;           /* np_face_draw's */
   bool when_key;                     /* Saturn, np_face_draw's: "when key CODE STATE", only while */
   int key, key_state;                /* key "key" is pressed (1) or is not (0) */
+#if NP_FACE_TURNS_AND_CAPS
   double angle;                      /* text: "angle", degrees */
   int cap_count, cap_key[NP_FACE_CAP_KEYS];   /* "cap CODE[,CODE...]": moved while one is pressed */
+#endif
   int line;                           /* Saturn: the line of a "when key" item, for the cover check */
   int tag;                           /* np_face_draw's */
   int compact_group;
@@ -222,6 +224,16 @@ typedef struct {
   size_t error_size;
 } parse_ctx;
 
+#ifdef NP_LITE_CORE
+/* A Nonpareil-Lite page opens only the faces packed in it: where a face is wrong is enough there, and
+ * the messages, 10 KB of text, stay out of its engines. */
+static bool fail_here(const parse_ctx *c) {
+  if (c->error && c->error_size)
+    snprintf(c->error, c->error_size, "%s:%d: Cannot read this face.", c->path, c->line);
+  return false;
+}
+#define fail(c, ...) fail_here(c)
+#else
 static bool NP_FACE_CDECL fail(parse_ctx *c, const char *format, ...) {
   if (c->error && c->error_size) {
     char message[512];
@@ -233,6 +245,7 @@ static bool NP_FACE_CDECL fail(parse_ctx *c, const char *format, ...) {
   }
   return false;
 }
+#endif
 
 /* Split a line into tokens in place. Quoted strings keep their content
  * (no escapes; a quote cannot appear inside a string). Returns -1 on an
@@ -818,6 +831,7 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     it->line = c->line;
     return true;
   }
+#if NP_FACE_TURNS_AND_CAPS
   if (*have_size && !strcmp(k, "cap") && n >= 4) {
     /* "cap CODE[,CODE...] item": the item is part of the caps of these keys, drawn like any item;
      * while one of them is pressed it is drawn moved by that key's travel. The keys come first,
@@ -873,6 +887,7 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     it->line = c->line;
     return true;
   }
+#endif
   if (*have_size && !strcmp(k, "when") && n >= 4) {
     double num, pos;
     int i = number(t[1], 0, NP_FACE_MAX_SWITCHES - 1, &num) && num == floor(num)
@@ -1115,7 +1130,7 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
     }
     return true;
   }
-  if (!strcmp(k, "text") && n >= 7 && n <= 15 && q[n - 1]) {
+  if (!strcmp(k, "text") && n >= 7 && n <= (NP_FACE_TURNS_AND_CAPS ? 15 : 13) && q[n - 1]) {
     face_item *it = add_item(f);
     int i;
     if (it) it->source_line = c->line;
@@ -1140,11 +1155,13 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
         return fail(c, "Enter a text height scale between 0.25 and 4.");
       i += 2;
     }
+#if NP_FACE_TURNS_AND_CAPS
     if (i < n - 1 && !strcmp(t[i], "angle")) {
       if (i + 1 >= n - 1 || !number(t[i + 1], -360, 360, &it->angle))
         return fail(c, "Enter a text angle between -360 and 360 degrees.");
       i += 2;
     }
+#endif
     if (i < n - 1 && !strcmp(t[i], "uniform")) {
       /* The anchor (X, Y) is placed at s about (AX, AY), which maps like a
        * point: the pieces of one legend, sharing (AX, AY), keep their
@@ -1358,6 +1375,7 @@ static bool statement(parse_ctx *c, np_face *f, char **t, bool *q, int n,
   return fail(c, "Check the statement type and its required fields.");
 }
 
+#if NP_FACE_TURNS_AND_CAPS
 void np_face_turn_box(double ax, double ay, double angle, double *x0, double *y0, double *x1, double *y1) {
   double a = angle * (3.14159265358979323846 / 180), c = cos(a), s = sin(a);
   double left = HUGE_VAL, top = HUGE_VAL, right = -HUGE_VAL, bottom = -HUGE_VAL;
@@ -1375,6 +1393,7 @@ void np_face_turn_box(double ax, double ay, double angle, double *x0, double *y0
   *x1 = right;
   *y1 = bottom;
 }
+#endif
 
 /* Saturn: an item's bounds in design units: its box, a line's grown by half
  * its width, a path's over its vertices and controls, and a text's: its
@@ -1387,8 +1406,10 @@ static void item_bounds(const np_face *f, const face_item *it, double *x0, doubl
     *x1 = *x0 + w;
     *y0 = it->y - it->size * it->yscale;
     *y1 = it->y + it->size * it->yscale;
+#if NP_FACE_TURNS_AND_CAPS
     if (it->angle)
       np_face_turn_box(it->x, it->y, it->angle, x0, y0, x1, y1);
+#endif
   } else if (it->kind == NP_FACE_PATH) {
     int i;
     *x0 = *y0 = 1e30;
@@ -1794,6 +1815,7 @@ static np_face *load_face(const char *path, const char *bytes, size_t size,
     double x0, y0, x1, y1;
     int k;
     const double *cover;
+#if NP_FACE_TURNS_AND_CAPS
     int j;
     /* A cap's item: where it rests and where each of its keys moves it. */
     for (j = 0; ok && j < it->cap_count; j++) {
@@ -1810,6 +1832,7 @@ static np_face *load_face(const char *path, const char *bytes, size_t size,
                   it->cap_key[j], x0, y0, x1, y1, cover[0], cover[1], cover[0] + cover[2], cover[1] + cover[3]);
       }
     }
+#endif
     if (!ok || !it->when_key)
       continue;
     item_bounds(f, it, &x0, &y0, &x1, &y1);
@@ -2662,6 +2685,7 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
     d->anchor_y = d->legend_anchor ? it->uy : 0;
     d->tag = it->tag;
     d->when_key = it->when_key; d->key = it->key; d->key_state = it->key_state;
+#if NP_FACE_TURNS_AND_CAPS
     d->angle = it->angle;
     d->cap_count = it->cap_count;
     {
@@ -2674,6 +2698,7 @@ static bool resolve(const np_face *f, double width, double height, np_face_layou
         d->cap_dy[j] = f->key_travel[k].dy * (anchored ? t.s : t.sy);
       }
     }
+#endif
     if (it->kind == NP_FACE_PATH) {   /* its vertices map as the clause says */
       d->path = it->path;
       if (t.stretched && it->path_anchor_count) {
@@ -2787,8 +2812,10 @@ static void ink_extent(const np_face_draw *d, double e[4]) {
   if (d->kind == NP_FACE_TEXT) {
     e[1] -= 0.5 * d->size;
     e[3] += 0.5 * d->size;
+#if NP_FACE_TURNS_AND_CAPS
     if (d->angle)
       np_face_turn_box(d->x, d->y, d->angle, &e[0], &e[1], &e[2], &e[3]);
+#endif
   }
 }
 
@@ -2936,6 +2963,7 @@ static np_face_draw fit_item(np_face_draw d, np_face_box from, np_face_box to) {
     d.radius *= s;
   }
   d.width *= s;
+#if NP_FACE_TURNS_AND_CAPS
   {
     int i;
     for (i = 0; i < d.cap_count; i++) {
@@ -2943,6 +2971,7 @@ static np_face_draw fit_item(np_face_draw d, np_face_box from, np_face_box to) {
       d.cap_dy[i] *= sy;
     }
   }
+#endif
   return d;
 }
 
@@ -3247,10 +3276,12 @@ bool np_face_apply_guise(const np_face_guise *g, np_face_layout *L) {
         if (guest_to[k] != KEYBOARD_LEGEND && (t.when_key || t.tag == NP_FACE_TAG_KEY_LEGEND ||
                                                t.tag == NP_FACE_TAG_KEY_FRONT))
           t.key = L->key_code[guest_to[k]];
+#if NP_FACE_TURNS_AND_CAPS
         if (guest_to[k] != KEYBOARD_LEGEND && t.cap_count) {   /* its cap's: the host key moves it */
           t.cap_count = 1;
           t.cap_key[0] = L->key_code[guest_to[k]];
         }
+#endif
         if (t.kind == NP_FACE_TEXT && !t.font)
           t.font = np_face_font_data(g->guest, t.bold, NULL);
         if (t.kind == NP_FACE_PATH) {

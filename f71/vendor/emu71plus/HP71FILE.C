@@ -4,7 +4,7 @@
  *   This file is part of Emu71
  *
  *   HP-71 files as they come from a PC: what Emu71+ loads into the calculator
- *  
+ *
  *
  *   A file of the HP-71 is a header of 37 nibbles, then its body. The header
  *   has the name (8 characters), the type, a flags nibble (SECURE, PRIVATE),

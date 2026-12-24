@@ -31,6 +31,13 @@
 #endif
 
 #define NP_FACE_MAX_KEYS 96
+/* Turned text ("angle") and items that move with a pressed key ("cap"). A Nonpareil-Lite page has the faces
+ * packed in it only, and none uses them: its engines do without that code. */
+#ifdef NP_LITE_CORE
+#define NP_FACE_TURNS_AND_CAPS 0
+#else
+#define NP_FACE_TURNS_AND_CAPS 1
+#endif
 #define NP_FACE_CAP_KEYS 4        /* the keys one "cap" item can move with: a four-way key */
 #define NP_FACE_MAX_ANN 64
 #define NP_FACE_MAX_SEGMENTS 17      /* KML_MAX_SEGMENT */
@@ -127,11 +134,13 @@ typedef struct {
   uint32_t stroke;        /* ARGB stroke colour, 0 = none */
   double size;            /* text em size in pixels */
   double yscale;          /* Saturn: vertical text scale, zero means default */
+#if NP_FACE_TURNS_AND_CAPS
   double angle;           /* text: degrees about (x, y), clockwise as seen ("angle"); 0 level */
   /* "cap CODE[,CODE...]": the item is part of these keys' caps. While one of them is pressed it is
    * drawn (cap_dx, cap_dy) from its place, that key's travel; cap_count 0: not a cap's item. */
   int cap_count, cap_key[NP_FACE_CAP_KEYS];
   double cap_dx[NP_FACE_CAP_KEYS], cap_dy[NP_FACE_CAP_KEYS];
+#endif
   int align;              /* text horizontal alignment at x */
   int bold;               /* text weight: NP_FACE_REGULAR, _BOLD or _MEDIUM */
   const char *text;       /* UTF-8, owned by the face; y is the cap-height centre */
@@ -239,8 +248,10 @@ typedef struct {
   double cut_x, cut_y;    /* scroll the source artwork by these amounts past the seams */
 } np_face_layout;
 
+#if NP_FACE_TURNS_AND_CAPS
 /* The box (x0, y0, x1, y1) that holds the box given after it is turned "angle" degrees about (ax, ay). */
 void np_face_turn_box(double ax, double ay, double angle, double *x0, double *y0, double *x1, double *y1);
+#endif
 /* Parse a face file. On failure returns NULL and writes a message. */
 np_face *np_face_load(const char *path, char *error, size_t error_size);
 np_face *np_face_load_checked(const char *path, const char *bytes, size_t size,

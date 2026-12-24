@@ -984,10 +984,12 @@ typedef struct {
   size_t size;
   uint16_t acc_stack[24 * 24], *acc; /* glyph_small's box-filter sums */
   size_t acc_size;
+#if NP_FACE_TURNS_AND_CAPS
   /* Turned text ("angle"): the outlines of its glyphs, in target pixels, filled as one path. */
   np_face_path_vertex *turned;
   size_t turned_count, turned_size;
   double turn_x, turn_y, turn_cos, turn_sin;
+#endif
 } glyph_buffer;
 
 static bool grow(void **p, size_t *have, size_t need, size_t elem, void *stack) {
@@ -1121,6 +1123,7 @@ static bool glyph(const canvas *c, const font *f, glyph_buffer *buf, int g, floa
   return true;
 }
 
+#if NP_FACE_TURNS_AND_CAPS
 /* Font point (u, v) of a glyph at (pen, baseline), turned about the text's anchor. To 1/64 pixel:
  * a last bit of a C library's sine does not change a picture. */
 static void turn_point(const glyph_buffer *buf, double u, double v, double *x, double *y) {
@@ -1165,6 +1168,7 @@ static bool glyph_turned(const canvas *c, const font *f, glyph_buffer *buf, int 
   stbtt_FreeShape(&f->info, v);
   return true;
 }
+#endif
 
 /* Glyph bitmaps are made per draw: faces carry a few hundred glyphs and
  * stb rasterizes small glyphs in microseconds. */
@@ -1187,9 +1191,12 @@ static bool text_output(const canvas *c, const font *f, const np_face_draw *d, u
   buf.size = sizeof buf.stack;
   buf.acc = buf.acc_stack;
   buf.acc_size = sizeof buf.acc_stack / sizeof buf.acc_stack[0];
+#if NP_FACE_TURNS_AND_CAPS
   buf.turned = NULL;
   buf.turned_count = buf.turned_size = 0;
+#endif
   draw = d->size < SMALL_TEXT ? glyph_small : glyph;
+#if NP_FACE_TURNS_AND_CAPS
   if (d->angle) {
     double a = d->angle * (3.14159265358979323846 / 180);
     buf.turn_x = d->x;
@@ -1198,6 +1205,7 @@ static bool text_output(const canvas *c, const font *f, const np_face_draw *d, u
     buf.turn_sin = sin(a);
     draw = glyph_turned;
   }
+#endif
 #ifdef FACE_EDITOR_TRACE
   buf.svg = output;
   if (output) draw = svg_glyph;
@@ -1235,6 +1243,7 @@ static bool text_output(const canvas *c, const font *f, const np_face_draw *d, u
     pen += adv;
     prev = g;
   }
+#if NP_FACE_TURNS_AND_CAPS
   if (ok && buf.turned_count) {
     np_face_draw outline;
     memset(&outline, 0, sizeof outline);
@@ -1246,6 +1255,7 @@ static bool text_output(const canvas *c, const font *f, const np_face_draw *d, u
     path(c, &outline);
   }
   free(buf.turned);
+#endif
   if (buf.bitmap != buf.stack)
     free(buf.bitmap);
   if (buf.acc != buf.acc_stack)
@@ -1405,8 +1415,10 @@ bool np_face_text_inks(const np_face *face, const np_face_draw *const *items, si
       box[1] = box[3] = d->y;
       continue;
     }
+#if NP_FACE_TURNS_AND_CAPS
     if (d->angle)
       np_face_turn_box(d->x, d->y, d->angle, &box[0], &box[1], &box[2], &box[3]);
+#endif
     /* The glyph boxes hold the ink; painted 4 times as large, its pixels at least half covered
        are the ink (a composed glyph's box is its whole advance). */
     
@@ -1595,6 +1607,7 @@ static bool band_item(const np_face_layout *L, size_t i, const int positions[NP_
     return false;
   if (d.when_key && ((pressed && *pressed == d.key) == (d.key_state == 0)))
     return false;
+#if NP_FACE_TURNS_AND_CAPS
   if (d.cap_count && pressed) {
     int k;
     for (k = 0; k < d.cap_count; k++)
@@ -1606,6 +1619,7 @@ static bool band_item(const np_face_layout *L, size_t i, const int positions[NP_
         break;
       }
   }
+#endif
   d.x -= dx; d.y -= dy;
   d.px -= dx; d.py -= dy;
   *out = d;

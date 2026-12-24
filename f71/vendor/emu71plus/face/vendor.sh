@@ -11,7 +11,7 @@ case "$rev" in ''|-*) echo 'expected a Nonpareil revision' >&2; exit 2 ;; esac
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-repo=${NONPAREIL_DIR:-"$root/../nonpareil-native"}
+repo=${NONPAREIL_DIR:-"$root/../nonpareil-plus"}
 if [ ! -d "$repo" ] && [ -n "${NONPAREIL_REMOTE:-}" ]; then
     repo=$tmp/source
     git init -q --bare "$repo"

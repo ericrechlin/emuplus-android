@@ -89,7 +89,6 @@ TYPES.H	TYPES.H
 VC6COMPAT.H	VC6COMPAT.H
 VERSION.plus	VERSION.plus
 docs/hp-il-devices.md	docs/hp-il-devices.md
-docs/large-screen-web.md	docs/large-screen-web.md
 face/VENDOR.md	face/VENDOR.md
 face/face.h	face/face.h
 face/face_compat.h	face/face_compat.h

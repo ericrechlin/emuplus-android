@@ -1,16 +1,16 @@
 # Skins drawn from a `.face` file
 
 A KML script of Emu71+ names a picture (`Bitmap`) and says where on it the
-display, the annunciators and the keys lie. A script can also name
+display, the annunciators and the keys lie. A script can name
 a *face* instead: a text file in Nonpareil's `.face` format, which draws the
 calculator with rectangles, curves and text. Nothing in it has a size of its
 own, so the emulator draws it again for every size of the window instead of
 stretching a picture.
 
-Faces came in two phases. The first brought the format, the KML command
+The work came in two steps. The first brought the format, the KML command
 and the drawing, with one hand-made face to show and to measure them. The
-second brings a face for users: `skins/real71b-adaptive`, Eric Rechlin's "Real HP
-71B" drawn from a `.face` file, whole or without its bezel. `SCALING.md`
+second brings a face for users: `real71b-adaptive` of the Adaptive faceplate
+package, Eric Rechlin's "Real HP 71B" drawn from a `.face` file, whole or without its bezel. `SCALING.md`
 describes the window a skin is shown in; this says what is different for a
 face.
 
@@ -79,7 +79,7 @@ KML can set the foreground and background with two RGB triplets in
 
 For a variant, copy the KML and change its title and `FacePixels` line.
 Add `Compact` after `Face` to offer a compact view with the same pixel
-aspect. The six Real HP 71B scripts in `skins/real71b-adaptive` share the Global
+aspect. The six Real HP 71B scripts of the faceplate package share the Global
 settings, LCD colors, buttons, keyboard mappings, artwork and fonts via
 `Include`. The 7:9 scripts take their ratio from the face, and the 4:5 and
 1:1 scripts each give their own `FacePixels` pair. Square displays such as
@@ -261,10 +261,10 @@ then but what it draws there.
 
 ## The skin that ships
 
-`skins/real71b-adaptive/README.md` says what is in the directory and how the face is
-made; `FONTS.md` there where its fonts come from and under what license.
+The README of the Adaptive faceplate package says what is in it and how the face
+is made, and where its fonts come from and under what license.
 In short: the geometry is that of `real71b-xl.kml`; everything else
-`make_face.py` measures on `real71b-xl.png` and writes as 1,054 items:
+the script that makes the face measures on `real71b-xl.png` and writes as 1,054 items:
 the bands of the case as gradients, the keys with their legends as text, and
 lettering no font has as paths traced from the bitmap. Each of the 55 keys is
 drawn twice, as it rests and as it lies pressed. The face and its fonts
@@ -273,7 +273,7 @@ occupy 109 KB. The bitmap occupies 2.8 MB.
 Set beside the bitmap, the mean difference of a pixel is 10 of 255, and 84 %
 of the pixels differ by less than 16, at 1x and at 2x alike: the bitmap is a
 photograph, and what differs is its grain and its lettering, which is wider
-than TeX Gyre Heros (`skins/real71b-adaptive/README.md`, Lettering).
+than TeX Gyre Heros.
 
 ## Zoom
 
@@ -295,7 +295,7 @@ from 64 to 8192 pixels.
 
 `Emu71Plus.exe` built with MinGW, 32 bit, the settings of `MINGW.md`:
 
-| | before faces | with a face |
+| | before the face | with a face |
 |---|---|---|
 | `Emu71Plus.exe` | 517,120 bytes | 592,896 bytes |
 | growth | | 75,776 bytes, 14.6 % |
@@ -362,8 +362,9 @@ All on the host, from the directory of the emulator:
 - `make testface`: the format, the resolve, the rasterizer and the frame,
   with `tests/face/min71.face`, plus the shipped card reader and terminal
   layouts. The reader comparison paints only the slot and its surround.
-- `make facebench`: the timings above and the host checks, using
-  `skins/real71b-adaptive/real71b-adaptive.face`.
+- `make facebench FACEPLATES=DIR`: the timings above and the host checks, using
+  `real71b-adaptive.face` of an unpacked Adaptive faceplate package. Without
+  `FACEPLATES`, `make testface` leaves out the cases on the shipped faces and says so.
 - `make testscalewin`: the scaled window on the host, with a face among
   its cases, `Compact` among them.
 - `make facepaint`: `tests/face_paint.c`, which paints a `.face` skin as the
@@ -386,13 +387,13 @@ where they are, in design pixels of what the window shows: `FACE_TEST_ANN`
 is the rectangle of annunciator 6, `FACE_TEST_KEY` the index of the `Button`
 block of a key with artwork, its code and its rectangle, `FACE_TEST_PLAIN`
 the same for a key without. With a `Compact` script they are in the compact
-rectangle. `skins/real71b-adaptive` replays with
+rectangle. `real71b-adaptive` replays with
 `FACE_TEST_ANN=338,243,82,25 FACE_TEST_KEY=0,401,157,1000,101,89`, both
 scripts with 50 checks and no failure.
 
 Under Wine, `make terminalreplay` builds a replay linked to the emulator's
 startup and window procedure. Run `terminal_messages.exe` from an extracted
-Adaptive skin package. Set `TERMINAL_TEST_KML` to `real71b-terminal.kml` and
+Adaptive faceplate package. Set `TERMINAL_TEST_KML` to `real71b-terminal.kml` and
 `EMU71_HPIL_TRACE` to a writable file for HP-IL frames. Optionally set
 `TERMINAL_TEST_CAPTURE` to a directory for window captures and screen text.
 The replay uses File → New to install the bundled HP-IL interface and ROM.
@@ -445,7 +446,6 @@ come from.
 | `FACEWIN.C`, `FACEWIN.H` | the KML side: the `Face` and `Compact` commands, and the face as the main bitmap |
 | `FACE.C`, `FACE.H` | the frame of a face in the window that can be scaled |
 | `SCALE.C`, `SCALEPIX.C`, `SCALEWIN.C` | the hooks: a frame may have a face, and is drawn as above |
-| `skins/real71b-adaptive/` | the skin: its scripts, the face, the fonts, `make_face.py` that makes the face, `README.md`, `FONTS.md` |
 | `tests/face_test.c`, `tests/face_paint.c`, `tests/face_messages.c` | the checks on the host, the painter of a face, the replay under Windows |
 | `ilvideo/`, `TERMINAL.H` | HP-92198 device, display memory, and screen state |
 | `TERMINAL.C` | Emu71/DOS keyboard translation |

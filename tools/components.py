@@ -6,8 +6,8 @@
 
 The file holds one line per component: name, version, source. The cores' own version
 comes from their version header (MAJOR.MINOR.BUILD.FACE, then -previewN while PREVIEW is
-not 0), the source from the pinned commit in cores/cores.ini; the face renderer and the
-shared Android layer are named by their revisions.
+not 0), the source from the pinned commit in cores/cores.ini. The face renderer is named by
+the Nonpareil+ release that has the same files.
 """
 import configparser
 import os
@@ -16,6 +16,9 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'app', 'src', 'main', 'assets', 'components.tsv')
+
+# The release of Nonpareil+ whose renderer files are the ones in the four cores (face/).
+RENDERER = 'Nonpareil+ 1.0'
 
 # name, core section of cores.ini, version header, the folder with the face renderer's revision
 CORES = [
@@ -53,8 +56,7 @@ def rows():
         renderers.add(read(face + '/nonpareil-revision').strip())
     if len(renderers) != 1:
         sys.exit('the four cores carry different face renderer revisions: %s' % sorted(renderers))
-    out.append(('Face renderer', 'Nonpareil', 'revision ' + renderers.pop()[:9]))
-    out.append(('Android layer', 'emuplus-android-common', 'revision ' + read('shared/REVISION').strip()[:9]))
+    out.append(('Face renderer', RENDERER))
     return out
 
 
@@ -71,7 +73,7 @@ def main(argv):
         if have != want:
             print('%s is out of date; run tools/components.py' % os.path.relpath(OUT, ROOT))
             return 1
-        print('ok: components.tsv matches the cores, the renderer and the shared layer')
+        print('ok: components.tsv matches the cores, and the renderer')
         return 0
     if argv:
         sys.exit('usage: tools/components.py [--check]')

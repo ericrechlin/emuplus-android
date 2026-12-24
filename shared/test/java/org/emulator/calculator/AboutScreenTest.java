@@ -61,7 +61,6 @@ public class AboutScreenTest {
     public void theComponentsFileNamesTheFourCores() throws IOException {
         String text = new String(Files.readAllBytes(new File("../app/src/main/assets/components.tsv").toPath()), StandardCharsets.UTF_8);
         for (String[] calculator : AboutText.CALCULATORS) assertTrue(calculator[1], text.contains(calculator[1] + "\t"));
-        assertTrue(text.contains("Face renderer\t"));
-        assertTrue(text.contains("Android layer\t"));
+        assertTrue(text.contains("Face renderer\tNonpareil+ "));
     }
 }

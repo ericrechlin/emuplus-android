@@ -1,7 +1,6 @@
 # name	version	source (written by tools/components.py)
-Emu28+	1.40.0.0	core 2985435be
-Emu42+	1.33.0.0	core 39f79fc1a
-Emu48+	1.68.1.0	core 7a1868516
-Emu71+	1.20.0.0	core 2ab45a683
-Face renderer	Nonpareil	revision e20e6aa41
-Android layer	emuplus-android-common	revision 13b00d647
+Emu28+	1.40.0.0	core 50c7eb2a0
+Emu42+	1.33.0.0	core 07fdcce57
+Emu48+	1.68.1.0	core 2824cc4cc
+Emu71+	1.20.0.0	core 18ffb6207
+Face renderer	Nonpareil+ 1.0

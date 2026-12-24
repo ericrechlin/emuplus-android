@@ -1,5 +1,5 @@
 diff --git a/KEYBOARD.C b/KEYBOARD.C
-index 42a1d8f..899f07f 100644
+index 42a1d8f..d023780 100644
 --- a/KEYBOARD.C
 +++ b/KEYBOARD.C
 @@ -10,6 +10,15 @@
@@ -186,7 +186,29 @@ index 42a1d8f..899f07f 100644
  	}
  	if (nPcHeld == ARRAYSIZEOF(sPcHeld))	// too many held: forget the oldest
  	{
-@@ -245,9 +357,39 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
+@@ -198,6 +310,12 @@ static BOOL PcKeyUp(UINT out, BYTE in)
+ 	return !(byFaceHeld[out] & in);
+ }
+ 
++#ifdef EMUPLUS_ON_TURNS
++// The ROMs wait in the interrupt routine of ON. An ON that came up after up to 5 reads was lost on the HP 48GX.
++#define OnReadsLeast	12
++#include "key-on.inc"
++#endif
++
+ static WORD Keyboard_GetIR(VOID)
+ {
+ 	WORD r = 0;
+@@ -239,15 +357,48 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
+ 	{
+ 		BOOL bKbdInt;
+ 
++#ifdef EMUPLUS_ON_TURNS
++		if (bActive && !bReset) KeyboardOnRead();
++#endif
+ 		WORD wOldIn = Chipset.in;			// save old Chipset.in state
+ 
+ 		UpdateKdnBit();						// update KDN bit
  		Chipset.dwKdnCycles = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
  
  		Chipset.in = Keyboard_GetIR();		// update Chipset.in register
@@ -227,7 +249,7 @@ index 42a1d8f..899f07f 100644
  			SetEvent(hKeyRead);		// the calculator looked at this row alone, as its key scan does
  		}
  		Chipset.in |= Chipset.IR15X;		// add ON key
-@@ -291,10 +433,19 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
+@@ -291,10 +442,19 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
  	return;
  }
  
@@ -247,7 +269,17 @@ index 42a1d8f..899f07f 100644
  	// A key held on the faceplate stops being held when it is let go, even
  	// while the calculator isn't running; and the matrix, replaced by a
  	// document, a new calculator or a reset, no longer holds a key it has lost.
-@@ -358,6 +509,26 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
+@@ -325,6 +485,9 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
+ 
+ 	if (in == 0x8000)						// ON key ?
+ 	{
++#ifdef EMUPLUS_ON_TURNS
++		KeyboardOnSet(bPress);
++#endif
+ 		Chipset.IR15X = bPress?0x8000:0x0000; // refresh special ON key flag
+ 	}
+ 	else
+@@ -358,6 +521,26 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
  static BYTE byPcDown[256];					// PC keys that went down and are not yet up
  static BYTE byPcDone[256];					// their release has been done early
  
@@ -274,7 +306,7 @@ index 42a1d8f..899f07f 100644
  // Called by RunKey for a PC key that has a script. FALSE: its release was already done, do nothing.
  BOOL PcKeyOrder(BYTE nId, BOOL bPress)
  {
-@@ -416,3 +587,14 @@ VOID KeyboardSettle(VOID)
+@@ -416,3 +599,14 @@ VOID KeyboardSettle(VOID)
  		Sleep(2);
  	}
  }

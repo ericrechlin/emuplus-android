@@ -18,6 +18,10 @@ Inside `#ifdef EMUPLUS_PORT_ANDROID`, in `FaceApplyKML`: the picture of the face
 
 The tiles of the annunciators and of the pressed keys keep that coverage too (in `BuildSkin`, for every build, as Windows clears the byte afterwards): an annunciator without it was a black box.
 
+## KEYBOARD.C, OPCODES.C and EMU48.H
+
+`EMUPLUS_ON_TURNS`: ON is held until the ROM has read it (`shared/cpp/key-on.inc`). `KEYBOARD.C` tells it of each press and each read, `OPCODES.C` of the end of an interrupt routine (RTI).
+
 ## face/vendor.sh
 
 The upstream script fetches the Nonpareil+ sources from a built-in address. This copy takes the address from `$NONPAREIL_URL` (or a checkout from `$NONPAREIL_DIR`), so the repository holds no address. Drop this patch when the upstream script does the same.

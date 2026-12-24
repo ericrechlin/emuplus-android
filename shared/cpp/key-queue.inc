@@ -233,6 +233,9 @@ static BOOL KeyboardWork(BOOL bWait)
 		}
 		if (bWait && (item.byKind == KQ_PC ? KmlKeyLooks(item.nId,item.bPress) : KeyUnseen(item.bPress,item.out,item.in))
 			&& !KeyboardSettled()) return TRUE;
+#if defined(EMUPLUS_ON_TURNS) && !defined(OnTurn)
+		if (bWait && item.byKind == KQ_EDGE && item.bPress && item.in == 0x8000 && !KeyboardOnMayGoDown()) return TRUE;
+#endif
 #ifdef EMUPLUS_ON_TURNS
 		if (item.byKind == KQ_EDGE && !item.bPress && item.in == 0x8000)
 		{

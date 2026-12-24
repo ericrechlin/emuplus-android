@@ -221,79 +221,10 @@ static VOID KeyboardRelease(UINT out, UINT in)
 }
 
 #ifdef EMUPLUS_ON_TURNS
-// While ON is down the ROM waits in its interrupt routine for the keys to come up, for a while, returns, and is
-// interrupted by ON again: turn after turn. An ON that came up between the last read of one turn and the first
-// of the next was seen by neither, and the press was lost. So the release is only noted here, and the
-// calculator's own thread does it at a read inside such a wait: not at the first reads of a turn, which only ask
-// what the interrupt was, and not at the last. On the HP-42S a turn has 24467 reads, and takes 5 seconds at
-// its own speed; other models are measured by the turns seen while ON is down.
+// On the HP-42S the ROM waits for ON in turns of 24467 reads, 5 seconds at its own speed.
 #define OnTurn			24467
 #define OnReadsLeast	20
-#define OnReadsLast(t)	((t) - (t) / 50)
-#define OnWaitDeaf		250			// calculator time: ON is down and the ROM does not wait for it
-#define OnWaitMost		12000		// calculator time: two turns
-#define OnWaitStill		5000		// PC time, for a calculator that stands still
-#define OnWaitAsleep	100			// PC time; ON has not waked it
-static volatile BOOL bOnNoted = FALSE;		// ON is to come up
-static volatile LONG lOnReads = 0;			// reads in this turn with ON down
-static volatile LONG lOnTurn = OnTurn;		// reads in a whole turn
-static volatile BOOL bOnWaits;				// the ROM has begun to wait since the note
-static DWORD dwOnTick, dwOnCycles, dwOnAsleep, dwOnMoved;
-static DWORD dwOnLast;
-static volatile BOOL bOnSeen = FALSE;		// ON came up at such a read: the ROM will see it
-
-// ON is to come up. Then ask KeyboardOnUp().
-VOID KeyboardOnNote(VOID)
-{
-	EnterCriticalSection(&csKeyLock);
-	bOnWaits = bOnSeen = FALSE;
-	dwOnTick = dwOnAsleep = dwOnMoved = GetTickCount();
-	dwOnCycles = dwOnLast = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
-	bOnNoted = Chipset.IR15X != 0;
-	LeaveCriticalSection(&csKeyLock);
-	return;
-}
-
-// Is ON up, or is there nothing to wait for?
-BOOL KeyboardOnUp(VOID)
-{
-	DWORD dwNow = GetTickCount(), dwCycles = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
-	BOOL  bOver;
-
-	if (!bOnNoted) return TRUE;
-	if (!Chipset.Shutdn || Chipset.bShutdnWake) dwOnAsleep = dwNow;
-	if (dwCycles != dwOnLast) { dwOnLast = dwCycles; dwOnMoved = dwNow; }
-	bOver = nState != SM_RUN
-		 || dwNow - dwOnAsleep >= OnWaitAsleep
-		 || dwNow - dwOnMoved >= OnWaitStill
-		 || dwCycles - dwOnCycles >= KeyCycles(OnWaitMost)
-		 || lOnReads > 2 * OnTurn			// no turn at all: a program reads the keys itself
-		 || (!bOnWaits && dwCycles - dwOnCycles >= KeyCycles(OnWaitDeaf));
-	if (bOver) bOnNoted = FALSE;
-	return bOver;
-}
-
-// The ROM returns from its interrupt routine.
-VOID KeyboardTurnEnd(VOID)
-{
-	if (lOnReads > OnReadsLeast && Chipset.IR15X != 0) lOnTurn = lOnReads;
-	lOnReads = 0;
-	return;
-}
-
-// The ROM reads the keyboard; called with csKeyLock held.
-static __inline VOID KeyboardOnRead(VOID)
-{
-	if (Chipset.IR15X == 0 || Chipset.inte) return;
-	++lOnReads;
-	if (!bOnNoted || lOnReads < OnReadsLeast) return;
-	bOnWaits = TRUE;
-	if (lOnReads > OnReadsLast(lOnTurn)) return;
-	Chipset.IR15X = 0;
-	bOnSeen = TRUE;
-	bOnNoted = FALSE;
-	return;
-}
+#include "key-on.inc"
 #endif
 
 static WORD Keyboard_GetIR(VOID)
@@ -470,8 +401,7 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
 	if (in == 0x8000)						// ON key ?
 	{
 #ifdef EMUPLUS_ON_TURNS
-		bOnNoted = FALSE;
-		if (bPress) lOnTurn = OnTurn;		// measured anew in each press
+		KeyboardOnSet(bPress);
 #endif
 		Chipset.IR15X = bPress?0x8000:0x0000; // refresh special ON key flag
 		// IR15X line high on Lewis chip

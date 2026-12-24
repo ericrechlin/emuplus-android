@@ -1,5 +1,5 @@
 diff --git a/Emu28.h b/Emu28.h
-index fff81f6..6b82646 100644
+index fff81f6..71deaa8 100644
 --- a/Emu28.h
 +++ b/Emu28.h
 @@ -266,6 +266,9 @@ extern VOID  StartTimers(enum CHIP eChip);
@@ -12,7 +12,7 @@ index fff81f6..6b82646 100644
  
  // MOps.c
  extern BOOL        bLowBatDisable;
-@@ -293,6 +296,18 @@ extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
+@@ -293,6 +296,22 @@ extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
  extern VOID  KeyboardEvent(BOOL bPress, UINT out, UINT in);
  extern BOOL  PcKeyOrder(BYTE nId, BOOL bPress);
  extern VOID  KeyboardSettle(VOID);
@@ -23,6 +23,10 @@ index fff81f6..6b82646 100644
 +extern VOID  KeyboardQueueEvent(BOOL bPress, UINT out, UINT in);
 +extern BOOL  KeyboardStep(VOID);
 +extern VOID  KeyboardFinish(VOID);
++#define EMUPLUS_ON_TURNS					// ON comes up while the ROM waits for it
++extern VOID  KeyboardOnNote(VOID);
++extern BOOL  KeyboardOnUp(VOID);
++extern VOID  KeyboardTurnEnd(VOID);
 +extern VOID  RunKeyNow(BYTE nId, BOOL bPressed);
 +extern BOOL  KmlKeyLooks(BYTE nId, BOOL bPressed);
 +extern BOOL  KmlReleaseBefore(BYTE nId);

@@ -303,6 +303,10 @@ extern BOOL  KeyboardQueuePc(BYTE nId, BOOL bPress);
 extern VOID  KeyboardQueueEvent(BOOL bPress, UINT out, UINT in);
 extern BOOL  KeyboardStep(VOID);
 extern VOID  KeyboardFinish(VOID);
+#define EMUPLUS_ON_TURNS					// ON comes up while the ROM waits for it
+extern VOID  KeyboardOnNote(VOID);
+extern BOOL  KeyboardOnUp(VOID);
+extern VOID  KeyboardTurnEnd(VOID);
 extern VOID  RunKeyNow(BYTE nId, BOOL bPressed);
 extern BOOL  KmlKeyLooks(BYTE nId, BOOL bPressed);
 extern BOOL  KmlReleaseBefore(BYTE nId);

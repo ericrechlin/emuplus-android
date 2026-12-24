@@ -184,6 +184,12 @@ static VOID KeyboardHold(BOOL bPress)
 	return;
 }
 
+#ifdef EMUPLUS_ON_TURNS
+// The HP-28C waits for ON in one interrupt routine, as long as ON is down.
+#define OnReadsLeast	12
+#include "key-on.inc"
+#endif
+
 static WORD Keyboard_GetIR(VOID)
 {
 	WORD r = 0;
@@ -228,6 +234,9 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
 	{
 		BOOL bKbdInt;
 
+#ifdef EMUPLUS_ON_TURNS
+		if (bActive && !bReset) KeyboardOnRead();
+#endif
 		WORD wOldIn = Chipset.in;			// save old Chipset.in state
 
 		Chipset.in = Keyboard_GetIR();		// update Chipset.in register
@@ -301,6 +310,9 @@ static VOID ApplyKey(BOOL bPress, UINT out, UINT in)
 
 	if (in == 0x8000)						// ON key ?
 	{
+#ifdef EMUPLUS_ON_TURNS
+		KeyboardOnSet(bPress);
+#endif
 		Chipset.IR15X = bPress?0x8000:0x0000; // refresh special ON key flag
 	}
 	else

@@ -1,0 +1,14 @@
+diff --git a/opcodes.c b/opcodes.c
+index b20f83b..c492cc6 100644
+--- a/opcodes.c
++++ b/opcodes.c
+@@ -284,6 +284,9 @@ VOID o0F(LPBYTE I) // RTI
+ {
+ 	w.cycles+=9;
+ 	w.pc = rstkpop();
++#ifdef EMUPLUS_ON_TURNS
++	KeyboardTurnEnd();
++#endif
+ 	w.inte = TRUE;							// enable interrupt
+ 
+ 	if (w.intd && (w.intk || w.IR15X))		// 1LK7, keyboard interrupt pending

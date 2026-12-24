@@ -1,5 +1,5 @@
 diff --git a/keyboard.c b/keyboard.c
-index ece96c2..4f54f75 100644
+index ece96c2..54bd577 100644
 --- a/keyboard.c
 +++ b/keyboard.c
 @@ -10,6 +10,15 @@
@@ -115,7 +115,7 @@ index ece96c2..4f54f75 100644
  	Sleep(KeyHoldMin);
  	if (lWatchRows != 0 && nState == SM_RUN && (bPress || !Chipset.Shutdn))
  	{
-@@ -101,6 +175,11 @@ static VOID KeyboardHold(BOOL bPress)
+@@ -101,10 +175,21 @@ static VOID KeyboardHold(BOOL bPress)
  			}
  		}
  	}
@@ -127,7 +127,23 @@ index ece96c2..4f54f75 100644
  	lWatchRows = 0;
  	return;
  }
-@@ -152,9 +231,27 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
+ 
++#ifdef EMUPLUS_ON_TURNS
++// The HP-28C waits for ON in one interrupt routine, as long as ON is down.
++#define OnReadsLeast	12
++#include "key-on.inc"
++#endif
++
+ static WORD Keyboard_GetIR(VOID)
+ {
+ 	WORD r = 0;
+@@ -149,12 +234,33 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
+ 	{
+ 		BOOL bKbdInt;
+ 
++#ifdef EMUPLUS_ON_TURNS
++		if (bActive && !bReset) KeyboardOnRead();
++#endif
  		WORD wOldIn = Chipset.in;			// save old Chipset.in state
  
  		Chipset.in = Keyboard_GetIR();		// update Chipset.in register
@@ -156,7 +172,17 @@ index ece96c2..4f54f75 100644
  			SetEvent(hKeyRead);		// the calculator looked at this row alone, as its key scan does
  		}
  		Chipset.in |= Chipset.IR15X;		// add ON key
-@@ -231,7 +328,11 @@ static VOID ApplyKey(BOOL bPress, UINT out, UINT in)
+@@ -204,6 +310,9 @@ static VOID ApplyKey(BOOL bPress, UINT out, UINT in)
+ 
+ 	if (in == 0x8000)						// ON key ?
+ 	{
++#ifdef EMUPLUS_ON_TURNS
++		KeyboardOnSet(bPress);
++#endif
+ 		Chipset.IR15X = bPress?0x8000:0x0000; // refresh special ON key flag
+ 	}
+ 	else
+@@ -231,7 +340,11 @@ static VOID ApplyKey(BOOL bPress, UINT out, UINT in)
  // that one first, so each reaches the calculator on its own; its own release
  // later is then ignored. The ON key is apart: ON+C and the like are held on
  // purpose.
@@ -168,7 +194,7 @@ index ece96c2..4f54f75 100644
  {
  	UINT row;
  
-@@ -259,7 +360,11 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
+@@ -259,7 +372,11 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
  			{
  				UINT held = Chipset.Keyboard_Row[row] & ~wFaceHeld[row];
  				if (row == out) held &= ~in;
@@ -181,7 +207,7 @@ index ece96c2..4f54f75 100644
  			}
  		}
  		else if (!(Chipset.Keyboard_Row[out] & in) || (wFaceHeld[out] & in))
-@@ -279,6 +384,26 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
+@@ -279,6 +396,26 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
  static BYTE byPcDown[256];					// PC keys that went down and are not yet up
  static BYTE byPcDone[256];					// their release has been done early
  
@@ -208,7 +234,7 @@ index ece96c2..4f54f75 100644
  // Called by RunKey for a PC key that has a script. FALSE: its release was already done, do nothing.
  BOOL PcKeyOrder(BYTE nId, BOOL bPress)
  {
-@@ -337,3 +462,13 @@ VOID KeyboardSettle(VOID)
+@@ -337,3 +474,13 @@ VOID KeyboardSettle(VOID)
  		Sleep(2);
  	}
  }

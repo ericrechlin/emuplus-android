@@ -19,7 +19,8 @@ SOURCES := $(COMMON)/test/native/test_debugger_jni.c $(COMMON)/cpp/android-debug
 	$(CPP)/core/engine.c $(CPP)/core/disasm.c $(CPP)/core/dismem.c
 
 .PHONY: check clean
-check: $(OUT)/test_debugger_jni $(OUT)/test_bmp_rle $(OUT)/test_face_switch $(OUT)/test_timer_poll $(OUT)/test_face_picture
+check: $(OUT)/test_debugger_jni $(OUT)/test_bmp_rle $(OUT)/test_face_switch $(OUT)/test_timer_poll $(OUT)/test_face_picture $(OUT)/test_on_held
+	$(OUT)/test_on_held
 	$(OUT)/test_debugger_jni
 	$(OUT)/test_bmp_rle
 	$(OUT)/test_face_switch
@@ -31,6 +32,12 @@ $(OUT)/test_face_picture: $(COMMON)/test/native/test_face_picture.c $(CPP)/core/
 	mkdir -p $(OUT)
 	$(CC) -std=gnu11 -w -O2 -g $(SAN) $(DEFINES) $(TIMERDEFS) -DNP_FACE_EMBED -DNDEBUG $(INCLUDES) -ffunction-sections -fdata-sections \
 		$< $(CPP)/core/face.c $(CPP)/core/scale.c $(CPP)/core/face/np_face.c $(CPP)/core/face/np_face_raster.c -Wl,--gc-sections -lm -o $@
+
+# ON goes down and comes up when the calculator can see it: the core's keyboard.c with a clock of the test's own.
+$(OUT)/test_on_held: $(COMMON)/test/native/test_on_held.c $(CPP)/core/keyboard.c $(CPP)/core/Emu28.h $(COMMON)/cpp/key-on.inc $(COMMON)/cpp/key-queue.inc
+	mkdir -p $(OUT)
+	$(CC) -std=gnu11 -w $(CFLAGS) $(SAN) $(DEFINES) $(TIMERDEFS) $(INCLUDES) -ffunction-sections -fdata-sections \
+		$< -Wl,--gc-sections -o $@
 
 # Link just the face-switch path from the app's JNI bridge against a stub core.
 $(OUT)/test_face_switch: test_face_switch.c $(CPP)/emu-jni.c $(CPP)/emu.h $(CPP)/core/Emu28.h $(COMMON)/cpp/win32-layer.h

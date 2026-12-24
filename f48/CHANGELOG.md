@@ -3,6 +3,7 @@
 ## 0.1.1
 
 - The annunciators show on the Adaptive faceplates; in 0.1 they were black boxes.
+- ON is no longer lost on a busy phone. It is held until the calculator has seen it.
 
 ## 0.1
 

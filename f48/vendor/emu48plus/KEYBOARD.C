@@ -310,6 +310,12 @@ static BOOL PcKeyUp(UINT out, BYTE in)
 	return !(byFaceHeld[out] & in);
 }
 
+#ifdef EMUPLUS_ON_TURNS
+// The ROMs wait in the interrupt routine of ON. An ON that came up after up to 5 reads was lost on the HP 48GX.
+#define OnReadsLeast	12
+#include "key-on.inc"
+#endif
+
 static WORD Keyboard_GetIR(VOID)
 {
 	WORD r = 0;
@@ -351,6 +357,9 @@ VOID ScanKeyboard(BOOL bActive, BOOL bReset)
 	{
 		BOOL bKbdInt;
 
+#ifdef EMUPLUS_ON_TURNS
+		if (bActive && !bReset) KeyboardOnRead();
+#endif
 		WORD wOldIn = Chipset.in;			// save old Chipset.in state
 
 		UpdateKdnBit();						// update KDN bit
@@ -476,6 +485,9 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
 
 	if (in == 0x8000)						// ON key ?
 	{
+#ifdef EMUPLUS_ON_TURNS
+		KeyboardOnSet(bPress);
+#endif
 		Chipset.IR15X = bPress?0x8000:0x0000; // refresh special ON key flag
 	}
 	else

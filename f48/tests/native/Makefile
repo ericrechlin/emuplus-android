@@ -13,9 +13,18 @@ INCLUDES := -include $(COMMON)/test/native/host-stubs/host-prelude.h -I$(COMMON)
 	-I$(COMMON)/cpp/win32 -I$(COMMON)/cpp -I$(ROOT)/app/src/main/cpp/win32 -I$(OUT)/core -I$(CORE) -I$(ROOT)/app/src/main/cpp
 
 .PHONY: check
-check: $(OUT)/test_timer_late $(OUT)/test_face_picture
+check: $(OUT)/test_timer_late $(OUT)/test_face_picture $(OUT)/test_on_held
+	$(OUT)/test_on_held
 	$(OUT)/test_timer_late
 	$(OUT)/test_face_picture $(wildcard $(ROOT)/app/src/main/assets/calculators/*adaptive*.face)
+
+# ON goes down and comes up when the calculator can see it: the core's keyboard.c with a clock of the test's own.
+$(OUT)/test_on_held: $(COMMON)/test/native/test_on_held.c $(wildcard $(CORE)/*.C $(CORE)/*.H) $(COMMON)/cpp/key-on.inc $(COMMON)/cpp/key-queue.inc
+	mkdir -p $(OUT)/core-on
+	for f in $(notdir $(wildcard $(CORE)/*.H)) KEYBOARD.C; do cp "$(CORE)/$$f" "$(OUT)/core-on/$$(echo $$f | tr A-Z a-z)"; done
+	cp $(CORE)/EMU48.H $(OUT)/core-on/Emu48.h
+	$(CC) -std=gnu11 -w $(CFLAGS) $(SAN) -DEMUXX=48 -DNDEBUG $(TIMERDEFS) -I$(OUT)/core-on $(INCLUDES) -ffunction-sections -fdata-sections \
+		$< -Wl,--gc-sections -o $@
 
 # The picture of the Adaptive faceplates, with the core's facewin.c and the renderer; optimized, it draws whole faces.
 $(OUT)/test_face_picture: $(COMMON)/test/native/test_face_picture.c $(wildcard $(CORE)/*.C $(CORE)/*.H $(CORE)/face/*)

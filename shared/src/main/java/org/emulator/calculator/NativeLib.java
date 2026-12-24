@@ -221,6 +221,8 @@ public class NativeLib {
     public static native boolean keyboardStep();
     /** Emu71+: the ROM is about to scan the keyboard, or does it now. */
     public static native boolean keyboardScanning();
+    /** Emu71+: a new calculator has not come to its first pause, where it shows Memory Lost; false after 10 seconds. */
+    public static native boolean calculatorStarting();
     // Emu42+
     public static final int OBJECT_TRANSFER = 1;
     public static final int STACK_COPY = 2;

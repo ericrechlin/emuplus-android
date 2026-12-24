@@ -624,6 +624,16 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_keyUp(JNIEnv *env,
     if (AndroidReloadBusy()) return;
     keyUp(virtKey);
 }
+// A new calculator sets up its memory first and throws away the keys that go down meanwhile. It is ready when it
+// sleeps for the first time, waiting for a key with "Memory Lost" in the display.
+static BOOL bNewStarting = FALSE;
+static DWORD dwNewStarted;
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_calculatorStarting(JNIEnv *env, jobject thisz) {
+    if (bNewStarting && (!bDocumentAvail || (nState == SM_RUN && Chipset.Shutdn)
+                         || timeGetTime() - dwNewStarted >= 10000))
+        bNewStarting = FALSE;
+    return bNewStarting ? JNI_TRUE : JNI_FALSE;
+}
 // Has the ROM taken the keyboard as it is now? The rule is in keys-taken.h.
 extern BOOL bKeyDownLast;
 extern DWORD dwKeyDownEntries;
@@ -715,6 +725,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getMacroState(JNIE
 
 extern void lif71_clear_snapshot(void);
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *env, jobject thisz, jstring kmlFilename, jstring kmlFolder) {
+    bNewStarting = FALSE;
     lif71_clear_snapshot();
     if (bDocumentAvail) SwitchToState(SM_INVALID);
 
@@ -753,6 +764,8 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *
 
         if (bStartupBackup) SaveBackup();        // make a RAM backup at startup
 
+        dwNewStarted = timeGetTime();
+        bNewStarting = pbyRom != NULL;
         if (pbyRom) SwitchToState(SM_RUN);
     }
     return result;

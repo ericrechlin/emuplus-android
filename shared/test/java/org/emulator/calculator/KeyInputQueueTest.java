@@ -19,9 +19,9 @@ public class KeyInputQueueTest {
     private final ArrayDeque<Runnable> ui = new ArrayDeque<>();
     private final List<String> events = new ArrayList<>();
     private long now = 100000;
-    private boolean taken, scanning;
+    private boolean taken, scanning, starting;
     private final KeyInputQueue queue = new KeyInputQueue(
-            (action, delay) -> ui.addLast(() -> { now += delay; action.run(); }), () -> now, () -> taken, () -> scanning);
+            (action, delay) -> ui.addLast(() -> { now += delay; action.run(); }), () -> now, () -> taken, () -> scanning, () -> starting);
 
     private void press(String name) { queue.press(name.split(" ")[0], () -> { events.add(name); taken = false; }); }
     private void release(String name) { queue.release(name.split(" ")[0], () -> { events.add(name); taken = false; }); }
@@ -38,6 +38,23 @@ public class KeyInputQueueTest {
         turns(1);
         assertEquals(Arrays.asList("down", "up"), events);
         assertTrue(ui.isEmpty());
+    }
+
+    @Test public void aNewCalculatorGetsItsFirstKeysWhenItIsReady() {
+        starting = true;
+        press("down");
+        release("up");
+        text("a");
+        turns(500);
+        assertEquals(Collections.emptyList(), events);
+        starting = false;
+        turns(1);
+        assertEquals(Collections.singletonList("down"), events);
+        taken = true;
+        turns(1);
+        taken = true;
+        turns(2);
+        assertEquals(Arrays.asList("down", "up", "a"), events);
     }
 
     @Test public void theWaitsDoNotAddUpWhenTheRomDoesNotLook() {

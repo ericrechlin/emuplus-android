@@ -131,7 +131,8 @@ public class MainScreenView extends PanAndScaleView {
     private boolean nativeInputEnabled = true;
     private final android.os.Handler inputHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final KeyInputQueue keyInput = new KeyInputQueue(inputHandler::postDelayed,
-            android.os.SystemClock::uptimeMillis, NativeLib::keyboardTaken, NativeLib::keyboardScanning);
+            android.os.SystemClock::uptimeMillis, NativeLib::keyboardTaken, NativeLib::keyboardScanning,
+            NativeLib::calculatorStarting);
     private final DosKeys dosKeys = new DosKeys(new DosKeys.Core() {
         @Override public int[] keySteps(int key, boolean shift, boolean ctrl) { return LargeScreen.keySteps(key, shift, ctrl); }
         @Override public void button(int slot, int button, boolean down) { LargeScreen.button(slot, button, down); }

@@ -22,7 +22,7 @@ public class QueuedTouchTest {
     private long now = 100000;
     private boolean taken, queued = true;
     private final KeyInputQueue queue = new KeyInputQueue(
-            (action, delay) -> ui.addLast(() -> { now += delay; action.run(); }), () -> now, () -> taken, () -> false);
+            (action, delay) -> ui.addLast(() -> { now += delay; action.run(); }), () -> now, () -> taken, () -> false, () -> false);
     // buttons 10 wide in a row, x 90 to 99 a key hint, from 100 on nothing
     private final TouchKeys keys = new TouchKeys(new QueuedTouch(new QueuedTouch.Core() {
         @Override public boolean queued() { return queued; }

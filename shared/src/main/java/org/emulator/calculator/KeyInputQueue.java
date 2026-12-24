@@ -46,7 +46,7 @@ final class KeyInputQueue {
 
     private final Scheduler scheduler;
     private final Clock clock;
-    private final Condition taken, scanning;
+    private final Condition taken, scanning, starting;
     private final ArrayDeque<Input> pending = new ArrayDeque<>();
     private Kind last = Kind.TEXT; // what was done last; a tap of a soft keyboard does its own waiting
     private long since;            // the time of that
@@ -55,11 +55,13 @@ final class KeyInputQueue {
     private boolean scheduled;
     private long generation;
 
-    KeyInputQueue(Scheduler scheduler, Clock clock, Condition taken, Condition scanning) {
+    /** @param starting a new calculator is not ready yet: its ROM takes no key, so nothing is done until it is */
+    KeyInputQueue(Scheduler scheduler, Clock clock, Condition taken, Condition scanning, Condition starting) {
         this.scheduler = scheduler;
         this.clock = clock;
         this.taken = taken;
         this.scanning = scanning;
+        this.starting = starting;
     }
 
     /** A key of a connected keyboard or of the faceplate goes down: at once if nothing is before it. */
@@ -98,6 +100,7 @@ final class KeyInputQueue {
 
     /** The ROM may still have to take what was done last. */
     private boolean mustWait(Input next) {
+        if (starting.get()) return true;
         if (last == Kind.TEXT || taken.get()) {
             unseen.clear();
             return false;

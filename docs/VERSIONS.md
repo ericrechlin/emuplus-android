@@ -2,9 +2,8 @@
 
 The app's version is the single line in `VERSION` at the top of the repository: `MAJOR.MINOR`,
 or `MAJOR.MINOR.PATCH` for a version that only repairs the one before it. The About screen shows it, and the
-build takes `versionName` from it. `versionCode` is `MAJOR * 100 + MINOR + PATCH` (1.0 is 100), so a later
-version always installs over an earlier one. The version after a repair has to skip the codes it used:
-no 1.1 after 1.0.1.
+build takes `versionName` from it. `versionCode` is `MAJOR * 10000 + MINOR * 100 + PATCH` (1.1 is 10100, 1.1.1 is
+10101), so a later version always installs over an earlier one. Version 1.0 had the code 100.
 
 The files of a release are `emuplus-VERSION.apk`, `emuplus-photo-faceplates-VERSION.apk` and `emuplus-VERSION-source.zip`
 (`tools/source-zip.py`, from the same commit). The photo faceplates are published again only when they have changed:

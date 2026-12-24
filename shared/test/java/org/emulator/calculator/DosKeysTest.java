@@ -24,7 +24,7 @@ public class DosKeysTest {
     private long now = 100000;
     private boolean taken;
     private final KeyInputQueue queue = new KeyInputQueue(
-            (action, delay) -> ui.addLast(() -> { now += delay; action.run(); }), () -> now, () -> taken, () -> false, () -> false);
+            (action, delay) -> ui.addLast(() -> { now += delay; action.run(); }), () -> now, () -> taken, () -> false);
     private final DosKeys keys = new DosKeys(new DosKeys.Core() {
         @Override public int[] keySteps(int key, boolean shift, boolean ctrl) {
             switch (key) {

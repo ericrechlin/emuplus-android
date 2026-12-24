@@ -29,6 +29,7 @@
 #include "win32-layer.h"
 #include "android-portcfg.h"
 #include "lif71.h"
+#include "keys-taken.h"
 
 extern AAssetManager * assetManager;
 jobject mainActivity = NULL;
@@ -623,22 +624,15 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_keyUp(JNIEnv *env,
     if (AndroidReloadBusy()) return;
     keyUp(virtKey);
 }
-// Has the ROM taken the keyboard as it is now? Its key scan, KEYSCN, stores the keys it found at KEYSAV. A read
-// of a key's row alone does not say so: the ROM's debounce wait reads the rows too, and stores nothing. KEYSAV can
-// still show a key from before, ON after OFF for one, so a press also needs a key scan that began after it.
+// Has the ROM taken the keyboard as it is now? The rule is in keys-taken.h.
 extern BOOL bKeyDownLast;
 extern DWORD dwKeyDownEntries;
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_keyboardTaken(JNIEnv *env, jobject thisz) {
     if (AndroidReloadBusy() || nState != SM_RUN || !bDocumentAvail || !KeyscnRom()) return JNI_TRUE;
-    if (bKeyDownLast && (dwKeyscnEntries == dwKeyDownEntries || KeyscnBusy())) return JNI_FALSE;
-    for (UINT col = 0; col < 14; ++col) {
-        BYTE saved, down = 0;
-        for (UINT row = 0; row < 4; ++row)
-            if (Chipset.Keyboard_Row[row] & (1u << col)) down |= (BYTE) (1u << row);
-        Npeek(&saved, 0x2f46f - col, 1);
-        if ((saved & 0xF) != down) return JNI_FALSE;
-    }
-    return JNI_TRUE;
+    KeysScan scan = { Chipset.IR15X != 0, bKeyDownLast, dwKeyscnEntries != dwKeyDownEntries, KeyscnBusy(), Chipset.pc };
+    BYTE saved[KEYS_TAKEN_COLUMNS];
+    for (UINT col = 0; col < KEYS_TAKEN_COLUMNS; ++col) Npeek(&saved[col], 0x2f46f - col, 1);
+    return KeysTaken(&scan, Chipset.Keyboard_Row, saved) ? JNI_TRUE : JNI_FALSE;
 }
 // Is the ROM on its way to take the keyboard? It is then in the wait for a steady keyboard before KEYSCN (from
 // 00CF7) or in KEYSCN itself (to 010FE), which on a slow device can last long.

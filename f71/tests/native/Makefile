@@ -1,4 +1,4 @@
-# Host build of the test of the display line (line-seen.h) and of the timer test: the core's timer.c as the app builds it, with a clock of the test's own.
+# Host build of the test of the display line (line-seen.h), of the taken keys (keys-taken.h) and of the timer test: the core's timer.c as the app builds it, with a clock of the test's own.
 #   make -C tests/native            build and run (ASan + UBSan)
 ROOT    := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 CORE    := $(ROOT)/vendor/emu71plus
@@ -13,9 +13,14 @@ INCLUDES := -include $(COMMON)/test/native/host-stubs/host-prelude.h -I$(COMMON)
 	-I$(COMMON)/cpp/win32 -I$(COMMON)/cpp -I$(ROOT)/app/src/main/cpp/win32 -I$(OUT)/core -I$(CORE) -I$(ROOT)/app/src/main/cpp
 
 .PHONY: check
-check: $(OUT)/test_timer_late $(OUT)/test_line_seen
+check: $(OUT)/test_timer_late $(OUT)/test_line_seen $(OUT)/test_keys_taken
 	$(OUT)/test_timer_late
 	$(OUT)/test_line_seen
+	$(OUT)/test_keys_taken
+
+$(OUT)/test_keys_taken: test_keys_taken.c $(ROOT)/app/src/main/cpp/keys-taken.h
+	mkdir -p $(OUT)
+	$(CC) -std=gnu11 -Wall -Wextra -Werror $(CFLAGS) $(SAN) -I$(ROOT)/app/src/main/cpp test_keys_taken.c -o $@
 
 $(OUT)/test_line_seen: test_line_seen.c $(ROOT)/app/src/main/cpp/line-seen.h
 	mkdir -p $(OUT)

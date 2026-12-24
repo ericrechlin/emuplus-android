@@ -6,6 +6,7 @@
 package org.emulator.calculator;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import android.app.Instrumentation;
 import android.content.Intent;
@@ -19,7 +20,11 @@ import org.junit.After;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
-/** Keys typed on a new HP-71B while it still sets up its memory, before it shows Memory Lost. */
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+
+/** Keys pressed on a new HP-71B while it still sets up its memory, before it shows Memory Lost. */
 @RunWith(AndroidJUnit4.class)
 public class EarlyKeysTest {
     private static final int ROUNDS = 10;
@@ -37,6 +42,44 @@ public class EarlyKeysTest {
 
     @Test public void noneOfTheKeyboardOnTheScreenIsLost() throws Exception {
         type("keyboard on the screen", activity -> TypedKeys.write(activity, 40, "1234"));
+    }
+
+    @Test public void noneOfTheFaceplateIsLost() throws Exception {
+        type("faceplate", activity -> {
+            int[][] places = places(activity, 311, 312, 313, 211);      // 1, 2, 3 and 4
+            for (int[] at : places) TypedKeys.touch(activity, at[0], at[1], 60, 60);
+        });
+    }
+
+    /** The middles of these keys in the picture of the faceplate layout that is on the screen. */
+    private static int[][] places(MainActivity activity, int... keys) {
+        float[] size = new float[2];
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            MainScreenView view = TypedKeys.view(activity);
+            size[0] = view.virtualSizeWidth;
+            size[1] = view.virtualSizeHeight;
+        });
+        int[][] best = null;
+        float nearest = Float.MAX_VALUE;
+        for (String face : new String[]{"real71b-adaptive.face", "real71b-adaptive-full.face", "real71b-adaptive-portrait.face"}) {
+            float width = 0, height = 1;
+            int[][] found = new int[keys.length][];
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(activity.getAssets().open("calculators/" + face)))) {
+                for (String line; (line = in.readLine()) != null; ) {
+                    String[] w = line.trim().split("\\s+");
+                    if (w[0].equals("size")) { width = Float.parseFloat(w[1]); height = Float.parseFloat(w[2]); }
+                    if (w.length > 5 && w[0].equals("key"))
+                        for (int i = 0; i < keys.length; i++)
+                            if (w[1].equals("" + keys[i]))
+                                found[i] = new int[]{(int) ((Integer.parseInt(w[2]) + Integer.parseInt(w[4]) / 2) * size[0] / width),
+                                        (int) ((Integer.parseInt(w[3]) + Integer.parseInt(w[5]) / 2) * size[1] / height)};
+                }
+            } catch (IOException e) { throw new AssertionError(face, e); }
+            float off = Math.abs(size[0] / size[1] - width / height);
+            if (off < nearest) { nearest = off; best = found; }
+        }
+        for (int[] at : best) assertTrue("the four keys are in the layout", at != null);
+        return best;
     }
 
     private void type(String keyboard, java.util.function.Consumer<MainActivity> typing) throws Exception {

@@ -34,3 +34,6 @@ make -s -C "$out" -f "$root/tests/native/Makefile" -j"${HPSLOT_J:-2}" ROOT="$roo
 "$out/test_bmp_rle"
 "$out/test_lcd_hold"
 "$out/test_debugger_jni"
+log="$out/on-release.log"
+"$out/test_on_release" "$root/app/src/main/assets/calculators/HP42S.ROM" 25 > "$log" || { cat "$log"; exit 1; }
+grep "change of turns:\|the queue was empty\|never ends" "$log"

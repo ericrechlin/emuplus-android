@@ -40,6 +40,10 @@ static BOOL  bNoScans = FALSE;				// a key was read, but never scanned to the en
 static DWORD dwNoScans;
 static BOOL  bSettling = FALSE;				// waiting until the calculator has done the keys before
 static DWORD dwSettleStart, dwSettleCycles;
+#ifdef EMUPLUS_ON_TURNS
+static BOOL  bOnRises = FALSE;				// ON is to come up, the calculator chooses the moment
+static BOOL  bHoldOn = FALSE;				// the change that is held is ON coming up
+#endif
 static BOOL  bStepDeaf = FALSE;
 static DWORD dwStepDeaf;
 
@@ -141,6 +145,10 @@ static BOOL KeyboardHoldOver(VOID)
 	dwNow = GetTickCount();
 	dwUsed = dwNow - dwHoldStart;
 	if (dwUsed < KeyHoldMin) bOver = FALSE;
+#ifdef EMUPLUS_ON_TURNS
+	// The next key comes when the ROM has seen ON come up and is through with it.
+	else if (bHoldOn && nState == SM_RUN && !Chipset.inte && !Chipset.Shutdn && dwUsed < KeyWaitMost) bOver = FALSE;
+#endif
 	else if (lWatchRows != 0 && nState == SM_RUN && (bPress || !Chipset.Shutdn))
 	{
 		if (bReadSeen)
@@ -225,6 +233,14 @@ static BOOL KeyboardWork(BOOL bWait)
 		}
 		if (bWait && (item.byKind == KQ_PC ? KmlKeyLooks(item.nId,item.bPress) : KeyUnseen(item.bPress,item.out,item.in))
 			&& !KeyboardSettled()) return TRUE;
+#ifdef EMUPLUS_ON_TURNS
+		if (item.byKind == KQ_EDGE && !item.bPress && item.in == 0x8000)
+		{
+			if (!bOnRises) { KeyboardOnNote(); bOnRises = TRUE; }
+			if (bWait && !KeyboardOnUp()) return TRUE;
+		}
+		bOnRises = FALSE;
+#endif
 
 		bStepping = TRUE;
 		dwKeyTime = item.dwTime;
@@ -242,6 +258,9 @@ static BOOL KeyboardWork(BOOL bWait)
 			KeyRunSet(item.dwRun);
 			bKeyAgain = FALSE;				// TRUE: a key held before was released first, this one is still to do
 			KeyboardEventNow(item.bPress,item.out,item.in);
+#ifdef EMUPLUS_ON_TURNS
+			bHoldOn = !item.bPress && item.in == 0x8000 && bOnSeen;
+#endif
 			if (!bKeyAgain) KqDrop(q);
 			KeyRunSet(dwRun);
 			bKeyboardPc = bPc;

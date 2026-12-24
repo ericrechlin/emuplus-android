@@ -307,6 +307,34 @@ public class UnsavedCalculatorTest {
         await("the document has what was typed", () -> picture().sameAs(typed));
     }
 
+    /** The same provider, and the old document is longer: its last bytes would stay behind the new ones, so this is no save. */
+    @Test public void documentThatCannotBeShortenedLosesNothing() throws Exception {
+        String url = savedCalculator();
+        try (java.io.OutputStream more = instrumentation.getTargetContext().getContentResolver()
+                .openOutputStream(android.net.Uri.parse(url), "wa")) {
+            more.write(new byte[5000]);
+        }
+        byte[] longer = document(url);
+        press('3', '4');
+        Bitmap typed = lcd();
+        provider("proxy", url, 0);
+        assertEquals("the save fails", 0, (int) ui(() -> NativeLib.onFileSave()));
+        if (Family.is71()) {     // puts back what was there
+            org.junit.Assert.assertArrayEquals("the document is as it was", longer, document(url));
+            assertFalse("nothing to recover", NativeLib.hasStateFileRecovery(url));
+        } else {
+            assertTrue("there is a complete copy", NativeLib.hasStateFileRecovery(url));
+            close();
+            launch(null);
+            awaitCalculator(otherFace());
+            assertEquals("it has its document", url, ui(NativeLib::getCurrentFilename));
+            await("the display is as it was saved", () -> picture().sameAs(typed));
+        }
+        provider("whole", url, 0);
+        assertEquals("the next save", 1, (int) ui(() -> NativeLib.onFileSave()));
+        assertFalse("no copy is left", NativeLib.hasStateFileRecovery(url));
+    }
+
     @Test public void refusedSaveLeavesTheDocument() throws Exception {
         String url = savedCalculator();
         byte[] first = document(url);

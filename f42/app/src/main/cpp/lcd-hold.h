@@ -3,9 +3,9 @@
 // The 10B stops its display task and starts it again around keys, and the 10B, 14B and 17B write the
 // display in two steps: the ROM clears every dot, and a moment later writes the new ones. The LCD timer
 // can compose the picture between the two steps, and the screen flashed blank for a frame at each key.
-// A display with no dot on is therefore taken only when it is still blank after 200 ms of the calculator's own
-// time (the 13th tick after the first blank one when it runs at its speed): the 10B was seen to take
-// 64 ms as a rule, and longer than 200 ms 4 times in 697, 306 ms at most.
+// A display with no dot on is therefore taken only when it is still blank after 400 ms of the calculator's own
+// time (the 25th tick after the first blank one when it runs at its speed): the 10B was seen to take
+// 64 ms as a rule, and longer than 200 ms 4 times in 697, 306 ms at most: 200 ms showed those four blank.
 // The time before the first blank one does not count: the 10B often stopped its display task a quarter of a second
 // before, and the display still showed something then. The time is the calculator's, not the clock's: a phone that
 // holds the emulator thread up between the two steps for a second (a busy phone) would otherwise show the blank.
@@ -16,7 +16,7 @@
 #ifndef LCD_HOLD_H
 #define LCD_HOLD_H
 
-#define LCD_HOLD_T2 3277                   // 200 ms of the calculator's time, in frames of its 16384 Hz timer
+#define LCD_HOLD_T2 6554                   // 400 ms of the calculator's time, in frames of its 16384 Hz timer
 #define LCD_HOLD_MAX_TICKS 120             // ticks (about 2 s) after which a calculator that hardly runs gives up
 #define LCD_HOLD_MS 100                    // how often the timer of a display task that stopped asks: no tick follows
 #define LCD_HOLD_T2_PER_TICK 273           // the calculator's time between two ticks at its own speed

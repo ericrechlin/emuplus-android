@@ -11,7 +11,6 @@ import android.graphics.Bitmap;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.accessibility.AccessibilityNodeInfo;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -165,11 +164,13 @@ public class UnsavedCalculatorTest {
         if (!folder.isEmpty()) assertTrue("the copy names the folder of its faceplate", contains(copy, new java.io.File(folder).getName()));
     }
 
-    private static AccessibilityNodeInfo list(AccessibilityNodeInfo node) {
-        if (node == null || "android.widget.ListView".contentEquals(String.valueOf(node.getClassName()))) return node;
-        for (int i = 0; i < node.getChildCount(); i++) {
-            AccessibilityNodeInfo found = list(node.getChild(i));
-            if (found != null) return found;
+    /** The list of faceplates while it is open: the activity's only dialog field. */
+    private android.widget.ListView faceList() throws Exception {
+        for (java.lang.reflect.Field field : activity.getClass().getDeclaredFields()) {
+            if (field.getType() != androidx.appcompat.app.AlertDialog.class) continue;
+            field.setAccessible(true);
+            androidx.appcompat.app.AlertDialog dialog = (androidx.appcompat.app.AlertDialog) field.get(activity);
+            if (dialog != null && dialog.isShowing()) return dialog.getListView();
         }
         return null;
     }
@@ -179,11 +180,11 @@ public class UnsavedCalculatorTest {
         java.lang.reflect.Method change = activity.getClass().getDeclaredMethod("OnViewScript");
         change.setAccessible(true);
         ui(() -> change.invoke(activity));
-        AccessibilityNodeInfo faces = null;
-        for (long end = SystemClock.uptimeMillis() + 30000; faces == null && SystemClock.uptimeMillis() < end; SystemClock.sleep(200))
-            faces = list(instrumentation.getUiAutomation().getRootInActiveWindow());
-        assertTrue("the list of faceplates has entry " + row, faces != null && row < faces.getChildCount());
-        assertTrue("the entry takes the tap", faces.getChild(row).performAction(AccessibilityNodeInfo.ACTION_CLICK));
+        await("the list of faceplates shows entry " + row, () -> faceList() != null && faceList().getChildAt(row) != null);
+        assertTrue("the entry takes the tap", ui(() -> {
+            android.widget.ListView faces = faceList();
+            return faces.performItemClick(faces.getChildAt(row), row, faces.getItemIdAtPosition(row));
+        }));
         SystemClock.sleep(3000);
     }
 

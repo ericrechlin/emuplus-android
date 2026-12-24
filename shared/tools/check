@@ -28,9 +28,10 @@ $cc -std=gnu11 -Wall -Werror -g -fsanitize=address,undefined -fno-sanitize-recov
 # Build the decoder once for both tests. Separate objects also let ccache
 # reuse the large Win32 layer when only the tests change.
 cache=
+layer_flags=
 if [ -z "${CC:-}" ] && command -v ccache >/dev/null; then cache=ccache; fi
 layer_object() {
-    $cache $cc -std=gnu11 -g -O1 -pthread -ffunction-sections -fdata-sections \
+    $cache $cc -std=gnu11 -g -O1 -pthread -ffunction-sections -fdata-sections $layer_flags \
        -fsanitize=address,undefined -fno-sanitize-recover=all \
        -Wno-int-conversion -Wno-incompatible-pointer-types -Wno-return-type \
        -include "$root/test/native/host-stubs/host-prelude.h" -I"$root/test/native/layer-stubs" \
@@ -51,6 +52,20 @@ layer_object cpp/win32-layer win32-layer
 layer_object cpp/win32-string win32-string
 layer_object cpp/picture-swap picture-swap
 layer_test win32_layer "$out/win32-layer.o" "$out/win32-string.o" "$out/picture-swap.o"
+
+# A face in a folder of the user, with the three kinds of paths (Emu48+ and Emu71+, Emu28+, Emu42+)
+for paths in COMMON_SAF_PATHS_CHILD_SETDIR COMMON_SAF_PATHS_CHILD_DIRECT COMMON_SAF_PATHS_MARKER; do
+    layer_flags="-DCOMMON_SAF_PATHS=$paths -DCOMMON_SAF_MARKER=\"/__emu42_saf__/\""
+    layer_object cpp/win32-layer win32-layer
+    layer_object cpp/android-face android-face
+    layer_test face_folder "$out/win32-layer.o" "$out/win32-string.o" "$out/picture-swap.o" "$out/android-face.o"
+done
+layer_flags=
+# ... and each calculator reads its faces that way.
+for family in f28 f42 f48 f71; do
+    grep -q 'face/np_face.c PROPERTIES COMPILE_DEFINITIONS "fopen=android_face_open"' "$root/../$family/app/CMakeLists.txt" ||
+        { echo "$family reads its faces with fopen()"; exit 1; }
+done
 
 # The Android apps already use a JDK. Keep native-only hosts usable too.
 if command -v javac >/dev/null && command -v java >/dev/null; then

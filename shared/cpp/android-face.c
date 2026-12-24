@@ -1,18 +1,26 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The four calculators read an adaptive face and the fonts beside it with fopen() (np_face.c). A faceplate in a
+// folder of the user is behind Android's document provider, where fopen() finds nothing: CMakeLists.txt of each
+// calculator gives np_face.c this function in its place.
 #define _BSD_SOURCE
-#include "pch.h"
-#include "Emu71.h"
-#include <android/log.h>
+#include "core/pch.h"
 #include <limits.h>
+#include <stdint.h>
+
+extern TCHAR szEmuDirectory[MAX_PATH];
+extern TCHAR szCurrentDirectory[MAX_PATH];
 
 static int readFace(void *file, char *buf, int len) {
     DWORD got = 0;
     return ReadFile(file, buf, len, &got, NULL) ? (int)got : -1;
 }
 
-static fpos_t seekFace(void *file, fpos_t offset, int origin) {
+static off_t seekFace(void *file, off_t offset, int origin) {
     if (offset > INT32_MAX || offset < INT32_MIN) return -1;
-    DWORD result = SetFilePointer(file, (LONG)offset, NULL, origin);
-    return result == INVALID_SET_FILE_POINTER ? -1 : (fpos_t)result;
+    // FILE_BEGIN of this layer is 1, SEEK_SET of the C library 0
+    DWORD from = origin == SEEK_SET ? FILE_BEGIN : origin == SEEK_CUR ? FILE_CURRENT : FILE_END;
+    DWORD result = SetFilePointer(file, (LONG)offset, NULL, from);
+    return result == INVALID_SET_FILE_POINTER ? -1 : (off_t)result;
 }
 
 static int closeFace(void *file) {

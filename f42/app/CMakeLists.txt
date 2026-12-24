@@ -74,6 +74,8 @@ include_directories(../../shared/cpp/win32 ../../shared/cpp src/main/cpp)
 # Gradle automatically packages shared libraries with your APK.
 
 set_source_files_properties(src/main/cpp/core/registers.c PROPERTIES COMPILE_DEFINITIONS REGISTERS_HOST)
+# A face and its fonts in a folder of the user are read through the document provider (shared/cpp/android-face.c).
+set_source_files_properties(src/main/cpp/core/face/np_face.c PROPERTIES COMPILE_DEFINITIONS "fopen=android_face_open")
 
 add_library( # Sets the name of the library.
         native-f42
@@ -126,6 +128,7 @@ add_library( # Sets the name of the library.
         ../../shared/cpp/win32-string.c
         ../../shared/cpp/bmp-rle.c
         ../../shared/cpp/android-debugger.c
+        ../../shared/cpp/android-face.c
         src/main/cpp/android-layer.c
         src/main/cpp/core/annunc.c
         src/main/cpp/core/face.c

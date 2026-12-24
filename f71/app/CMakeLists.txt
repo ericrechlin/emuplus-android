@@ -73,7 +73,7 @@ add_library( # Sets the name of the library.
         ${core}/face.c
         ${core}/scale.c
         ${core}/scalepix.c
-        src/main/cpp/android-face.c
+        ../../shared/cpp/android-face.c
         ${core}/disasm.c
         ${core}/dismem.c
         ${core}/display.c

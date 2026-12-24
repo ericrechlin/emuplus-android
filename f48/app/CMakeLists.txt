@@ -58,6 +58,8 @@ endif()
 # The shared Android layer (common/) and this app's own Win32 headers.
 include_directories(../../shared/cpp/win32 ../../shared/cpp src/main/cpp/win32)
 include(src/main/cpp/plus-core.cmake)
+# A face and its fonts in a folder of the user are read through the document provider (shared/cpp/android-face.c).
+set_source_files_properties(${vendor}/face/np_face.c PROPERTIES COMPILE_DEFINITIONS "fopen=android_face_open")
 
 # Creates and names a library, sets it as either STATIC
 # or SHARED, and provides the relative paths to its source code.
@@ -122,6 +124,7 @@ add_library( # Sets the name of the library.
         ../../shared/cpp/win32-string.c
         ../../shared/cpp/bmp-rle.c
         ../../shared/cpp/android-debugger.c
+        ../../shared/cpp/android-face.c
         src/main/cpp/android-layer.c
         src/main/cpp/android-emu.c # Emu48.c rewrite
         src/main/cpp/emu-jni.c

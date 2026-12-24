@@ -118,6 +118,7 @@ add_library( # Sets the name of the library.
         ../../shared/cpp/win32-string.c
         ../../shared/cpp/bmp-rle.c
         ../../shared/cpp/android-debugger.c
+        ../../shared/cpp/android-face.c
         src/main/cpp/android-layer.c
         src/main/cpp/android-emu.c # Emu28.c rewrite
         src/main/cpp/emu-jni.c
@@ -140,6 +141,9 @@ get_filename_component(REPOSITORY_DIR ../.. ABSOLUTE)
 target_compile_options(native-f28 PRIVATE "-ffile-prefix-map=${REPOSITORY_DIR}=src" "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=app" "-ffile-prefix-map=${COMMON_DIR}=common"
     "-fdebug-prefix-map=${CMAKE_BINARY_DIR}=native-build" -fno-strict-aliasing)
 target_include_directories(native-f28 PRIVATE src/main/cpp)
+
+# A face and its fonts in a folder of the user are read through the document provider (shared/cpp/android-face.c).
+set_source_files_properties(src/main/cpp/core/face/np_face.c PROPERTIES COMPILE_DEFINITIONS "fopen=android_face_open")
 
 get_target_property(NATIVE_SOURCES native-f28 SOURCES)
 foreach(source IN LISTS NATIVE_SOURCES)

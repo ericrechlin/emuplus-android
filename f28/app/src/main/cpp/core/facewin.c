@@ -536,7 +536,7 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
 			goto oom;
 		}
 		if (!bDown)								// no artwork of its own: half the brightness, as Nonpareil presses a key
-			for (n = 0; n < (UINT) box.w * box.h; ++n) tile[n] = (tile[n] & 0xfefefe) >> 1;
+			for (n = 0; n < (UINT) box.w * box.h; ++n) tile[n] = (tile[n] & 0xff000000u) | ((tile[n] & 0xfefefeu) >> 1);
 		CopyTile(pix,nPicW,tile,box.w,box.h,aKey[i].x,aKey[i].y);
 	}
 	for (i = 0; i < ARRAYSIZEOF(pAnnunciator); ++i)
@@ -551,7 +551,7 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
 		for (n = 0; n < (UINT) skin->ann[i].nCx * skin->ann[i].nCy; ++n)
 		{
 			g = 255 - (INT) (tile[n] >> 24);
-			tile[n] = (ScalePixel) (g * 0x010101);
+			tile[n] = 0xff000000u | (ScalePixel) (g * 0x010101);
 		}
 		CopyTile(pix,nPicW,tile,(INT) skin->ann[i].nCx,(INT) skin->ann[i].nCy,aAnn[i].x,aAnn[i].y);
 	}

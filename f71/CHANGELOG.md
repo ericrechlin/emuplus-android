@@ -2,6 +2,7 @@
 
 ## 0.1.1
 
+- The annunciators show on the Adaptive faceplates; in 0.1 they were black boxes.
 - Short taps on the faceplate no longer get lost. A key is held until the calculator has taken it, ON too; a short ON could leave the line standing or type a Z.
 - The same for the keys of the Large Screen, on the screen and on a connected keyboard.
 - The calculator no longer stands still for several seconds when a busy phone draws the display slowly.

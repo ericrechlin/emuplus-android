@@ -13,8 +13,17 @@ INCLUDES := -include $(COMMON)/test/native/host-stubs/host-prelude.h -I$(COMMON)
 	-I$(COMMON)/cpp/win32 -I$(COMMON)/cpp -I$(ROOT)/app/src/main/cpp/win32 -I$(OUT)/core -I$(CORE) -I$(ROOT)/app/src/main/cpp
 
 .PHONY: check
-check: $(OUT)/test_timer_late
+check: $(OUT)/test_timer_late $(OUT)/test_face_picture
 	$(OUT)/test_timer_late
+	$(OUT)/test_face_picture $(wildcard $(ROOT)/app/src/main/assets/calculators/*adaptive*.face)
+
+# The picture of the Adaptive faceplates, with the core's facewin.c and the renderer; optimized, it draws whole faces.
+$(OUT)/test_face_picture: $(COMMON)/test/native/test_face_picture.c $(wildcard $(CORE)/*.C $(CORE)/*.H $(CORE)/face/*)
+	mkdir -p $(OUT)/core-face
+	for f in $(notdir $(wildcard $(CORE)/*.H)) FACEWIN.C FACE.C SCALE.C; do cp "$(CORE)/$$f" "$(OUT)/core-face/$$(echo $$f | tr A-Z a-z)"; done
+	cp $(CORE)/EMU48.H $(OUT)/core-face/Emu48.h
+	$(CC) -std=gnu11 -w -O2 -g $(SAN) -DEMUXX=48 -DNDEBUG $(TIMERDEFS) -DNP_FACE_EMBED -I$(OUT)/core-face $(INCLUDES) -ffunction-sections -fdata-sections \
+		$< $(OUT)/core-face/face.c $(OUT)/core-face/scale.c $(CORE)/face/np_face.c $(CORE)/face/np_face_raster.c -Wl,--gc-sections -lm -o $@
 
 # The names of the core's files as its sources spell them (plus-core.cmake).
 $(OUT)/test_timer_late: test_timer_late.c $(wildcard $(CORE)/*.C $(CORE)/*.H)

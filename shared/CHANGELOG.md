@@ -2,6 +2,7 @@
 
 ## 0.1.1
 
+- The annunciators show on the Adaptive faceplates of the HP-28C, the HP 48 family and the HP-71B. In Emu+ 0.1 they were missing on the HP-28C and black boxes on the others.
 - HP-71B: a short tap on the faceplate, ON too, is held until the calculator has taken it. Emu+ 0.1 could lose one, or type a wrong character for ON.
 - HP-42S: a short press on ON could be lost, and is now always taken.
 - The calculator's timer keeps running while the display is drawn slowly. On a busy phone the HP-71B could stand still for several seconds.

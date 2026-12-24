@@ -816,7 +816,7 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
 			goto oom;
 		}
 		if (!bDown)								// no artwork of its own: half the brightness, as Nonpareil presses a key
-#ifdef EMUPLUS_PORT_WEB
+#if defined(EMUPLUS_PORT_WEB) || defined(EMUPLUS_PORT_ANDROID)
 			for (n = 0; n < (UINT) box.w * box.h; ++n) tile[n] = (tile[n] & 0xff000000u) | ((tile[n] & 0xfefefeu) >> 1);
 #else
 			for (n = 0; n < (UINT) box.w * box.h; ++n) tile[n] = (tile[n] & 0xfefefe) >> 1;
@@ -836,7 +836,7 @@ static BOOL BuildSkin(FaceSkin *skin, const KmlButton *script, UINT nButtons, IN
 		for (n = 0; n < (UINT) skin->ann[i].nCx * skin->ann[i].nCy; ++n)
 		{
 			g = 255 - (INT) (tile[n] >> 24);
-#ifdef EMUPLUS_PORT_WEB
+#if defined(EMUPLUS_PORT_WEB) || defined(EMUPLUS_PORT_ANDROID)
 			tile[n] = 0xff000000u | (ScalePixel) (g * 0x010101);
 #else
 			tile[n] = (ScalePixel) (g * 0x010101);

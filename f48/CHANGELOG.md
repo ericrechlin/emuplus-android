@@ -1,5 +1,9 @@
 # Changelog: Emu48+ for Android
 
+## 0.1.1
+
+- The annunciators show on the Adaptive faceplates; in 0.1 they were black boxes.
+
 ## 0.1
 
 The first public version: the HP 38G, 39G, 39g+, 39gs, 40G, 40gs, 48SX, 48GX, 48gII, 49G, 49g+ and 50g in Emu+ for Android.

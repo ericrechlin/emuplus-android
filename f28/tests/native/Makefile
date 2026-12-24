@@ -19,11 +19,18 @@ SOURCES := $(COMMON)/test/native/test_debugger_jni.c $(COMMON)/cpp/android-debug
 	$(CPP)/core/engine.c $(CPP)/core/disasm.c $(CPP)/core/dismem.c
 
 .PHONY: check clean
-check: $(OUT)/test_debugger_jni $(OUT)/test_bmp_rle $(OUT)/test_face_switch $(OUT)/test_timer_poll
+check: $(OUT)/test_debugger_jni $(OUT)/test_bmp_rle $(OUT)/test_face_switch $(OUT)/test_timer_poll $(OUT)/test_face_picture
 	$(OUT)/test_debugger_jni
 	$(OUT)/test_bmp_rle
 	$(OUT)/test_face_switch
 	$(OUT)/test_timer_poll
+	$(OUT)/test_face_picture $(wildcard $(ROOT)/app/src/main/assets/calculators/*adaptive*.face)
+
+# The picture of the Adaptive faceplates, with the core's facewin.c and the renderer; optimized, it draws whole faces.
+$(OUT)/test_face_picture: $(COMMON)/test/native/test_face_picture.c $(CPP)/core/facewin.c $(CPP)/core/face.c $(CPP)/core/scale.c $(wildcard $(CPP)/core/face/*)
+	mkdir -p $(OUT)
+	$(CC) -std=gnu11 -w -O2 -g $(SAN) $(DEFINES) $(TIMERDEFS) -DNP_FACE_EMBED -DNDEBUG $(INCLUDES) -ffunction-sections -fdata-sections \
+		$< $(CPP)/core/face.c $(CPP)/core/scale.c $(CPP)/core/face/np_face.c $(CPP)/core/face/np_face_raster.c -Wl,--gc-sections -lm -o $@
 
 # Link just the face-switch path from the app's JNI bridge against a stub core.
 $(OUT)/test_face_switch: test_face_switch.c $(CPP)/emu-jni.c $(CPP)/emu.h $(CPP)/core/Emu28.h $(COMMON)/cpp/win32-layer.h

@@ -16,6 +16,8 @@ Introduced in 46cc935, b435fdd, 692625e, and 972c485.
 
 Inside `#ifdef EMUPLUS_PORT_ANDROID`, in `FaceApplyKML`: the picture of the face keeps its case coverage (the part of the picture outside the rounded case is transparent) instead of being made opaque. The coverage goes in the unused byte of the DIB, inverted (0 is opaque, as on Windows), and once the DIB is filled it is converted to the premultiplied RGBA the Android canvas takes. Without it the corners outside the case were black.
 
+The tiles of the annunciators and of the pressed keys keep that coverage too (in `BuildSkin`, for every build, as Windows clears the byte afterwards): an annunciator without it was a black box.
+
 ## face/vendor.sh
 
 The upstream script fetches the Nonpareil+ sources from a built-in address. This copy takes the address from `$NONPAREIL_URL` (or a checkout from `$NONPAREIL_DIR`), so the repository holds no address. Drop this patch when the upstream script does the same.

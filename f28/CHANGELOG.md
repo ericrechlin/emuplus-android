@@ -1,5 +1,9 @@
 # Changelog: Emu28+ for Android
 
+## 0.1.1
+
+- The annunciators show on the Adaptive faceplates; in 0.1 they were missing.
+
 ## 0.1
 
 The first public version: the HP-28C in Emu+ for Android.

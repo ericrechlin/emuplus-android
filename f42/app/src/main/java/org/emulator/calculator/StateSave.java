@@ -2,7 +2,9 @@ package org.emulator.calculator;
 
 import android.content.ContentResolver;
 import android.net.Uri;
+import android.util.Log;
 
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 
@@ -27,6 +29,13 @@ public enum StateSave {
             if (output == null) return SETTINGS_FAILED;
             output.write(tail);
             output.flush();
+            if (output instanceof FileOutputStream) {
+                try {
+                    ((FileOutputStream) output).getFD().sync();     // the whole file: an older copy may be removed after this
+                } catch (IOException notPossibleHere) {
+                    Log.w("StateSave", "The state file was written but not flushed", notPossibleHere);
+                }
+            }
         } catch (IOException | SecurityException | IllegalArgumentException | IllegalStateException e) {
             e.printStackTrace();
             return SETTINGS_FAILED;

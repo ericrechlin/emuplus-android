@@ -128,4 +128,54 @@ public class UnsavedCalculatorTest {
         // (the HP-71B's cursor blinks)
         await("the display is as it was left", () -> picture().sameAs(typed));
     }
+
+    private static String otherFace() {
+        return Family.is28() ? "real28c-adaptive-compact.kml" : Family.is42() ? "real32sii-adaptive.kml"
+                : Family.is48() ? "real39g-adaptive.kml" : "real71b-adaptive-compact.kml";
+    }
+
+    private boolean onDisk(String text) throws Exception {
+        java.io.File[] files = new java.io.File(instrumentation.getTargetContext().getApplicationInfo().dataDir, "shared_prefs").listFiles();
+        if (files != null) for (java.io.File file : files) if (contains(file, text)) return true;
+        return false;
+    }
+
+    private static boolean contains(java.io.File file, String text) throws Exception {
+        byte[] bytes = new byte[(int) file.length()];
+        try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(file))) {
+            in.readFully(bytes);
+        }
+        return new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1).contains(text);
+    }
+
+    /** The app may be killed in front, so none of this may wait until it goes to the background. */
+    @Test public void newCalculatorIsKeptAtOnce() throws Exception {
+        java.io.File copy = UnsavedState.file(instrumentation.getTargetContext());
+        assertTrue("no older copy", !copy.exists() || copy.delete());
+        launch(otherFace());
+        awaitCalculator(otherFace());
+        assertTrue("the new calculator is kept", copy.isFile());
+        String folder = EmuApplication.getSettings().getString("settings_kml_folder_embedded", "");
+        // Only the Emu48+ part has a folder for its own faceplates too; the others name one from outside.
+        if (Family.is48()) assertFalse("its faceplate has a folder", folder.isEmpty());
+        if (!folder.isEmpty()) assertTrue("the copy names the folder of its faceplate", contains(copy, new java.io.File(folder).getName()));
+    }
+
+    @Test public void fileIsNotedBeforeTheCopyGoes() throws Exception {
+        java.io.File copy = UnsavedState.file(instrumentation.getTargetContext());
+        launch(otherFace());
+        awaitCalculator(otherFace());
+        ui(() -> { UnsavedState.keep(activity); return null; });
+        assertTrue("the calculator without a file is kept", copy.isFile());
+        String before = EmuApplication.getSettings().getString("lastDocument", ""), url = "content://test/saved-" + System.nanoTime();
+        java.lang.reflect.Method save = activity.getClass().getDeclaredMethod("saveLastDocument", String.class);
+        save.setAccessible(true);
+        ui(() -> save.invoke(activity, url));
+        try {
+            assertTrue("the file is noted on the disk", onDisk(url));
+            assertFalse("the copy is gone", copy.exists());
+        } finally {
+            ui(() -> save.invoke(activity, before));
+        }
+    }
 }

@@ -56,6 +56,8 @@ public final class PreviousCalculator {
     public void discard(Context context) {
         name = null;
         File file = file(context);
+        // It may be the kept calculator itself that is open again, still without a file of its own.
+        if (file.exists()) UnsavedState.keep(context);
         if (file.exists() && !file.delete()) Log.w("PreviousCalculator", "Could not remove the old copy");
     }
 

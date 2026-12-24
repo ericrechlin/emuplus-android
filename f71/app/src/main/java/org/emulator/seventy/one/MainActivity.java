@@ -995,7 +995,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 	    // Create a new genuine state file
 	    if (mainScreenView != null) mainScreenView.releaseHeldInput();
-	    UnsavedState.discard(this);
 	    int result = NativeLib.onFileNew(kmlScriptFilename, kmlScriptFolder);
         if(result > 0) {
             showCalculatorView(true);
@@ -1006,6 +1005,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	            // We keep the global settings_kml_folder distinct from embedded settings_kml_folder_embedded.
 	            settings.putString("settings_kml_folder_embedded", kmlScriptFolder);
             }
+            // now that the settings name the folder of its faceplate
+            UnsavedState.keep(this);
             if (promptToSave) suggestToSaveNewFile();
         } else
             showKMLLogForce();
@@ -1649,8 +1650,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     	if(debug) Log.d(TAG, "onActivityResult INTENT_GETSAVEFILENAME " + url);
                         if (NativeLib.onFileSaveAs(url) != 0) {
                             displayFilename(url);
-                            saveLastDocument(url);
                             Utils.makeUriPersistable(this, data, uri);
+                            saveLastDocument(url);
 	                        // Save and reload the flash ROM!
 	                        updateFromPreferences("settings_flash_port2", true);
 	                        String settingsFlashPort2Url = settings.getString("settings_flash_port2", null);
@@ -1925,11 +1926,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 	private void saveLastDocument(String url) {
 	    settings.putString("lastDocument", url);
-	    UnsavedState.discard(this);
-	    // Persist immediately: application settings are otherwise only
-	    // flushed in onPause, which never runs before a force-stop, and a
-	    // cold start then lost the document to reopen.
-	    settings.saveApplicationSettings();
+	    UnsavedState.discardWhenNoted(this);
 
         if(url != null && !url.isEmpty())
             mruLinkedHashMap.put(url, null);

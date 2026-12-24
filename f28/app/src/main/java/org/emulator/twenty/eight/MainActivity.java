@@ -877,7 +877,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	    updateFromPreferences(null, false);
 
 	    // Create a new genuine state file
-	    UnsavedState.discard(this);
 	    int result = NativeLib.onFileNew(kmlScriptFilename, kmlScriptFolder);
         if(result > 0) {
             showCalculatorView(true);
@@ -885,6 +884,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             showKMLLog();
             changeKMLFolder(kmlScriptFolder);
             settings.putString("settings_kml_folder_embedded", kmlScriptFolder);
+            // now that the settings name the folder of its faceplate
+            UnsavedState.keep(this);
         } else
             showKMLLogForce();
         updateNavigationDrawerItems();
@@ -1657,7 +1658,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 	private void saveLastDocument(String url) {
 	    settings.putString("lastDocument", url);
-	    UnsavedState.discard(this);
+	    UnsavedState.discardWhenNoted(this);
 
         if(url != null && !url.isEmpty())
             mruLinkedHashMap.put(url, null);
@@ -1885,8 +1886,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         String url = uri.toString();
         if (!finishSave(NativeLib.onFileSaveAs(url), url)) return false;
         displayFilename(url);
-        saveLastDocument(url);
         Utils.makeUriPersistable(this, data, uri);
+        saveLastDocument(url);
         return true;
     }
 

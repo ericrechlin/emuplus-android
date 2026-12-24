@@ -372,6 +372,11 @@ public class Settings extends PreferenceDataStore {
 			try (FileOutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(pfd)) {
 				out.write(tail);
 				out.flush();
+				try {
+					out.getFD().sync();     // the whole file: an older copy may be removed after this
+				} catch (IOException notPossibleHere) {
+					Log.w(TAG, "The state file was written but not flushed", notPossibleHere);
+				}
 			}
 		} catch (IOException | SecurityException | IllegalArgumentException | IllegalStateException e) {
 			Log.e(TAG, "Could not save the embedded settings", e);
@@ -477,7 +482,15 @@ public class Settings extends PreferenceDataStore {
 
 	public void saveApplicationSettings() {
 		if(debug) Log.d(TAG, "saveApplicationSettings()");
+		applicationSettingsEditor().apply();
+	}
 
+	/** Returns when the settings are on the disk; false if they could not be written. */
+	public boolean saveApplicationSettingsNow() {
+		return applicationSettingsEditor().commit();
+	}
+
+	private SharedPreferences.Editor applicationSettingsEditor() {
 		SharedPreferences.Editor settingsEditor = androidSettings.edit();
 		// What is no longer set goes from the file too: a value that Reset to default or a "none" choice
 		// took away was only gone in memory, and was back with the next start of the app.
@@ -494,7 +507,7 @@ public class Settings extends PreferenceDataStore {
 			putKeyValueInEditor(settingsEditor, key, value);
 		}
 
-		settingsEditor.apply();
+		return settingsEditor;
 	}
 
 	private void putKeyValueInEditor(SharedPreferences.Editor settingsEditor, String key, Object value) {

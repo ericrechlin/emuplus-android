@@ -36,18 +36,35 @@ public final class UnsavedState {
         return file(context).getAbsolutePath().equals(url);
     }
 
-    /** In onPause. */
+    /** In onPause, and for a new calculator at once. The older copy is there until the new one is complete. */
     public static void keep(Context context) {
         // No calculator: it may only have failed to open, so what was kept stays.
         if (!NativeLib.isDocumentAvailable()) return;
         String name = NativeLib.getCurrentFilename();
-        if (name != null && !name.isEmpty()) discard(context);
+        if (name != null && !name.isEmpty()) {
+            // The next start must know the file, else the copy is all it can open.
+            if (file(context).exists() && name.equals(EmuApplication.getSettings().getString("lastDocument", "")))
+                discardWhenNoted(context);
+        }
         else if (!NativeLib.keepUnsavedState(file(context).getAbsolutePath()))
             Log.w("UnsavedState", "Could not keep the unsaved calculator");
     }
 
-    /** Another calculator has taken its place, or it now has a file of its own. */
-    public static void discard(Context context) {
+    /**
+     * Another calculator has taken its place, or it now has a file of its own, and the settings say which.
+     * They go to the disk first: an app that is killed in front never gets to onPause, and with the copy
+     * gone and the file not noted the next start would show a new calculator.
+     */
+    public static void discardWhenNoted(Context context) {
+        if (!EmuApplication.getSettings().saveApplicationSettingsNow()) {
+            Log.w("UnsavedState", "Could not write the settings, the copy stays");
+            return;
+        }
+        discard(context);
+    }
+
+    /** Removes the copy, whatever else there is. */
+    static void discard(Context context) {
         File file = file(context);
         if (file.exists() && !file.delete()) Log.w("UnsavedState", "Could not remove the old copy");
     }

@@ -41,7 +41,9 @@ int main(void)
 	saved[0] = 4; at(1,1,1,1,0x00F9A);			expect("another key of the column is not ON",0);
 	saved[0] = 5; rows[2] = 0x10;				expect("ON is stored, the key beside it not yet",0);
 	saved[4] = 4;								expect("ON and the key beside it are stored",1);
-	rows[2] = 0; saved[4] = 0; rows[0] = 0;
+	saved[4] = 0; at(1,0,0,1,0x00F9A);			expect("a key beside ON goes down: the scan will not see it",1);
+	rows[2] = 0;								expect("the key beside ON comes up again",1);
+	rows[0] = 0;
 	at(0,0,0,0,0x006ED);						expect("ON is up, but still stored",0);
 	saved[0] = 0;								expect("ON is up, and seen so",1);
 

@@ -17,7 +17,7 @@ DWORD dwKeyMinDelay = 50;					// minimum time for key hold in ms
 __thread BOOL bSyntheticKeyTap=FALSE;
 __thread BOOL bSyntheticKeyFailed=FALSE;
 __thread DWORD dwSyntheticKeyStarted;
-BOOL  bKeyDownLast=FALSE;					// the last change was a key going down,
+BOOL  bKeyDownLast=FALSE;					// the last change was a key going down that the key scan will see,
 DWORD dwKeyDownEntries=0;					// with so many key scans started before it
 #endif
 
@@ -275,7 +275,7 @@ VOID KeyboardEvent(BOOL bPress, UINT out, UINT in)
 		Chipset.Keyboard_Row[out] &= (~in);	// clear key marker in keyboard row
 	dwEntries = dwKeyscnEntries;				// the scans that start from here on see this key
 #ifdef EMUPLUS_PORT_ANDROID
-	bKeyDownLast = bPress;
+	bKeyDownLast = bPress && ((in & 0x8000) != 0 || Chipset.IR15X == 0); // no key scan starts while ON is down
 	dwKeyDownEntries = dwEntries;
 #endif
 

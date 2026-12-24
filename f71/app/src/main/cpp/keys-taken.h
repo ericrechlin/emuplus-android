@@ -11,7 +11,8 @@
 // needs a scan that began after it.
 //
 // ON is different. It has a line of its own, which the scan sees in every row it reads, so more is stored than the
-// one key; and the calculator stays inside KEYSCN, behind the loop, for as long as ON is down.
+// one key; and the calculator stays inside KEYSCN, behind the loop, for as long as ON is down. No other scan starts in
+// that time: a key that goes down or comes up beside ON is never stored, so there is nothing to wait for.
 #ifndef KEYS_TAKEN_H
 #define KEYS_TAKEN_H
 
@@ -22,7 +23,7 @@
 
 typedef struct {
 	int on;									// the line of ON is up
-	int press;								// the last change was a key going down,
+	int press;								// the last change was a key going down, but not beside ON,
 	int begun;								// and a scan has begun since
 	int busy;								// the calculator is inside KEYSCN,
 	unsigned long pc;						// at this place
@@ -34,6 +35,7 @@ static inline int KeysTaken(const KeysScan *scan, const unsigned short rows[KEYS
 	int inLoop = scan->pc >= KEYSCN_LOOP_FIRST && scan->pc < KEYSCN_LOOP_END;
 	int row, col;
 
+	if (scan->on && !scan->press) return 1;
 	if (scan->press && (!scan->begun || (scan->on ? inLoop : scan->busy))) return 0;
 	for (col = 0; col < KEYS_TAKEN_COLUMNS; ++col)
 	{

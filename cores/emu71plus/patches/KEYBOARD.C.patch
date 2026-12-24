@@ -1,5 +1,5 @@
 diff --git a/KEYBOARD.C b/KEYBOARD.C
-index fc5eb1d..8d463b3 100644
+index fc5eb1d..9dac360 100644
 --- a/KEYBOARD.C
 +++ b/KEYBOARD.C
 @@ -12,6 +12,15 @@
@@ -11,7 +11,7 @@ index fc5eb1d..8d463b3 100644
 +__thread BOOL bSyntheticKeyTap=FALSE;
 +__thread BOOL bSyntheticKeyFailed=FALSE;
 +__thread DWORD dwSyntheticKeyStarted;
-+BOOL  bKeyDownLast=FALSE;					// the last change was a key going down,
++BOOL  bKeyDownLast=FALSE;					// the last change was a key going down that the key scan will see,
 +DWORD dwKeyDownEntries=0;					// with so many key scans started before it
 +#endif
 +
@@ -32,7 +32,7 @@ index fc5eb1d..8d463b3 100644
  		Chipset.Keyboard_Row[out] &= (~in);	// clear key marker in keyboard row
  	dwEntries = dwKeyscnEntries;				// the scans that start from here on see this key
 +#ifdef EMUPLUS_PORT_ANDROID
-+	bKeyDownLast = bPress;
++	bKeyDownLast = bPress && ((in & 0x8000) != 0 || Chipset.IR15X == 0); // no key scan starts while ON is down
 +	dwKeyDownEntries = dwEntries;
 +#endif
  

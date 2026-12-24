@@ -13,10 +13,16 @@ INCLUDES := -include $(COMMON)/test/native/host-stubs/host-prelude.h -I$(COMMON)
 	-I$(COMMON)/cpp/win32 -I$(COMMON)/cpp -I$(ROOT)/app/src/main/cpp/win32 -I$(OUT)/core -I$(CORE) -I$(ROOT)/app/src/main/cpp
 
 .PHONY: check
-check: $(OUT)/test_timer_late $(OUT)/test_face_picture $(OUT)/test_on_held
+check: $(OUT)/test_timer_late $(OUT)/test_face_picture $(OUT)/test_on_held $(OUT)/test_annunciator_hold
+	$(OUT)/test_annunciator_hold
 	$(OUT)/test_on_held
 	$(OUT)/test_timer_late
 	$(OUT)/test_face_picture $(wildcard $(ROOT)/app/src/main/assets/calculators/*adaptive*.face)
+
+# An annunciator that goes off for a moment only (annunciator-hold.h).
+$(OUT)/test_annunciator_hold: test_annunciator_hold.c $(ROOT)/app/src/main/cpp/annunciator-hold.h
+	mkdir -p $(OUT)
+	$(CC) -std=gnu11 -Wall $(CFLAGS) $(SAN) -I$(ROOT)/app/src/main/cpp test_annunciator_hold.c -o $@
 
 # ON goes down and comes up when the calculator can see it: the core's keyboard.c with a clock of the test's own.
 $(OUT)/test_on_held: $(COMMON)/test/native/test_on_held.c $(wildcard $(CORE)/*.C $(CORE)/*.H) $(COMMON)/cpp/key-on.inc $(COMMON)/cpp/key-queue.inc

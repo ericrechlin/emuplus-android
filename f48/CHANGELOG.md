@@ -1,5 +1,9 @@
 # Changelog: Emu48+ for Android
 
+## 1.1
+
+- The annunciators of the shift keys and of alpha no longer flicker once when the key is pressed.
+
 ## 1.0.1
 
 - After a file that could not be opened, the calculator saves to its own file again. In 1.0 every later save was lost without a message.

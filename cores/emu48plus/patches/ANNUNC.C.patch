@@ -1,8 +1,54 @@
 diff --git a/ANNUNC.C b/ANNUNC.C
-index 2159c60..d0a0f69 100644
+index 2159c60..7b2b107 100644
 --- a/ANNUNC.C
 +++ b/ANNUNC.C
-@@ -239,6 +239,8 @@ static VOID PaintAnnunciator(UINT i)
+@@ -48,6 +48,7 @@ extern AndroidBitmapInfo androidBitmapInfo;
+ #ifdef EMUPLUS_PORT_ANDROID
+ #include "win32-layer.h"
+ extern BOOL FaceSkinActive(void);
++#include "annunciator-hold.h"
+ #endif
+ #define ROP_PSDPxax 0x00B8074A				// ternary ROP
+ 
+@@ -55,6 +56,10 @@ extern BOOL FaceSkinActive(void);
+ static BOOL  bAnnSet[ARRAYSIZEOF(pAnnunciator)];		// the calculator has set it
+ static BOOL  bAnnLit[ARRAYSIZEOF(pAnnunciator)];		// the display shows something
+ static DWORD dwAnnInk[ARRAYSIZEOF(pAnnunciator)];		// the ink of a transparent one
++#ifdef EMUPLUS_PORT_ANDROID
++static AnnunciatorHold sAnnHold[ARRAYSIZEOF(pAnnunciator)];	// went off, maybe for a moment only
++static BOOL  bAnnHoldTimer;
++#endif
+ 
+ //################
+ //#
+@@ -64,9 +69,16 @@ static DWORD dwAnnInk[ARRAYSIZEOF(pAnnunciator)];		// the ink of a transparent o
+ 
+ VOID ResetAnnunciators(VOID)
+ {
++#ifdef EMUPLUS_PORT_ANDROID
++	EnterCriticalSection(&csGDILock);		// AnnunciatorHoldDue() draws with them
++	ZeroMemory(sAnnHold,sizeof(sAnnHold));
++#endif
+ 	ZeroMemory(bAnnSet,sizeof(bAnnSet));
+ 	ZeroMemory(bAnnLit,sizeof(bAnnLit));
+ 	ZeroMemory(dwAnnInk,sizeof(dwAnnInk));
++#ifdef EMUPLUS_PORT_ANDROID
++	LeaveCriticalSection(&csGDILock);
++#endif
+ 	return;
+ }
+ 
+@@ -143,6 +155,9 @@ static INT ModeOf(UINT i)
+ 
+ static BOOL IsShown(UINT i)
+ {
++#ifdef EMUPLUS_PORT_ANDROID
++	if (sAnnHold[i].held) return TRUE;
++#endif
+ 	return ScaleAnnunciatorOn(ModeOf(i),bAnnSet[i],bAnnLit[i],dwAnnInk[i]) != 0;
+ }
+ 
+@@ -239,6 +254,8 @@ static VOID PaintAnnunciator(UINT i)
  	UINT nOx = pAnnunciator[i].nOx, nOy = pAnnunciator[i].nOy;
  	UINT nCx = pAnnunciator[i].nCx, nCy = pAnnunciator[i].nCy;
  
@@ -11,7 +57,85 @@ index 2159c60..d0a0f69 100644
  	switch (ModeOf(i))
  	{
  	case SCALE_MODE_TRANSPARENT:				// draw annunciator with transparent background
-@@ -463,6 +465,18 @@ VOID DrawAnnunciatorFixed(UINT nId,BOOL bSet,BOOL bLit,DWORD dwColor)
+@@ -383,6 +400,52 @@ static VOID RedrawRect(const RECT *rc)
+ 	return;
+ }
+ 
++#ifdef EMUPLUS_PORT_ANDROID
++static VOID AnnunciatorHoldWatch(VOID);
++
++// Take away the annunciators that have been off long enough, and look again
++// while others wait
++static VOID CALLBACK AnnunciatorHoldDue(UINT uEventId,UINT uMsg,DWORD dwUser,DWORD dw1,DWORD dw2)
++{
++	const DWORD dwNow = timeGetTime();
++	BOOL bEnds = FALSE;
++	UINT i;
++
++	EnterCriticalSection(&csGDILock);		// held until it is drawn: the script may be about to go
++	bAnnHoldTimer = FALSE;
++	for (i = 0; i < ARRAYSIZEOF(pAnnunciator); ++i)
++	{
++		if (AnnunciatorHoldEnds(&sAnnHold[i],nState != SM_RUN || Chipset.Shutdn,dwNow,(DWORD) (Chipset.cycles & 0xFFFFFFFF)))
++		{
++			bEnds = TRUE;
++			if (!FaceSkinActive())
++			{
++				RECT rc;
++				SetRect(&rc,
++						pAnnunciator[i].nOx, pAnnunciator[i].nOy,
++						pAnnunciator[i].nOx + pAnnunciator[i].nCx, pAnnunciator[i].nOy + pAnnunciator[i].nCy);
++				RedrawRect(&rc);
++			}
++		}
++	}
++	AnnunciatorHoldWatch();
++	if (bEnds && FaceSkinActive()) draw();
++	LeaveCriticalSection(&csGDILock);
++	if (bEnds) mainViewUpdateCallback();
++}
++
++// Look again soon when an annunciator waits; csGDILock is held
++static VOID AnnunciatorHoldWatch(VOID)
++{
++	UINT i;
++
++	for (i = 0; i < ARRAYSIZEOF(pAnnunciator) && !sAnnHold[i].held; ++i) { }
++	if (i == ARRAYSIZEOF(pAnnunciator) || bAnnHoldTimer) return;
++	bAnnHoldTimer = timeSetEvent(ANNUNCIATOR_HOLD_POLL,0,(LPTIMECALLBACK) &AnnunciatorHoldDue,0,TIME_ONESHOT) != 0;
++	if (!bAnnHoldTimer) ZeroMemory(sAnnHold,sizeof(sAnnHold));	// no timer: nobody would take it away
++}
++#endif
++
+ //################
+ //#
+ //#    The display code
+@@ -431,13 +494,23 @@ VOID DrawAnnunciatorFixed(UINT nId,BOOL bSet,BOOL bLit,DWORD dwColor)
+ 		const DWORD dwWasInk = dwAnnInk[nId];
+ #endif
+ #ifdef EMUPLUS_PORT_ANDROID
+-		different = bAnnSet[nId] != bSet || bAnnLit[nId] != bLit || dwAnnInk[nId] != dwColor;
++		const BOOL bWasShown = IsShown(nId);
++		const DWORD dwWasInk = dwAnnInk[nId];
+ #endif
+ 		bAnnSet[nId] = bSet;
+ 		bAnnLit[nId] = bLit;
+ 		dwAnnInk[nId] = dwColor;
+ #ifdef EMUPLUS_PORT_WEB
+ 		bChanged = IsShown(nId) != bWasShown || (bWasShown && dwColor != dwWasInk);
++#endif
++#ifdef EMUPLUS_PORT_ANDROID
++		different = AnnunciatorHoldReport(&sAnnHold[nId],bWasShown,dwWasInk,
++										  ScaleAnnunciatorOn(ModeOf(nId),bSet,bLit,dwColor) != 0,dwColor,
++										  timeGetTime(),(DWORD) (Chipset.cycles & 0xFFFFFFFF))
++					|| dwColor != dwWasInk;	// the display takes the new ink too
++		if (pAnnunciator[nId].nCx == 0 || pAnnunciator[nId].nCy == 0) sAnnHold[nId].held = 0;	// not defined
++		AnnunciatorHoldWatch();
++		if (bWasShown && !IsShown(nId)) different = TRUE;
+ #endif
+ 	}
+ 	LeaveCriticalSection(&csGDILock);
+@@ -463,6 +536,18 @@ VOID DrawAnnunciatorFixed(UINT nId,BOOL bSet,BOOL bLit,DWORD dwColor)
  	}
  #endif
  

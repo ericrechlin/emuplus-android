@@ -8,6 +8,7 @@ All changes are inside `#ifdef EMUPLUS_PORT_ANDROID`, so they don't affect the W
 
 - **Includes:** `win32-layer.h` and a declaration of `FaceSkinActive()`.
 - **`AndroidPaintFaceAnnunciators(HDC)`:** a new function. Fixed Adaptive faces keep their annunciator coverage in the face atlas. Android paints the lit annunciators into the same context as the LCD, after the LCD and before the pressed keys, using `AndroidBlendFaceMask`.
+- **A moment off:** the ROMs switch the annunciator of a shift key on, off and on again when the key is pressed, and a frame drawn in between flickered. An annunciator that goes off is taken away only when it stays off (`app/src/main/cpp/annunciator-hold.h`); `AnnunciatorHoldDue` looks after it.
 - **`DrawAnnunciatorFixed`:** when an Adaptive face is active, it records whether the annunciator's state, lit flag, or ink changed. It redraws the whole view (`draw()` and `mainViewUpdateCallback()`) only on a change, instead of redrawing the annunciator rectangle.
 
 Introduced in 46cc935, b435fdd, 692625e, and 972c485.
@@ -23,6 +24,8 @@ The tiles of the annunciators and of the pressed keys keep that coverage too (in
 `EMUPLUS_ON_TURNS`: ON is held until the ROM has read it (`shared/cpp/key-on.inc`). `KEYBOARD.C` tells it of each press and each read, `OPCODES.C` of the end of an interrupt routine (RTI).
 
 ## KML.C and KML.H
+
+`KillKML` calls `ResetAnnunciators` first, so that the timer of an annunciator does not draw a face that is being freed.
 
 `KmlButtonAt(x, y)` and `KmlReleaseButton(nId)`, exported in `KML.H`, from Emu48+ `0c2c80d0d4907340738f12be585733396d66bcdc` (the same text). On a touch screen each finger holds its own key: `TouchKeys` (common/) releases only the key of a finger that lifts while others hold theirs, instead of `MouseButtonUpAt`, which releases every key. Drop this patch when the vendored core reaches that commit.
 

@@ -29,6 +29,15 @@ final class TypedKeys {
         }
     }
 
+    /** Writes this text a character at a time, as the keyboard on the phone's screen hands it over. */
+    static void write(Activity activity, int after, String text) {
+        for (int i = 0; i < text.length(); i++) {
+            String character = text.substring(i, i + 1);
+            onMain(() -> view(activity).onCreateInputConnection(new android.view.inputmethod.EditorInfo()).commitText(character, 1));
+            SystemClock.sleep(after);
+        }
+    }
+
     /** Presses the faceplate at this point of its picture. */
     static void touch(Activity activity, int x, int y, int held, int after) {
         onMain(() -> view(activity).touchKeys.down(0, x, y));

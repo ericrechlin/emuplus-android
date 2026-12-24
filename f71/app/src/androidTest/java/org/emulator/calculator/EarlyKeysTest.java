@@ -31,7 +31,15 @@ public class EarlyKeysTest {
         EmuApplication.getSettings().putString("lastDocument", "");
     }
 
-    @Test public void noneIsLost() throws Exception {
+    @Test public void noneOfAConnectedKeyboardIsLost() throws Exception {
+        type("connected keyboard", activity -> TypedKeys.press(activity, 20, 20, '1', '2', '3', '4'));
+    }
+
+    @Test public void noneOfTheKeyboardOnTheScreenIsLost() throws Exception {
+        type("keyboard on the screen", activity -> TypedKeys.write(activity, 40, "1234"));
+    }
+
+    private void type(String keyboard, java.util.function.Consumer<MainActivity> typing) throws Exception {
         UnsavedState.discard(instrumentation.getTargetContext());
         EmuApplication.getSettings().putString("lastDocument", "");
         MainActivity activity = (MainActivity) instrumentation.startActivitySync(
@@ -44,7 +52,7 @@ public class EarlyKeysTest {
                 NativeLib.onFileClose();
                 assertEquals("New", 1, NativeLib.onFileNew("real71b-adaptive.kml", null));
             });
-            TypedKeys.press(activity, 20, 20, '1', '2', '3', '4');
+            typing.accept(activity);
             SystemClock.sleep(4000);
             String[] shown = {""};
             for (long end = SystemClock.uptimeMillis() + 10000; !shown[0].endsWith("1234") && SystemClock.uptimeMillis() < end; )  {
@@ -58,7 +66,7 @@ public class EarlyKeysTest {
             all.append(shown[0].replaceAll("[^0-9]", "")).append(' ');
             wanted.append("1234 ");
         }
-        android.util.Log.i("EarlyKeys", "typed in " + ROUNDS + " new calculators: " + all);
+        android.util.Log.i("EarlyKeys", keyboard + ": typed in " + ROUNDS + " new calculators: " + all);
         assertEquals("the digits of each new calculator", wanted.toString(), all.toString());
     }
 }

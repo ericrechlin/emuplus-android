@@ -14,7 +14,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.junit.After;
-import org.junit.Assume;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -49,7 +48,6 @@ public class FaceCornerTest {
 
     @Before public void start() throws Exception {
         instrumentation = InstrumentationRegistry.getInstrumentation();
-        Assume.assumeTrue("the HP-71B has no round-cornered faces here", true);
         Intent launch = new Intent().setClassName(instrumentation.getTargetContext().getPackageName(),
                 Family.is28() ? "org.emulator.twenty.eight.MainActivity" : Family.is42()
                         ? "org.emulator.forty.two.MainActivity" : Family.is71()
@@ -76,7 +74,7 @@ public class FaceCornerTest {
     private List<String> faces() throws Exception {
         List<String> out = new ArrayList<>();
         for (String name : activity.getAssets().list("calculators"))
-            if (name.endsWith(".kml") && mine(name) && !name.contains("terminal") && !name.contains("1x1") && !name.contains("4x5")) out.add(name);
+            if (name.endsWith(".kml") && mine(name) && !name.contains("1x1") && !name.contains("4x5")) out.add(name);
         java.util.Collections.sort(out);
         return out;
     }
@@ -146,6 +144,14 @@ public class FaceCornerTest {
         throw new NoSuchFieldException(name);
     }
 
+    private void shell(String command) throws Exception {
+        try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                instrumentation.getUiAutomation().executeShellCommand(command))) {
+            byte[] buffer = new byte[4096];
+            while (in.read(buffer) != -1) { }
+        }
+    }
+
     private int theme() {
         android.util.TypedValue background = new android.util.TypedValue();
         activity.getTheme().resolveAttribute(android.R.attr.colorBackground, background, true);
@@ -154,6 +160,7 @@ public class FaceCornerTest {
 
     private void shot(String name) throws Exception {
         Bitmap screen = instrumentation.getUiAutomation().takeScreenshot();
+        if (screen == null) return;          // some emulators give none now and then
         File folder = new File(activity.getExternalFilesDir(null), "shots");
         folder.mkdirs();
         try (FileOutputStream out = new FileOutputStream(new File(folder, name + ".png"))) {
@@ -162,6 +169,18 @@ public class FaceCornerTest {
     }
 
     @Test public void everythingOutsideTheCaseIsTransparent() throws Exception {
+        corners(false);
+    }
+
+    @Test public void theSameOnADarkPhone() throws Exception {
+        corners(true);
+    }
+
+    private void corners(boolean dark) throws Exception {
+        finish();
+        shell("cmd uimode night " + (dark ? "yes" : "no"));
+        SystemClock.sleep(1500);
+        start();
         int theme = theme();
         boolean night = (activity.getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
@@ -218,7 +237,7 @@ public class FaceCornerTest {
                 }
             }
             table.append(row).append('\n');
-            if (kml.contains("42s-adaptive.kml") || kml.contains("real48gx-adaptive.kml") || kml.contains("real28c-adaptive.kml") || kml.contains("real71b-adaptive.kml"))
+            if (kml.contains("42s-adaptive.kml") || kml.contains("real48gx-adaptive.kml") || kml.contains("real28c-adaptive.kml") || kml.startsWith("real71b"))
                 shot("corner-" + kml.replace(".kml", "") + (night ? "-dark" : "-light"));
         }
         File folder = new File(activity.getExternalFilesDir(null), "shots");
@@ -226,6 +245,11 @@ public class FaceCornerTest {
         try (FileOutputStream out = new FileOutputStream(new File(folder, "corners-" + (night ? "dark" : "light") + ".txt"))) {
             out.write((table + "\nnot opened (no ROM here):" + skipped + "\n" + bad).getBytes("UTF-8"));
         }
+        // the app's folder goes with the app: keep the pictures for a look
+        shell("mkdir -p /data/local/tmp/shots");
+        shell("cp -r " + folder.getPath() + " /data/local/tmp/");
+        shell("cmd uimode night no");
+        assertTrue("the phone is " + (dark ? "dark" : "light"), night == dark);
         assertTrue("no face opened", checked > 0);
         assertTrue("corners that are black or not the theme's background (" + (night ? "dark" : "light") + ", "
                 + transparent + " of " + checked + " corners transparent):\n" + bad, bad.length() == 0);

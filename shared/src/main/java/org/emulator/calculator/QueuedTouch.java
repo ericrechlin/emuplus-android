@@ -16,6 +16,8 @@ final class QueuedTouch implements TouchKeys.Calculator {
         boolean queued();
         /** What touchDown would press at (x, y), without pressing it. */
         int target(int x, int y);
+        /** Queues the f or g key that the key hint at (x, y) needs first. */
+        void beforeHint(int x, int y);
     }
 
     private final Core core;
@@ -29,6 +31,7 @@ final class QueuedTouch implements TouchKeys.Calculator {
     @Override public int touchDown(int x, int y) {
         if (!core.queued()) return core.touchDown(x, y);
         int target = core.target(x, y);
+        if (target == TouchKeys.OTHER) core.beforeHint(x, y);
         if (target != TouchKeys.NOTHING) queue.press(() -> core.touchDown(x, y));
         return target;
     }

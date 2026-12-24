@@ -132,6 +132,10 @@ public class MainScreenView extends PanAndScaleView {
     private final android.os.Handler inputHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final KeyInputQueue keyInput = new KeyInputQueue(inputHandler::postDelayed,
             android.os.SystemClock::uptimeMillis, NativeLib::keyboardTaken, NativeLib::keyboardScanning);
+    private final DosKeys dosKeys = new DosKeys(new DosKeys.Core() {
+        @Override public int[] keySteps(int key, boolean shift, boolean ctrl) { return LargeScreen.keySteps(key, shift, ctrl); }
+        @Override public void button(int slot, int button, boolean down) { LargeScreen.button(slot, button, down); }
+    }, keyInput);
 
     // Emu28+, Emu42+, Emu48+: the engine keeps the keys in a queue until the calculator has taken them.
     private static final long KEY_STEP = 5;    // ms
@@ -155,6 +159,7 @@ public class MainScreenView extends PanAndScaleView {
         }
         heldWindowsKeys.clear();
         keyboardKeys.clear();
+        dosKeys.clear();
         touchKeys.clear();
         preventToScroll = false;
     }
@@ -316,6 +321,7 @@ public class MainScreenView extends PanAndScaleView {
     protected final TouchKeys touchKeys = new TouchKeys(new QueuedTouch(new QueuedTouch.Core() {
         @Override public boolean queued() { return Family.is71(); }      // the other engines have a queue of their own
         @Override public int target(int x, int y) { return NativeLib.touchTarget(x, y); }
+        @Override public void beforeHint(int x, int y) { dosKeys.prefix(LargeScreen.hintPrefix(x, y)); }
         @Override public int touchDown(int x, int y) { int button = NativeLib.touchDown(x, y); stepKeys(); return button; }
         @Override public void releaseButton(int button) { NativeLib.releaseButton(button); stepKeys(); }
         @Override public void buttonUp(int x, int y) { NativeLib.buttonUp(x, y); stepKeys(); }
@@ -409,7 +415,7 @@ public class MainScreenView extends PanAndScaleView {
         if (press == KeyboardKeys.Press.RELEASE_AT_ONCE) {
             KeyEvent release = KeyEvent.changeAction(event, KeyEvent.ACTION_UP);
             if (keyboardKeys.isDown(keyCode)) keyCameUp(keyCode, release);
-            else if (dosKeyboard()) postDelayed(() -> LargeScreen.keyUp(keyCode), 60);   // as tapDosKey
+            else if (dosKeyboard()) dosKeys.up(keyCode);
         }
         return handled;
     }
@@ -430,7 +436,7 @@ public class MainScreenView extends PanAndScaleView {
                 int meta = event.getMetaState();
                 if (ctrl) meta &= ~(KeyEvent.META_CTRL_MASK | KeyEvent.META_ALT_MASK);
                 int key = DosKeyMapper.map(keyCode, event.getUnicodeChar(meta));
-                if (key != 0 && LargeScreen.keyDown(keyCode, key, event.isShiftPressed(), ctrl))
+                if (key != 0 && dosKeys.down(keyCode, key, event.isShiftPressed(), ctrl))
                     return true;
                 if (KeyEvent.isModifierKey(keyCode))
                     return true;
@@ -473,7 +479,7 @@ public class MainScreenView extends PanAndScaleView {
         && (((event.getSource() & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD) || event.getSource() == InputDevice.SOURCE_UNKNOWN || event.getSource() == 0)) {
 	        if(!event.isNumLockOn() && numpadKey.indexOf(keyCode) != -1)
 		        return false;
-            if (Family.is71() && LargeScreen.keyUp(keyCode))
+            if (Family.is71() && dosKeys.up(keyCode))
                 return true;
             char pressedKey = (char) event.getUnicodeChar();
             Integer windowsKeycode = charmap.get(pressedKey);
@@ -577,17 +583,13 @@ public class MainScreenView extends PanAndScaleView {
         });
     }
 
-    // a key of the Emu71/DOS keyboard typed on a soft keyboard: pressed, then released a moment later
-    private void tapDosKey(int slot, int key, boolean shift) {
-        if (LargeScreen.keyDown(slot, key, shift, false))
-            postDelayed(() -> LargeScreen.keyUp(slot), 60);
-    }
+    private static final int SOFT_KEYS = 380;    // slots of the Emu71/DOS keyboard above the key codes
 
     private void processCharInput71(char c) {
         if (!nativeInputEnabled) return;
         if (dosKeyboard()) {
             int key = DosKeyMapper.mapChar(c);
-            if (key != 0) tapDosKey(384 + key, key, false);
+            if (key != 0) dosKeys.tap(SOFT_KEYS + key, key);
             return;
         }
         VirtualKeyMapper.MappedKey key = VirtualKeyMapper.resolve(c);
@@ -604,7 +606,7 @@ public class MainScreenView extends PanAndScaleView {
         if (!nativeInputEnabled) return;
         if (dosKeyboard()) {
             int key = DosKeyMapper.map(keyCode, 0);
-            if (key != 0) tapDosKey(384 + (key & 127), key, false);
+            if (key != 0) dosKeys.tap(SOFT_KEYS + (key & 127), key);
             return;
         }
         Integer windowsKeycode = vkmap.get(keyCode);

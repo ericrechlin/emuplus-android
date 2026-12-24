@@ -443,25 +443,18 @@ void ScaleTerminalHintPress(int hint)
 //#
 //################
 
-// The button of the HP-71B that a key code of the DOS keyboard presses
-static UINT PressKey(int key)
+// The button of the HP-71B that a key code of the DOS keyboard presses, and the f or g key to tap before it (0: none)
+static UINT KeyButton(int key, UINT *prefix)
 {
-	UINT prefix = 0, button;
 	int base;
 
+	*prefix = 0;
 	if (!key) return 0;
 	if (key == TERMINAL_DOS_F || key == TERMINAL_DOS_G) key = key == TERMINAL_DOS_F ? 44 : 45;
 	base = (key - 1) % 56;
-	if (key > 112) prefix = 403;
-	else if (key > 56) prefix = 402;
-	if (prefix)
-	{
-		KmlTerminalKey(prefix,TRUE);
-		KmlTerminalKey(prefix,FALSE);
-	}
-	button = (base / 14 + 1) * 100 + base % 14 + 1;
-	KmlTerminalKey(button,TRUE);
-	return button;
+	if (key > 112) *prefix = 403;
+	else if (key > 56) *prefix = 402;
+	return (base / 14 + 1) * 100 + base % 14 + 1;
 }
 
 void AndroidTerminalReleaseKeys(void)
@@ -479,11 +472,23 @@ void AndroidTerminalReleaseKeys(void)
 	}
 }
 
-// The press of a key function of a hint (an unshifted F1 ... F12)
+// The f or g key that a key hint needs before its own key, 0 for none
+UINT AndroidTerminalHintPrefix(int hint)
+{
+	UINT prefix = 0;
+
+	if (hint >= 1 && hint <= 12) KeyButton(TerminalDosKey(TERMINAL_KEY_F1 + hint - 1,FALSE,FALSE),&prefix);
+	return prefix;
+}
+
+// The press of a key function of a hint (an unshifted F1 ... F12), after its prefix key
 BOOL AndroidTerminalHintDown(int hint)
 {
+	UINT prefix;
+
 	if (terminalHintButton || hint < 1 || hint > 12) return FALSE;
-	terminalHintButton = PressKey(TerminalDosKey(TERMINAL_KEY_F1 + hint - 1,FALSE,FALSE));
+	terminalHintButton = KeyButton(TerminalDosKey(TERMINAL_KEY_F1 + hint - 1,FALSE,FALSE),&prefix);
+	KmlTerminalKey(terminalHintButton,TRUE);
 	ScaleTerminalHintPress(hint);
 	return TRUE;
 }
@@ -509,33 +514,26 @@ BOOL AndroidTerminalDosKeyboard(void)
 	return terminalShown && terminalDos;
 }
 
-// key: the key of the PC in the codes of TERMINAL.H, or its ASCII character
-BOOL AndroidTerminalKeyDown(int slot, int key, BOOL shift, BOOL ctrl)
+// key: the key of the PC in the codes of TERMINAL.H, or its ASCII character. What it does on the HP-71B, one
+// change of a button after the other: its number to press it, the negative number to let it go. A button that
+// is pressed last is held until the key comes up. The number of the steps, -1 when the key has none
+static int KeySteps(int key, BOOL shift, BOOL ctrl, jint step[4])
 {
-	int code;
+	int code = TerminalDosKey(key,shift,ctrl), n = 0;
+	UINT prefix, button;
 
-	if (slot < 0 || slot >= (int) ARRAYSIZEOF(terminalHeld) || terminalHeld[slot]) return FALSE;
-	code = TerminalDosKey(key,shift,ctrl);
-	if (code == TERMINAL_DOS_EXIT) return TRUE;			// the calculator is not closed from its keyboard
+	if (code == TERMINAL_DOS_EXIT) return 0;			// the calculator is not closed from its keyboard
 	if (code == TERMINAL_DOS_RECOVER)
 	{
 		/* Real HP-71B ON-/ chord. The loaded ROM handles recovery. */
-		KmlTerminalKey(114,TRUE);
-		KmlTerminalKey(401,TRUE);
-		KmlTerminalKey(401,FALSE);
-		KmlTerminalKey(114,FALSE);
-		return TRUE;
+		step[0] = 114; step[1] = 401; step[2] = -401; step[3] = -114;
+		return 4;
 	}
-	terminalHeld[slot] = PressKey(code);
-	return terminalHeld[slot] != 0;
-}
-
-BOOL AndroidTerminalKeyUp(int slot)
-{
-	if (slot < 0 || slot >= (int) ARRAYSIZEOF(terminalHeld) || !terminalHeld[slot]) return FALSE;
-	KmlTerminalKey(terminalHeld[slot],FALSE);
-	terminalHeld[slot] = 0;
-	return TRUE;
+	button = KeyButton(code,&prefix);
+	if (!button) return -1;
+	if (prefix) { step[n++] = (jint) prefix; step[n++] = -(jint) prefix; }
+	step[n++] = (jint) button;
+	return n;
 }
 
 //################
@@ -860,16 +858,30 @@ JNI(jstring,counters)(JNIEnv *env, jclass cls)
 
 JNI(jboolean,dosKeyboard)(JNIEnv *env, jclass cls) { return AndroidTerminalDosKeyboard() ? JNI_TRUE : JNI_FALSE; }
 
-JNI(jboolean,keyDown)(JNIEnv *env, jclass cls, jint slot, jint key, jboolean shift, jboolean ctrl)
+JNI(jintArray,keySteps)(JNIEnv *env, jclass cls, jint key, jboolean shift, jboolean ctrl)
 {
-	if (nState != SM_RUN || nMacroState == MACRO_PLAY) return JNI_FALSE;
-	return AndroidTerminalKeyDown(slot,key,shift,ctrl) ? JNI_TRUE : JNI_FALSE;
+	jint step[4];
+	jintArray steps;
+	int n;
+
+	if (nState != SM_RUN || nMacroState == MACRO_PLAY || (n = KeySteps(key,shift,ctrl,step)) < 0) return NULL;
+	if ((steps = (*env)->NewIntArray(env,n)) != NULL) (*env)->SetIntArrayRegion(env,steps,0,n,step);
+	return steps;
 }
 
-JNI(jboolean,keyUp)(JNIEnv *env, jclass cls, jint slot)
+// One step of a key; slot: who holds the button, so that AndroidTerminalReleaseKeys() can let it go
+JNI(void,button)(JNIEnv *env, jclass cls, jint slot, jint button, jboolean down)
 {
-	if (AndroidReloadBusy()) return JNI_FALSE;
-	return AndroidTerminalKeyUp(slot) ? JNI_TRUE : JNI_FALSE;
+	if (AndroidReloadBusy() || slot < 0 || slot >= (int) ARRAYSIZEOF(terminalHeld)) return;
+	if (down && (nState != SM_RUN || nMacroState == MACRO_PLAY || terminalHeld[slot])) return;
+	if (!down && terminalHeld[slot] != (UINT) button) return;	// it has been let go already
+	terminalHeld[slot] = down ? (UINT) button : 0;
+	KmlTerminalKey((UINT) button,down);
+}
+
+JNI(jint,hintPrefix)(JNIEnv *env, jclass cls, jint x, jint y)
+{
+	return (jint) AndroidTerminalHintPrefix(ScaleTerminalHintAt(x + nBackgroundX,y + nBackgroundY));
 }
 
 JNI(void,releaseKeys)(JNIEnv *env, jclass cls)

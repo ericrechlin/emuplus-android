@@ -27,6 +27,7 @@ public class QueuedTouchTest {
     private final TouchKeys keys = new TouchKeys(new QueuedTouch(new QueuedTouch.Core() {
         @Override public boolean queued() { return queued; }
         @Override public int target(int x, int y) { return x >= 100 ? TouchKeys.NOTHING : x >= 90 ? TouchKeys.OTHER : x / 10; }
+        @Override public void beforeHint(int x, int y) { queue.press(() -> calls.add("f")); }
         @Override public int touchDown(int x, int y) {
             int button = x >= 100 ? TouchKeys.NOTHING : x >= 90 ? TouchKeys.OTHER : x / 10;
             calls.add("down " + button);
@@ -107,7 +108,7 @@ public class QueuedTouchTest {
         keys.down(0, 25, 0);
         keys.up(0, 25, 0);
         takeAll();
-        assertEquals(Arrays.asList("down 1", "up all", "down -2", "up all", "down 2", "up all"), calls);
+        assertEquals(Arrays.asList("down 1", "up all", "f", "down -2", "up all", "down 2", "up all"), calls);
     }
 
     @Test public void twoFingersOnKeyHintsReleaseWithTheLast() {
@@ -115,9 +116,9 @@ public class QueuedTouchTest {
         keys.down(1, 96, 0);
         keys.up(1, 96, 0);
         takeAll();
-        assertEquals(Arrays.asList("down -2", "down -2"), calls);
+        assertEquals(Arrays.asList("f", "down -2", "f", "down -2"), calls);
         keys.up(0, 95, 0);
-        assertEquals("up all", calls.get(2));
+        assertEquals("up all", calls.get(4));
     }
 
     @Test public void besideTheKeysNothingIsPressed() {

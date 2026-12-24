@@ -62,8 +62,12 @@ public final class LargeScreen {
     // onDraw() of the view: paints the glass when it changed
     public static native void paintIfDirty();
     public static native boolean dosKeyboard();
-    public static native boolean keyDown(int slot, int key, boolean shift, boolean ctrl);
-    public static native boolean keyUp(int slot);
+    /** What a key of the PC does on the HP-71B: buttons to press, negative to let go; null when it has none. */
+    public static native int[] keySteps(int key, boolean shift, boolean ctrl);
+    /** One of these steps. The slot is the holder of the button, for releaseKeys(). */
+    public static native void button(int slot, int button, boolean down);
+    /** The f or g key to tap before the key hint at (x, y), 0 for none. */
+    public static native int hintPrefix(int x, int y);
     public static native void releaseKeys();
 
     public static native void putSetting(String section, String key, String value);

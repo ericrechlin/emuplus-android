@@ -158,14 +158,32 @@ public class FaceCornerTest {
         return background.data | 0xFF000000;
     }
 
-    private void shot(String name) throws Exception {
+    /** Every point of the screen between the bars has the same colour: nothing is shown. */
+    private static boolean empty(Bitmap screen) {
+        int first = screen.getPixel(0, screen.getHeight() / 5);
+        for (int y = screen.getHeight() / 10; y < screen.getHeight() * 9 / 10; y += 7)
+            for (int x = 0; x < screen.getWidth(); x += 7)
+                if (screen.getPixel(x, y) != first) return false;
+        return true;
+    }
+
+    /** Keeps a picture of the real screen. What is wrong with it, or an empty text. */
+    private String shot(String name) throws Exception {
         Bitmap screen = instrumentation.getUiAutomation().takeScreenshot();
-        if (screen == null) return;          // some emulators give none now and then
+        if (screen == null) return "no picture of the screen";
+        // the picture is taken from the hardware, whose bitmap has no pixels to read
+        screen = screen.copy(Bitmap.Config.ARGB_8888, false);
         File folder = new File(activity.getExternalFilesDir(null), "shots");
         folder.mkdirs();
         try (FileOutputStream out = new FileOutputStream(new File(folder, name + ".png"))) {
             screen.compress(Bitmap.CompressFormat.PNG, 90, out);
         }
+        if (!empty(screen)) return "";
+        shell("input keyevent KEYCODE_HOME");
+        SystemClock.sleep(4000);
+        Bitmap home = instrumentation.getUiAutomation().takeScreenshot();
+        boolean all = home != null && empty(home.copy(Bitmap.Config.ARGB_8888, false));
+        return "the screen shows nothing" + (all ? ", nor does it on the phone's home screen: this phone shows no pictures" : ", but the phone's home screen is there");
     }
 
     @Test public void everythingOutsideTheCaseIsTransparent() throws Exception {
@@ -238,7 +256,13 @@ public class FaceCornerTest {
             }
             table.append(row).append('\n');
             if (kml.contains("42s-adaptive.kml") || kml.contains("real48gx-adaptive.kml") || kml.contains("real28c-adaptive.kml") || kml.startsWith("real71b"))
-                shot("corner-" + kml.replace(".kml", "") + (night ? "-dark" : "-light"));
+            {
+                String fault = shot("corner-" + kml.replace(".kml", "") + (night ? "-dark" : "-light"));
+                if (!fault.isEmpty()) {
+                    bad.append(kml).append(": ").append(fault).append('\n');
+                    break;                       // the calculator is no longer in front
+                }
+            }
         }
         File folder = new File(activity.getExternalFilesDir(null), "shots");
         folder.mkdirs();

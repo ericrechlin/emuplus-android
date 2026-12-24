@@ -66,8 +66,8 @@ public final class LargeScreen {
     public static native int[] keySteps(int key, boolean shift, boolean ctrl);
     /** One of these steps. The slot is the holder of the button, for releaseKeys(). */
     public static native void button(int slot, int button, boolean down);
-    /** The f or g key to tap before the key hint at (x, y), 0 for none. */
-    public static native int hintPrefix(int x, int y);
+    /** The same for the key hint at (x, y); null when there is none. */
+    public static native int[] hintSteps(int x, int y);
     public static native void releaseKeys();
 
     public static native void putSetting(String section, String key, String value);

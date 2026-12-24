@@ -78,6 +78,36 @@ public class DosKeysTest {
         assertEquals(Arrays.asList(SLASH, ON, -ON, -SLASH), calls);
     }
 
+    @Test public void anFWithoutItsKeyIsNotLeftStanding() {
+        keys.down(1, '+', false, false);
+        keys.up(1);
+        turns(3);
+        assertEquals(Collections.singletonList(F), calls);
+        queue.cancel();                                         // a pause, or another window
+        keys.finish();
+        assertEquals(Arrays.asList(F, -F, PLUS, -PLUS), calls);
+        turns(20);
+        keys.finish();
+        assertEquals(4, calls.size());
+    }
+
+    @Test public void aKeyThatHasNotBegunIsDropped() {
+        keys.down(1, '3', false, false);
+        keys.down(2, '+', false, false);
+        queue.cancel();
+        keys.finish();
+        assertEquals(Collections.singletonList(THREE), calls);
+    }
+
+    @Test public void aKeyHintThatWentDownOwesNothing() {
+        keys.beforeHint(new int[] {F, -F, PLUS});
+        queue.press(keys::hintDown);
+        takeAll();
+        queue.cancel();
+        keys.finish();
+        assertEquals(Arrays.asList(F, -F), calls);
+    }
+
     @Test public void theKeysOfAChordHaveDifferentSlots() {
         assertTrue(SLASH % 4 != ON % 4);
     }

@@ -472,15 +472,6 @@ void AndroidTerminalReleaseKeys(void)
 	}
 }
 
-// The f or g key that a key hint needs before its own key, 0 for none
-UINT AndroidTerminalHintPrefix(int hint)
-{
-	UINT prefix = 0;
-
-	if (hint >= 1 && hint <= 12) KeyButton(TerminalDosKey(TERMINAL_KEY_F1 + hint - 1,FALSE,FALSE),&prefix);
-	return prefix;
-}
-
 // The press of a key function of a hint (an unshifted F1 ... F12), after its prefix key
 BOOL AndroidTerminalHintDown(int hint)
 {
@@ -858,7 +849,7 @@ JNI(jstring,counters)(JNIEnv *env, jclass cls)
 
 JNI(jboolean,dosKeyboard)(JNIEnv *env, jclass cls) { return AndroidTerminalDosKeyboard() ? JNI_TRUE : JNI_FALSE; }
 
-JNI(jintArray,keySteps)(JNIEnv *env, jclass cls, jint key, jboolean shift, jboolean ctrl)
+static jintArray StepArray(JNIEnv *env, int key, BOOL shift, BOOL ctrl)
 {
 	jint step[4];
 	jintArray steps;
@@ -867,6 +858,11 @@ JNI(jintArray,keySteps)(JNIEnv *env, jclass cls, jint key, jboolean shift, jbool
 	if (nState != SM_RUN || nMacroState == MACRO_PLAY || (n = KeySteps(key,shift,ctrl,step)) < 0) return NULL;
 	if ((steps = (*env)->NewIntArray(env,n)) != NULL) (*env)->SetIntArrayRegion(env,steps,0,n,step);
 	return steps;
+}
+
+JNI(jintArray,keySteps)(JNIEnv *env, jclass cls, jint key, jboolean shift, jboolean ctrl)
+{
+	return AndroidReloadBusy() ? (*env)->NewIntArray(env,0) : StepArray(env,key,shift,ctrl);
 }
 
 // One step of a key; slot: who holds the button, so that AndroidTerminalReleaseKeys() can let it go
@@ -879,9 +875,11 @@ JNI(void,button)(JNIEnv *env, jclass cls, jint slot, jint button, jboolean down)
 	KmlTerminalKey((UINT) button,down);
 }
 
-JNI(jint,hintPrefix)(JNIEnv *env, jclass cls, jint x, jint y)
+JNI(jintArray,hintSteps)(JNIEnv *env, jclass cls, jint x, jint y)
 {
-	return (jint) AndroidTerminalHintPrefix(ScaleTerminalHintAt(x + nBackgroundX,y + nBackgroundY));
+	int hint = ScaleTerminalHintAt(x + nBackgroundX,y + nBackgroundY);
+
+	return hint < 1 || hint > 12 ? NULL : StepArray(env,TERMINAL_KEY_F1 + hint - 1,FALSE,FALSE);
 }
 
 JNI(void,releaseKeys)(JNIEnv *env, jclass cls)

@@ -45,6 +45,10 @@ public final class TouchKeys {
 
 	/** Finger {@code pointerId} goes down at (x, y); true if it pressed something. */
 	public boolean down(int pointerId, int x, int y) {
+		if (held.containsValue(OTHER)) {          // a key hint is held alone
+			held.remove(pointerId);
+			return false;
+		}
 		int pressed = calculator.touchDown(x, y);
 		if (pressed == NOTHING) {
 			held.remove(pointerId);
@@ -63,7 +67,7 @@ public final class TouchKeys {
 			return;
 		}
 		if (pressed == null) return;              // it held nothing; the others keep theirs
-		if (held.containsValue(pressed)) return;   // another finger is on the same button
+		if (pressed >= 0 && held.containsValue(pressed)) return;   // another finger is on the same button
 		calculator.releaseButton(pressed);
 	}
 

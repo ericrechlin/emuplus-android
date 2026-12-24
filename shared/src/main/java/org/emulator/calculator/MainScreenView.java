@@ -152,6 +152,7 @@ public class MainScreenView extends PanAndScaleView {
     public void releaseHeldInput() {
         keyInput.cancel();
         if (nativeInputEnabled && NativeLib.isDocumentAvailable()) {
+            dosKeys.finish();
             for (int key : heldWindowsKeys) NativeLib.keyUp(key);
             NativeLib.buttonUp(0, 0); // core releases all held calculator buttons
             if (Family.is71()) LargeScreen.releaseKeys();
@@ -321,8 +322,13 @@ public class MainScreenView extends PanAndScaleView {
     protected final TouchKeys touchKeys = new TouchKeys(new QueuedTouch(new QueuedTouch.Core() {
         @Override public boolean queued() { return Family.is71(); }      // the other engines have a queue of their own
         @Override public int target(int x, int y) { return NativeLib.touchTarget(x, y); }
-        @Override public void beforeHint(int x, int y) { dosKeys.prefix(LargeScreen.hintPrefix(x, y)); }
-        @Override public int touchDown(int x, int y) { int button = NativeLib.touchDown(x, y); stepKeys(); return button; }
+        @Override public void beforeHint(int x, int y) { dosKeys.beforeHint(LargeScreen.hintSteps(x, y)); }
+        @Override public int touchDown(int x, int y) {
+            int button = NativeLib.touchDown(x, y);
+            if (button == TouchKeys.OTHER) dosKeys.hintDown();
+            stepKeys();
+            return button;
+        }
         @Override public void releaseButton(int button) { NativeLib.releaseButton(button); stepKeys(); }
         @Override public void buttonUp(int x, int y) { NativeLib.buttonUp(x, y); stepKeys(); }
     }, keyInput));

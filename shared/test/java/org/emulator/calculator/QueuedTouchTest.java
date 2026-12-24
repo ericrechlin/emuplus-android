@@ -111,14 +111,19 @@ public class QueuedTouchTest {
         assertEquals(Arrays.asList("down 1", "up all", "f", "down -2", "up all", "down 2", "up all"), calls);
     }
 
-    @Test public void twoFingersOnKeyHintsReleaseWithTheLast() {
+    @Test public void whileAKeyHintIsHeldOtherFingersPressNothing() {
         keys.down(0, 95, 0);
-        keys.down(1, 96, 0);
-        keys.up(1, 96, 0);
+        org.junit.Assert.assertFalse(keys.down(1, 96, 0));      // no second f, which would change the next key
+        org.junit.Assert.assertFalse(keys.down(1, 15, 0));
+        keys.up(1, 15, 0);
         takeAll();
-        assertEquals(Arrays.asList("f", "down -2", "f", "down -2"), calls);
+        assertEquals(Arrays.asList("f", "down -2"), calls);
         keys.up(0, 95, 0);
-        assertEquals("up all", calls.get(4));
+        assertEquals("up all", calls.get(2));
+        keys.down(0, 15, 0);                                    // it is on its way up: the next key is not lost
+        keys.up(0, 15, 0);
+        takeAll();
+        assertEquals(Arrays.asList("f", "down -2", "up all", "down 1", "up all"), calls);
     }
 
     @Test public void besideTheKeysNothingIsPressed() {

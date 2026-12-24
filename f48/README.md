@@ -14,6 +14,6 @@ On the HP 49g+ and 50g, open **Tools → Manage SD Card (HP 49g+/50g)** or **Set
 
 ## Build
 
-Build, checks and packaging are described in the [README of the repository](../README.md); the checks are `tools/check.sh` at the top. The old stand-alone build, packaging and release scripts of this calculator are gone.
+Build, checks and packaging are described in the [README of the repository](../README.md); the checks are `tools/check.sh` at the top.
 
 The skin catalog is generated from the shipped KML scripts and their transitive includes. Run `python3 tools/skin_catalog.py --check` to verify it.

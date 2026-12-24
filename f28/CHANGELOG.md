@@ -1,11 +1,6 @@
 # Changelog: Emu28+ for Android
 
-## 0.1.1
-
-- The annunciators show on the Adaptive faceplates; in 0.1 they were missing.
-- ON is no longer lost on a busy phone. It is held until the calculator has seen it.
-
-## 0.1
+## 1.0
 
 The first public version: the HP-28C in Emu+ for Android.
 

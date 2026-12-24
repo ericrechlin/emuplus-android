@@ -1,17 +1,17 @@
 # Emu+ for Android
 
-One app for the HP calculators Emu28+, Emu42+, Emu48+ and Emu71+ emulate: the 10B to 42S, the 28C/28S, the 38G to 50g, and the 71B. Open it and it shows the calculator you used last; **New** shows one list of all models, grouped by kind. All ROMs are included. It needs Android 6.0 or later.
+One app with 27 HP calculators: the HP-10B to 42S, the HP-28C and 28S, the HP 38G to 50g, and the HP-71B. It is Emu28+, Emu42+, Emu48+ and Emu71+ in one. **New...** shows one list of all models, grouped by kind, and the next time the app opens with the calculator you used last. All ROMs are included. It needs Android 6.0 or later.
 
 ## Install and first steps
 
-1. Copy `emuplus-0.1.1.apk` to the phone or tablet and open it. Android asks once whether it may install apps from there.
+1. Copy `emuplus-1.0.apk` to the phone or tablet and open it. Android asks once whether it may install apps from there.
 2. Open Emu+ and choose a calculator from the list.
 3. The menu is behind the three dots at the top left, or swipe in from the left edge. **New...** starts another calculator and **Settings...** has the display, sound and vibration.
-4. The app keeps the calculator you are using, saved to a file or not. If **New...** asks whether to save changes, Yes saves it to a file and No deletes it. **Save As...** saves it at any time. The files also work in the Windows programs. Uninstalling the app removes everything except the files you saved.
+4. The app keeps the calculator you are using, saved to a file or not. If **New...** asks whether to save changes, Yes saves it to a file and No deletes it. **Save As...** saves it at any time. The files also work in the Windows programs. Uninstalling the app deletes every calculator you did not save to a file.
 
 ## Photo faceplates
 
-The photographic faceplates of all four calculators are one optional second package, **Emu+ Photo Faceplates** (`emuplus-photo-faceplates-0.1.1.apk`, application id `org.emuplus.photos`). Install it beside Emu+ and they appear in **Change KML Script**. Both packages must be signed with the same key.
+The photographic faceplates of all four calculators are one optional second package, **Emu+ Photo Faceplates** (`emuplus-photo-faceplates-1.0.apk`, application id `org.emuplus.photos`). Install it beside Emu+ and they appear in **Change KML Script...** Both packages must be signed with the same key.
 
 ## How it is built
 
@@ -20,7 +20,6 @@ The photographic faceplates of all four calculators are one optional second pack
 - `f28/ f42/ f48/ f71/` are the four calculators, each a library module with its own native library (`libnative-f28.so` and so on), its faceplates, ROM notes and release notes. Their layout is the layout of Régis Cosnier's Emu28, Emu42, Emu48 and Emu71 for Android, so his later changes can be merged in with `git merge -X subtree=fNN/` (see `docs/MERGING.md`).
 - Each calculator runs in its own Android process (`:f28`, `:f42`, `:f48`, `:f71`). Only one native library is loaded per process, so all four use the same Java class `org.emulator.calculator.NativeLib` and the same JNI names. `Family.java` tells the shared code which calculator the process is.
 - `photos/` is the photo faceplate package: assets only, one folder per calculator family.
-- `tools/skins.py` takes the faceplates and key maps from the same commits as the cores (`python3 tools/skins.py verify`).
 - `cores/` and `tools/cores.py` take the four Windows cores from the emu28plus, emu42plus, emu48plus and emu71plus repositories at a pinned commit, with our changes as patch files. `python3 tools/cores.py status` shows what is new; see `cores/README.md`.
 
 ## Build

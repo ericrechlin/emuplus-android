@@ -15,5 +15,5 @@ The launcher artwork uses the default Adaptive face. Display settings control wh
 
 ## Build
 
-Build, checks and packaging are described in the [README of the repository](../README.md); the checks are `tools/check.sh` at the top. The old stand-alone build, packaging and release scripts of this calculator are gone.
+Build, checks and packaging are described in the [README of the repository](../README.md); the checks are `tools/check.sh` at the top.
 

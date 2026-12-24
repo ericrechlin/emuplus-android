@@ -254,7 +254,13 @@ final class StateFile {
                 length += count;
             }
         }
-        Os.ftruncate(destination, length);
+        try {
+            Os.ftruncate(destination, length);
+        } catch (ErrnoException e) {
+            // Some providers cannot set a length. That is a fault only when old bytes are left behind the new ones.
+            if (Os.fstat(destination).st_size != length) throw e;
+            Log.w(TAG, "The document has the right length; its provider cannot set one", e);
+        }
         try {
             Os.fsync(destination);
         } catch (ErrnoException e) {

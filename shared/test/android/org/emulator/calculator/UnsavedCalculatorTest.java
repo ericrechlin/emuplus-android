@@ -243,6 +243,31 @@ public class UnsavedCalculatorTest {
         await("the document itself has it now", () -> picture().sameAs(expected));
     }
 
+    /** A provider without a real file, as cloud storage may be, cannot set the length of a document. */
+    @Test public void providerWithoutARealFileTakesTheSave() throws Exception {
+        String url = savedCalculator();
+        press('3', '4');
+        provider("proxy", url, 0);
+        try (android.os.ParcelFileDescriptor pfd = instrumentation.getTargetContext().getContentResolver()
+                .openFileDescriptor(android.net.Uri.parse(url), "rw")) {
+            String answer = "it sets a length";
+            try {
+                android.system.Os.ftruncate(pfd.getFileDescriptor(), pfd.getStatSize());
+            } catch (android.system.ErrnoException e) {
+                answer = e.getMessage();
+            }
+            android.util.Log.i("UnsavedCalculator", "the provider without a real file: " + answer);
+        }
+        assertEquals("the save", 1, (int) ui(() -> NativeLib.onFileSave()));
+        assertFalse("no copy is left", NativeLib.hasStateFileRecovery(url));
+        Bitmap typed = lcd();
+        provider("whole", url, 0);
+        close();
+        launch(null);
+        awaitCalculator(otherFace());
+        await("the document has what was typed", () -> picture().sameAs(typed));
+    }
+
     @Test public void refusedSaveLeavesTheDocument() throws Exception {
         String url = savedCalculator();
         byte[] first = document(url);

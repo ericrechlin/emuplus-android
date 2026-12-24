@@ -31,7 +31,8 @@ import java.util.Map;
  * the file NAME in the folder "provider" of the app's files.
  *
  * call("cut", NAME, bytes) lets the file take only that many bytes each time it is opened for writing, as when a save
- * is cut short, and spoils the first one; 0 lets it take none at all and leaves it as it was; call("whole", NAME) ends this.
+ * is cut short, and spoils the first one; 0 lets it take none at all and leaves it as it was; call("proxy", NAME) hands out
+ * a descriptor without a real file behind it, as cloud storage does, that takes everything; call("whole", NAME) ends this.
  */
 public class LocalFileProvider extends ContentProvider {
     static final String AUTHORITY = "org.emuplus.app.test.files";
@@ -49,6 +50,7 @@ public class LocalFileProvider extends ContentProvider {
 
     @Override public synchronized Bundle call(String method, String name, Bundle extras) {
         if (method.equals("cut")) cuts.put(name, extras.getLong("bytes"));
+        else if (method.equals("proxy")) cuts.put(name, Long.MAX_VALUE);
         else cuts.remove(name);
         return Bundle.EMPTY;
     }
@@ -95,7 +97,7 @@ public class LocalFileProvider extends ContentProvider {
 
                     @Override public int onWrite(long offset, int size, byte[] data) throws ErrnoException {
                         try {
-                            if (offset == 0) data[0] ^= 0xff;      // surely no longer a calculator, whatever follows
+                            if (offset == 0 && bytes != Long.MAX_VALUE) data[0] ^= 0xff;      // surely no longer a calculator, whatever follows
                             file.seek(offset);
                             file.write(data, 0, (int) Math.max(0, Math.min(size, bytes - offset)));
                         } catch (IOException e) {

@@ -179,6 +179,7 @@ for F in ${families//,/ }; do
             f42) run gaps-$S -e class $GT#gaps -e scenario $S -e calculator real42s-adaptive.kml
                  run gaps-$S-10b -e class $GT#gaps -e scenario $S -e calculator real10b-adaptive.kml ;;
             f48) run gaps-$S -e class $GT#gaps -e scenario $S -e calculator real48gx-adaptive.kml
+                 if [ $S = typing ]; then run gaps-$S-38g -e class $GT#gaps -e scenario $S -e calculator real38g-adaptive.kml; fi
                  if [ $S = rotate ]; then
                      run gaps-$S-38g -e class $GT#gaps -e scenario $S -e calculator real38g-adaptive.kml
                      run gaps-$S-39g -e class $GT#gaps -e scenario $S -e calculator real39g-adaptive.kml

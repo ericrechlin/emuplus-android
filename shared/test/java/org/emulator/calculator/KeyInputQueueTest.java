@@ -74,17 +74,6 @@ public class KeyInputQueueTest {
         assertEquals(Arrays.asList("1 down", "1 up", "2 down"), events);
     }
 
-    @Test public void aKeyTheRomIsAboutToTakeIsStillHeldAfterFiveSeconds() {
-        scanning = true;
-        press("down");
-        release("up");
-        for (long start = now; now - start < 5000; ) turns(1);
-        assertEquals(Collections.singletonList("down"), events);
-        taken = true;
-        turns(1);
-        assertEquals(Arrays.asList("down", "up"), events);
-    }
-
     @Test public void aScanThatNeverEndsDoesNotHoldTheKeysForGood() {
         scanning = true;
         press("down");

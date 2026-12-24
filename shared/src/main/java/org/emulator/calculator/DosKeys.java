@@ -44,7 +44,7 @@ final class DosKeys {
             int button = steps[last];
             prefix(steps);
             held.put(slot, button);
-            queue.press(() -> { owed = 0; core.button(slot, button, true); });
+            queue.press(button, () -> { owed = 0; core.button(slot, button, true); });
         }
         return true;
     }
@@ -52,7 +52,7 @@ final class DosKeys {
     /** The f or g key of these steps, if they have one. */
     private void prefix(int[] steps) {
         if (steps.length != 3) return;
-        queue.press(() -> {
+        queue.press(steps[0], () -> {
             prefix = steps[0];
             owed = steps[2];
             core.button(PREFIX + prefix % 4, prefix, true);
@@ -62,15 +62,15 @@ final class DosKeys {
 
     private void step(int step) {
         int button = Math.abs(step), slot = PREFIX + button % 4;    // 114 and 401 of a chord are down together
-        if (step > 0) queue.press(() -> core.button(slot, button, true));
-        else queue.release(() -> core.button(slot, button, false));
+        if (step > 0) queue.press(button, () -> core.button(slot, button, true));
+        else queue.release(button, () -> core.button(slot, button, false));
     }
 
     /** False when the key holds nothing. */
     boolean up(int slot) {
         Integer button = held.remove(slot);
         if (button == null) return false;
-        queue.release(() -> core.button(slot, button, false));
+        queue.release(button, () -> core.button(slot, button, false));
         return true;
     }
 

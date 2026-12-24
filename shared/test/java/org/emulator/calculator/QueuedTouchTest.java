@@ -27,7 +27,7 @@ public class QueuedTouchTest {
     private final TouchKeys keys = new TouchKeys(new QueuedTouch(new QueuedTouch.Core() {
         @Override public boolean queued() { return queued; }
         @Override public int target(int x, int y) { return x >= 100 ? TouchKeys.NOTHING : x >= 90 ? TouchKeys.OTHER : x / 10; }
-        @Override public void beforeHint(int x, int y) { queue.press(() -> calls.add("f")); }
+        @Override public void beforeHint(int x, int y) { queue.press("f", () -> calls.add("f")); }
         @Override public int touchDown(int x, int y) {
             int button = x >= 100 ? TouchKeys.NOTHING : x >= 90 ? TouchKeys.OTHER : x / 10;
             calls.add("down " + button);

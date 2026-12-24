@@ -101,7 +101,7 @@ public class DosKeysTest {
 
     @Test public void aKeyHintThatWentDownOwesNothing() {
         keys.beforeHint(new int[] {F, -F, PLUS});
-        queue.press(keys::hintDown);
+        queue.press("hint", keys::hintDown);
         takeAll();
         queue.cancel();
         keys.finish();

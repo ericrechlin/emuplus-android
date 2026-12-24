@@ -23,8 +23,8 @@ public class KeyInputQueueTest {
     private final KeyInputQueue queue = new KeyInputQueue(
             (action, delay) -> ui.addLast(() -> { now += delay; action.run(); }), () -> now, () -> taken, () -> scanning);
 
-    private void press(String name) { queue.press(() -> { events.add(name); taken = false; }); }
-    private void release(String name) { queue.release(() -> { events.add(name); taken = false; }); }
+    private void press(String name) { queue.press(name.split(" ")[0], () -> { events.add(name); taken = false; }); }
+    private void release(String name) { queue.release(name.split(" ")[0], () -> { events.add(name); taken = false; }); }
     private void text(String name) { queue.text(() -> events.add(name)); }
     private void turns(int count) { while (count-- > 0 && !ui.isEmpty()) ui.removeFirst().run(); }
 
@@ -104,6 +104,39 @@ public class KeyInputQueueTest {
         release("2 up");
         turns(20);
         assertEquals(3, events.size());                              // the press is waited for
+    }
+
+    @Test public void aKeyPressedAgainWaitsLongerForItsOwnRelease() {
+        press("L down");
+        taken = true;
+        release("L up");                                             // the ROM is slow to look at it
+        press("L down");
+        long start = now;
+        while (now - start < KeyInputQueue.RELEASE_WAIT + 100) turns(1);
+        assertEquals(Arrays.asList("L down", "L up"), events);
+        taken = true;
+        turns(1);
+        assertEquals(Arrays.asList("L down", "L up", "L down"), events);
+    }
+
+    @Test public void anotherKeyDoesNotWaitThatLong() {
+        press("L down");
+        taken = true;
+        release("L up");
+        press("E down");
+        long start = now;
+        while (events.size() < 3) turns(1);
+        assertTrue("" + (now - start), now - start <= KeyInputQueue.RELEASE_WAIT + 10);
+    }
+
+    @Test public void theWaitForTheOwnReleaseEnds() {
+        press("ENTER down");
+        taken = true;
+        release("ENTER up");
+        press("ENTER down");
+        long start = now;
+        while (events.size() < 3) turns(1);                          // a long command: nobody looks
+        assertTrue("" + (now - start), now - start <= KeyInputQueue.PRESS_WAIT + 10);
     }
 
     @Test public void textAndHardwareKeysKeepTheirOrder() {

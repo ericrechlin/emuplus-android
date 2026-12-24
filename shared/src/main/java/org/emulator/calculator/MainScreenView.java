@@ -458,7 +458,7 @@ public class MainScreenView extends PanAndScaleView {
             if (windowsKeycode != null && windowsKeycode != 0) {
                 final int key = windowsKeycode;
                 if (Family.is71()) {
-                    keyInput.press(() -> {
+                    keyInput.press(windowsKeycode, () -> {
                         heldWindowsKeys.add(key);
                         NativeLib.keyDown(key);
                     });
@@ -503,7 +503,7 @@ public class MainScreenView extends PanAndScaleView {
             if (windowsKeycode != null && windowsKeycode != 0) {
                 final int key = windowsKeycode;
                 if (Family.is71()) {
-                    keyInput.release(() -> {
+                    keyInput.release(windowsKeycode, () -> {
                         heldWindowsKeys.remove(key);
                         NativeLib.keyUp(key);
                     });

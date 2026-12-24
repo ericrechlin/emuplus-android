@@ -6,6 +6,10 @@
 package org.emulator.calculator;
 
 import java.util.ArrayDeque;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Emu71+: what is typed, in the order it was typed: the changes of a hardware keyboard (a key goes down, a key comes
@@ -15,7 +19,9 @@ import java.util.ArrayDeque;
  * again before the ROM's key scan had seen it, and was lost, when the calculator got little time from a busy device.
  * The UI thread is not held for this: the queue looks again a few milliseconds later. When the ROM does not look at
  * a press (the calculator is off, or busy with something else), nothing waits for the next two seconds, so that the
- * waits of many keys do not add up. A ROM that is slow, but on its way to the key scan, is waited for longer.
+ * waits of many keys do not add up. A key that is pressed again waits longer for its own release: while the ROM
+ * still has it as down, it would not see that it went down once more. A ROM that is slow, but on its way to the
+ * key scan, is waited for longer.
  * UI thread only.
  */
 final class KeyInputQueue {
@@ -33,8 +39,9 @@ final class KeyInputQueue {
 
     private static final class Input {
         final Kind kind;
+        final Collection<?> keys;
         final Runnable action;
-        Input(Kind kind, Runnable action) { this.kind = kind; this.action = action; }
+        Input(Kind kind, Collection<?> keys, Runnable action) { this.kind = kind; this.keys = keys; this.action = action; }
     }
 
     private final Scheduler scheduler;
@@ -43,6 +50,7 @@ final class KeyInputQueue {
     private final ArrayDeque<Input> pending = new ArrayDeque<>();
     private Kind last = Kind.TEXT; // what was done last; a tap of a soft keyboard does its own waiting
     private long since;            // the time of that
+    private final Set<Object> unseen = new HashSet<>(); // keys let go since the ROM last had the keyboard as it is
     private long deafUntil;
     private boolean scheduled;
     private long generation;
@@ -55,19 +63,22 @@ final class KeyInputQueue {
     }
 
     /** A key of a connected keyboard or of the faceplate goes down: at once if nothing is before it. */
-    void press(Runnable action) { add(Kind.PRESS, action); }
+    void press(Object key, Runnable action) { add(Kind.PRESS, Collections.singleton(key), action); }
 
     /** It comes up: at once if nothing is before it. */
-    void release(Runnable action) { add(Kind.RELEASE, action); }
+    void release(Object key, Runnable action) { release(Collections.singleton(key), action); }
 
-    private void add(Kind kind, Runnable action) {
-        pending.addLast(new Input(kind, action));
+    /** Several keys come up at once. */
+    void release(Collection<?> keys, Runnable action) { add(Kind.RELEASE, keys, action); }
+
+    private void add(Kind kind, Collection<?> keys, Runnable action) {
+        pending.addLast(new Input(kind, keys, action));
         if (!scheduled) next();
     }
 
     /** One key tap of a soft keyboard: never at once, a long text must let the UI thread go between its keys. */
     void text(Runnable action) {
-        pending.addLast(new Input(Kind.TEXT, action));
+        pending.addLast(new Input(Kind.TEXT, Collections.emptySet(), action));
         if (!scheduled) schedule(0);
     }
 
@@ -80,24 +91,29 @@ final class KeyInputQueue {
     void cancel() {
         generation++;
         pending.clear();
+        unseen.clear();
         last = Kind.TEXT;
         scheduled = false;
     }
 
     /** The ROM may still have to take what was done last. */
-    private boolean mustWait() {
-        if (last == Kind.TEXT || taken.get()) return false;
+    private boolean mustWait(Input next) {
+        if (last == Kind.TEXT || taken.get()) {
+            unseen.clear();
+            return false;
+        }
         long now = clock.now();
         if (scanning.get()) return now - since < SCAN_WAIT;
         if (now < deafUntil) return false;
-        if (now - since < (last == Kind.PRESS ? PRESS_WAIT : RELEASE_WAIT)) return true;
+        boolean again = next.kind == Kind.PRESS && !Collections.disjoint(next.keys, unseen);
+        if (now - since < (last == Kind.PRESS || again ? PRESS_WAIT : RELEASE_WAIT)) return true;
         if (last == Kind.PRESS) deafUntil = now + DEAF;
         return false;
     }
 
     private void next() {
         if (pending.isEmpty()) return;
-        if (mustWait()) {
+        if (mustWait(pending.peekFirst())) {
             schedule(POLL);
             return;
         }
@@ -108,6 +124,7 @@ final class KeyInputQueue {
         } finally {
             if (before == generation) {             // else cancelled meanwhile
                 last = input.kind;
+                if (last == Kind.RELEASE) unseen.addAll(input.keys);
                 since = clock.now();
                 if (!pending.isEmpty()) schedule(0);
             }

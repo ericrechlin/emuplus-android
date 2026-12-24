@@ -5,6 +5,9 @@
 
 package org.emulator.calculator;
 
+import java.util.HashSet;
+import java.util.Set;
+
 /**
  * Emu71+: the fingers on the faceplate use the queue of the connected keyboard. A tap can be shorter than the
  * calculator needs on a busy phone, so the next change of a key waits until the calculator has taken the last one.
@@ -22,6 +25,7 @@ final class QueuedTouch implements TouchKeys.Calculator {
 
     private final Core core;
     private final KeyInputQueue queue;
+    private final Set<Integer> down = new HashSet<>();    // since the last buttonUp, which lets them all go
 
     QueuedTouch(Core core, KeyInputQueue queue) {
         this.core = core;
@@ -32,17 +36,23 @@ final class QueuedTouch implements TouchKeys.Calculator {
         if (!core.queued()) return core.touchDown(x, y);
         int target = core.target(x, y);
         if (target == TouchKeys.OTHER) core.beforeHint(x, y);
-        if (target != TouchKeys.NOTHING) queue.press(() -> core.touchDown(x, y));
+        if (target != TouchKeys.NOTHING) {
+            down.add(target);
+            queue.press(target, () -> core.touchDown(x, y));
+        }
         return target;
     }
 
     @Override public void releaseButton(int button) {
-        if (core.queued()) queue.release(() -> core.releaseButton(button));
+        if (core.queued()) queue.release(button, () -> core.releaseButton(button));
         else core.releaseButton(button);
     }
 
     @Override public void buttonUp(int x, int y) {
-        if (core.queued()) queue.release(() -> core.buttonUp(x, y));    // after the presses that still wait
+        if (core.queued()) {
+            queue.release(new HashSet<>(down), () -> core.buttonUp(x, y));    // after the presses that still wait
+            down.clear();
+        }
         else core.buttonUp(x, y);
     }
 }

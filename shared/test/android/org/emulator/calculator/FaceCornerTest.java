@@ -144,46 +144,74 @@ public class FaceCornerTest {
         throw new NoSuchFieldException(name);
     }
 
-    private void shell(String command) throws Exception {
-        try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(
-                instrumentation.getUiAutomation().executeShellCommand(command))) {
-            byte[] buffer = new byte[4096];
-            while (in.read(buffer) != -1) { }
-        }
-    }
-
     private int theme() {
         android.util.TypedValue background = new android.util.TypedValue();
         activity.getTheme().resolveAttribute(android.R.attr.colorBackground, background, true);
         return background.data | 0xFF000000;
     }
 
-    /** Every point of the screen between the bars has the same colour: nothing is shown. */
-    private static boolean empty(Bitmap screen) {
-        int first = screen.getPixel(0, screen.getHeight() / 5);
-        for (int y = screen.getHeight() / 10; y < screen.getHeight() * 9 / 10; y += 7)
-            for (int x = 0; x < screen.getWidth(); x += 7)
-                if (screen.getPixel(x, y) != first) return false;
+    private String shell(String command) throws Exception {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                instrumentation.getUiAutomation().executeShellCommand(command))) {
+            byte[] buffer = new byte[4096];
+            for (int n; (n = in.read(buffer)) != -1; ) out.write(buffer, 0, n);
+        }
+        return out.toString("UTF-8");
+    }
+
+    /** The screen as a picture that can be read; null when Android gives none. */
+    private Bitmap screen() {
+        Bitmap screen = instrumentation.getUiAutomation().takeScreenshot();
+        return screen == null ? null : screen.copy(Bitmap.Config.ARGB_8888, false);   // the first one lies in the graphics memory
+    }
+
+    private static boolean near(int a, int b) {
+        for (int shift = 0; shift < 24; shift += 8)
+            if (Math.abs((a >> shift & 255) - (b >> shift & 255)) > 8) return false;
         return true;
     }
 
-    /** Keeps a picture of the real screen. What is wrong with it, or an empty text. */
-    private String shot(String name) throws Exception {
-        Bitmap screen = instrumentation.getUiAutomation().takeScreenshot();
-        if (screen == null) return "no picture of the screen";
-        // the picture is taken from the hardware, whose bitmap has no pixels to read
-        screen = screen.copy(Bitmap.Config.ARGB_8888, false);
+    /**
+     * Waits until the screen shows at these points what the view drew there, and keeps that picture. An empty text
+     * when it does; otherwise what is wrong. after[0]: how long it took, in ms.
+     */
+    private String onTheScreen(String name, View view, Bitmap drawn, List<int[]> points, long[] after) throws Exception {
+        int[] at = new int[2];
+        ui(() -> { view.getLocationOnScreen(at); return null; });
+        long start = SystemClock.uptimeMillis();
+        Bitmap screen;
+        String wrong;
+        do {
+            screen = screen();
+            wrong = screen == null ? "not checked: no picture of the screen" : "";
+            if (screen != null) for (int[] point : points) {
+                int x = at[0] + point[0], y = at[1] + point[1];
+                if (x < 0 || y < 0 || x >= screen.getWidth() || y >= screen.getHeight()) continue;
+                int shown = screen.getPixel(x, y), wanted = drawn.getPixel(point[0], point[1]);
+                if (!near(shown, wanted)) wrong += String.format(Locale.ROOT, " %d,%d shows %06x, not %06x;", x, y, shown & 0xFFFFFF, wanted & 0xFFFFFF);
+            }
+            after[0] = SystemClock.uptimeMillis() - start;
+            if (!wrong.isEmpty()) SystemClock.sleep(500);
+        } while (!wrong.isEmpty() && after[0] < 20000);
         File folder = new File(activity.getExternalFilesDir(null), "shots");
         folder.mkdirs();
-        try (FileOutputStream out = new FileOutputStream(new File(folder, name + ".png"))) {
+        if (screen != null) try (FileOutputStream out = new FileOutputStream(new File(folder, name + ".png"))) {
             screen.compress(Bitmap.CompressFormat.PNG, 90, out);
         }
-        if (!empty(screen)) return "";
+        if (wrong.isEmpty()) return "";
+        try (FileOutputStream out = new FileOutputStream(new File(folder, name + "-window.txt"))) {
+            out.write((shell("dumpsys window") + "\n" + shell("dumpsys gfxinfo " + activity.getPackageName())
+                    + "\n" + shell("dumpsys SurfaceFlinger")).getBytes("UTF-8"));
+        }
+        // does the phone show anything at all?
         shell("input keyevent KEYCODE_HOME");
         SystemClock.sleep(4000);
-        Bitmap home = instrumentation.getUiAutomation().takeScreenshot();
-        boolean all = home != null && empty(home.copy(Bitmap.Config.ARGB_8888, false));
-        return "the screen shows nothing" + (all ? ", nor does it on the phone's home screen: this phone shows no pictures" : ", but the phone's home screen is there");
+        Bitmap home = screen();
+        int same = 0, count = 0;
+        if (home != null) for (int y = home.getHeight() / 10; y < home.getHeight() * 9 / 10; y += 37)
+            for (int x = 0; x < home.getWidth(); x += 37, count++) if (near(home.getPixel(x, y), 0)) same++;
+        return "the screen after 20 s:" + wrong + (home != null && same == count ? " the phone's home screen is black as well" : " the phone's home screen is shown");
     }
 
     @Test public void everythingOutsideTheCaseIsTransparent() throws Exception {
@@ -255,13 +283,20 @@ public class FaceCornerTest {
                 }
             }
             table.append(row).append('\n');
-            if (kml.contains("42s-adaptive.kml") || kml.contains("real48gx-adaptive.kml") || kml.contains("real28c-adaptive.kml") || kml.startsWith("real71b"))
-            {
-                String fault = shot("corner-" + kml.replace(".kml", "") + (night ? "-dark" : "-light"));
-                if (!fault.isEmpty()) {
-                    bad.append(kml).append(": ").append(fault).append('\n');
-                    break;                       // the calculator is no longer in front
-                }
+            // the same on the real screen
+            List<int[]> points = new ArrayList<>();
+            points.add(new int[]{Math.round((where[0][0] + where[3][0]) / 2), Math.round((where[0][1] + where[3][1]) / 2)});
+            for (float[] corner : where) points.add(new int[]{Math.round(corner[0]), Math.round(corner[1])});
+            for (int[] point : points) {
+                point[0] = Math.max(0, Math.min(seen[1].getWidth() - 1, point[0]));
+                point[1] = Math.max(0, Math.min(seen[1].getHeight() - 1, point[1]));
+            }
+            long[] after = new long[1];
+            String fault = onTheScreen("corner-" + kml.replace(".kml", "") + (night ? "-dark" : "-light"), view, seen[1], points, after);
+            table.append("    on the screen after ").append(after[0]).append(" ms ").append(fault).append('\n');
+            if (!fault.isEmpty()) {
+                bad.append(kml).append(": ").append(fault).append('\n');
+                break;                       // the calculator is no longer in front
             }
         }
         File folder = new File(activity.getExternalFilesDir(null), "shots");

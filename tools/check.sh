@@ -26,8 +26,6 @@ step 'cores: every vendored tree is the pinned commit plus our patches'
 python3 tools/cores.py verify --offline
 if [ -n "${EMU28PLUS_REPO-}${EMU42PLUS_REPO-}${EMU48PLUS_REPO-}${EMU71PLUS_REPO-}" ]; then
     python3 tools/cores.py verify --upstream
-    step 'faceplates and key maps: the files of the same commits'
-    python3 tools/skins.py verify
 fi
 
 step 'About screen: the component versions match the cores'

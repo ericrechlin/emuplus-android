@@ -21,7 +21,8 @@ import java.util.Set;
  * a press (the calculator is off, or busy with something else), nothing waits for the next two seconds, so that the
  * waits of many keys do not add up. A key that is pressed again waits longer for its own release: while the ROM
  * still has it as down, it would not see that it went down once more. A ROM that is slow, but on its way to the
- * key scan, is waited for longer.
+ * key scan, is waited for longer: before the scan it counts eight steps of its timer with the keys at rest, and on
+ * a very busy device the timer comes so late that this has taken more than two seconds.
  * UI thread only.
  */
 final class KeyInputQueue {
@@ -31,7 +32,7 @@ final class KeyInputQueue {
 
     static final long PRESS_WAIT = 750;    // ms at most
     static final long RELEASE_WAIT = 250;  // the ROM often does not look at a key that comes up
-    static final long SCAN_WAIT = 2000;    // for either, while the ROM is on its way to the key scan
+    static final long SCAN_WAIT = 10000;   // for either, while the ROM is on its way to the key scan: it will take the key
     static final long DEAF = 2000;         // no waits so long after a press the ROM did not take
     private static final long POLL = 5;
 

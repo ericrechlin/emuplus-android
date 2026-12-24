@@ -778,6 +778,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateFromFd(JN
     (*env)->ReleaseStringUTFChars(env, stateFilename, filename);
     if (!valid) return FALSE;
 
+    bNewStarting = FALSE;           // a file is ready at once
     lif71_clear_snapshot();
     if (bDocumentAvail) SwitchToState(SM_INVALID);
 

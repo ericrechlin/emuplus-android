@@ -23,7 +23,8 @@
 # --only PATTERN runs only the scenarios whose names match, such as 'gaps-*' or 'f71-Port*|drawer-menu'.
 #
 # Exit status: 0 all passed (retries are listed but do not fail), 1 at least one failure or skipped test,
-# 2 no failure, but a scenario could not start even after the retry (nothing was judged).
+# 2 no failure, but a scenario could not start even after the retry (nothing was judged),
+# 64 a wrong call, or one that left no scenario to run.
 set -u
 mode=routine; apks=; out=; serial=${ANDROID_SERIAL:-}; families=f28,f42,f48,f71; reversi=; only=
 while [ $# -gt 0 ]; do
@@ -218,6 +219,7 @@ done
 
 echo
 echo "== summary ($mode, $(awk -F'\t' 'NR>1{n++; s+=$6} END{printf "%d scenarios, %.0f s of test time", n, s}' "$SUMMARY"))"
+[ "$(wc -l < "$SUMMARY")" -gt 1 ] || { echo "NOT COMPLETE: no scenario ran${only:+, none has a name like $only}"; exit 64; }
 fail=$(awk -F'\t' '$3=="FAIL"' "$SUMMARY"); launch=$(awk -F'\t' '$3=="LAUNCH-TIMEOUT"' "$SUMMARY"); retried=$(awk -F'\t' '$3=="RETRIED-PASS"' "$SUMMARY")
 skips=$(awk -F'\t' '$3=="SKIPPED"' "$SUMMARY")
 [ -n "$skips" ] && { echo "-- NOT PASSED: tests skipped themselves, a condition is missing (family, scenario):"; echo "$skips" | cut -f1,2; }

@@ -93,7 +93,7 @@
       "epoch": 1796839114
     },
     "real71b-adaptive-full.face": {
-      "sha256": "60d07891112d71f943017313921db8b5719cf5d6256b7ce32fb88fbc6fc7c0ce",
+      "sha256": "99bc260f897fe70171dbbf203ebebe05487b61db4fec45f4e7a391118c32dae2",
       "epoch": 1796144854
     },
     "real71b-adaptive-global.kmi": {
@@ -117,7 +117,7 @@
       "epoch": 1796839114
     },
     "real71b-adaptive-portrait.face": {
-      "sha256": "f2d0c0d7fd4e0952202230fee2dce78598f442a913752f65147bfc04b5993994",
+      "sha256": "f9a69ca9ed7e6196462e0a2c131712c705acfdf1520ad53254262e23d7c5cf21",
       "epoch": 1796144854
     },
     "real71b-adaptive-portrait.kml": {
@@ -125,7 +125,7 @@
       "epoch": 1796839114
     },
     "real71b-adaptive.face": {
-      "sha256": "9b3cf2aa896f5df64c05b5cc7a48c7c2b95b06a312e1cf1d31375f37b3f5497f",
+      "sha256": "e2fb7a80de297ea268e0837f133846e2d415774d01033950747d69c899b048f6",
       "epoch": 1796144854
     },
     "real71b-adaptive.kml": {
@@ -153,11 +153,11 @@
       "epoch": 1796681104
     },
     "real71b-terminal-tall.face": {
-      "sha256": "d241eee3e477c9090624e4025808ce6b0876c25f7a046e75a0dc38ad47879500",
+      "sha256": "a8fd2b35c222bf09b85cb458668dadd332c7f45749c1238e7cf3b8f335b387bc",
       "epoch": 1796681104
     },
     "real71b-terminal.face": {
-      "sha256": "b3ce53de926f1e10db7f35af3b78fbc5c466ff28d8f60b07585abbdbab073391",
+      "sha256": "bd784967e82f90abfce48d612a75948de795e429dfea414b8541977dd1e667b8",
       "epoch": 1796681104
     },
     "real71b-terminal.kml": {

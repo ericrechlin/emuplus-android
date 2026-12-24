@@ -1910,6 +1910,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 Utils.makeUriPersistable(this, saveAs, saveAs.getData());
                 saveLastDocument(url);
             }
+        }, () -> {
             String flash = settings.getString("settings_flash_port2", null);
             if (flash != null && !flash.isEmpty())
                 showAlert(getString(R.string.f42_message_state_and_flash_saved,

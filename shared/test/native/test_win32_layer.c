@@ -392,6 +392,92 @@ static void test_picture_without_drawing_lock(void) {
 	assert(AndroidPictureAcquire() == -1);
 }
 
+// All timers run on one thread. The display's periodic timer (16 ms) that takes longer than its period, as on a
+// busy phone, must not keep the calculator's own timer, a one-shot that sets itself again, from its turn: the
+// HP-71B counts eight of its steps before it reads a key. A short periodic timer beside it, like timer 1 of the
+// HP-48 and HP-42S, counts its calls and must get every one.
+static volatile int steps, frames, counted, stopTimers, longestEight;
+static ULONGLONG stepAt[8];
+static void CALLBACK slow_frame(UINT id, UINT message, DWORD_PTR user, DWORD_PTR a, DWORD_PTR b) {
+	++frames;
+	if (!stopTimers) Sleep(user);
+}
+static void CALLBACK timer_count(UINT id, UINT message, DWORD_PTR user, DWORD_PTR a, DWORD_PTR b) {
+	++counted;
+}
+static void CALLBACK timer_step(UINT id, UINT message, DWORD_PTR user, DWORD_PTR a, DWORD_PTR b) {
+	if (stopTimers) return;
+	ULONGLONG now = GetTickCount64();
+	int took = (int) (now - stepAt[steps % 8]);
+	if (took > longestEight) longestEight = took;
+	stepAt[steps++ % 8] = now;
+	assert(timeSetEvent(1, 0, timer_step, 0, TIME_ONESHOT));
+}
+static int slow_periodic_timer(int frameTakes) {
+	ULONGLONG start = GetTickCount64();
+	for (int i = 0; i < 8; ++i) stepAt[i] = start;
+	steps = frames = counted = stopTimers = longestEight = 0;
+	UINT display = timeSetEvent(16, 0, slow_frame, frameTakes, TIME_PERIODIC);
+	UINT counter = timeSetEvent(62, 0, timer_count, 0, TIME_PERIODIC);
+	assert(display && counter && timeSetEvent(1, 0, timer_step, 0, TIME_ONESHOT));
+	Sleep(1500);
+	int ms = (int) (GetTickCount64() - start), during = steps, drawn = frames, eight = longestEight;
+	int waits = (int) (GetTickCount64() - stepAt[during % 8]);
+	if (waits > eight) eight = waits;
+	stopTimers = 1;
+	timeKillEvent(display);
+	Sleep(300);						// the last drawing ends, and late calls of the counter are made up
+	int calls = counted, due = (int) (GetTickCount64() - start) / 62;
+	timeKillEvent(counter);
+	// 8 steps: 116 ms at 100 ms of drawing on a free machine, never without the turn; a busy one needs room
+	int good = drawn > 2 && eight <= 500 && calls >= due - 1 && calls <= due + 1;
+	printf("display takes %d ms: %d frames, %d timer steps a second, 8 steps in %d ms at most, %d of %d counted calls%s\n",
+	       frameTakes, drawn, during * 1000 / ms, eight, calls, due, good ? "" : " - WRONG");
+	fflush(stdout);
+	return good;
+}
+static void test_slow_periodic_timer(void) {
+	static const int takes[] = { 2, 10, 13, 15, 25, 100 };
+	int good = 1;
+	for (unsigned i = 0; i < sizeof takes / sizeof *takes; ++i) good &= slow_periodic_timer(takes[i]);
+	assert(good);
+}
+
+// A call of timer 1 that takes long itself, once, is no reason to drop any.
+static void CALLBACK slow_count(UINT id, UINT message, DWORD_PTR user, DWORD_PTR a, DWORD_PTR b) {
+	if (++counted == 3) Sleep(40);
+}
+static void test_counting_timer_held_up(void) {
+	counted = 0;
+	ULONGLONG start = GetTickCount64();
+	UINT counter = timeSetEvent(62, 0, slow_count, 0, TIME_PERIODIC);
+	assert(counter);
+	// The 20th call is due after 1240 ms. A call dropped or put off by the 40 ms would come 40 ms or more later.
+	while (counted < 20 && GetTickCount64() - start < 5000) Sleep(1);
+	int ms = (int) (GetTickCount64() - start);
+	timeKillEvent(counter);
+	printf("counting timer held up once: 20 calls after %d ms, 1240 are right\n", ms);
+	fflush(stdout);
+	assert(counted == 20 && ms >= 1238 && ms < 1240 + 35);
+}
+
+// The display can be switched off from inside its own slow call: the timer is gone then and stays gone.
+static void CALLBACK frame_that_ends(UINT id, UINT message, DWORD_PTR user, DWORD_PTR a, DWORD_PTR b) {
+	++frames;
+	timeKillEvent(id);
+	Sleep(40);
+}
+static void test_kill_from_slow_callback(void) {
+	frames = counted = 0;
+	assert(timeSetEvent(16, 0, frame_that_ends, 0, TIME_PERIODIC));
+	UINT counter = timeSetEvent(20, 0, timer_count, 0, TIME_PERIODIC);
+	assert(counter);
+	Sleep(300);
+	timeKillEvent(counter);
+	Sleep(100);
+	assert(frames == 1 && counted > 5);
+}
+
 int main(void) {
 	test_picture_without_drawing_lock();
 	test_destroy_window_without_window();
@@ -405,6 +491,9 @@ int main(void) {
 	test_file_size();
 	test_events();
 	test_message_thread();
+	test_slow_periodic_timer();
+	test_counting_timer_held_up();
+	test_kill_from_slow_callback();
 	puts("win32-layer: all tests passed");
 	return 0;
 }

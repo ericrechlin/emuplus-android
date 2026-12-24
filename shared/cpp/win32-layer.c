@@ -3075,6 +3075,8 @@ static void *timerThreadStart(void *lpThreadParameter) {
 			int timerId = timer->timerId;
 			LPTIMECALLBACK fptc = timer->fptc;
 			DWORD_PTR dwUser = timer->dwUser;
+			UINT period = (timer->fuEvent == TIME_PERIODIC ? timer->uDelay : 0);
+			ULONGLONG started = GetTickCount64();
 
 			pthread_mutex_unlock(&timerEventsLock);
 
@@ -3084,6 +3086,22 @@ static void *timerThreadStart(void *lpThreadParameter) {
 			pthread_mutex_lock(&timerEventsLock);
 			if (timerToFree)
 				free(timerToFree);
+
+			// All timers share this thread. A periodic call that takes about its period or longer (the display on
+			// a busy phone) would always be overdue, stand first in the list, and leave no turn to the others.
+			// Its next call comes one period after its end; those it missed are dropped. Only the display has a
+			// period this short. Timer 1 of the HP-48 and HP-42S (62 ms) counts its calls: they are always made up.
+			if (period && period <= 20 && (GetTickCount64() - started) * 2 >= period) {
+				// The call may have ended its own timer: look it up again.
+				for (timer = timersList.next; timer != &timersList; timer = timer->next)
+					if (timer->timerId == timerId) break;
+				if (timer != &timersList) {
+					timer->next->prev = timer->prev;
+					timer->prev->next = timer->next;
+					timer->triggerTime = GetTickCount64() + period;
+					insertTimer(timer);
+				}
+			}
 		}
 
 #if defined(TIMER_LOGD)

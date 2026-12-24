@@ -127,6 +127,7 @@ public class Port2CardTest {
             bytes.putLong("bytes", 100);
             instrumentation.getTargetContext().getContentResolver()
                     .call(android.net.Uri.parse(card), refuse ? "cut" : "whole", name, bytes);
+            if (!refuse) makeCard(card);   // the refused write left no card in the file
             settings(false, "");
             settings(true, card);
             assertTrue("the card is plugged and writable", NativeLib.getPort2Plugged() && NativeLib.getPort2Writable());

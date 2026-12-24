@@ -46,7 +46,7 @@ public final class UnsavedState {
             if (file(context).exists() && name.equals(EmuApplication.getSettings().getString("lastDocument", "")))
                 discardWhenNoted(context);
         }
-        else if (!NativeLib.keepUnsavedState(file(context).getAbsolutePath()))
+        else if (!NativeLib.keepState(file(context).getAbsolutePath()))
             Log.w("UnsavedState", "Could not keep the unsaved calculator");
     }
 

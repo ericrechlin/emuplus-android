@@ -1891,7 +1891,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private void saveDocument(@Nullable Intent saveAs, @Nullable Runnable next) {
         String url = saveAs == null ? NativeLib.getCurrentFilename() : saveAs.getData().toString();
         int result = saveAs == null ? NativeLib.onFileSave() : NativeLib.onFileSaveAs(url);
-        StateSave outcome = StateSave.finish(result, settings, getContentResolver(), url, () -> {
+        StateSave outcome = StateSave.finish(result, settings.stateFileTail() != null, () -> {
             updateFromPreferences("settings_flash_port2", true);
             if (saveAs != null) {
                 displayFilename(url);

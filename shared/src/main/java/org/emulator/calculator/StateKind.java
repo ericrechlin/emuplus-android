@@ -65,7 +65,7 @@ public final class StateKind {
      */
     public static boolean isForThisFamily(Activity activity, String url, Intent data) {
         // A state file whose last save was interrupted is damaged, but the copy made before is opened instead.
-        if (Family.is71() && NativeLib.hasStateFileRecovery(url)) return true;
+        if (NativeLib.hasStateFileRecovery(url)) return true;
         String kind = null;
         try {
             kind = of(activity, url);

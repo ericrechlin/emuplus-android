@@ -1939,7 +1939,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     private void documentSaved(String url, @Nullable Intent saveAs) {
-        settings.saveInStateFile(this, url);
         // Save and reload the flash ROM.
         updateFromPreferences("settings_flash_port2", true);
         if (saveAs != null) {

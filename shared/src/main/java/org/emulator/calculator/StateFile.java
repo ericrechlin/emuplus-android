@@ -9,15 +9,25 @@ import android.system.OsConstants;
 import android.system.StructStat;
 import android.util.Log;
 
+import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
+/**
+ * Reads and writes the files of the calculators, so that one is whole again after a save that was cut short.
+ *
+ * A file in the app's own folders is written beside the old one and then takes its place. The document of a
+ * provider can only be written over. For the time of that a complete copy is kept in a private file: the new
+ * state in Emu28+, 42+ and 48+, the previous one in Emu71+. It is removed when the document is complete; if it is
+ * still there when the document is opened the next time, it is opened in its place.
+ */
 final class StateFile {
     private static final String TAG = "StateFile";
     private static final int BUFFER_SIZE = 64 * 1024;
@@ -42,7 +52,7 @@ final class StateFile {
         } catch (NoSuchAlgorithmException e) {
             throw new AssertionError(e);
         }
-        StringBuilder filename = new StringBuilder("emu71-recovery-");
+        StringBuilder filename = new StringBuilder("emu" + Family.id().substring(1) + "-recovery-");
         for (byte value : key) {
             filename.append(Character.forDigit((value & 0xff) >>> 4, 16));
             filename.append(Character.forDigit(value & 0xf, 16));
@@ -52,6 +62,26 @@ final class StateFile {
 
     static boolean hasRecovery(Context context, String name) {
         return isProvider(name) && recoveryFile(context, name).length() > 0;
+    }
+
+    /** The private copy to be opened in place of this document; null if the document is complete. */
+    static String recoveryPath(Context context, String name) {
+        if (!hasRecovery(context, name)) return null;
+        File recovery = recoveryFile(context, name);
+        try (InputStream document = new BufferedInputStream(
+                     new ParcelFileDescriptor.AutoCloseInputStream(openProvider(context, name, "r")));
+             InputStream copy = new BufferedInputStream(new FileInputStream(recovery))) {
+            int value, other;
+            do {
+                value = copy.read();
+                other = document.read();
+            } while (value == other && value != -1);
+            // The save was cut short after its last byte: there is nothing to recover.
+            if (value == other && recovery.delete()) return null;
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "Could not compare the document with its copy", e);
+        }
+        return recovery.getPath();
     }
 
     static ParcelFileDescriptor openRead(Context context, String name) throws IOException {
@@ -78,14 +108,24 @@ final class StateFile {
             boolean provider = isProvider(name);
             File target = provider ? null : localFile(name).getCanonicalFile();
             File directory = provider ? context.getCacheDir() : target.getParentFile();
-            staged = File.createTempFile(".emu71-state-", ".tmp", directory);
+            if (Family.opensStateFromDescriptor()) {
+                staged = File.createTempFile(".emu71-state-", ".tmp", directory);
+            } else {
+                File place = provider ? recoveryFile(context, name) : target;
+                staged = new File(place.getParentFile(), "." + place.getName() + ".tmp");
+                staged.delete();
+                if (!NativeLib.writeStateToPath(staged.getPath())) return false;
+            }
             try (ParcelFileDescriptor pfd = ParcelFileDescriptor.open(staged, ParcelFileDescriptor.MODE_READ_WRITE)) {
-                if (!NativeLib.writeStateToFd(pfd.getFd())) return false;
+                if (Family.opensStateFromDescriptor() && !NativeLib.writeStateToFd(pfd.getFd())) return false;
                 FileDescriptor fd = pfd.getFileDescriptor();
+                Os.lseek(fd, 0, OsConstants.SEEK_END);
                 writeFully(fd, settingsTail, settingsTail.length);
                 Os.fsync(fd);
             }
-            if (provider) {
+            if (provider && !Family.opensStateFromDescriptor()) {
+                saveWithCopy(context, name, staged);
+            } else if (provider) {
                 saveToProvider(context, name, staged);
             } else {
                 if (target.exists()) {
@@ -105,6 +145,25 @@ final class StateFile {
         } finally {
             if (staged != null) staged.delete();
         }
+    }
+
+    /** Emu28+, 42+, 48+: the new state is safe in the private copy before the first byte of the document changes. */
+    private static void saveWithCopy(Context context, String name, File staged)
+            throws IOException, ErrnoException {
+        File recovery = recoveryFile(context, name);
+        try (ParcelFileDescriptor pfd = openProvider(context, name, "rw")) {
+            FileDescriptor fd = pfd.getFileDescriptor();
+            // A document that cannot be written over at all is refused here, still as it was.
+            Os.lseek(fd, 0, OsConstants.SEEK_SET);
+            Os.write(fd, new byte[1], 0, 0);
+            Os.rename(staged.getPath(), recovery.getPath());
+            syncDirectory(recovery.getParentFile());
+            replaceContents(fd, recovery);
+            pfd.checkError();
+        }
+        // After a failure the copy stays: the document may be half written.
+        Os.remove(recovery.getPath());
+        syncCommittedDirectory(recovery.getParentFile());
     }
 
     private static void saveToProvider(Context context, String name, File staged)
@@ -196,7 +255,12 @@ final class StateFile {
             }
         }
         Os.ftruncate(destination, length);
-        Os.fsync(destination);
+        try {
+            Os.fsync(destination);
+        } catch (ErrnoException e) {
+            if (e.errno != OsConstants.EINVAL) throw e;
+            Log.w(TAG, "The document was written; its provider cannot flush it", e);
+        }
     }
 
     private static void writeFully(FileDescriptor fd, byte[] buffer, int count)

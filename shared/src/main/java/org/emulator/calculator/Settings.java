@@ -344,7 +344,8 @@ public class Settings extends PreferenceDataStore {
 		return result;
 	}
 
-	byte[] stateFileTail() {
+	/** The settings to be written at the end of the open calculator's state file; null if they are too long. */
+	public byte[] stateFileTail() {
 		Map<String, Object> stateSettings = new HashMap<>();
 		stateSettings.putAll(commonSettings);
 		stateSettings.putAll(embeddedStateSettings);
@@ -352,35 +353,6 @@ public class Settings extends PreferenceDataStore {
 		byte[] tail = buildStateFileTail(toJSON(stateSettings), magic);
 		if (tail == null) Log.e(TAG, "Embedded settings exceed the 64KB frame");
 		return tail;
-	}
-
-	/**
-	 * Appends the settings tail to a state file the core has just written
-	 * (the save path of Emu28+, Emu42+ and Emu48+). Emu71+ writes the native
-	 * state and {@link #stateFileTail()} together instead.
-	 */
-	public void saveInStateFile(Context context, String url) {
-		if (debug) Log.d(TAG, "saveInStateFile(url: '" + url + "')");
-		byte[] tail = stateFileTail();
-		if (tail == null)
-			return;
-		try {
-			ParcelFileDescriptor pfd = context.getContentResolver().openFileDescriptor(Uri.parse(url), "wa");
-			if (pfd == null)
-				return;
-			// One write of the whole tail; FileOutputStream retries short writes.
-			try (FileOutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(pfd)) {
-				out.write(tail);
-				out.flush();
-				try {
-					out.getFD().sync();     // the whole file: an older copy may be removed after this
-				} catch (IOException notPossibleHere) {
-					Log.w(TAG, "The state file was written but not flushed", notPossibleHere);
-				}
-			}
-		} catch (IOException | SecurityException | IllegalArgumentException | IllegalStateException e) {
-			Log.e(TAG, "Could not save the embedded settings", e);
-		}
 	}
 
 	public void clearEmbeddedStateSettings() {

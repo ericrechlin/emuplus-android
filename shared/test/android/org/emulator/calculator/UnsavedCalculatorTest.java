@@ -23,7 +23,10 @@ import org.junit.runner.RunWith;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 
-/** A calculator that was never saved to a file is still there, with what was typed, when the app starts again. */
+/**
+ * A calculator that was never saved to a file is still there, with what was typed, when the app starts again; and so
+ * is one whose last save was cut short.
+ */
 @RunWith(AndroidJUnit4.class)
 public class UnsavedCalculatorTest {
     private Instrumentation instrumentation;
@@ -177,5 +180,79 @@ public class UnsavedCalculatorTest {
         } finally {
             ui(() -> save.invoke(activity, before));
         }
+    }
+
+    private byte[] document(String url) throws Exception {
+        try (java.io.InputStream in = instrumentation.getTargetContext().getContentResolver().openInputStream(android.net.Uri.parse(url))) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+            return out.toByteArray();
+        }
+    }
+
+    private void provider(String method, String url, long bytes) {
+        android.os.Bundle extras = new android.os.Bundle();
+        extras.putLong("bytes", bytes);
+        android.net.Uri uri = android.net.Uri.parse(url);
+        instrumentation.getTargetContext().getContentResolver().call(uri, method, uri.getLastPathSegment(), extras);
+    }
+
+    /** A calculator on the screen that is saved to a document, and that document. */
+    private String savedCalculator() throws Exception {
+        launch(otherFace());
+        awaitCalculator(otherFace());
+        if (Family.is48()) press(117);     // as in the first test
+        press('1', '2');
+        String url = "content://" + LocalFileProvider.AUTHORITY + "/safe-" + System.nanoTime() + "." + Family.id();
+        assertEquals("Save As", 1, (int) ui(() -> NativeLib.onFileSaveAs(url)));
+        assertFalse("no copy is left after a save", NativeLib.hasStateFileRecovery(url));
+        java.lang.reflect.Method note = activity.getClass().getDeclaredMethod("saveLastDocument", String.class);
+        note.setAccessible(true);
+        ui(() -> note.invoke(activity, url));
+        return url;
+    }
+
+    /** The document takes only a part of the save, now and when the app is left: the next start has the calculator all the same. */
+    @Test public void saveThatWasCutShortLosesNothing() throws Exception {
+        String url = savedCalculator();
+        byte[] first = document(url);
+        Bitmap saved = lcd();
+        press('3', '4');
+        Bitmap typed = lcd();
+        assertFalse("the display shows what was typed", typed.sameAs(saved));
+        provider("cut", url, 300);
+        assertEquals("the save fails", 0, (int) ui(() -> NativeLib.onFileSave()));
+        assertFalse("the document is damaged", java.util.Arrays.equals(first, document(url)));
+        assertTrue("there is a complete copy", NativeLib.hasStateFileRecovery(url));
+
+        close();
+        launch(null);
+        awaitCalculator(otherFace());
+        assertEquals("it has its document", url, ui(NativeLib::getCurrentFilename));
+        // The Emu71+ keeps the state of the save before.
+        Bitmap expected = Family.is71() ? saved : typed;
+        await("the display is as it was saved", () -> picture().sameAs(expected));
+
+        provider("whole", url, 0);
+        assertEquals("the document can be written again", 1, (int) ui(() -> NativeLib.onFileSave()));
+        assertFalse("the copy is gone", NativeLib.hasStateFileRecovery(url));
+        close();
+        launch(null);
+        awaitCalculator(otherFace());
+        await("the document itself has it now", () -> picture().sameAs(expected));
+    }
+
+    @Test public void refusedSaveLeavesTheDocument() throws Exception {
+        String url = savedCalculator();
+        byte[] first = document(url);
+        press('3', '4');
+        provider("cut", url, 0);
+        assertEquals("the save fails", 0, (int) ui(() -> NativeLib.onFileSave()));
+        org.junit.Assert.assertArrayEquals("the document is as it was", first, document(url));
+        assertFalse("nothing to recover", NativeLib.hasStateFileRecovery(url));
+        assertEquals("the calculator has its document still", url, ui(NativeLib::getCurrentFilename));
+        provider("whole", url, 0);
+        assertEquals("the next save", 1, (int) ui(() -> NativeLib.onFileSave()));
     }
 }

@@ -771,27 +771,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JN
     return result;
 }
 
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_saveStateByPath(JNIEnv *env, jobject thisz) {
-    // szBufferFilename must be set before calling that!!!
-    BOOL result = FALSE;
-    if (bDocumentAvail)
-    {
-        SwitchToState(SM_INVALID);
-        result = SaveDocument();
-        //SaveMapViewToFile(pbyPort2);
-        SwitchToState(SM_RUN);
-    }
-    return result;
-}
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_saveStateAsByPath(JNIEnv *env, jobject thisz, jstring newStateFilename) {
-    if (!bDocumentAvail || !readPath(env, newStateFilename, szBufferFilename)) return FALSE;
-    SwitchToState(SM_INVALID);
-    BOOL result = SaveDocumentAs(szBufferFilename);
-    SwitchToState(SM_RUN);
-    return result;
-}
-
-// A calculator that was never saved: write it to a private file and leave it without a name
+// Write the open calculator, which has no name for this, to a private file and leave it without a name
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy(JNIEnv *env, jobject thisz, jstring filename) {
     TCHAR path[MAX_PATH];
     if (!bDocumentAvail || szCurrentFilename[0] || (*env)->GetStringUTFLength(env, filename) >= MAX_PATH) return JNI_FALSE;

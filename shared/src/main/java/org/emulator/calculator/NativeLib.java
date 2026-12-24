@@ -20,8 +20,6 @@ import android.graphics.Bitmap;
 import android.os.ParcelFileDescriptor;
 import android.util.Log;
 
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 
 /**
@@ -83,7 +81,14 @@ public class NativeLib {
     public static native int getFaceOrientation();
     public static native int onFileNew(String kmlFilename, String kmlFolder);
     public static int onFileOpen(String filename, String kmlFolder) {
-        if (!Family.opensStateFromDescriptor()) return openStateByPath(filename, kmlFolder);
+        if (!Family.opensStateFromDescriptor()) {
+            String copy = StateFile.recoveryPath(EmuApplication.getContext(), filename);
+            if (copy == null) return openStateByPath(filename, kmlFolder);
+            Log.w("NativeLib", "The last save was cut short: opening the private copy");
+            int result = openStateByPath(copy, kmlFolder);
+            if (result > 0) setStatePath(filename);
+            return result;
+        }
         try (ParcelFileDescriptor pfd = StateFile.openRead(EmuApplication.getContext(), filename)) {
             return openStateFromFd(filename, kmlFolder, pfd.getFd());
         } catch (SecurityException e) {
@@ -95,50 +100,37 @@ public class NativeLib {
     }
 
     public static synchronized int onFileSave() {
-        if (!Family.opensStateFromDescriptor()) return saveStateByPath();
         return onFileSaveAs(getCurrentFilename());
     }
 
+    /** Saves the calculator with its settings. */
     public static synchronized int onFileSaveAs(String filename) {
-        if (!Family.opensStateFromDescriptor()) return saveStateAsByPath(filename);
-        if (filename == null || filename.isEmpty() || !canSaveStateAs(filename)) return 0;
+        if (filename == null || filename.isEmpty()) return 0;
+        if (Family.opensStateFromDescriptor() ? !canSaveStateAs(filename) : !isDocumentAvailable()) return 0;
         byte[] tail = EmuApplication.getSettings().stateFileTail();
-        if (tail == null || !StateFile.save(EmuApplication.getContext(), filename, tail)) return 0;
-        if (!filename.equals(getCurrentFilename())) setSavedStateFilename(filename);
+        if (tail == null) {
+            if (Family.opensStateFromDescriptor()) return 0;
+            tail = new byte[0];     // too many settings: the calculator is saved without them
+        }
+        if (!StateFile.save(EmuApplication.getContext(), filename, tail)) return 0;
+        if (!filename.equals(getCurrentFilename())) setStateFilename(filename);
         return 1;
     }
 
-    /** Writes the calculator, which has no file name, to a private file. It stays unnamed. */
-    static synchronized boolean keepUnsavedState(String path) {
+    /** Writes the open calculator to a private file. It keeps its name, or stays without one. */
+    static synchronized boolean keepState(String path) {
         byte[] tail = EmuApplication.getSettings().stateFileTail();
-        if (tail == null) return false;
-        if (Family.opensStateFromDescriptor()) return StateFile.save(EmuApplication.getContext(), path, tail);
-        File staged = new File(path + ".tmp");
-        staged.delete();
-        try {
-            if (!writeStateCopy(staged.getPath())) return false;
-            try (FileOutputStream out = new FileOutputStream(staged, true)) {
-                out.write(tail);
-                out.getFD().sync();
-            }
-            return staged.renameTo(new File(path));
-        } catch (IOException e) {
-            Log.w("NativeLib", "Could not keep the unsaved calculator", e);
-            return false;
-        } finally {
-            staged.delete();
-        }
+        return tail != null && StateFile.save(EmuApplication.getContext(), path, tail);
     }
 
-    /** Writes the open calculator, also one with a file name, to a private file. It keeps its name. */
-    static synchronized boolean keepState(String path) {
+    /** Emu28+, 42+, 48+: writes the open calculator, without its settings, to a private file. It keeps its name. */
+    static synchronized boolean writeStateToPath(String path) {
         String name = getCurrentFilename();
-        if (name == null || name.isEmpty() || Family.opensStateFromDescriptor()) return keepUnsavedState(path);
         setStatePath("");
         try {
-            return keepUnsavedState(path);
+            return writeStateCopy(path);
         } finally {
-            setStatePath(name);
+            setStatePath(name == null ? "" : name);
         }
     }
 
@@ -152,10 +144,8 @@ public class NativeLib {
         return filename != null && StateFile.hasRecovery(EmuApplication.getContext(), filename);
     }
 
-    // Emu28+, 42+, 48+: the core opens and saves the state file by its path.
+    // Emu28+, 42+, 48+: the core opens the state file by its path, and writes it to a private file.
     private static native int openStateByPath(String filename, String kmlFolder);
-    private static native int saveStateByPath();
-    private static native int saveStateAsByPath(String newFilename);
     private static native boolean writeStateCopy(String filename);
     private static native void setStatePath(String filename);
     // Emu71+: the file is handed over as a descriptor.

@@ -539,8 +539,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 		    if (NativeLib.isDocumentAvailable() && settings.getBoolean("settings_autosave", true)) {
 			    String currentFilename = NativeLib.getCurrentFilename();
-			    if (currentFilename != null && !currentFilename.isEmpty() && NativeLib.onFileSave() == 1)
-                        settings.saveInStateFile(this, currentFilename);
+			    if (currentFilename != null && !currentFilename.isEmpty())
+				    NativeLib.onFileSave();
 		    }
 
 		    settings.saveApplicationSettings();
@@ -849,7 +849,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             File state = CalculatorLaunch.createPrivateState(new File(getFilesDir(), "states"));
             String url = FileProvider.getUriForFile(this, getPackageName() + ".provider", state).toString();
             if (NativeLib.onFileSaveAs(url) == 1) {
-                settings.saveInStateFile(this, url);
                 saveLastDocument(url);
                 return;
             }
@@ -1896,7 +1895,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             showAlert(getString(R.string.f28_message_state_save_failed), true);
             return false;
         }
-        settings.saveInStateFile(this, url);
         updateFromPreferences("settings_flash_port2", true);
         String flash = settings.getString("settings_flash_port2", null);
         if (flash != null && !flash.isEmpty())

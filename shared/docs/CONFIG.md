@@ -24,13 +24,13 @@ Each app's `common-config.h` keeps its exact behavior from before the layer was 
 
 ## Java
 
-`Settings.loadFromStateFile()` reads through the content resolver. An app that keeps its own copy of a state file, as Emu71+ does with its recovery copy, registers its reader once:
+`Settings.loadFromStateFile()` reads through the content resolver. An app that keeps its own copy of a state file, as Emu+ does while it writes one, registers its reader once:
 
 ```java
 Settings.setStateFileOpener(StateFile::openRead);
 ```
 
-Emu71+ saves the settings tail together with the native state (`Settings.stateFileTail()`). The other apps append it after the core has saved (`Settings.saveInStateFile()`).
+The settings tail (`Settings.stateFileTail()`) is saved together with the state of the core. `StateFile` first writes both to a private file. A document of a provider is written over only when that copy is complete, and the copy is removed when the document is; if the app was ended in between, the copy is opened the next time.
 
 ### Rotate Calculator
 

@@ -9,15 +9,29 @@ import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.ParcelFileDescriptor;
+import android.os.ProxyFileDescriptorCallback;
+import android.os.storage.StorageManager;
+import android.system.ErrnoException;
+import android.system.OsConstants;
 
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * A provider for the device tests: the calculators save and open their state files through content
  * addresses, as the system file picker hands them out. content://org.emuplus.app.test.files/NAME is
  * the file NAME in the folder "provider" of the app's files.
+ *
+ * call("cut", NAME, bytes) lets the file take only that many bytes each time it is opened for writing, as when a save
+ * is cut short, and spoils the first one; 0 lets it take none at all and leaves it as it was; call("whole", NAME) ends this.
  */
 public class LocalFileProvider extends ContentProvider {
     static final String AUTHORITY = "org.emuplus.app.test.files";
@@ -28,12 +42,76 @@ public class LocalFileProvider extends ContentProvider {
         return new File(dir, name);
     }
 
+    private final Map<String, Long> cuts = new HashMap<>();
+    private Handler io;
+
     @Override public boolean onCreate() { return true; }
+
+    @Override public synchronized Bundle call(String method, String name, Bundle extras) {
+        if (method.equals("cut")) cuts.put(name, extras.getLong("bytes"));
+        else cuts.remove(name);
+        return Bundle.EMPTY;
+    }
 
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
         if (name == null || name.contains("/")) throw new FileNotFoundException(String.valueOf(uri));
-        return ParcelFileDescriptor.open(file(getContext(), name), ParcelFileDescriptor.parseMode(mode));
+        File file = file(getContext(), name);
+        Long cut;
+        synchronized (this) { cut = cuts.get(name); }
+        if (cut == null || mode.equals("r")) return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode));
+        if (cut == 0) return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
+        try {
+            return cutShort(new RandomAccessFile(file, "rw"), cut);
+        } catch (IOException e) {
+            throw new FileNotFoundException(e.toString());
+        }
+    }
+
+    private synchronized ParcelFileDescriptor cutShort(RandomAccessFile file, long bytes) throws IOException {
+        if (io == null) {
+            HandlerThread thread = new HandlerThread("files");
+            thread.start();
+            io = new Handler(thread.getLooper());
+        }
+        return getContext().getSystemService(StorageManager.class).openProxyFileDescriptor(
+                ParcelFileDescriptor.MODE_READ_WRITE, new ProxyFileDescriptorCallback() {
+                    @Override public long onGetSize() throws ErrnoException {
+                        try {
+                            return file.length();
+                        } catch (IOException e) {
+                            throw new ErrnoException("size", OsConstants.EIO, e);
+                        }
+                    }
+
+                    @Override public int onRead(long offset, int size, byte[] data) throws ErrnoException {
+                        try {
+                            file.seek(offset);
+                            return Math.max(0, file.read(data, 0, size));
+                        } catch (IOException e) {
+                            throw new ErrnoException("read", OsConstants.EIO, e);
+                        }
+                    }
+
+                    @Override public int onWrite(long offset, int size, byte[] data) throws ErrnoException {
+                        try {
+                            if (offset == 0) data[0] ^= 0xff;      // surely no longer a calculator, whatever follows
+                            file.seek(offset);
+                            file.write(data, 0, (int) Math.max(0, Math.min(size, bytes - offset)));
+                        } catch (IOException e) {
+                            throw new ErrnoException("write", OsConstants.EIO, e);
+                        }
+                        if (offset + size > bytes) throw new ErrnoException("write", OsConstants.EIO);
+                        return size;
+                    }
+
+                    @Override public void onRelease() {
+                        try {
+                            file.close();
+                        } catch (IOException ignored) {
+                        }
+                    }
+                }, io);
     }
 
     @Override public Cursor query(Uri uri, String[] p, String s, String[] a, String o) { return null; }

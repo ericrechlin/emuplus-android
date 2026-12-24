@@ -11,6 +11,7 @@ import android.graphics.Bitmap;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -162,6 +163,43 @@ public class UnsavedCalculatorTest {
         // Only the Emu48+ part has a folder for its own faceplates too; the others name one from outside.
         if (Family.is48()) assertFalse("its faceplate has a folder", folder.isEmpty());
         if (!folder.isEmpty()) assertTrue("the copy names the folder of its faceplate", contains(copy, new java.io.File(folder).getName()));
+    }
+
+    private static AccessibilityNodeInfo list(AccessibilityNodeInfo node) {
+        if (node == null || "android.widget.ListView".contentEquals(String.valueOf(node.getClassName()))) return node;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo found = list(node.getChild(i));
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    /** Chooses an entry of the list of faceplates for the calculator that is open. */
+    private void chooseFace(int row) throws Exception {
+        java.lang.reflect.Method change = activity.getClass().getDeclaredMethod("OnViewScript");
+        change.setAccessible(true);
+        ui(() -> change.invoke(activity));
+        AccessibilityNodeInfo faces = null;
+        for (long end = SystemClock.uptimeMillis() + 30000; faces == null && SystemClock.uptimeMillis() < end; SystemClock.sleep(200))
+            faces = list(instrumentation.getUiAutomation().getRootInActiveWindow());
+        assertTrue("the list of faceplates has entry " + row, faces != null && row < faces.getChildCount());
+        assertTrue("the entry takes the tap", faces.getChild(row).performAction(AccessibilityNodeInfo.ACTION_CLICK));
+        SystemClock.sleep(3000);
+    }
+
+    @Test public void anotherFaceIsKeptAtOnce() throws Exception {
+        java.io.File copy = UnsavedState.file(instrumentation.getTargetContext());
+        launch(otherFace());
+        awaitCalculator(otherFace());
+        assertTrue("the copy names the first faceplate", contains(copy, otherFace()));
+        String face = otherFace();
+        // One of the first two entries is another one.
+        for (int row = 0; row < 2 && face.equals(otherFace()); row++) {
+            chooseFace(row);
+            face = ui(() -> KmlChoice.fileName(NativeLib.getCurrentKml()));
+        }
+        assertFalse("another faceplate is on the screen", face.equals(otherFace()));
+        assertTrue("the copy names it before the app is left", contains(copy, face));
     }
 
     @Test public void fileIsNotedBeforeTheCopyGoes() throws Exception {

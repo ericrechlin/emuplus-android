@@ -1414,6 +1414,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                             if (result > 0) {
                                 displayKMLTitle();
                                 showKMLLog();
+                                // An app that is killed in front never gets to onPause.
+                                UnsavedState.keep(this);
                             } else {
                                 showKMLLogForce();
                             }

@@ -1223,6 +1223,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	                            settings.putString("settings_kml_folder_embedded", scriptItem.folder);
                                 displayKMLTitle();
                                 showKMLLog();
+                                // An app that is killed in front never gets to onPause.
+                                UnsavedState.keep(this);
                             } else
                                 showKMLLogForce();
                             updateNavigationDrawerItems();

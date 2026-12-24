@@ -1222,6 +1222,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             if (result > 0) {
                 settings.putString("settings_kml_folder_embedded", script.folder);
                 changeKMLFolder(script.folder);
+                // An app that is killed in front never gets to onPause.
+                UnsavedState.keep(this);
             }
         } else {
             // Neither script could be loaded. The core closed the document.

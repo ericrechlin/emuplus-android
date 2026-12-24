@@ -1,5 +1,10 @@
 # Changelog: Emu42+ for Android
 
+## 1.1
+
+- Adaptive faceplates (.face files) open from a folder of your own.
+- HP 10B: the display no longer goes blank for a moment while keys are typed.
+
 ## 1.0.1
 
 - After a file that could not be opened, the calculator saves to its own file again. In 1.0 every later save was lost without a message.

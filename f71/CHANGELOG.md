@@ -1,5 +1,9 @@
 # Changelog: Emu71+ for Android
 
+## 1.1
+
+- Keys typed on a new HP-71B before it shows Memory Lost are no longer lost.
+
 ## 1.0.1
 
 - The app no longer ends when the calculator writes to an HP-IL drive image.

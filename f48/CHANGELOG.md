@@ -3,6 +3,9 @@
 ## 1.1
 
 - The annunciators of the shift keys and of alpha no longer flicker once when the key is pressed.
+- Adaptive faceplates (.face files) open from a folder of your own.
+- HP 48SX and 48GX: the app says so when the file of the port 2 card cannot be written.
+- HP 38G: the display no longer goes blank for a moment when an entry begins.
 
 ## 1.0.1
 

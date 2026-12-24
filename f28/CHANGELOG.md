@@ -1,5 +1,9 @@
 # Changelog: Emu28+ for Android
 
+## 1.1
+
+- Adaptive faceplates (.face files) open from a folder of your own.
+
 ## 1.0.1
 
 - HP-28C: a new or reset calculator with 64 KB no longer loses its stack and memory the first time the app is left or a file is saved.

@@ -20,6 +20,7 @@
 #include "core/scalewin.h"
 #include "core/debugger.h"
 #include "win32-layer.h"
+#include "lcd-hold38.h"
 
 LPTSTR szAppName = _T("Emu48");				// application name for DDE server
 LPTSTR szTopic   = _T("Stack");				// topic for DDE server
@@ -72,6 +73,62 @@ BOOL             bAlwaysOnTop = FALSE;		// emulator window always on top
 BOOL             bActFollowsMouse = FALSE;	// emulator window activation follows mouse
 BOOL             bClientWinMove = FALSE;	// emulator window can be moved over client area
 BOOL             bSingleInstance = FALSE;	// multiple emulator instances allowed
+
+
+//################
+//#
+//#    HP 38G: a display that is blank for a moment only (lcd-hold38.h)
+//#
+//################
+
+static LcdHold38 lcdHold38;					// guarded by csGDILock, as is the next one
+static BOOL lcdHold38Armed = FALSE;
+static __thread BOOL lcdHold38Timer = FALSE;
+
+// Called with csGDILock held, when something may have been painted.
+int AndroidPictureHold(void)
+{
+	static BYTE dots[131 * 131];
+	BOOL blank;
+
+	if (!bDocumentAvail || (Chipset.type != '6' && Chipset.type != 'A') || hLcdDC == NULL)
+	{
+		lcdHold38.shown = lcdHold38.held = 0;
+		return 0;
+	}
+	if (lcdHold38Timer)						// painted nothing, and the bitmap may be about to go: the held one it is
+	{
+		if (!lcdHold38.held) return 0;
+		blank = TRUE;
+	}
+	else
+	{
+		UINT n = 131 * SCREENHEIGHT;
+		GetScaledDots(dots,NULL);
+		blank = dots[0] == 0 && memcmp(dots,dots + 1,n - 1) == 0;
+	}
+	return LcdHold38Wait(&lcdHold38,blank,nState != SM_RUN || Chipset.Shutdn,timeGetTime(),(DWORD) (Chipset.cycles & 0xFFFFFFFF));
+}
+
+static VOID CALLBACK LcdHold38Due(UINT uEventId, UINT uMsg, DWORD dwUser, DWORD dw1, DWORD dw2)
+{
+	lcdHold38Timer = TRUE;
+	EnterCriticalSection(&csGDILock);
+	lcdHold38Armed = FALSE;
+	LeaveCriticalSection(&csGDILock);		// asks AndroidPictureHold() again
+	lcdHold38Timer = FALSE;
+}
+
+// Called without the lock.
+void AndroidPictureHeld(void)
+{
+	BOOL arm;
+	pthread_mutex_lock(&csGDILock);			// not a repaint
+	arm = !lcdHold38Armed;
+	lcdHold38Armed = TRUE;
+	pthread_mutex_unlock(&csGDILock);
+	if (arm) timeSetEvent(LCD_HOLD38_POLL,0,(LPTIMECALLBACK) &LcdHold38Due,0,TIME_ONESHOT);
+}
 
 
 //################

@@ -1,4 +1,4 @@
-# Host build of the timer test: the core's timer.c as the app builds it, with a clock of the test's own.
+# Host build of the test of the 38G's display (lcd-hold38.h) and of the timer test: the core's timer.c as the app builds it, with a clock of the test's own.
 #   make -C tests/native            build and run (ASan + UBSan)
 ROOT    := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 CORE    := $(ROOT)/vendor/emu48plus
@@ -13,11 +13,17 @@ INCLUDES := -include $(COMMON)/test/native/host-stubs/host-prelude.h -I$(COMMON)
 	-I$(COMMON)/cpp/win32 -I$(COMMON)/cpp -I$(ROOT)/app/src/main/cpp/win32 -I$(OUT)/core -I$(CORE) -I$(ROOT)/app/src/main/cpp
 
 .PHONY: check
-check: $(OUT)/test_timer_late $(OUT)/test_face_picture $(OUT)/test_on_held $(OUT)/test_annunciator_hold
+check: $(OUT)/test_timer_late $(OUT)/test_face_picture $(OUT)/test_on_held $(OUT)/test_annunciator_hold $(OUT)/test_lcd_hold38
 	$(OUT)/test_annunciator_hold
+	$(OUT)/test_lcd_hold38
 	$(OUT)/test_on_held
 	$(OUT)/test_timer_late
 	$(OUT)/test_face_picture $(wildcard $(ROOT)/app/src/main/assets/calculators/*adaptive*.face)
+
+# The display of the 38G that is blank for a moment only (lcd-hold38.h).
+$(OUT)/test_lcd_hold38: test_lcd_hold38.c $(ROOT)/app/src/main/cpp/lcd-hold38.h
+	mkdir -p $(OUT)
+	$(CC) -std=gnu11 -Wall $(CFLAGS) $(SAN) -I$(ROOT)/app/src/main/cpp test_lcd_hold38.c -o $@
 
 # An annunciator that goes off for a moment only (annunciator-hold.h).
 $(OUT)/test_annunciator_hold: test_annunciator_hold.c $(ROOT)/app/src/main/cpp/annunciator-hold.h

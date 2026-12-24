@@ -57,6 +57,10 @@
 #ifndef COMMON_GDIFLUSH_SKIP
 #define COMMON_GDIFLUSH_SKIP() 0         // GdiFlush() skips the repaint when this is true
 #endif
+#ifndef COMMON_PICTURE_HOLD
+#define COMMON_PICTURE_HOLD() 0          // the picture just painted is not published yet while this is true
+#define COMMON_PICTURE_HELD() ((void) 0) // it was held, and the drawing lock is free again: have it asked again
+#endif
 #ifndef COMMON_APP_NAME
 #define COMMON_APP_NAME "Emulator"
 #endif

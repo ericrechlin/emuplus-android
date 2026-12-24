@@ -8,3 +8,7 @@
 #define COMMON_DIB_COLOR_TABLE_UPDATES_DIB 1 // LCD contrast on a cold start
 #define COMMON_WCHAR_16BIT 1
 #define COMMON_APP_WINDOWS_H "plus-windows.h"
+extern int AndroidPictureHold(void);
+extern void AndroidPictureHeld(void);
+#define COMMON_PICTURE_HOLD() AndroidPictureHold() // HP 38G: a display blank for a moment (lcd-hold38.h)
+#define COMMON_PICTURE_HELD() AndroidPictureHeld()

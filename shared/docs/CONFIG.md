@@ -9,6 +9,7 @@ Each app supplies `app/src/main/cpp/common-config.h`, which `win32-layer.h` incl
 | `COMMON_ASSET_ROOT_ALIASES` | `GetFullPathName()` maps `assets/calculators/` and `assets/photofaces/` to `adaptiveRoot` and `photoRoot` | | 1 | | |
 | `COMMON_SCREEN_READBACK_BITBLT` | `BitBlt()` from the window DC into a 32-bit memory DIB reads the screen bitmap | | 1 | | |
 | `COMMON_GDIFLUSH_SKIP()` | `GdiFlush()` doesn't repaint while this is true | | `ScaleIsActive()` | | |
+| `COMMON_PICTURE_HOLD()`, `COMMON_PICTURE_HELD()` | While the first is true, a finished picture is not handed to the view; the second is then called without the drawing lock | | | `AndroidPictureHold()`, `AndroidPictureHeld()` | |
 | `COMMON_GETDIBITS_WIN32` | `GetDIBits()` returns the number of rows and honors the caller's orientation (otherwise it returns 0, as the original layer did) | 1 | | | |
 | `COMMON_GETLASTERROR_ERRNO` | `GetLastError()` returns `errno` (paired with `SetLastError` in the app) | | | 1 | |
 | `COMMON_FACE_NATIVE_BGRX` | Bottom-up 32-bit DIB sections hold BGRX until first selected into a DC | | | 1 | |

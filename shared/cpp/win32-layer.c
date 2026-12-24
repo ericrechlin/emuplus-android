@@ -824,12 +824,16 @@ void EnterCriticalSection(CRITICAL_SECTION *lock) {
 }
 
 void LeaveCriticalSection(CRITICAL_SECTION *lock) {
-	int published = 0;
+	int published = 0, held = 0;
 	if (lock == &csGDILock) {
 		if (gdiDepth > 0) gdiDepth--;
-		if (gdiDepth == 0) published = publishPicture();	// the outermost release: a finished repaint
+		if (gdiDepth == 0) {
+			held = gPicturesLive && COMMON_PICTURE_HOLD();
+			if (!held) published = publishPicture();	// the outermost release: a finished repaint
+		}
 	}
 	pthread_mutex_unlock(lock);
+	if (held) COMMON_PICTURE_HELD();
 	if (published && gPictureNotify) gPictureNotify();	// the view draws the new picture
 }
 

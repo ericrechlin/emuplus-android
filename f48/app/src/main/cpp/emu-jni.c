@@ -845,8 +845,10 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_endStateCopy(JNIEn
     SwitchToState(stateBeforeCopy);
 }
 
-JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_isPort2CardWritten(JNIEnv *env, jobject thisz) {
-    return bPort2Written ? JNI_TRUE : JNI_FALSE;
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_takePort2CardFailure(JNIEnv *env, jobject thisz) {
+    BOOL failed = !bPort2Written;
+    bPort2Written = TRUE;               // said once for each save
+    return failed ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setStatePath(JNIEnv *env, jobject thisz, jstring filename) {

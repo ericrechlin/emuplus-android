@@ -1967,7 +1967,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     /** Says so when the card in Port 2 could not be written together with the calculator. */
     private boolean port2CardFailed() {
-        if (!NativeLib.isDocumentAvailable() || NativeLib.isPort2CardWritten()) return false;
+        if (!NativeLib.isDocumentAvailable() || !NativeLib.takePort2CardFailure()) return false;
         showAlert(getString(R.string.f48_message_port2_save_failed,
                 getFilenameFromURL(settings.getString("settings_port2load", ""))), true);
         return true;

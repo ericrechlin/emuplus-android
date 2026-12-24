@@ -138,10 +138,11 @@ public class Port2CardTest {
             });
             assertTrue("asking the app: " + failure[0], failure[0] == null);
             assertEquals("the app says that the card is not written", refuse, said[0]);
+            assertTrue("it says so once for each save", !NativeLib.takePort2CardFailure());
         }
         settings(false, "");
         state("p2-none-" + System.nanoTime());
-        assertTrue("no card, no message", NativeLib.isPort2CardWritten());
+        assertTrue("no card, no message", !NativeLib.takePort2CardFailure());
     }
 
     /**

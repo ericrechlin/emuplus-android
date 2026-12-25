@@ -333,29 +333,46 @@ public class KeptOriginalTest {
 
     @Test public void withAFullStorageNothingIsChanged() throws Exception {
         String url = file("full", damaged);
-        File filler = new File(context.getCacheDir(), "filler");
+        File filler = new File(context.getNoBackupFilesDir(), "filler");      // Android empties the cache when the storage is full
         try {
             TestDisplay.reserve(filler);
-            try (FileOutputStream out = new FileOutputStream(filler, true)) {
-                for (int size = 1 << 20; size > 0; size /= 16)
-                    try {
-                        byte[] block = new byte[size];
-                        for (;;) out.write(block);
-                    } catch (IOException full) {
-                        // smaller pieces into what is left
-                    }
-            }
-            choose(url);
-            File probe = new File(context.getCacheDir(), "probe");
+            long before = filler.length();
+            // Android frees storage when there is none left: whatever becomes free is taken at once, until the end
+            java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+            FileOutputStream more = new FileOutputStream(filler, true);
+            Thread taking = new Thread(() -> {
+                long at = before;
+                while (!done.get()) {
+                    for (long size = 1 << 20; size >= 1 << 12; )
+                        try {
+                            android.system.Os.posix_fallocate(more.getFD(), at, size);
+                            at += size;
+                        } catch (android.system.ErrnoException | IOException full) {
+                            size /= 4;
+                        }
+                    SystemClock.sleep(5);
+                }
+            });
+            taking.start();
+            SystemClock.sleep(3000);
             boolean full = false;
-            try (FileOutputStream out = new FileOutputStream(probe)) {
-                out.write(new byte[damaged.length]);
-                out.getFD().sync();
-            } catch (IOException expected) {
-                full = true;
+            try {
+                choose(url);
+                File probe = new File(context.getNoBackupFilesDir(), "probe");
+                try (FileOutputStream out = new FileOutputStream(probe)) {
+                    out.write(new byte[damaged.length]);
+                    out.getFD().sync();
+                } catch (IOException expected) {
+                    full = true;
+                }
+                probe.delete();
+            } finally {
+                done.set(true);
+                taking.join();
+                more.close();
             }
-            probe.delete();
-            assertTrue("VOID: the storage is not full", full);
+            android.util.Log.i("TestResult", "28C full storage: filler " + filler.length() + " bytes, " + (filler.length() - before) + " of them taken later, " + damaged.length + " more " + (full ? "refused" : "WRITTEN"));
+            assertTrue("VOID: the storage is not full, the filler has " + filler.length() + " bytes", full);
         } finally {
             filler.delete();
         }

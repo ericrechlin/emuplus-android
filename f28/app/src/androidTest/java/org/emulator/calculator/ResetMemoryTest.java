@@ -52,10 +52,25 @@ public class ResetMemoryTest {
     private Bitmap filled(boolean paused) throws Exception {
         ui(() -> { NativeLib.onViewReset(); return null; });
         SystemClock.sleep(4000);
-        for (int i = 0; i < 10; i++) TypedKeys.press(activity, 100, 250, '1', '0' + i, 13);
+        // a slow computer: the calculator may not take keys yet. It does when CLEAR leaves the same empty display twice.
+        Bitmap before = null, now = null;
+        for (int i = 0; i < 8 && (now == null || !now.sameAs(before)); i++) {
+            before = now;
+            TypedKeys.press(activity, 100, 250, 'C', 'L', 'E', 'A', 'R', 13);
+            SystemClock.sleep(1000);
+            now = TestDisplay.settled(this::lcd);
+        }
+        assertTrue("VOID: the calculator does not take keys", now.sameAs(before));
+        for (int i = 0; i < 10; i++) {
+            before = now;
+            TypedKeys.press(activity, 100, 250, '1', '0' + i, 13);
+            now = TestDisplay.settled(this::lcd);
+            assertFalse("VOID: number " + (10 + i) + " did not arrive", now.sameAs(before));
+        }
         TypedKeys.press(activity, 100, 250, '2', '0', 13, 'I', 'D', 'N', 13);
         SystemClock.sleep(2500);
-        Bitmap matrix = lcd();
+        Bitmap matrix = TestDisplay.settled(this::lcd);
+        assertFalse("VOID: the matrix did not arrive", matrix.sameAs(now));
         if (paused) assertTrue("a copy is written: the calculator is paused for it",
                 ui(() -> NativeLib.keepState(new java.io.File(activity.getCacheDir(), "paused.state").getPath())));
         SystemClock.sleep(2500);
@@ -63,6 +78,15 @@ public class ResetMemoryTest {
         SystemClock.sleep(1000);
         Bitmap counted = TestDisplay.settled(this::lcd);
         assertFalse("DEPTH shows its result", counted.sameAs(matrix));
+        TestDisplay.save(activity, paused ? "reset-with-a-pause" : "reset-without-a-pause", counted);
+        // ten numbers and the matrix: with 11 typed in place of the count the display is the same
+        TypedKeys.press(activity, 100, 250, 'D', 'R', 'O', 'P', 13);
+        SystemClock.sleep(1000);
+        TypedKeys.press(activity, 100, 250, '1', '1', 13);
+        SystemClock.sleep(1000);
+        boolean eleven = TestDisplay.settled(this::lcd).sameAs(counted);
+        android.util.Log.i("TestResult", "28C reset, " + (paused ? "with" : "without") + " a pause: DEPTH is " + (eleven ? "11" : "NOT 11"));
+        assertTrue((paused ? "after the pause" : "VOID: before any pause") + " ten numbers and the matrix are on the stack", eleven);
         return counted;
     }
 
@@ -83,10 +107,6 @@ public class ResetMemoryTest {
         }
         SystemClock.sleep(4000);
         Bitmap expected = filled(false), paused = filled(true);
-        if (!paused.sameAs(expected)) {
-            TestDisplay.save(activity, "reset-without-a-pause", expected);
-            TestDisplay.save(activity, "reset-with-a-pause", paused);
-        }
         assertTrue("the display is the same with a pause and without one", paused.sameAs(expected));
     }
 }

@@ -7,7 +7,8 @@ version always installs over an earlier one. The version after a repair has to s
 no 1.1 after 1.0.1.
 
 The files of a release are `emuplus-VERSION.apk`, `emuplus-photo-faceplates-VERSION.apk` and `emuplus-VERSION-source.zip`
-(`tools/source-zip.py`, from the same commit). The build leaves the two packages unsigned; both are signed
+(`tools/source-zip.py`, from the same commit). The photo faceplates are published again only when they have changed:
+those of 1.0 belong to 1.0.1 as well. The build leaves the two packages unsigned; both are signed
 afterwards with the release key, which is kept outside the repository and the build machine. Both have to
 have the same key: the app reads the photo faceplates only then.
 

@@ -130,9 +130,11 @@ public class OpenFileTest {
         return url;
     }
 
-    private byte[] content(String url) throws Exception {
+    private byte[] content(String url) throws Exception { return content(activity, url); }
+
+    private static byte[] content(android.content.Context context, String url) throws Exception {
         java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
-        try (java.io.InputStream in = activity.getContentResolver().openInputStream(android.net.Uri.parse(url))) {
+        try (java.io.InputStream in = context.getContentResolver().openInputStream(android.net.Uri.parse(url))) {
             byte[] buffer = new byte[8192];
             for (int n; (n = in.read(buffer)) > 0; ) all.write(buffer, 0, n);
         }
@@ -370,8 +372,10 @@ public class OpenFileTest {
         typeAndSave("an address that is too long", '4', good);
     }
 
-    private void provider(String call, String url) {
-        activity.getContentResolver().call(android.net.Uri.parse("content://" + LocalFileProvider.AUTHORITY), call,
+    private void provider(String call, String url) { provider(activity, call, url); }
+
+    private static void provider(android.content.Context context, String call, String url) {
+        context.getContentResolver().call(android.net.Uri.parse("content://" + LocalFileProvider.AUTHORITY), call,
                 android.net.Uri.parse(url).getLastPathSegment(), null);
     }
 
@@ -474,6 +478,39 @@ public class OpenFileTest {
         launch(null);
         oneMessage("last file gone", "cannot be opened");
         assertFalse("no calculator is open", ui(NativeLib::isDocumentAvailable));
+    }
+
+    private java.util.Set<?> recentFiles() throws Exception {
+        java.lang.reflect.Field recent = activity.getClass().getDeclaredField("mruLinkedHashMap");
+        recent.setAccessible(true);
+        return ui(() -> new java.util.HashSet<>(((java.util.Map<?, ?>) recent.get(activity)).keySet()));
+    }
+
+    /** The user's own file cannot be written at one start: it opens as a copy, and stays the recent file it was. */
+    @Test public void aLastFileThatRefusesWritingOnceStaysARecentFile() throws Exception {
+        startAndType();
+        String good = file("own", new byte[0]);
+        assertEquals("Save As", 1, (int) ui(() -> NativeLib.onFileSaveAs(good)));
+        java.lang.reflect.Method note = activity.getClass().getDeclaredMethod("saveLastDocument", String.class);
+        note.setAccessible(true);
+        ui(() -> note.invoke(activity, good));
+        close();
+        byte[] state = content(instrumentation.getTargetContext(), good);
+        instrumentation.removeMonitor(starts);
+        watching = false;
+        provider(instrumentation.getTargetContext(), "refuse-writing", good);
+        try {
+            launch(null);
+            oneMessage("own file refuses", "can only be read");
+            assertSameCalculator("own file refuses", "");
+            assertTrue("still a recent file: " + recentFiles(), recentFiles().contains(good));
+        } finally {
+            provider(instrumentation.getTargetContext(), "whole", good);
+        }
+        assertArrayEquals("the file is unchanged", state, content(good));
+        choose(good);
+        assertSameCalculator("own file again", good);
+        assertTrue("a recent file again: " + recentFiles(), recentFiles().contains(good));
     }
 
     private void typeAndSave(String when, int key, String good) throws Exception {

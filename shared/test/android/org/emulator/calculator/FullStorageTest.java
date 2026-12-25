@@ -46,7 +46,7 @@ import java.util.concurrent.FutureTask;
  * The storage of the phone is really full when the app is left: the user is told on return, and when Android has ended
  * the app, at the next start; once each. For a calculator with a file, and for one that was never saved.
  *
- * Three steps, and Android has to end the app between them: device-tests runs each method by itself, in this order.
+ * Four steps, and Android has to end the app between them: device-tests runs each method by itself, in this order.
  */
 @RunWith(AndroidJUnit4.class)
 public class FullStorageTest {
@@ -283,12 +283,26 @@ public class FullStorageTest {
         // Android ends the app here, and the storage stays full.
     }
 
+    private String atStart(boolean named) {
+        return named ? NAME + AT_START + " It opens as it was last saved." + CHECK : NativeLib.getKMLTitle() + AT_START + CHECK;
+    }
+
+    /** The message is on the screen, and Android ends the app before the user has closed it. */
+    private void isNotRead(boolean named) throws Exception {
+        after(1);
+        launchByIcon();
+        assertTrue("VOID: the storage is still full", filler.length() > 0);
+        AccessibilityNodeInfo message = find("could not be saved");
+        assertNotNull("told: " + atStart(named), message);
+        assertEquals(atStart(named), String.valueOf(message.getText()));
+    }
+
     private void startsAgain(boolean named) throws Exception {
         try {
             after(1);
             launchByIcon();
             assertTrue("VOID: the storage is still full", filler.length() > 0);
-            assertTold(named ? NAME + AT_START + " It opens as it was last saved." + CHECK : NativeLib.getKMLTitle() + AT_START + CHECK);
+            assertTold(atStart(named));     // again, for it was not closed
         } finally {
             filler.delete();
         }
@@ -316,9 +330,11 @@ public class FullStorageTest {
     }
 
     @Test public void namedIsLeft() throws Exception { isLeft(true); }
+    @Test public void namedIsNotRead() throws Exception { isNotRead(true); }
     @Test public void namedStartsAgain() throws Exception { startsAgain(true); }
     @Test public void namedWasSaved() throws Exception { wasSaved(); }
     @Test public void newIsLeft() throws Exception { isLeft(false); }
+    @Test public void newIsNotRead() throws Exception { isNotRead(false); }
     @Test public void newStartsAgain() throws Exception { startsAgain(false); }
     @Test public void newWasKept() throws Exception { wasSaved(); }
 }

@@ -19,7 +19,9 @@ import java.io.IOException;
  * message then, so it is told on return, or at the next start when Android has ended the app since.
  *
  * What the next start has to know is the name of a small empty file. It is made while there is room; a save that fails
- * only renames it, because a new file or a setting could not be written either. Main thread only.
+ * only renames it, because a new file or a setting could not be written either. What the start tells is only used up
+ * when the user has closed the message: not by the file it opens, and not by a window or an app that ends before.
+ * Main thread only.
  */
 public final class FailedSave {
     private static final String TAG = "FailedSave";
@@ -33,6 +35,7 @@ public final class FailedSave {
     private static String atStart;          // the text for it
     private static boolean opened;
     private static AlertDialog box;
+    private static Activity boxOwner;
 
     private FailedSave() {}
 
@@ -60,7 +63,10 @@ public final class FailedSave {
         failed = SAVED;
         atStart = null;
         opened = false;
+        // the box of a window before this one: what it says is told again here
+        if (isShown()) box.dismiss();
         box = null;
+        boxOwner = null;
     }
 
     /** The start has opened a calculator, or none. */
@@ -104,23 +110,32 @@ public final class FailedSave {
     /** The open calculator is saved, or another one from a file has taken its place. */
     public static void saved(Context context) {
         failed = SAVED;
-        setMark(context, SAVED);
+        if (opened && atStart == null) setMark(context, SAVED);
+    }
+
+    private static boolean isShown() {
+        return box != null && box.isShowing() && !boxOwner.isFinishing() && !boxOwner.isDestroyed();
     }
 
     private static void show(Activity activity) {
-        if (!opened || activity.isFinishing() || activity.isDestroyed() || (box != null && box.isShowing())) return;
+        if (!opened || !EngineOwner.isOwner(activity) || activity.isFinishing() || activity.isDestroyed() || isShown()) return;
         boolean start = atStart != null;
         if (!start && (failed == SAVED || !NativeLib.isDocumentAvailable())) return;
         box = new AlertDialog.Builder(activity)
                 .setMessage(start ? atStart : activity.getString(R.string.message_not_saved_on_leaving, openName(activity)))
-                .setPositiveButton(android.R.string.ok, null)
-                .setOnDismissListener(dialog -> {
-                    if (start) atStart = null;
-                    else failed = SAVED;
-                    setMark(activity, failed);
-                    show(activity);
-                }).create();
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> told(activity, start))
+                .setOnCancelListener(dialog -> told(activity, start)).create();
+        boxOwner = activity;
         box.show();
+    }
+
+    /** The user has closed the message. */
+    private static void told(Activity activity, boolean start) {
+        if (start) atStart = null;
+        else failed = SAVED;
+        setMark(activity, failed);
+        box = null;
+        show(activity);
     }
 
     private static String openName(Context context) {

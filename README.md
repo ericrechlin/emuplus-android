@@ -4,14 +4,14 @@ One app with 27 HP calculators: the HP-10B to 42S, the HP-28C and 28S, the HP 38
 
 ## Install and first steps
 
-1. Copy `emuplus-1.0.apk` to the phone or tablet and open it. Android asks once whether it may install apps from there.
+1. Copy `emuplus-1.0.1.apk` to the phone or tablet and open it. Android asks once whether it may install apps from there.
 2. Open Emu+ and choose a calculator from the list.
 3. The menu is behind the three dots at the top left, or swipe in from the left edge. **New...** starts another calculator and **Settings...** has the display, sound and vibration.
 4. The app keeps the calculator you are using, saved to a file or not. If **New...** asks whether to save changes, Yes saves it to a file and No deletes it. **Save As...** saves it at any time. The files also work in the Windows programs. Uninstalling the app deletes every calculator you did not save to a file.
 
 ## Photo faceplates
 
-The photographic faceplates of all four calculators are one optional second package, **Emu+ Photo Faceplates** (`emuplus-photo-faceplates-1.0.apk`, application id `org.emuplus.photos`). Install it beside Emu+ and they appear in **Change KML Script...** Both packages must be signed with the same key.
+The photographic faceplates of all four calculators are one optional second package, **Emu+ Photo Faceplates** (`emuplus-photo-faceplates-1.0.1.apk`, application id `org.emuplus.photos`). Install it beside Emu+ and they appear in **Change KML Script...** Both packages must be signed with the same key.
 
 ## How it is built
 

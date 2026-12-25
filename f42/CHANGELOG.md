@@ -1,5 +1,10 @@
 # Changelog: Emu42+ for Android
 
+## 1.0.1
+
+- After a file that could not be opened, the calculator saves to its own file again. In 1.0 every later save was lost without a message.
+- Saving is safe when the app or the phone stops in the middle of it: a complete copy is kept until the file is written, and is opened if the file is not whole. A save that does not reach the file is reported.
+
 ## 1.0
 
 The first public version: the HP-10B, 14B, 17B, 20S, 21S, 22S, 27S, 28S, 32S and 42S and the HP 17BII, 19BII and 32SII in Emu+ for Android.

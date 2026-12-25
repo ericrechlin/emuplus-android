@@ -1,5 +1,11 @@
 # Changelog: Emu28+ for Android
 
+## 1.0.1
+
+- HP-28C: a new or reset calculator with 64 KB no longer loses its stack and memory the first time the app is left or a file is saved.
+- After a file that could not be opened, the calculator saves to its own file again. In 1.0 every later save was lost without a message.
+- Saving is safe when the app or the phone stops in the middle of it: a complete copy is kept until the file is written, and is opened if the file is not whole. A save that does not reach the file is reported.
+
 ## 1.0
 
 The first public version: the HP-28C in Emu+ for Android.

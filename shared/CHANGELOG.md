@@ -1,5 +1,9 @@
 # Changelog: The layer the four calculators share
 
+## 1.0.1
+
+- A file being saved is whole again at the next start when the app or the phone stopped in the middle of the save.
+
 ## 1.0
 
 The first public version.

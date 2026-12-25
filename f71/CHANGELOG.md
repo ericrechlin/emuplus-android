@@ -1,5 +1,9 @@
 # Changelog: Emu71+ for Android
 
+## 1.0.1
+
+- The Adaptive faceplates have small, sharp corners.
+
 ## 1.0
 
 The first public version: the HP-71B in Emu+ for Android.

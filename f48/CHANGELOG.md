@@ -1,5 +1,11 @@
 # Changelog: Emu48+ for Android
 
+## 1.0.1
+
+- After a file that could not be opened, the calculator saves to its own file again. In 1.0 every later save was lost without a message.
+- Saving is safe when the app or the phone stops in the middle of it: a complete copy is kept until the file is written, and is opened if the file is not whole. A save that does not reach the file is reported.
+- A file address that is too long no longer ends the app.
+
 ## 1.0
 
 The first public version: the HP 38G, 39G, 39g+, 39gs, 40G, 40gs, 48SX, 48GX, 48gII, 49G, 49g+ and 50g in Emu+ for Android.

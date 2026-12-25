@@ -196,6 +196,33 @@ static BOOL ReadKmlName(HANDLE hFile)
 	return TRUE;
 }
 
+// Up to 1.40.0.0 a new or reset HP-28C had both its modules on the second
+// half's place until it was first paused, and a file saved in that pause holds
+// the data of both in the first half of pbyRamExt. Opened, module 1 lies in the
+// empty second half: give it what it read when the file was saved. Only that
+// file is changed: the ROM's end of low memory points into module 1, and module
+// 1 is empty.
+static VOID ShareExtRam(VOID)
+{
+	DWORD i, p, end;
+
+	// an HP-28C with its own RAM and both modules where its ROM puts them
+	if (Chipset.type != 'P' || !Chipset.RamCfigS || Chipset.RamBaseS != 0x13C
+		|| !Chipset.Ext1Cfig || Chipset.Ext1Base != 0x140 || Chipset.Ext1Size != _KB(32)
+		|| !Chipset.Ext2Cfig || Chipset.Ext2Base != 0x180 || Chipset.Ext2Size != _KB(32))
+		return;
+	for (p = 0, i = 5; i-- > 0;)			// the pointer at #4F05F
+		p = (p << 4) | (Chipset.RamS[0x5F + i] & 0xF);
+	if (p <= 0x50000 || p > 0x60000)		// nothing of module 1 in use
+		return;
+	for (i = Chipset.Ext2Size; i < EXTMEM; ++i)
+		if (pbyRamExt[i]) return;			// module 1 has its own data
+	end = p - 0x50000;
+	for (i = 0; i < end && !pbyRamExt[i]; ++i) {}
+	if (i == end) return;					// nothing there to give it
+	CopyMemory(pbyRamExt + Chipset.Ext2Size,pbyRamExt,Chipset.Ext1Size);
+}
+
 BOOL OpenDocument(LPCTSTR szFilename)
 {
 	#define CHECKAREA(s,e) (offsetof(CHIPSET,e)-offsetof(CHIPSET,s)+sizeof(((CHIPSET *)NULL)->e))
@@ -267,6 +294,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 
 		// check if external RAM data is packed
 		if (IsDataPacked(pbyRamExt,EXTMEM)) goto read_err;
+		ShareExtRam();
 	}
 
 	SetWindowLocation(hWnd,Chipset.nPosX,Chipset.nPosY);

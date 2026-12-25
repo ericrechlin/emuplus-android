@@ -115,14 +115,13 @@ public class DrawerMenuTest {
             assertTrue(calculator[1] + " is listed with its version", text.contains("  " + calculator[1] + "  1."));
             assertTrue(calculator[1] + " keeps its credits", text.contains(calculator[1] + " for Android"));
         }
-        assertTrue(text.contains("Face renderer"));
-        assertTrue(text.contains("Android layer"));
+        assertTrue("the face renderer is listed with its release: " + text, text.contains("Face renderer") && text.contains("Nonpareil+ "));
         // the open calculator's credits come first
         String mine = null;
         for (String[] calculator : AboutText.CALCULATORS) if (calculator[0].equals(Family.id())) mine = calculator[1] + " for Android";
         int first = Integer.MAX_VALUE;
         for (String[] calculator : AboutText.CALCULATORS) first = Math.min(first, text.indexOf(calculator[1] + " for Android"));
-        assertEquals(first, text.indexOf(mine));
+        assertEquals("the credits of the open calculator come first: " + text, first, text.indexOf(mine));
     }
 
     /** The titles in the list of the Change KML Script dialog (without the two entries for a folder of one's own). */

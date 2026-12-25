@@ -9,6 +9,8 @@
     <string name="message_flash_create_failed">Could not create the flash ROM. Check the source ROM and try again.</string>
     <string name="message_ram_card_create_failed">Could not create the RAM card. Try another file.</string>
     <string name="f48_message_state_save_failed">Could not save the calculator. Try Save As to choose another file.</string>
+	<string name="f48_flash_not_written_title">Flash ROM File Not Written</string>
+	<string name="f48_flash_not_written">The calculator is saved, but the Flash ROM file %s cannot be written. Objects stored in port 2 since it was last written are lost when Emu+ closes.\n\nTo use port 2, choose a Flash ROM file that can be written in Manage Flash ROM. First copy the objects you still have in port 2 to main memory, because the other file replaces them.</string>
 	<string name="f48_message_state_and_flash_saved">State %s and flash %s saved</string>
     <string name="f48_message_object_save_program">Select Program</string>
     <string name="f48_message_printer_out_of_paper">Out of paper error for the graphic printer (max line: %d, max pixel line: %d).</string>

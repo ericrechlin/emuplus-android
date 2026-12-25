@@ -3,6 +3,8 @@ package org.emulator.calculator;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Instrumentation;
@@ -111,6 +113,7 @@ public class FlashRomTest {
             delete(file);
         }
         UnsavedState.discard(instrumentation.getTargetContext());
+        forgetMessage();
     }
 
     @After public void finish() throws Exception {
@@ -122,6 +125,7 @@ public class FlashRomTest {
             provider(file, "whole", 0);
             delete(file);
         }
+        forgetMessage();
     }
 
     private void close() throws Exception {
@@ -384,6 +388,17 @@ public class FlashRomTest {
     @Test public void hp50gWithAFile() throws Exception { storeAndComeBack("real50g-adaptive", true); }
     @Test public void hp49gNeverSaved() throws Exception { storeAndComeBack("real49g-adaptive", false); }
 
+    /** The first object in port 2: the stack is still there too. */
+    @Test public void hp50gIsNotReset() throws Exception {
+        storeAndComeBack("real50g-adaptive", false);
+        assertFalse("the calculator was reset", reset);
+    }
+
+    @Test public void hp49gIsNotReset() throws Exception {
+        storeAndComeBack("real49g-adaptive", false);
+        assertFalse("the calculator was reset", reset);
+    }
+
     /** The user's file cannot be written at all: the state in it stays the old one, and so does the flash memory. */
     @Test public void aRefusedSaveKeepsTheOldPair() throws Exception {
         Bitmap old = storeAndComeBack("real50g-adaptive", true);
@@ -423,4 +438,140 @@ public class FlashRomTest {
         shot(thenRefused ? "earlier-copy" : "cut-short");
         isThere(recalled, RECALL_B);
     }
+
+    // ---- saves in the middle of the use
+    private void save() throws Exception {
+        Method save = MainActivity.class.getDeclaredMethod("saveDocument", Intent.class, Runnable.class);
+        save.setAccessible(true);
+        ui(() -> save.invoke(activity, null, null));
+        SystemClock.sleep(2000);
+    }
+
+    private void leaveAndReturn() throws Exception {
+        ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
+        SystemClock.sleep(500);
+        ui(() -> { instrumentation.callActivityOnResume(activity); return null; });
+        SystemClock.sleep(2000);
+    }
+
+    private void same(String what, Bitmap before) throws Exception {
+        boolean same = ui(() -> picture().sameAs(before));
+        if (!same) shot("reset-" + what.replace(' ', '-'));
+        assertTrue(what + ": the display is as it was", same);
+    }
+
+    private Bitmap fortyFive() throws Exception {
+        clear();
+        line("45", 82, 83, 105);
+        return ui(this::picture);
+    }
+
+    /** Three times by hand and three times by leaving the app, first with nothing in port 2, then with an object; the app killed after each. */
+    private void savesDoNotReset(String face) throws Exception {
+        prepare(face, true);
+        Bitmap shown = null;
+        for (int i = 1; i <= 3; i++) {
+            shown = fortyFive();
+            save();
+            same("port 2 empty, save " + i, shown);
+            shown = fortyFive();
+            leaveAndReturn();
+            same("port 2 empty, leaving " + i, shown);
+        }
+        ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
+        killedInTheBackground();
+        same("port 2 empty, second start", shown);
+        Bitmap recalled = storeAndRecall(STORE, RECALL);
+        for (int i = 1; i <= 3; i++) {
+            save();
+            same("an object, save " + i, recalled);
+            leaveAndReturn();
+            same("an object, leaving " + i, recalled);
+        }
+        assertNull("nothing to complain of", told());
+        ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
+        killedInTheBackground();
+        shot(face.substring(4, 7) + "-saves");
+        isThere(recalled, RECALL);
+        assertFalse("the calculator was reset", reset);
+    }
+
+    @Test public void hp50gSavesDoNotReset() throws Exception { savesDoNotReset("real50g-adaptive"); }
+    @Test public void hp49gSavesDoNotReset() throws Exception { savesDoNotReset("real49g-adaptive"); }
+
+    // ---- a Flash ROM file that cannot be written
+    private static java.lang.reflect.Field field(String name) throws Exception {
+        java.lang.reflect.Field field = MainActivity.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
+    }
+
+    /** The message about the Flash ROM file that is on the screen, null when there is none. */
+    private String told() throws Exception {
+        return ui(() -> {
+            android.app.Dialog dialog = (android.app.Dialog) field("flashMessage").get(activity);
+            if (dialog == null || !dialog.isShowing()) return null;
+            return ((android.widget.TextView) dialog.findViewById(android.R.id.message)).getText().toString();
+        });
+    }
+
+    private void close(String what) throws Exception {
+        String text = told();
+        assertNotNull(what + ": the user is told", text);
+        assertTrue(text, text.contains(FLASH));
+        shot("not-written-" + what);
+        ui(() -> { ((android.app.Dialog) field("flashMessage").get(activity)).dismiss(); return null; });
+        SystemClock.sleep(500);
+    }
+
+    /** As in a program that has just been started. */
+    private void newSession() throws Exception {
+        field("flashTold").setBoolean(null, false);
+    }
+
+    private void forgetMessage() throws Exception {
+        instrumentation.getTargetContext().getSharedPreferences("flash_rom", android.content.Context.MODE_PRIVATE).edit().clear().commit();
+        newSession();
+    }
+
+    private void cannotBeWritten(boolean opensForWriting) throws Exception {
+        prepare("real50g-adaptive", true);
+        if (opensForWriting) provider(FLASH, "cut", 0);
+        else provider(FLASH, "read-only", 0);
+        ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
+        killedInTheBackground();
+        assertNull("nothing was stored yet", told());
+        byte[] rom = read(FLASH), before = read(STATE);
+        Bitmap recalled = storeAndRecall(STORE, RECALL);
+        save();
+        assertFalse("the calculator is saved", Arrays.equals(before, read(STATE)));
+        close("by-hand");
+        for (int i = 0; i < 3; i++) {
+            save();
+            assertNull("told once", told());
+        }
+        same("a save without the flash memory", recalled);
+        newSession();
+        leaveAndReturn();
+        close("at-the-return");
+        newSession();
+        ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
+        killedInTheBackground();
+        close("at-the-next-start");
+        boolean kept = ui(() -> picture().sameAs(recalled));
+        android.util.Log.i("FlashRomTest", "after the start without the object: " + (kept ? "the display is as it was left" : "the calculator was RESET"));
+        shot("not-written-then");
+        assertTrue("the file is as it was", Arrays.equals(rom, read(FLASH)));
+        provider(FLASH, "whole", 0);
+        newSession();
+        ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
+        killedInTheBackground();
+        storeAndRecall(STORE, RECALL);
+        save();
+        assertNull("the file can be written again", told());
+        assertFalse(Arrays.equals(rom, read(FLASH)));
+    }
+
+    @Test public void aReadOnlyFlashFileIsToldOnce() throws Exception { cannotBeWritten(false); }
+    @Test public void aFailedFlashWriteIsToldOnce() throws Exception { cannotBeWritten(true); }
 }

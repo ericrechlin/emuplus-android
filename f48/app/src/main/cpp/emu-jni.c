@@ -806,6 +806,8 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JN
 
 static BOOL copyWaits;                          // the calculator stands still until its state is in place
 static UINT stateBeforeCopy;
+static BOOL flashOnlyInMemory;                  // the user's Flash ROM file is only for reading, and port 2 is not what is in it
+static BOOL flashNotWritten;                    // the last state in its place was saved without its flash memory
 
 static BOOL flashChanged() {
     if (pbyRom && pbyRomDirtyPage)      // the table is there only when the ROM file can be written
@@ -824,6 +826,9 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy
     strcpy(path, utf8);
     (*env)->ReleaseStringUTFChars(env, filename, utf8);
     UINT previous = SwitchToState(SM_INVALID);
+    WORD crc;
+    flashNotWritten = FALSE;
+    flashOnlyInMemory = pbyRom && externalFlash && !pbyRomDirtyPage && bFlashRomArray && CrcRom(&crc) && crc != wRomCrc;
     BOOL result = SaveDocumentAs(path);
     // A card that could only be opened for reading was never changed.
     bPort2Written = !pbyPort2 || !bPort2Writeable || SaveMapViewToFile(pbyPort2);
@@ -839,8 +844,13 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy
 // This copy is now the state the next start opens, or the save failed before that: then the Flash ROM file stays as
 // it is, like the state.
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_endStateCopy(JNIEnv *env, jobject thisz, jboolean inPlace) {
+    if (inPlace && flashOnlyInMemory) flashNotWritten = TRUE;
+    flashOnlyInMemory = FALSE;
     if (!copyWaits) return;
-    if (inPlace && !WriteRomChanges()) LOGE("The changes of the flash memory could not be written, the next save tries again");
+    if (inPlace && !WriteRomChanges()) {
+        flashNotWritten = TRUE;
+        LOGE("The changes of the flash memory could not be written, the next save tries again");
+    }
     copyWaits = FALSE;
     SwitchToState(stateBeforeCopy);
 }
@@ -849,6 +859,10 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_takePort2CardF
     BOOL failed = !bPort2Written;
     bPort2Written = TRUE;               // said once for each save
     return failed ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_isFlashNotWritten(JNIEnv *env, jclass type) {
+    return flashNotWritten ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setStatePath(JNIEnv *env, jobject thisz, jstring filename) {

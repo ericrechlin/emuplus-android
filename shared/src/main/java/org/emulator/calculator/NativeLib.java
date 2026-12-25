@@ -168,6 +168,9 @@ public class NativeLib {
 
     /** Only Emu48+. */
     private static native void endStateCopy(boolean inPlace);
+
+    /** Only Emu48+: the calculator was saved, but what is in port 2 could not be written into the user's Flash ROM file. */
+    public static native boolean isFlashNotWritten();
     private static native void setStatePath(String filename);
     // Emu71+: the file is handed over as a descriptor.
     private static native int openStateFromFd(String filename, String kmlFolder, int fd);

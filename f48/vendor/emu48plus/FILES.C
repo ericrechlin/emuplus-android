@@ -677,7 +677,7 @@ BOOL MapRom(LPCTSTR szFilename)
 		hRomFile = NULL;
 		return FALSE;
 	}
-#ifndef EMUPLUS_PORT_ANDROID				// the ROM inside the app can never be written
+#ifndef EMUPLUS_PORT_ANDROID				// the app says it itself, once, when something was stored
 	// a flash ROM that is only readable takes what is stored in port 2 until it is closed
 	if (!bRomRW && bRomWriteable && (cCurrentRomType == 'X' || cCurrentRomType == 'Q'))
 		InfoMessage(_T("The ROM file can only be read, perhaps because another Emu48+ is using it.\n")

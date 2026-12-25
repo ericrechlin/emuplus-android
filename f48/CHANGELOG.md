@@ -5,6 +5,8 @@
 - The annunciators of the shift keys and of alpha no longer flicker once when the key is pressed.
 - Adaptive faceplates (.face files) open from a folder of your own.
 - HP 48SX and 48GX: the app says so when the file of the port 2 card cannot be written.
+- HP 49G, 49g+ and 50g with a Flash ROM file of your own: the calculator no longer restarts when it is saved. A calculator saved with 1.0 or 1.0.1 may restart once more the first time it is opened; the stack is then empty, variables are kept.
+- HP 49G, 49g+ and 50g: Emu+ says so when your Flash ROM file cannot be written. The calculator is saved all the same.
 - HP 38G: the display no longer goes blank for a moment when an entry begins.
 - HP 48GX: DEL stands in the middle of its key on the Adaptive faceplates.
 

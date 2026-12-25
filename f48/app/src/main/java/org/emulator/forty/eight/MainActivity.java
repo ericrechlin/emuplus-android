@@ -383,6 +383,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     protected void onResume() {
         super.onResume();
         FailedSave.onReturn(this);
+        leaving = false;
+        if (flashNotes().getBoolean("notWritten", false)) tellFlashNotWritten();
         FaceShortcuts.refreshLabels(this);
         updateFromPreferences("settings_hide_button_menu", true);    // another calculator may have changed it
         sidePanel.refresh(EmuApplication.getSettings().getBoolean("settings_side_panel", false),
@@ -682,7 +684,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onPause() {
+        leaving = true;
         FailedSave.keepUnsaved(this);
+        flashSaved();
         org.emulator.calculator.DebuggerFragment.dismissIfShowing(getSupportFragmentManager());
     	// Following the Activity lifecycle (https://developer.android.com/reference/android/app/Activity),
 	    // the data must be saved in the onPause() event instead of onStop() simply because the onStop
@@ -696,8 +700,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 			    String currentFilename = NativeLib.getCurrentFilename();
 			    if (currentFilename == null || currentFilename.isEmpty())
 				    port2CardFailed();
-			    else if (!finishSave(NativeLib.onFileSave(), () -> documentSaved(currentFilename, null), null))
+			    else if (!finishSave(NativeLib.onFileSave(), () -> documentSaved(currentFilename, null), null)) {
 				    FailedSave.whileLeaving(this);
+				    flashSaved();
+			    }
 		    }
 
 		    settings.saveApplicationSettings();
@@ -1671,8 +1677,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	private void loadFlashROM(Uri uri, Intent intent) {
     	String url = uri != null ? uri.toString() : "";
 		if(NativeLib.onLoadFlashROM(url)) {
-			if (intent != null)
+			if (intent != null) {
 				Utils.makeUriPersistable(this, intent, uri);
+				flashTold = false;
+			}
 			settings.putString("settings_flash_port2", url);
 		} else {
 			// The load failed, reset to the default Flash ROM
@@ -1935,8 +1943,40 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private void saveDocument(@Nullable Intent saveAs, @Nullable Runnable next) {
         String url = saveAs == null ? NativeLib.getCurrentFilename() : saveAs.getDataString();
         int result = saveAs == null ? NativeLib.onFileSave() : NativeLib.onFileSaveAs(url);
-        if (!finishSave(result, () -> documentSaved(url, saveAs), next))
+        if (!finishSave(result, () -> documentSaved(url, saveAs), next)) {
             showAlert(getString(R.string.f48_message_state_save_failed), true);
+            flashSaved();
+        }
+    }
+
+    private static boolean flashTold;       // once in a session, and again for another Flash ROM file
+    private AlertDialog flashMessage;
+    private boolean leaving;                // the app goes to the background: a message now would not be seen
+
+    private android.content.SharedPreferences flashNotes() {
+        return getSharedPreferences("flash_rom", MODE_PRIVATE);
+    }
+
+    /** After a save: false when port 2 could not be written into the user's Flash ROM file. The user is told, or, on leaving, at the return or the next start. */
+    private boolean flashSaved() {
+        if (!NativeLib.isFlashNotWritten()) return true;
+        if (!flashTold) {
+            if (leaving) flashNotes().edit().putBoolean("notWritten", true).commit();
+            else tellFlashNotWritten();
+        }
+        return false;
+    }
+
+    private void tellFlashNotWritten() {
+        if (flashMessage != null && flashMessage.isShowing()) return;
+        flashTold = true;
+        String flash = settings.getString("settings_flash_port2", null);
+        flashMessage = new AlertDialog.Builder(this)
+                .setTitle(getString(R.string.f48_flash_not_written_title))
+                .setMessage(getString(R.string.f48_flash_not_written, flash == null ? "" : getFilenameFromURL(flash)))
+                .setPositiveButton(android.R.string.ok, null)
+                .setOnDismissListener(dialog -> flashNotes().edit().remove("notWritten").apply())
+                .show();
     }
 
     // New, Open and Close must leave the current calculator intact if the core couldn't save it.
@@ -1949,8 +1989,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     private void documentSaved(String url, @Nullable Intent saveAs) {
         FailedSave.saved(this);
-        // Save and reload the flash ROM.
-        updateFromPreferences("settings_flash_port2", true);
+        // The flash memory was written with the state. Loading its file again here would take the patch out of the ROM and reset the calculator.
         if (saveAs != null) {
             displayFilename(url);
             Utils.makeUriPersistable(this, saveAs, saveAs.getData());
@@ -1958,7 +1997,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         }
         if (port2CardFailed()) return;
         String flash = settings.getString("settings_flash_port2", null);
-        if (flash != null && !flash.isEmpty())
+        if (flashSaved() && flash != null && !flash.isEmpty())
             showAlert(getString(R.string.f48_message_state_and_flash_saved, getFilenameFromURL(url), getFilenameFromURL(flash)));
         else
             showAlert(getString(R.string.message_state_saved, getFilenameFromURL(url)));

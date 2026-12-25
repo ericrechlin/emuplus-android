@@ -10,6 +10,7 @@
 - HP 38G: the display no longer goes blank for a moment when an entry begins.
 - HP 48GX: DEL stands in the middle of its key on the Adaptive faceplates.
 - Add to Home screen: the picture of the calculator on the icon keeps its fine lines and is made in the full size of the home screen. Icons added before stay as they are until you add them again.
+- A file that may only be read, as from a mail or a chat, now opens, as a calculator that has no file yet. When a file cannot be opened, the message says so and no longer asks for a folder.
 
 ## 1.0.1
 

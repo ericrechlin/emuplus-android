@@ -18,7 +18,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
-import android.util.Log;
 
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -45,9 +44,10 @@ public final class StateKind {
         Uri uri = Uri.parse(url);
         try (InputStream in = uri.getScheme() == null ? new FileInputStream(url)
                 : context.getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new java.io.FileNotFoundException(url);
             byte[] head = new byte[16];
             int n = 0;
-            while (in != null && n < head.length) {
+            while (n < head.length) {
                 int r = in.read(head, n, head.length - n);
                 if (r < 0) break;
                 n += r;
@@ -70,7 +70,8 @@ public final class StateKind {
         try {
             kind = of(activity, url);
         } catch (IOException | RuntimeException e) {
-            Log.w("StateKind", "Could not read the file", e);
+            OpenableFile.tell(activity, e);
+            return false;
         }
         if (Family.id().equals(kind)) return true;
         if (kind == null) {

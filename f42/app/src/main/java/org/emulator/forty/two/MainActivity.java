@@ -1714,6 +1714,18 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     private void onFileOpen(String url, Intent intent, String openWithKMLScriptFolder) {
 
+	    // A file that may only be read is opened as a copy, one that cannot be read at all not at all:
+	    // the open calculator stays, and the user has been told.
+	    String openable = org.emulator.calculator.OpenableFile.of(this, url);
+	    if (openable == null) {
+		    removeMRU(url);
+		    return;
+	    }
+	    if (!openable.equals(url)) {
+		    onFileOpen(openable, null, openWithKMLScriptFolder);
+		    return;
+	    }
+
     	// Eventually, close the previous state file
 	    previous.keep(this, url);
 	    NativeLib.onFileClose();
@@ -1836,6 +1848,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             displayFilename(name);
             if (!name.isEmpty()) saveLastDocument(name);
             previous.discard(this);
+            org.emulator.calculator.OpenableFile.opened(this, url);
 	        showKMLLog();
 	    } else {
 		    // Because the state file failed to load, we switch to the default settings.

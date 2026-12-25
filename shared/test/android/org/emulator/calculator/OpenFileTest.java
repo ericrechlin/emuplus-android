@@ -370,6 +370,112 @@ public class OpenFileTest {
         typeAndSave("an address that is too long", '4', good);
     }
 
+    private void provider(String call, String url) {
+        activity.getContentResolver().call(android.net.Uri.parse("content://" + LocalFileProvider.AUTHORITY), call,
+                android.net.Uri.parse(url).getLastPathSegment(), null);
+    }
+
+    private String said() {
+        StringBuilder all = new StringBuilder();
+        java.util.ArrayDeque<android.view.accessibility.AccessibilityNodeInfo> nodes = new java.util.ArrayDeque<>();
+        android.view.accessibility.AccessibilityNodeInfo root = instrumentation.getUiAutomation().getRootInActiveWindow();
+        if (root != null) nodes.add(root);
+        while (!nodes.isEmpty()) {
+            android.view.accessibility.AccessibilityNodeInfo node = nodes.remove();
+            if (node.getText() != null) all.append(node.getText()).append('\n');
+            for (int i = 0; i < node.getChildCount(); i++) if (node.getChild(i) != null) nodes.add(node.getChild(i));
+        }
+        return all.toString();
+    }
+
+    /** One message with this in it, closed with OK, and no other one after it. */
+    private void oneMessage(String when, String text) throws Exception {
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        String said = said();
+        while (!said.contains(text) && SystemClock.uptimeMillis() < deadline) {
+            SystemClock.sleep(300);
+            said = said();
+        }
+        shot("message-" + when.replace(' ', '-'));
+        assertTrue(when + ": the message is \"" + said + "\"", said.contains(text));
+        button(android.R.string.ok);
+        SystemClock.sleep(1000);
+        said = said();
+        assertFalse(when + ": a second message, " + said, button(android.R.string.ok, 1000) || button(android.R.string.cancel, 1000));
+    }
+
+    /** A mail or a chat lets another app only read its files. */
+    private void opensAsACopy(String refusal) throws Exception {
+        startAndType();
+        String good = file("only-read", new byte[0]);
+        assertEquals("Save As", 1, (int) ui(() -> NativeLib.onFileSaveAs(good)));
+        ui(() -> { NativeLib.setStateFilename(""); return null; });
+        byte[] state = content(good);
+        provider(refusal, good);
+        try {
+            Bitmap inTheFile = typed;
+            press('4');
+            typed = settled();
+            assertFalse("another number is on the display now", typed.sameAs(inTheFile));
+            choose(good);
+            oneMessage(refusal, "can only be read");
+            typed = inTheFile;
+            assertSameCalculator(refusal, "");
+            press('5');
+            typed = settled();
+            assertFalse("typing shows on the display", typed.sameAs(inTheFile));
+            startAgain(refusal, "");
+            assertArrayEquals("nothing was written to the file", state, content(good));
+        } finally {
+            provider("whole", good);
+        }
+    }
+
+    @Test public void aFileThatMayOnlyBeReadOpens() throws Exception { opensAsACopy("read-only"); }
+
+    @Test public void aFileWithoutThePermissionToWriteOpens() throws Exception { opensAsACopy("refuse-writing"); }
+
+    /** Gone, not allowed, or a provider that fails: one true message, and the open calculator goes on. */
+    @Test public void aFileThatCannotBeReadIsToldOnce() throws Exception {
+        startAndType();
+        choose("content://" + LocalFileProvider.AUTHORITY + "/gone");
+        oneMessage("gone", "cannot be opened");
+        assertSameCalculator("gone", "");
+        for (String refusal : new String[] {"no-permission", "broken"}) {
+            String url = file(refusal, "Emu".getBytes("ISO-8859-1"));
+            provider(refusal, url);
+            try {
+                choose(url);
+                oneMessage(refusal, refusal.equals("broken") ? "cannot be opened" : "does not allow");
+                assertSameCalculator(refusal, "");
+            } finally {
+                provider("whole", url);
+            }
+        }
+        press('4');
+        Bitmap before = typed;
+        typed = settled();
+        assertFalse("the calculator goes on", typed.sameAs(before));
+    }
+
+    /** The next start wants the last file, and it is no longer there. */
+    @Test public void aLastFileThatIsGoneIsToldOnce() throws Exception {
+        startAndType();
+        String good = file("last", new byte[0]);
+        assertEquals("Save As", 1, (int) ui(() -> NativeLib.onFileSaveAs(good)));
+        java.lang.reflect.Method note = activity.getClass().getDeclaredMethod("saveLastDocument", String.class);
+        note.setAccessible(true);
+        ui(() -> note.invoke(activity, good));
+        close();
+        instrumentation.removeMonitor(starts);
+        watching = false;
+        android.content.ContentResolver files = instrumentation.getTargetContext().getContentResolver();
+        assertEquals("the file is deleted", 1, files.delete(android.net.Uri.parse(good), null, null));
+        launch(null);
+        oneMessage("last file gone", "cannot be opened");
+        assertFalse("no calculator is open", ui(NativeLib::isDocumentAvailable));
+    }
+
     private void typeAndSave(String when, int key, String good) throws Exception {
         while (button(android.R.string.ok, 1000)) { }      // whatever else was said
         assertSameCalculator(when, good);

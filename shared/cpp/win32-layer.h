@@ -65,6 +65,7 @@
 #define COMMON_APP_NAME "Emulator"
 #endif
 
+#include <errno.h>
 #include <stdint.h>
 #include <pthread.h>
 #include <semaphore.h>
@@ -366,7 +367,7 @@ enum FilePointerType {
 #define INVALID_SET_FILE_POINTER ((DWORD)-1)
 #define NO_ERROR 0L                 // dderror
 #ifndef ERROR_ACCESS_DENIED
-#define ERROR_ACCESS_DENIED 5L
+#define ERROR_ACCESS_DENIED EACCES   // GetLastError() gives errno
 #endif
 #ifndef FILE_ATTRIBUTE_READONLY
 #define FILE_ATTRIBUTE_READONLY 0x01

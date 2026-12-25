@@ -48,7 +48,7 @@ public final class PreviousCalculator {
 
     /** The name of the calculator just opened from this address: "" if it was never saved to a file. */
     public String nameOf(Context context, String url) {
-        if (UnsavedState.isFile(context, url)) return "";
+        if (UnsavedState.isFile(context, url) || OpenableFile.isCopy(context, url)) return "";
         return name != null && isKept(context, url) ? name : url;
     }
 

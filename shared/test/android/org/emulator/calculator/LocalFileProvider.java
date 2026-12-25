@@ -32,7 +32,10 @@ import java.util.Map;
  *
  * call("cut", NAME, bytes) lets the file take only that many bytes each time it is opened for writing, as when a save
  * is cut short, and spoils the first one; 0 lets it take none at all and leaves it as it was; call("proxy", NAME) hands out
- * a descriptor without a real file behind it, as cloud storage does, that takes everything; call("whole", NAME) ends this.
+ * a descriptor without a real file behind it, as cloud storage does, that takes everything; call("read-only", NAME) takes the
+ * right to write; call("whole", NAME) ends this. call("exists", NAME) tells; to open a file that is not there makes it.
+ *
+ * The provider runs in the test app: file() with the context of the app that is tested is a file of another folder.
  */
 public class LocalFileProvider extends ContentProvider {
     static final String AUTHORITY = "org.emuplus.app.test.files";
@@ -49,6 +52,13 @@ public class LocalFileProvider extends ContentProvider {
     @Override public boolean onCreate() { return true; }
 
     @Override public synchronized Bundle call(String method, String name, Bundle extras) {
+        if (method.equals("exists")) {
+            Bundle answer = new Bundle();
+            answer.putBoolean("exists", file(getContext(), name).isFile());
+            return answer;
+        }
+        if (method.equals("read-only") || method.equals("whole")) file(getContext(), name).setWritable(method.equals("whole"));
+        if (method.equals("read-only")) return Bundle.EMPTY;
         if (method.equals("cut")) cuts.put(name, extras.getLong("bytes"));
         else if (method.equals("proxy")) cuts.put(name, Long.MAX_VALUE);
         else cuts.remove(name);
@@ -119,6 +129,6 @@ public class LocalFileProvider extends ContentProvider {
     @Override public Cursor query(Uri uri, String[] p, String s, String[] a, String o) { return null; }
     @Override public String getType(Uri uri) { return "application/octet-stream"; }
     @Override public Uri insert(Uri uri, ContentValues values) { return null; }
-    @Override public int delete(Uri uri, String s, String[] a) { return 0; }
+    @Override public int delete(Uri uri, String s, String[] a) { return file(getContext(), uri.getLastPathSegment()).delete() ? 1 : 0; }
     @Override public int update(Uri uri, ContentValues v, String s, String[] a) { return 0; }
 }

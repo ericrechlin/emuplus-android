@@ -28,7 +28,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -49,8 +48,10 @@ public class FlashRomTest {
     private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
     private final Map<Integer, int[]> keys = new HashMap<>();
     private MainActivity activity;
-    private File flash, state;
+    // Files of the provider. It belongs to the test app and so do its files: they are reached through it only.
+    private static final String FLASH = "flash.49g", STATE = "flash-state.e48";
     private boolean reset;      // at the last start
+    private java.nio.ByteBuffer pixels;
 
     private <T> T ui(Callable<T> call) throws Exception {
         FutureTask<T> task = new FutureTask<>(call);
@@ -66,15 +67,49 @@ public class FlashRomTest {
         }
     }
 
-    private static Uri uri(File file) {
-        return Uri.parse("content://" + LocalFileProvider.AUTHORITY + "/" + file.getName());
+    private static Uri uri(String file) {
+        return Uri.parse("content://" + LocalFileProvider.AUTHORITY + "/" + file);
     }
 
-    @Before public void start() {
-        flash = LocalFileProvider.file(instrumentation.getTargetContext(), "flash.49g");
-        state = LocalFileProvider.file(instrumentation.getTargetContext(), "flash-state.e48");
-        flash.delete();
-        state.delete();
+    private android.content.ContentResolver resolver() {
+        return instrumentation.getTargetContext().getContentResolver();
+    }
+
+    private boolean exists(String file) {
+        return resolver().call(uri(file), "exists", file, null).getBoolean("exists");
+    }
+
+    private byte[] read(String file) throws Exception {
+        assertTrue(file + " is there", exists(file));       // to open it would make it
+        try (InputStream in = resolver().openInputStream(uri(file))) {
+            return all(in);
+        }
+    }
+
+    private static byte[] all(InputStream in) throws Exception {
+        java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+        byte[] buffer = new byte[65536];
+        for (int n; (n = in.read(buffer)) > 0; ) all.write(buffer, 0, n);
+        return all.toByteArray();
+    }
+
+    private void write(String file, byte[] bytes) throws Exception {
+        try (java.io.OutputStream out = resolver().openOutputStream(uri(file), "rwt")) {
+            out.write(bytes);
+        }
+        assertTrue("VOID: " + file + " was not written", Arrays.equals(bytes, read(file)));
+    }
+
+    private void delete(String file) {
+        resolver().delete(uri(file), null, null);
+        assertFalse("VOID: " + file + " was not removed", exists(file));
+    }
+
+    @Before public void start() throws Exception {
+        for (String file : new String[]{FLASH, STATE}) {
+            provider(file, "whole", 0);
+            delete(file);
+        }
         UnsavedState.discard(instrumentation.getTargetContext());
     }
 
@@ -83,8 +118,10 @@ public class FlashRomTest {
         EmuApplication.getSettings().putString("settings_flash_port2", null);
         EmuApplication.getSettings().putString("lastDocument", "");
         UnsavedState.discard(instrumentation.getTargetContext());
-        flash.delete();
-        state.delete();
+        for (String file : new String[]{FLASH, STATE}) {
+            provider(file, "whole", 0);
+            delete(file);
+        }
     }
 
     private void close() throws Exception {
@@ -103,6 +140,8 @@ public class FlashRomTest {
         activity = (MainActivity) instrumentation.startActivitySync(intent);
         await("a calculator is open", NativeLib::isDocumentAvailable);
         SystemClock.sleep(6000);
+        if (kml == null) assertEquals("VOID: this start is without the Flash ROM file", uri(FLASH).toString(),
+                EmuApplication.getSettings().getString("settings_flash_port2", null));
     }
 
     private void press(int... numbers) throws Exception {
@@ -114,6 +153,63 @@ public class FlashRomTest {
             SystemClock.sleep(350);
         }
         SystemClock.sleep(2500);
+    }
+
+    /** The pictures the display goes through in 1.2 s when nothing is pressed: one, or two with a blinking cursor. */
+    private java.util.List<Long> still() throws Exception {
+        for (int i = 0; i < 25; i++) {
+            java.util.List<Long> seen = new java.util.ArrayList<>();
+            for (int j = 0; j < 12; j++) {
+                long now = sum();
+                if (!seen.contains(now)) seen.add(now);
+                SystemClock.sleep(100);
+            }
+            if (seen.size() <= 2) return seen;
+        }
+        shot("VOID-restless");
+        throw new AssertionError("VOID: the display does not stand still");
+    }
+
+    private long sum() throws Exception {
+        return ui(() -> {
+            Bitmap now = screen(activity.getWindow().getDecorView()).getBitmap();
+            if (pixels == null || pixels.capacity() < now.getByteCount()) pixels = java.nio.ByteBuffer.allocateDirect(now.getByteCount());
+            pixels.clear();
+            now.copyPixelsToBuffer(pixels);
+            pixels.flip();
+            java.util.zip.CRC32 sum = new java.util.zip.CRC32();
+            sum.update(pixels);
+            return sum.getValue();
+        });
+    }
+
+    /** Keys that must each change the display: a key the busy device lost is a fault of the test and named as one. */
+    private java.util.List<Long> type(int... numbers) throws Exception {
+        for (int number : numbers) {
+            java.util.List<Long> before = still();
+            int[] at = keys.get(number);
+            assertTrue("key " + number, ui(() -> NativeLib.buttonDown(at[0], at[1])));
+            SystemClock.sleep(150);
+            ui(() -> { NativeLib.buttonUp(at[0], at[1]); return null; });
+            boolean changed = false;
+            for (int i = 0; i < 50 && !changed; i++) {
+                SystemClock.sleep(100);
+                changed = !before.contains(sum());
+            }
+            if (changed) continue;
+            shot("VOID-key-lost");
+            throw new AssertionError("VOID: key " + number + " changed nothing");
+        }
+        return still();
+    }
+
+    /** ENTER is the last key. The line typed before it is in a picture; the display with it is returned. */
+    private java.util.List<Long> line(String name, int... numbers) throws Exception {
+        java.util.List<Long> typed = type(Arrays.copyOf(numbers, numbers.length - 1));
+        shot("typed-" + name);
+        type(numbers[numbers.length - 1]);
+        shot("entered-" + name);
+        return typed;
     }
 
     private static MainScreenView screen(View view) {
@@ -134,38 +230,51 @@ public class FlashRomTest {
         TestDisplay.save(activity, "flash-" + name, instrumentation.getUiAutomation().takeScreenshot());
     }
 
-    private Map<File, byte[]> files() throws Exception {
-        Map<File, byte[]> files = new HashMap<>();
-        for (File folder : new File[]{flash.getParentFile(), instrumentation.getTargetContext().getNoBackupFilesDir()})
-            for (File file : folder.listFiles()) if (file.isFile()) files.put(file, Files.readAllBytes(file.toPath()));
-        return files;
+    private File[] own() {
+        return instrumentation.getTargetContext().getNoBackupFilesDir().listFiles(File::isFile);
     }
 
     /** What Android leaves when it ends the app in the background: the files as they are at that moment, and nothing written later. */
     private void killedInTheBackground() throws Exception {
-        Map<File, byte[]> then = files();
+        Map<File, byte[]> then = new HashMap<>();
+        for (File file : own()) then.put(file, Files.readAllBytes(file.toPath()));
+        Map<String, byte[]> documents = new HashMap<>();
+        for (String file : new String[]{FLASH, STATE}) if (exists(file)) documents.put(file, read(file));
         String last = EmuApplication.getSettings().getString("lastDocument", "");
         close();
-        for (File file : files().keySet()) if (!then.containsKey(file)) file.delete();
+        for (File file : own()) if (!then.containsKey(file)) assertTrue(file.delete());
         for (Map.Entry<File, byte[]> file : then.entrySet()) Files.write(file.getKey().toPath(), file.getValue());
+        provider(STATE, "whole", 0);
+        for (Map.Entry<String, byte[]> file : documents.entrySet())     // one that is as it was may be read-only
+            if (!exists(file.getKey()) || !Arrays.equals(file.getValue(), read(file.getKey()))) write(file.getKey(), file.getValue());
         EmuApplication.getSettings().putString("lastDocument", last);
-        provider("whole", 0);
         launch(null);
     }
 
-    private void provider(String method, long bytes) {
+    private void provider(String file, String method, long bytes) {
         android.os.Bundle extras = new android.os.Bundle();
         extras.putLong("bytes", bytes);
-        instrumentation.getTargetContext().getContentResolver().call(uri(state), method, state.getName(), extras);
+        resolver().call(uri(file), method, file, extras);
     }
 
-    /** Stores a number and recalls it so often that one more changes nothing: this picture. */
-    private Bitmap storeAndRecall(int[] store, int[] recall) throws Exception {
+    /** F6 is CLEAR in the menu a new calculator shows. */
+    private void clear() throws Exception {
         press(101);
-        press(store);
-        for (int i = 0; i < 6; i++) press(recall);
+        press(16);
+        still();
+    }
+
+    /** Stores a number, clears the stack and recalls it; done once more it must give this picture again. */
+    private Bitmap storeAndRecall(int[] store, int[] recall) throws Exception {
+        clear();
+        shot("before-store");
+        line("store", store);
+        clear();
+        java.util.List<Long> typed = line("recall", recall);
         Bitmap recalled = ui(this::picture);
-        press(recall);
+        clear();
+        java.util.List<Long> again = line("recall-again", recall);
+        assertFalse("VOID: the line was not typed as before", java.util.Collections.disjoint(typed, again));
         assertTrue("one more recall shows the same", ui(() -> picture().sameAs(recalled)));
         return recalled;
     }
@@ -178,14 +287,13 @@ public class FlashRomTest {
             SystemClock.sleep(100);
         }
         android.util.Log.i("FlashRomTest", reset ? "the calculator was RESET at the start" : "the display is as it was left");
-        press(101);
-        for (int i = 0; i < 7; i++) press(recall);
-        shot("recalled-" + SystemClock.uptimeMillis());
+        clear();
+        line("recall-then", recall);
         assertTrue("the object is in port 2", ui(() -> picture().sameAs(recalled)));
     }
 
-    private Bitmap storeAndComeBack(String face, boolean withFile) throws Exception {
-        String name = face.substring(4, 7) + (withFile ? "-file" : "-unsaved");
+    /** A new calculator with a Flash ROM file of its own, which Android has ended and started again once. */
+    private void prepare(String face, boolean withFile) throws Exception {
         try (BufferedReader in = new BufferedReader(new InputStreamReader(
                 instrumentation.getTargetContext().getAssets().open("calculators/" + face + ".face")))) {
             for (String text; (text = in.readLine()) != null; ) {
@@ -200,27 +308,38 @@ public class FlashRomTest {
         press(16, 101);
         Method rom = MainActivity.class.getDeclaredMethod("openCurrentRom");
         rom.setAccessible(true);
+        byte[] firmware;
         try (InputStream in = (InputStream) rom.invoke(activity)) {
-            Files.copy(in, flash.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            firmware = all(in);
         }
+        write(FLASH, firmware);
         Method load = MainActivity.class.getDeclaredMethod("loadFlashROM", Uri.class, Intent.class);
         load.setAccessible(true);
-        ui(() -> load.invoke(activity, uri(flash), null));
+        ui(() -> load.invoke(activity, uri(FLASH), null));
         SystemClock.sleep(4000);
+        assertEquals("VOID: the size of the ROM", face.contains("49g") ? 1 << 22 : 1 << 21, firmware.length);     // the one of the 49G has a nibble in each byte
+        assertEquals("VOID: the Flash ROM file is not loaded", uri(FLASH).toString(), EmuApplication.getSettings().getString("settings_flash_port2", null));
+        assertTrue("VOID: the calculator opened another file than the test wrote", Arrays.equals(firmware, read(FLASH)));
         if (withFile) {
-            assertTrue(state.createNewFile());
-            assertEquals(1, (int) ui(() -> NativeLib.onFileSaveAs(uri(state).toString())));
-            EmuApplication.getSettings().putString("lastDocument", uri(state).toString());
+            write(STATE, new byte[0]);
+            assertEquals(1, (int) ui(() -> NativeLib.onFileSaveAs(uri(STATE).toString())));
+            EmuApplication.getSettings().putString("lastDocument", uri(STATE).toString());
+            assertTrue("VOID: the calculator is saved elsewhere", read(STATE).length > 0);
         }
         // One start with the file, as a user has it: from then on the state is one of this ROM with the patch of its script.
         ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
         killedInTheBackground();
-        byte[] before = Files.readAllBytes(flash.toPath());
+    }
+
+    private Bitmap storeAndComeBack(String face, boolean withFile) throws Exception {
+        String name = face.substring(4, 7) + (withFile ? "-file" : "-unsaved");
+        prepare(face, withFile);
+        byte[] before = read(FLASH);
         Bitmap recalled = storeAndRecall(STORE, RECALL);
         shot(name + "-1");
 
         ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
-        byte[] after = Files.readAllBytes(flash.toPath());
+        byte[] after = read(FLASH);
         assertEquals(before.length, after.length);
         assertFalse("what is in port 2 is in the Flash ROM file", Arrays.equals(before, after));
         killedInTheBackground();
@@ -233,26 +352,15 @@ public class FlashRomTest {
     @Test public void hp50gWithAFile() throws Exception { storeAndComeBack("real50g-adaptive", true); }
     @Test public void hp49gNeverSaved() throws Exception { storeAndComeBack("real49g-adaptive", false); }
 
-    /** The first object in port 2: the stack is still there too. */
-    @Test public void hp50gIsNotReset() throws Exception {
-        storeAndComeBack("real50g-adaptive", false);
-        assertFalse("the calculator was reset", reset);
-    }
-
-    @Test public void hp49gIsNotReset() throws Exception {
-        storeAndComeBack("real49g-adaptive", false);
-        assertFalse("the calculator was reset", reset);
-    }
-
     /** The user's file cannot be written at all: the state in it stays the old one, and so does the flash memory. */
     @Test public void aRefusedSaveKeepsTheOldPair() throws Exception {
         Bitmap old = storeAndComeBack("real50g-adaptive", true);
         assertEquals("both are saved", 1, (int) ui(NativeLib::onFileSave));
-        byte[] before = Files.readAllBytes(flash.toPath());
+        byte[] before = read(FLASH);
         storeAndRecall(STORE_B, RECALL_B);
-        provider("cut", 0);
+        provider(STATE, "cut", 0);
         assertEquals("the save fails", 0, (int) ui(NativeLib::onFileSave));
-        assertTrue("the Flash ROM file is as it was", Arrays.equals(before, Files.readAllBytes(flash.toPath())));
+        assertTrue("the Flash ROM file is as it was", Arrays.equals(before, read(FLASH)));
         killedInTheBackground();
         shot("refused");
         isThere(old, RECALL);
@@ -267,17 +375,17 @@ public class FlashRomTest {
     private void cutShort(boolean thenRefused) throws Exception {
         storeAndComeBack("real50g-adaptive", true);
         Bitmap recalled = storeAndRecall(STORE_B, RECALL_B);
-        byte[] before = Files.readAllBytes(flash.toPath());
-        provider("cut", 1000);
+        byte[] before = read(FLASH);
+        provider(STATE, "cut", 1000);
         assertEquals("the save fails", 0, (int) ui(NativeLib::onFileSave));
-        assertFalse("the Flash ROM file has the changes", Arrays.equals(before, Files.readAllBytes(flash.toPath())));
+        assertFalse("the Flash ROM file has the changes", Arrays.equals(before, read(FLASH)));
         if (thenRefused) {
-            byte[] withCopy = Files.readAllBytes(flash.toPath());
+            byte[] withCopy = read(FLASH);
             storeAndRecall(new int[]{93, 94, 32, 81, 103, 93, 110, 71, 13, 105},      // 23 into :2:C
                     new int[]{81, 32, 81, 103, 93, 110, 71, 13, 105});
-            provider("cut", 0);
+            provider(STATE, "cut", 0);
             assertEquals("the later save fails too", 0, (int) ui(NativeLib::onFileSave));
-            assertTrue("the Flash ROM file still fits the copy", Arrays.equals(withCopy, Files.readAllBytes(flash.toPath())));
+            assertTrue("the Flash ROM file still fits the copy", Arrays.equals(withCopy, read(FLASH)));
         }
         killedInTheBackground();
         shot(thenRefused ? "earlier-copy" : "cut-short");

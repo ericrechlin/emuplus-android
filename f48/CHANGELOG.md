@@ -4,7 +4,7 @@
 
 - After a file that could not be opened, the calculator saves to its own file again. In 1.0 every later save was lost without a message.
 - Saving is safe when the app or the phone stops in the middle of it: a complete copy is kept until the file is written, and is opened if the file is not whole. A save that does not reach the file is reported.
-- HP 49G, 49g+ and 50g with a Flash ROM file of your own: what is stored in port 2 is kept when Android ends the app. In 1.0 it was lost, and the calculator was reset, if the calculator had never been saved to a file.
+- HP 49G, 49g+ and 50g with a Flash ROM file of your own: what is stored in port 2 is kept when Android ends the app. In 1.0 it was lost, and the calculator was reset, if the calculator had never been saved to a file. The calculator can still restart when it is saved or opened, with an empty stack; variables are kept.
 - A file address that is too long no longer ends the app.
 
 ## 1.0

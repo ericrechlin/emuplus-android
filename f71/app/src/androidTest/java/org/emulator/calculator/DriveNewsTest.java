@@ -204,11 +204,11 @@ public class DriveNewsTest {
 
     /** The large screen turns the drives on by itself, with images that nobody has made yet. */
     @Test public void aNewUserOfTheLargeScreenIsToldNothing() {
-        // what the core reads for a drive that nobody has set; an earlier test of this process has emptied both
-        instrumentation.runOnMainSync(() -> {
-            for (int drive = 1; drive <= 2; drive++) LargeScreen.putSetting("HPILDrives", "Drive" + drive, "?");
-        });
         for (int start = 0; start < 2; start++) {
+            // what the core reads for a drive that nobody has set; an earlier test, or the start before, has emptied both
+            instrumentation.runOnMainSync(() -> {
+                for (int drive = 1; drive <= 2; drive++) LargeScreen.putSetting("HPILDrives", "Drive" + drive, "?");
+            });
             open("real71b-terminal.kml");
             nothingTold();
             for (int drive = 1; drive <= 2; drive++) {
@@ -217,7 +217,7 @@ public class DriveNewsTest {
                 assertFalse("no such image", new File(image).exists());
                 assertNull("nothing was refused", LargeScreen.getRefusal(context, drive));
             }
-            scenario.close();
+            close();                        // the calculator too: with one open the app would ask whether to save it
         }
     }
 
@@ -317,7 +317,8 @@ public class DriveNewsTest {
         nothingTold();
         assertFalse(attached(1));
         assertEquals("nothing was touched", SHORT * SECTOR, new File(folder, "start.dat").length());
-        scenario.close();
+        close();
+        put(1, "start.dat", cut());
         open();
         told(cutText("start.dat"));
         ok();

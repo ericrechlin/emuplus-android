@@ -16,7 +16,6 @@ public class OpenFileActivity extends Activity {
         super.onCreate(savedInstanceState);
         Intent in = getIntent();
         Uri uri = in.getData();
-        if (uri == null) uri = in.getParcelableExtra(Intent.EXTRA_STREAM);
         Models.Family family = null;
         if (uri != null && "content".equals(uri.getScheme())) {    // other apps come here: never a path of this app
             try {

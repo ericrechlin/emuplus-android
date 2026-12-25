@@ -43,7 +43,6 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
-                <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <!-- Android matches ".*" only up to the first dot of the path, so each further dot in a folder or
                      file name ("my calc 1.2.e48", "Download/com.example/x.e42") needs a pattern of its own. -->

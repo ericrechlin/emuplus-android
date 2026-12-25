@@ -343,6 +343,8 @@ enum MsgBoxFlagType {
 
 
 // Constants for the msg parameter in SendDlgItemMessage()
+#define EM_LINESCROLL 0x00B6
+#define EM_LINEFROMCHAR 0x00C9
 enum {
 	CB_ERR = -1,
 	CB_GETCURSEL = 1,

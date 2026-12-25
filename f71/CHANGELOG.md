@@ -2,6 +2,7 @@
 
 ## 1.0.1
 
+- The app no longer ends when the calculator writes to an HP-IL drive image.
 - The Adaptive faceplates have small, sharp corners.
 
 ## 1.0

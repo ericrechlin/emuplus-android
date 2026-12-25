@@ -1,0 +1,70 @@
+diff --git a/IMGFILE.C b/IMGFILE.C
+index a17021c..4e243a1 100644
+--- a/IMGFILE.C
++++ b/IMGFILE.C
+@@ -34,6 +34,7 @@ struct IMGFILE
+ 	void *image;
+ 	void *journal;
+ 	int writable;
++	uint8_t *chunk;							// CHUNK bytes for the commits, NULL when read only
+ 	uint8_t *data;							// physical sectors in memory
+ 	uint32_t sectors;						// physical sectors in memory
+ 	uint32_t allocSectors;					// capacity of data buffer in sectors
+@@ -269,12 +270,11 @@ static int WriteHeld(IMGFILE *f,uint32_t from,uint32_t to)
+ 		while (run < to && (f->held[run >> 3] & (1u << (run & 7u)))) ++run;
+ 		while (s < run)
+ 		{
+-			uint8_t chunk[CHUNK];
+ 			int rc;
+ 
+ 			len = (run - s > CHUNK / LIF_SECTOR) ? CHUNK / LIF_SECTOR : (run - s);
+-			memcpy(chunk,f->data + (size_t) s * LIF_SECTOR,(size_t) len * LIF_SECTOR);
+-			rc = f->ops->write(f->image,(uint64_t) s * LIF_SECTOR,chunk,len * LIF_SECTOR);
++			memcpy(f->chunk,f->data + (size_t) s * LIF_SECTOR,(size_t) len * LIF_SECTOR);
++			rc = f->ops->write(f->image,(uint64_t) s * LIF_SECTOR,f->chunk,len * LIF_SECTOR);
+ 			if (rc != IMGFILE_OK) return rc;
+ 			while (len--) Release(f,s++);
+ 		}
+@@ -303,10 +303,9 @@ int ImgFileCommit(IMGFILE *f)
+ 			while (from < f->sectors)
+ 			{
+ 				uint32_t len = (f->sectors - from > CHUNK / LIF_SECTOR) ? CHUNK / LIF_SECTOR : (f->sectors - from);
+-				uint8_t chunk[CHUNK];
+ 
+-				memcpy(chunk,f->data + (size_t) from * LIF_SECTOR,(size_t) len * LIF_SECTOR);
+-				rc = f->ops->write(f->image,(uint64_t) from * LIF_SECTOR,chunk,len * LIF_SECTOR);
++				memcpy(f->chunk,f->data + (size_t) from * LIF_SECTOR,(size_t) len * LIF_SECTOR);
++				rc = f->ops->write(f->image,(uint64_t) from * LIF_SECTOR,f->chunk,len * LIF_SECTOR);
+ 				if (rc != IMGFILE_OK) return rc;
+ 				while (len--) Release(f,from++);
+ 			}
+@@ -366,6 +365,7 @@ static IMGFILE *GiveUp(IMGFILE *f,void *file,int rc,int *error)
+ 	{
+ 		if (f->journal != NULL) f->ops->close(f->journal);
+ 		if (f->journalPath != NULL) f->ops->freePath(f->journalPath);
++		if (f->chunk != NULL) free(f->chunk);
+ 		if (f->data != NULL) free(f->data);
+ 		free(f);
+ 	}
+@@ -386,6 +386,13 @@ IMGFILE *ImgFileOpen(const IMGFILE_OPS *ops,const void *path,const void *journal
+ 	f->journalPath = ops->dupPath(journal);
+ 	f->writable = writable;
+ 	if (f->journalPath == NULL) return GiveUp(f,NULL,IMGFILE_ENOMEM,error);
++	if (writable)
++	{
++		// Before a file is made or changed. Not on the stack: the linkers of
++		// Visual C++ give a program 1 MB of it, as much as this buffer has.
++		f->chunk = (uint8_t *) malloc(CHUNK);
++		if (f->chunk == NULL) return GiveUp(f,NULL,IMGFILE_ENOMEM,error);
++	}
+ 
+ 	rc = ops->open(ops->os,path,mode,&size,&f->image);
+ 	if (rc != IMGFILE_OK) return GiveUp(f,NULL,rc,error);
+@@ -547,6 +554,7 @@ int ImgFileClose(IMGFILE *f)
+ 	if (f->journal != NULL) f->ops->close(f->journal);
+ 	if (f->image != NULL) f->ops->close(f->image);
+ 	f->ops->freePath(f->journalPath);
++	free(f->chunk);
+ 	free(f->data);
+ 	free(f);
+ 	return rc;

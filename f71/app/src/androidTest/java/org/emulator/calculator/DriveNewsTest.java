@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 package org.emulator.calculator;
 
-import static androidx.test.espresso.Espresso.onView;
-import static androidx.test.espresso.action.ViewActions.click;
-import static androidx.test.espresso.assertion.ViewAssertions.matches;
-import static androidx.test.espresso.matcher.RootMatchers.isDialog;
-import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
-import static androidx.test.espresso.matcher.ViewMatchers.withId;
-import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.os.SystemClock;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -34,7 +30,9 @@ import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /** A disk image with a file that was cut off is repaired when a calculator is opened; the user is told once, also of one that is refused. */
 @RunWith(AndroidJUnit4.class)
@@ -106,8 +104,13 @@ public class DriveNewsTest {
         return image;
     }
 
+    /** With the large screen the calculator has the HP-IL interface, and only with it the drives. */
     private void open() {
-        scenario = ActivityScenario.launch(new Intent("org.emuplus.action.NEW_FACE").putExtra("script", "real71b.kml")
+        open("real71b-terminal.kml");
+    }
+
+    private void open(String script) {
+        scenario = ActivityScenario.launch(new Intent("org.emuplus.action.NEW_FACE").putExtra("script", script)
                 .setClassName(context.getPackageName(), MainActivity.class.getName()));
         for (int i = 0; i < 300 && !NativeLib.isDocumentAvailable(); i++) SystemClock.sleep(100);
         assertTrue("a calculator is open", NativeLib.isDocumentAvailable());
@@ -127,20 +130,48 @@ public class DriveNewsTest {
         EmuApplication.getSettings().putString("lastDocument", "");
     }
 
-    private static void told(String text) {
-        onView(withText(text)).inRoot(isDialog()).check(matches(isDisplayed()));
+    /** What stands in the windows of the app; with a text, a click on it. */
+    private List<String> texts(String click) {
+        List<String> texts = new ArrayList<>();
+        for (AccessibilityWindowInfo window : instrumentation.getUiAutomation().getWindows())
+            collect(window.getRoot(), click, texts);
+        return texts;
     }
 
-    private static void ok() {
-        onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click());
+    private void collect(AccessibilityNodeInfo node, String click, List<String> texts) {
+        if (node == null || !context.getPackageName().contentEquals(String.valueOf(node.getPackageName()))) return;
+        if (node.getText() != null) {
+            texts.add(node.getText().toString());
+            if (node.getText().toString().equals(click)) node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        }
+        for (int i = 0; i < node.getChildCount(); i++) collect(node.getChild(i), click, texts);
     }
 
-    /** No message about a disk: the window of the calculator has the focus and nothing is over it. */
+    private void told(String text) {
+        for (int i = 0; i < 80 && !texts(null).contains(text); i++) SystemClock.sleep(250);
+        assertTrue("not told: " + text + " but " + texts(null), texts(null).contains(text));
+    }
+
+    /** OK, and the message that was there is gone. */
+    private void ok() {
+        List<String> before = texts(context.getString(android.R.string.ok));
+        for (int i = 0; i < 40 && texts(null).equals(before); i++) SystemClock.sleep(250);
+        assertFalse("still there: " + before, texts(null).equals(before));
+    }
+
+    /** No message about a disk: the window of the calculator gets the focus, on a slow phone late, and keeps it. */
     private void nothingTold() {
-        SystemClock.sleep(1500);
+        for (int i = 0; i < 120 && !focused(); i++) SystemClock.sleep(250);
+        for (int i = 0; i < 12; i++) {
+            assertTrue("a dialog over the calculator: " + texts(null), focused());
+            SystemClock.sleep(250);
+        }
+    }
+
+    private boolean focused() {
         boolean[] focus = new boolean[1];
         scenario.onActivity(a -> focus[0] = a.hasWindowFocus());
-        assertTrue("no dialog over the calculator", focus[0]);
+        return focus[0];
     }
 
     private static boolean attached(int drive) {
@@ -148,6 +179,9 @@ public class DriveNewsTest {
     }
 
     @Before public void prepare() {
+        AccessibilityServiceInfo info = instrumentation.getUiAutomation().getServiceInfo();
+        info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+        instrumentation.getUiAutomation().setServiceInfo(info);
         folder = new File(context.getFilesDir(), "drive-news-test");
         folder.mkdirs();
         for (File old : folder.listFiles()) old.delete();
@@ -166,6 +200,25 @@ public class DriveNewsTest {
         for (File old : folder.listFiles()) old.delete();
         folder.delete();
         forget();
+    }
+
+    /** The large screen turns the drives on by itself, with images that nobody has made yet. */
+    @Test public void aNewUserOfTheLargeScreenIsToldNothing() {
+        // what the core reads for a drive that nobody has set; an earlier test of this process has emptied both
+        instrumentation.runOnMainSync(() -> {
+            for (int drive = 1; drive <= 2; drive++) LargeScreen.putSetting("HPILDrives", "Drive" + drive, "?");
+        });
+        for (int start = 0; start < 2; start++) {
+            open("real71b-terminal.kml");
+            nothingTold();
+            for (int drive = 1; drive <= 2; drive++) {
+                String image = LargeScreen.getSetting("HPILDrives", "Drive" + drive);
+                assertTrue("the drive has its image: " + image, image.endsWith("HDRIVE" + drive + ".DAT"));
+                assertFalse("no such image", new File(image).exists());
+                assertNull("nothing was refused", LargeScreen.getRefusal(context, drive));
+            }
+            scenario.close();
+        }
     }
 
     @Test public void aWholeImageKeepsItsBytes() throws Exception {
@@ -258,11 +311,10 @@ public class DriveNewsTest {
         ok();
     }
 
-    @Test public void nothingIsToldBeforeACalculatorIsOpen() throws Exception {
+    @Test public void aCalculatorWithoutTheInterfaceLeavesTheImageAlone() throws Exception {
         put(1, "start.dat", cut());
-        scenario = ActivityScenario.launch(MainActivity.class);
-        SystemClock.sleep(5000);
-        assertFalse("the first page, no calculator", NativeLib.isDocumentAvailable());
+        open("real71b-adaptive.kml");
+        nothingTold();
         assertFalse(attached(1));
         assertEquals("nothing was touched", SHORT * SECTOR, new File(folder, "start.dat").length());
         scenario.close();

@@ -17,8 +17,10 @@
 // program), the internal drives HDRIVE1 and HDRIVE2 (HPILDISK.C) and the
 // DOSLINK device, and the few settings of the Windows program that they read.
 
+#include <errno.h>
 #include <jni.h>
 #include <pthread.h>
+#include <sys/stat.h>
 
 #include "pch.h"
 #include "Emu71.h"
@@ -194,12 +196,26 @@ JNI(jstring,mountDrive)(JNIEnv *env, jclass cls, jint drive, jstring path, jbool
 	return ok ? NULL : Utf(env,err);
 }
 
+// An image that does not exist is no error: the drive has no disk yet. The core cannot know it here, for
+// GetLastError() does not give the number of the system in this app
+static BOOL ImageMissing(UINT drive)
+{
+	TCHAR key[] = _T("Drive1"), path[MAX_PATH], full[MAX_PATH];
+	struct stat st;
+
+	key[5] = (TCHAR) (_T('0') + drive);
+	ReadSettingsString(_T("HPILDrives"),key,_T(""),path,ARRAYSIZEOF(path));
+	HpilDiskFullPath(path,full);
+	return full[0] != 0 && stat(full,&st) != 0 && (errno == ENOENT || errno == ENOTDIR);
+}
+
 // What the user is to be told of the image on the drive 1 or 2, once; null when there is nothing (HPILDISK.C)
 JNI(jstring,driveNews)(JNIEnv *env, jclass cls, jint drive)
 {
 	TCHAR text[HPIL_DISK_NEWS];
 
 	if (drive < 1 || drive > HPIL_DISK_DRIVES || !HpilDiskNews((UINT) drive - 1,text,ARRAYSIZEOF(text))) return NULL;
+	if (ImageMissing((UINT) drive)) return NULL;
 	return Utf(env,text);
 }
 

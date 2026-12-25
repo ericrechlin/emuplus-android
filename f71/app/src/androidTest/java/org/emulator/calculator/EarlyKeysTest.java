@@ -52,7 +52,7 @@ public class EarlyKeysTest {
     }
 
     /** The middles of these keys in the picture of the faceplate layout that is on the screen. */
-    private static int[][] places(MainActivity activity, int... keys) {
+    static int[][] places(MainActivity activity, int... keys) {
         float[] size = new float[2];
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             MainScreenView view = TypedKeys.view(activity);
@@ -78,7 +78,7 @@ public class EarlyKeysTest {
             float off = Math.abs(size[0] / size[1] - width / height);
             if (off < nearest) { nearest = off; best = found; }
         }
-        for (int[] at : best) assertTrue("the four keys are in the layout", at != null);
+        for (int[] at : best) assertTrue("the keys are in the layout", at != null);
         return best;
     }
 

@@ -188,6 +188,7 @@ for F in ${families//,/ }; do
     if [ $F = f28 ]; then run reset-memory -e class org.emulator.calculator.ResetMemoryTest; fi
     if [ $F = f42 ]; then run registers-text -e class org.emulator.calculator.RegistersTextTest; fi
     if [ $F = f48 ]; then run port2card -e class org.emulator.calculator.Port2CardTest; fi
+    if [ $F = f48 ]; then run flash-rom -e class org.emulator.calculator.FlashRomTest; fi
     if [ $F = f71 ]; then
         for C in LifRuntimeTest HpilFirmwareTest LifUiTest DrivesTest DriveWriteTest PortUiTest PortConfigReopenTest SaveFailureTest \
                  ChristophStateTest IncludedModulesTest DebuggerTest BundledAssetsTest ZoomxyInstrumentedTest \

@@ -750,59 +750,69 @@ BOOL MapRom(LPCTSTR szFilename)
 	return TRUE;
 }
 
+// Write the changed pages of the flash memory into the ROM file. The ROM in
+// memory stays as it is, so the calculator can go on afterwards. A page that
+// could not be written stays marked. No message here: the caller has the result.
+BOOL WriteRomChanges(VOID)
+{
+	BYTE  byPage[ROMPAGESIZE];				// the page as it belongs into the file
+	DWORD i,j;
+	BOOL  bSucc = TRUE;
+
+	if (hRomFile == NULL) return TRUE;		// ROM not mapped, or only for reading
+
+	_ASSERT(pbyRomDirtyPage != NULL);
+
+	// scan for every dirty page
+	for (i = 0; i < dwRomDirtyPageSize; ++i)
+	{
+		CONST DWORD dwLinPos = i * ROMPAGESIZE; // position inside emulator memory
+		DWORD dwSize = ROMPAGESIZE;			// bytes to write
+		DWORD dwFilePos = dwLinPos;			// ROM file position
+		DWORD dwWritten;
+		TREENODE *p;
+
+		if (!pbyRomDirtyPage[i]) continue;	// page not changed
+
+		CopyMemory(byPage,&pbyRom[dwLinPos],sizeof(byPage));
+
+		// the patches are not part of the ROM file
+		for (p = nodePatch; p != NULL; p = p->next)
+		{
+			if (p->bPatch && p->dwAddress / ROMPAGESIZE == i)
+				byPage[p->dwAddress % ROMPAGESIZE] = p->byROM;
+		}
+
+		if (bRomPacked)						// repack data
+		{
+			dwSize /= 2;					// adjust no. of bytes to write
+			dwFilePos /= 2;					// linear pos in packed file
+
+			for (j = 0; j < dwSize; ++j)
+				byPage[j] = byPage[2*j] | (byPage[2*j+1] << 4);
+		}
+
+		if (   SetFilePointer(hRomFile,dwFilePos,NULL,FILE_BEGIN) == dwFilePos
+			&& WriteFile(hRomFile,byPage,dwSize,&dwWritten,NULL)
+			&& dwWritten == dwSize)
+			pbyRomDirtyPage[i] = FALSE;		// page is in the file
+		else
+			bSucc = FALSE;
+	}
+	return bSucc;
+}
+
 VOID UnmapRom(VOID)
 {
 	if (pbyRom == NULL) return;				// ROM not mapped
 	RestorePatchesUntil(NULL);						// restore ROM patches
 	if (hRomFile)							// ROM file still open (only in R/W case)
 	{
-		DWORD i;
-		BOOL  bWritten = TRUE;				// every changed page is in the file
+		BOOL bWritten;
 
 		_ASSERT(pbyRomDirtyPage != NULL);
 
-		// scan for every dirty page
-		for (i = 0; i < dwRomDirtyPageSize; ++i)
-		{
-			if (pbyRomDirtyPage[i])			// page dirty
-			{
-				DWORD dwSize,dwLinPos,dwFilePos,dwWritten;
-
-				dwLinPos = i * ROMPAGESIZE;	// position inside emulator memory
-
-				dwSize = ROMPAGESIZE;		// bytes to write
-				while (i+1 < dwRomDirtyPageSize && pbyRomDirtyPage[i+1])
-				{
-					dwSize += ROMPAGESIZE;	// next page is also dirty
-					++i;					// skip next page in outer loop
-				}
-
-				dwFilePos = dwLinPos;		// ROM file position
-
-				if (bRomPacked)				// repack data
-				{
-					LPBYTE pbySrc,pbyDest,pbyEnd;
-
-					dwSize /= 2;			// adjust no. of bytes to write
-					dwFilePos /= 2;			// linear pos in packed file
-
-					// pack data in page
-					pbySrc = pbyDest = &pbyRom[dwLinPos];
-					pbyEnd = pbyDest + dwSize;
-					while (pbyDest < pbyEnd)
-					{
-						*pbyDest =  *pbySrc++;
-						*pbyDest |= *pbySrc++ << 4;
-						++pbyDest;
-					}
-				}
-
-				if (   SetFilePointer(hRomFile,dwFilePos,NULL,FILE_BEGIN) != dwFilePos
-					|| !WriteFile(hRomFile,&pbyRom[dwLinPos],dwSize,&dwWritten,NULL)
-					|| dwWritten != dwSize)
-					bWritten = FALSE;
-			}
-		}
+		bWritten = WriteRomChanges();		// every changed page is in the file
 
 		free(pbyRomDirtyPage);
 		if (!CloseHandle(hRomFile)) bWritten = FALSE;
@@ -1474,7 +1484,15 @@ static BOOL WriteDocument(HANDLE hFile)
 
 BOOL SaveDocument(VOID)
 {
-	if (hCurrentFile && WriteDocument(hCurrentFile)) return TRUE;
+	if (hCurrentFile && WriteDocument(hCurrentFile))
+	{
+#ifndef EMUPLUS_PORT_ANDROID				// there when the copy is in its place (endStateCopy)
+		// The state holds the fingerprint of the ROM with the flash memory as it
+		// is now. Closing tries a page again that fails here, and says so.
+		WriteRomChanges();
+#endif
+		return TRUE;
+	}
 	AbortMessage(_T("Could not write into document file!"));
 	return FALSE;
 }
@@ -1514,6 +1532,9 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
 	if (hCurrentFile) CloseHandle(hCurrentFile);
 	lstrcpy(szCurrentFilename, szFilename);	// save new file name
 	hCurrentFile = hFile;					// and the corresponding handle
+#ifndef EMUPLUS_PORT_ANDROID
+	WriteRomChanges();						// the flash memory goes with the state
+#endif
 	#if defined _USRDLL						// DLL version
 		// notify main proc about current document file
 		if (pEmuDocumentNotify) pEmuDocumentNotify(szCurrentFilename);

@@ -1,8 +1,16 @@
 diff --git a/EMU48.H b/EMU48.H
-index 4c98b9b..175d2e3 100644
+index 4c98b9b..cd53b92 100644
 --- a/EMU48.H
 +++ b/EMU48.H
-@@ -365,6 +365,22 @@ extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
+@@ -280,6 +280,7 @@ typedef enum { PATCH_ERROR, PATCH_LOADED, PATCH_SKIPPED } PATCHRESULT;
+ extern PATCHRESULT PatchRom(LPCTSTR szFilename);
+ extern BOOL    CrcRom(WORD *pwChk);
+ extern BOOL    MapRom(LPCTSTR szFilename);
++extern BOOL    WriteRomChanges(VOID);
+ extern VOID    UnmapRom(VOID);
+ // Model G shares one Saturn/ROM type. The KML class selects the 32 KB HP 48G.
+ #define CLASS_48G 32
+@@ -365,6 +366,22 @@ extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
  extern VOID  KeyboardEvent(BOOL bPress, UINT out, UINT in);
  extern BOOL  PcKeyOrder(BYTE nId, BOOL bPress);
  extern VOID  KeyboardSettle(VOID);

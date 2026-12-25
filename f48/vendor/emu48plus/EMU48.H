@@ -280,6 +280,7 @@ typedef enum { PATCH_ERROR, PATCH_LOADED, PATCH_SKIPPED } PATCHRESULT;
 extern PATCHRESULT PatchRom(LPCTSTR szFilename);
 extern BOOL    CrcRom(WORD *pwChk);
 extern BOOL    MapRom(LPCTSTR szFilename);
+extern BOOL    WriteRomChanges(VOID);
 extern VOID    UnmapRom(VOID);
 // Model G shares one Saturn/ROM type. The KML class selects the 32 KB HP 48G.
 #define CLASS_48G 32

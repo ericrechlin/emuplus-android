@@ -137,6 +137,7 @@ final class StateFile {
                 }
                 Os.rename(staged.getPath(), target.getPath());
                 syncCommittedDirectory(directory);
+                NativeLib.stateIsInPlace();
             }
             return true;
         } catch (IOException | ErrnoException | RuntimeException e) {
@@ -157,7 +158,11 @@ final class StateFile {
             Os.lseek(fd, 0, OsConstants.SEEK_SET);
             Os.write(fd, new byte[1], 0, 0);
             Os.rename(staged.getPath(), recovery.getPath());
-            syncDirectory(recovery.getParentFile());
+            try {
+                syncDirectory(recovery.getParentFile());
+            } finally {
+                NativeLib.stateIsInPlace();      // from here on the next start opens this state, whatever happens to the document
+            }
             replaceContents(fd, recovery);
             pfd.checkError();
         }

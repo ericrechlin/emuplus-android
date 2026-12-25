@@ -804,6 +804,15 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JN
     return result;
 }
 
+static BOOL copyWaits;                          // the calculator stands still until its state is in place
+static UINT stateBeforeCopy;
+
+static BOOL flashChanged() {
+    if (pbyRom && pbyRomDirtyPage)      // the table is there only when the ROM file can be written
+        for (DWORD i = 0; i < dwRomDirtyPageSize; i++) if (pbyRomDirtyPage[i]) return TRUE;
+    return FALSE;
+}
+
 // Write the open calculator, which has no name for this, to a private file and leave it without a name
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy(JNIEnv *env, jobject thisz, jstring filename) {
     TCHAR path[MAX_PATH];
@@ -816,8 +825,21 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy
     BOOL result = SaveDocumentAs(path);
     SaveMapViewToFile(pbyPort2);
     szCurrentFilename[0] = 0;
-    SwitchToState(previous);
+    // With changes for the user's Flash ROM file the calculator waits until this copy is in its place:
+    // what is in that file must be what this state was saved with.
+    copyWaits = result && flashChanged();
+    stateBeforeCopy = previous;
+    if (!copyWaits) SwitchToState(previous);
     return result ? JNI_TRUE : JNI_FALSE;
+}
+
+// This copy is now the state the next start opens, or the save failed before that: then the Flash ROM file stays as
+// it is, like the state.
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_endStateCopy(JNIEnv *env, jobject thisz, jboolean inPlace) {
+    if (!copyWaits) return;
+    if (inPlace && !WriteRomChanges()) LOGE("The changes of the flash memory could not be written, the next save tries again");
+    copyWaits = FALSE;
+    SwitchToState(stateBeforeCopy);
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setStatePath(JNIEnv *env, jobject thisz, jstring filename) {

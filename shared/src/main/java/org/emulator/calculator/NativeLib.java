@@ -112,7 +112,7 @@ public class NativeLib {
             if (Family.opensStateFromDescriptor()) return 0;
             tail = new byte[0];     // too many settings: the calculator is saved without them
         }
-        if (!StateFile.save(EmuApplication.getContext(), filename, tail)) return 0;
+        if (!save(filename, tail)) return 0;
         if (!filename.equals(getCurrentFilename())) setStateFilename(filename);
         return 1;
     }
@@ -120,7 +120,23 @@ public class NativeLib {
     /** Writes the open calculator to a private file. It keeps its name, or stays without one. */
     static synchronized boolean keepState(String path) {
         byte[] tail = EmuApplication.getSettings().stateFileTail();
-        return tail != null && StateFile.save(EmuApplication.getContext(), path, tail);
+        return tail != null && save(path, tail);
+    }
+
+    private static boolean save(String name, byte[] tail) {
+        try {
+            return StateFile.save(EmuApplication.getContext(), name, tail);
+        } finally {
+            if (Family.is48()) endStateCopy(false);     // nothing is left to do when the state got into its place
+        }
+    }
+
+    /**
+     * The state being saved is now the one the next start opens. The HP 49G and 50g write the changes of the user's Flash
+     * ROM file at this moment and no other, so that the two always belong together.
+     */
+    static void stateIsInPlace() {
+        if (Family.is48()) endStateCopy(true);
     }
 
     /** Emu28+, 42+, 48+: writes the open calculator, without its settings, to a private file. It keeps its name. */
@@ -147,6 +163,9 @@ public class NativeLib {
     // Emu28+, 42+, 48+: the core opens the state file by its path, and writes it to a private file.
     private static native int openStateByPath(String filename, String kmlFolder);
     private static native boolean writeStateCopy(String filename);
+
+    /** Only Emu48+. */
+    private static native void endStateCopy(boolean inPlace);
     private static native void setStatePath(String filename);
     // Emu71+: the file is handed over as a descriptor.
     private static native int openStateFromFd(String filename, String kmlFolder, int fd);

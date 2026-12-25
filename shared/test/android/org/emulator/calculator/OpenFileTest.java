@@ -318,6 +318,24 @@ public class OpenFileTest {
         typeAndSave("OK and a folder", '5', good);
     }
 
+    /** Another app asks for a file with an address longer than any file has: the open calculator goes on and still saves. */
+    @Test public void anAddressThatIsTooLongChangesNothing() throws Exception {
+        startAndType();
+        String good = file("good", new byte[0]);
+        assertEquals("Save As", 1, (int) ui(() -> NativeLib.onFileSaveAs(good)));
+        java.lang.reflect.Method note = activity.getClass().getDeclaredMethod("saveLastDocument", String.class);
+        note.setAccessible(true);
+        ui(() -> note.invoke(activity, good));
+        char[] name = new char[5000];
+        java.util.Arrays.fill(name, 'A');
+        Intent view = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("content://" + LocalFileProvider.AUTHORITY + "/"
+                + new String(name) + ".e" + ownKind()));
+        ui(() -> { instrumentation.callActivityOnNewIntent(activity, view); return null; });
+        SystemClock.sleep(1500);
+        button(android.R.string.cancel, 3000);
+        typeAndSave("an address that is too long", '4', good);
+    }
+
     private void typeAndSave(String when, int key, String good) throws Exception {
         while (button(android.R.string.ok, 1000)) { }      // whatever else was said
         assertSameCalculator(when, good);

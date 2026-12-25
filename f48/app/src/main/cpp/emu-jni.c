@@ -750,6 +750,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *
     return result;
 }
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JNIEnv *env, jobject thisz, jstring stateFilename, jstring kmlFolder) {
+    if ((*env)->GetStringUTFLength(env, stateFilename) >= (jsize)sizeof(szBufferFilename)) return FALSE;
     if (bDocumentAvail) {
         SwitchToState(SM_INVALID);
         if(bAutoSave) {

@@ -249,6 +249,35 @@ public class OpenFileTest {
         assertSameCalculator("a good file", good);
     }
 
+    /** New and Open use the place of the backup for themselves: the user's own backup must still be the one that comes back. */
+    @Test public void theBackupOutlivesOpenAndNew() throws Exception {
+        startAndType();
+        Bitmap backup = typed;
+        ui(() -> { NativeLib.onBackupSave(); return null; });
+        String good = file("backup-good", new byte[0]);
+        assertEquals("saved", 1, (int) ui(() -> NativeLib.onFileSaveAs(good)));
+        ui(() -> { NativeLib.setStateFilename(""); return null; });
+        String half = file("backup-half", java.util.Arrays.copyOf(content(good), 700));
+
+        press('4');
+        typed = settled();
+        assertFalse("VOID: the calculator is not another one than the backup", typed.sameAs(backup));
+        choose(half);
+        assertSameCalculator("a file that does not open", "");
+        ui(() -> { NativeLib.onBackupRestore(); return null; });
+        SystemClock.sleep(1500);
+        typed = backup;
+        assertSameCalculator("the backup after a file that does not open", "");
+
+        String script = ui(NativeLib::getCurrentKml);
+        assertTrue("a new calculator", ui(() -> NativeLib.onFileNew(script, null)) != 0);
+        SystemClock.sleep(3000);
+        assertFalse("VOID: the new calculator looks like the backup", settled().sameAs(backup));
+        ui(() -> { NativeLib.onBackupRestore(); return null; });
+        SystemClock.sleep(1500);
+        assertSameCalculator("the backup after New", "");
+    }
+
     /** After a file that did not open, the calculator still saves to its own file: with Save, and when the app is left. */
     @Test public void afterADamagedFileTheCalculatorStillSavesToItsFile() throws Exception {
         startAndType();

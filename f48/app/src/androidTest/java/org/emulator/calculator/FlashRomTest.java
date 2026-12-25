@@ -148,12 +148,25 @@ public class FlashRomTest {
                 EmuApplication.getSettings().getString("settings_flash_port2", null));
     }
 
+    // As a finger, through the view: past it nothing would pass a release on that waits for the calculator, and an arrow repeats.
+    private long down(int[] at) throws Exception {
+        return ui(() -> {
+            long now = SystemClock.uptimeMillis();
+            assertTrue("a key is there", TypedKeys.view(activity).touchKeys.down(0, at[0], at[1]));
+            return now;
+        });
+    }
+
+    private long up(int[] at) throws Exception {
+        return ui(() -> { long now = SystemClock.uptimeMillis(); TypedKeys.view(activity).touchKeys.up(0, at[0], at[1]); return now; });
+    }
+
     private void press(int... numbers) throws Exception {
         for (int number : numbers) {
             int[] at = keys.get(number);
-            assertTrue("key " + number, ui(() -> NativeLib.buttonDown(at[0], at[1])));
+            down(at);
             SystemClock.sleep(150);
-            ui(() -> { NativeLib.buttonUp(at[0], at[1]); return null; });
+            up(at);
             SystemClock.sleep(350);
         }
         SystemClock.sleep(2500);
@@ -194,9 +207,9 @@ public class FlashRomTest {
             int[] at = keys.get(number);
             long asked = SystemClock.uptimeMillis();
             long[] when = new long[2];
-            assertTrue("key " + number, ui(() -> { when[0] = SystemClock.uptimeMillis(); return NativeLib.buttonDown(at[0], at[1]); }));
+            when[0] = down(at);
             SystemClock.sleep(150);
-            ui(() -> { NativeLib.buttonUp(at[0], at[1]); when[1] = SystemClock.uptimeMillis(); return null; });
+            when[1] = up(at);
             android.util.Log.i("FlashRomTest", "key " + number + " held " + (when[1] - when[0]) + " ms, down after " + (when[0] - asked) + " ms");
             boolean changed = false;
             for (int i = 0; i < 50 && !changed; i++) {

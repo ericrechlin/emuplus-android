@@ -144,6 +144,11 @@ for F in ${families//,/ }; do
     run hardware-keys -e class org.emulator.calculator.HardwareKeysTest
     run start-request -e class org.emulator.calculator.StartRequestTest
     run open-file -e class org.emulator.calculator.OpenFileTest
+    if [ $F != f71 ]; then      # each step in an app started anew; a step leaves the storage full for the next one, the last ones free it
+        for S in namedIsLeft namedStartsAgain namedWasSaved newIsLeft newStartsAgain newWasKept; do
+            run full-storage-$S -e class org.emulator.calculator.FullStorageTest#$S
+        done
+    fi
     if [ $F = f48 ]; then run missing-face -e class org.emulator.calculator.MissingFaceTest; fi
     run turned-keyboard -e class org.emulator.calculator.TurnedKeyboardTest
     run drawer-menu -e class org.emulator.calculator.DrawerMenuTest

@@ -77,6 +77,7 @@ import org.emulator.calculator.PrinterSimulatorFragment;
 import org.emulator.calculator.Serial;
 import org.emulator.calculator.Settings;
 import org.emulator.calculator.Utils;
+import org.emulator.calculator.FailedSave;
 import org.emulator.calculator.UnsavedState;
 import org.emulator.calculator.usbserial.DevicesFragment;
 
@@ -266,6 +267,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         //android.os.Debug.waitForDebugger();
 
 
+        FailedSave.beforeOpening(this);
         String documentToOpenUrl = settings.getString("lastDocument", "");
         Uri documentToOpenUri;
         // Not again when Android creates the activity anew: then the calculator that was open last comes back.
@@ -336,6 +338,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 }
             }
         }
+        FailedSave.afterOpening(this);
         android.content.IntentFilter packages = new android.content.IntentFilter();
         packages.addAction(Intent.ACTION_PACKAGE_ADDED);
         packages.addAction(Intent.ACTION_PACKAGE_REMOVED);
@@ -379,6 +382,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     protected void onResume() {
         super.onResume();
+        FailedSave.onReturn(this);
         FaceShortcuts.refreshLabels(this);
         updateFromPreferences("settings_hide_button_menu", true);    // another calculator may have changed it
         sidePanel.refresh(EmuApplication.getSettings().getBoolean("settings_side_panel", false),
@@ -678,7 +682,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onPause() {
-        UnsavedState.keep(this);
+        FailedSave.keepUnsaved(this);
         org.emulator.calculator.DebuggerFragment.dismissIfShowing(getSupportFragmentManager());
     	// Following the Activity lifecycle (https://developer.android.com/reference/android/app/Activity),
 	    // the data must be saved in the onPause() event instead of onStop() simply because the onStop
@@ -690,8 +694,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 		    if (NativeLib.isDocumentAvailable() && settings.getBoolean("settings_autosave", true)) {
 			    String currentFilename = NativeLib.getCurrentFilename();
-			    if (currentFilename != null && !currentFilename.isEmpty())
-				    saveDocument(null, null);
+			    if (currentFilename != null && !currentFilename.isEmpty()
+					    && !finishSave(NativeLib.onFileSave(), () -> documentSaved(currentFilename, null), null))
+				    FailedSave.whileLeaving(this);
 		    }
 
 		    settings.saveApplicationSettings();
@@ -1059,7 +1064,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	            settings.putString("settings_kml_folder_embedded", kmlScriptFolder);
             }
             // now that the settings name the folder of its faceplate
-            UnsavedState.keep(this);
+            FailedSave.keepUnsaved(this);
             if (prompt) suggestToSaveNewFile();
         } else
             showKMLLogForce();
@@ -1696,6 +1701,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	private void saveLastDocument(String url) {
 	    settings.putString("lastDocument", url);
 	    UnsavedState.discardWhenNoted(this);
+	    FailedSave.saved(this);
 
         if(url != null && !url.isEmpty())
             mruLinkedHashMap.put(url, null);
@@ -1939,6 +1945,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     private void documentSaved(String url, @Nullable Intent saveAs) {
+        FailedSave.saved(this);
         // Save and reload the flash ROM.
         updateFromPreferences("settings_flash_port2", true);
         if (saveAs != null) {

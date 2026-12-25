@@ -77,6 +77,7 @@ import org.emulator.calculator.PrinterSimulatorFragment;
 import org.emulator.calculator.Settings;
 import org.emulator.calculator.StateSave;
 import org.emulator.calculator.Utils;
+import org.emulator.calculator.FailedSave;
 import org.emulator.calculator.UnsavedState;
 
 import java.io.BufferedReader;
@@ -309,6 +310,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         //android.os.Debug.waitForDebugger();
 
 
+        FailedSave.beforeOpening(this);
         String documentToOpenUrl = settings.getString("lastDocument", "");
         Uri documentToOpenUri;
         // Not again when Android creates the activity anew: then the calculator that was open last comes back.
@@ -371,6 +373,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             }
         else
             newFileFromKML("real42s-adaptive.kml", null, false);
+        FailedSave.afterOpening(this);
     }
 
     @Override
@@ -408,6 +411,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     protected void onResume() {
         super.onResume();
+        FailedSave.onReturn(this);
         FaceShortcuts.refreshLabels(this);
         updateFromPreferences("settings_hide_button_menu", true);    // another calculator may have changed it
         sidePanel.refresh(EmuApplication.getSettings().getBoolean("settings_side_panel", false),
@@ -541,7 +545,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onPause() {
-        UnsavedState.keep(this);
+        FailedSave.keepUnsaved(this);
         org.emulator.calculator.DebuggerFragment.dismissIfShowing(getSupportFragmentManager());
     	// Following the Activity lifecycle (https://developer.android.com/reference/android/app/Activity),
 	    // the data must be saved in the onPause() event instead of onStop() simply because the onStop
@@ -554,7 +558,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		    if (NativeLib.isDocumentAvailable() && settings.getBoolean("settings_autosave", true)) {
 			    String currentFilename = NativeLib.getCurrentFilename();
 			    if (currentFilename != null && !currentFilename.isEmpty())
-                    saveDocument(null, null);
+                    saveDocument(null, null, () -> FailedSave.whileLeaving(this));
 		    }
 
 		    settings.saveApplicationSettings();
@@ -883,7 +887,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	            settings.putString("settings_kml_folder_embedded", kmlScriptFolder);
             }
             // now that the settings name the folder of its faceplate
-            UnsavedState.keep(this);
+            FailedSave.keepUnsaved(this);
             if (offerSave) suggestToSaveNewFile();
         } else
             showKMLLogForce();
@@ -1669,6 +1673,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	private void saveLastDocument(String url) {
 	    settings.putString("lastDocument", url);
 	    UnsavedState.discardWhenNoted(this);
+	    FailedSave.saved(this);
 
         if(url != null && !url.isEmpty())
             mruLinkedHashMap.put(url, null);
@@ -1889,9 +1894,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	}
 
     private void saveDocument(@Nullable Intent saveAs, @Nullable Runnable next) {
+        saveDocument(saveAs, next, () -> showAlert(getString(R.string.f42_message_state_save_failed), true));
+    }
+
+    private void saveDocument(@Nullable Intent saveAs, @Nullable Runnable next, Runnable failed) {
         String url = saveAs == null ? NativeLib.getCurrentFilename() : saveAs.getData().toString();
         int result = saveAs == null ? NativeLib.onFileSave() : NativeLib.onFileSaveAs(url);
         StateSave outcome = StateSave.finish(result, settings.stateFileTail() != null, () -> {
+            FailedSave.saved(this);
             updateFromPreferences("settings_flash_port2", true);
             if (saveAs != null) {
                 displayFilename(url);
@@ -1907,7 +1917,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             if (next != null) next.run();
         });
         if (outcome == StateSave.STATE_FAILED)
-            showAlert(getString(R.string.f42_message_state_save_failed), true);
+            failed.run();
         else if (outcome == StateSave.SETTINGS_FAILED)
             showAlert(getString(R.string.message_settings_save_failed), true);
     }

@@ -188,9 +188,12 @@ public class FlashRomTest {
         for (int number : numbers) {
             java.util.List<Long> before = still();
             int[] at = keys.get(number);
-            assertTrue("key " + number, ui(() -> NativeLib.buttonDown(at[0], at[1])));
+            long asked = SystemClock.uptimeMillis();
+            long[] when = new long[2];
+            assertTrue("key " + number, ui(() -> { when[0] = SystemClock.uptimeMillis(); return NativeLib.buttonDown(at[0], at[1]); }));
             SystemClock.sleep(150);
-            ui(() -> { NativeLib.buttonUp(at[0], at[1]); return null; });
+            ui(() -> { NativeLib.buttonUp(at[0], at[1]); when[1] = SystemClock.uptimeMillis(); return null; });
+            android.util.Log.i("FlashRomTest", "key " + number + " held " + (when[1] - when[0]) + " ms, down after " + (when[0] - asked) + " ms");
             boolean changed = false;
             for (int i = 0; i < 50 && !changed; i++) {
                 SystemClock.sleep(100);
@@ -264,14 +267,42 @@ public class FlashRomTest {
         still();
     }
 
+    /** The result is in the lowest rows that an entered line changes on the empty stack; both must show the same there. */
+    private static boolean sameResult(Bitmap empty, Bitmap stored, Bitmap recalled) {
+        int width = empty.getWidth();
+        int[] a = new int[width], b = new int[width], c = new int[width];
+        boolean found = false;
+        for (int y = empty.getHeight() - 1; y >= 0; y--) {
+            empty.getPixels(a, 0, width, 0, y, width, 1);
+            stored.getPixels(b, 0, width, 0, y, width, 1);
+            recalled.getPixels(c, 0, width, 0, y, width, 1);
+            if (Arrays.equals(a, b)) {
+                if (found) return true;
+                if (!Arrays.equals(a, c)) return false;     // the menu below it: a message has one of its own
+                continue;
+            }
+            found = true;
+            if (!Arrays.equals(b, c)) return false;
+        }
+        return false;
+    }
+
     /** Stores a number, clears the stack and recalls it; done once more it must give this picture again. */
     private Bitmap storeAndRecall(int[] store, int[] recall) throws Exception {
         clear();
         shot("before-store");
+        Bitmap empty = ui(this::picture);
         line("store", store);
+        Bitmap stored = ui(this::picture);
         clear();
         java.util.List<Long> typed = line("recall", recall);
+        if (!sameResult(empty, stored, ui(this::picture))) {        // a line typed wrong: once more
+            press(101);
+            clear();
+            typed = line("recall-2nd", recall);
+        }
         Bitmap recalled = ui(this::picture);
+        assertTrue("VOID: the recall does not show the number that was stored", sameResult(empty, stored, recalled));
         clear();
         java.util.List<Long> again = line("recall-again", recall);
         assertFalse("VOID: the line was not typed as before", java.util.Collections.disjoint(typed, again));

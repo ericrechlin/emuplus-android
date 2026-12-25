@@ -72,6 +72,7 @@ public class FullStorageTest {
 
     // ---- the phone
     private void fill() throws IOException {
+        TestDisplay.reserve(filler);
         try (FileOutputStream out = new FileOutputStream(filler, true)) {
             for (int size = 1 << 20; size > 0; size = size > 4096 ? 4096 : size > 1 ? 1 : 0) {
                 byte[] block = new byte[size];

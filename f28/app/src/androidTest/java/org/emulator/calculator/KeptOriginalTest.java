@@ -335,7 +335,8 @@ public class KeptOriginalTest {
         String url = file("full", damaged);
         File filler = new File(context.getCacheDir(), "filler");
         try {
-            try (FileOutputStream out = new FileOutputStream(filler)) {
+            TestDisplay.reserve(filler);
+            try (FileOutputStream out = new FileOutputStream(filler, true)) {
                 for (int size = 1 << 20; size > 0; size /= 16)
                     try {
                         byte[] block = new byte[size];

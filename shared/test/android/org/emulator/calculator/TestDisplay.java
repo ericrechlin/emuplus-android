@@ -36,4 +36,19 @@ final class TestDisplay {
             picture.compress(Bitmap.CompressFormat.PNG, 90, out);
         }
     }
+
+    /** Takes the free storage for this file, all but a little. It is reserved and not written: written bytes would fill the disk of the computer too on which an emulated phone runs. */
+    static void reserve(java.io.File file) throws java.io.IOException {
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+            long at = 0;
+            for (long size = 1 << 28; size >= 1 << 16; )
+                try {
+                    android.system.Os.posix_fallocate(out.getFD(), at, size);
+                    at += size;
+                } catch (android.system.ErrnoException full) {
+                    if (full.errno != android.system.OsConstants.ENOSPC) throw new java.io.IOException(full);
+                    size /= 4;
+                }
+        }
+    }
 }

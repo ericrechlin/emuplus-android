@@ -48,6 +48,7 @@ A="adb${serial:+ -s $serial}"
 RUNNER=org.emuplus.app.test/androidx.test.runner.AndroidJUnitRunner
 GT=org.emulator.calculator.GestureTraceTest
 SUMMARY=$out/summary.tsv
+rm -f "$out/look.txt"         # what the tests themselves want to be looked at
 printf 'family\tscenario\tresult\tattempts\tloads\tseconds\n' > "$SUMMARY"
 
 faces_of() {
@@ -122,6 +123,7 @@ run() {
     fi
     echo "   $result"
     if [ "$result" = FAIL ]; then grep -A4 '^[0-9]*) \|^stopped: \|crashed' "$out/$F/$name.txt" | cut -c1-300 | head -20 | sed 's/^/      /'; fi
+    grep -h -o 'LOOK AT THIS: .*' "$out/$F/$name".*log 2>/dev/null | sed "s/^/$F $name: /" | tee -a "$out/look.txt" | sed 's/^/   /'
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$F" "$name" "$result" "$attempts" "$loads" "${secs:-}" >> "$SUMMARY"
 }
 
@@ -226,6 +228,7 @@ skips=$(awk -F'\t' '$3=="SKIPPED"' "$SUMMARY")
 [ -n "$skips" ] && { echo "-- NOT PASSED: tests skipped themselves, a condition is missing (family, scenario):"; echo "$skips" | cut -f1,2; }
 [ -n "$retried" ] && { echo "-- passed only after a retry of a launch timeout (family, scenario, attempts, loads):"; echo "$retried" | cut -f1,2,4,5; }
 [ -n "$launch" ] && { echo "-- could not start, even after the retry (nothing was judged):"; echo "$launch" | cut -f1,2,5; }
+[ -s "$out/look.txt" ] && { echo "-- $(grep -c . "$out/look.txt") TO LOOK AT, also when all is green:"; cat "$out/look.txt"; }
 [ -n "$fail" ] && { echo "-- FAILED:"; echo "$fail" | cut -f1,2,5; }
 if [ -n "$fail$skips" ]; then echo FAIL; exit 1; fi
 if [ -n "$launch" ]; then echo 'INCONCLUSIVE'; exit 2; fi

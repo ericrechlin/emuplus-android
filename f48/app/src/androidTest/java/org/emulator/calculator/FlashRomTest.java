@@ -296,7 +296,8 @@ public class FlashRomTest {
         Bitmap stored = ui(this::picture);
         clear();
         java.util.List<Long> typed = line("recall", recall);
-        if (!sameResult(empty, stored, ui(this::picture))) {        // a line typed wrong: once more
+        if (!sameResult(empty, stored, ui(this::picture))) {        // once more, and tools/device-tests names it: it may be the calculator
+            android.util.Log.w("FlashRomTest", "LOOK AT THIS: the recall was TYPED WRONG, once more; the times of its keys are above (the clock of the phone, not of the calculator)");
             press(101);
             clear();
             typed = line("recall-2nd", recall);

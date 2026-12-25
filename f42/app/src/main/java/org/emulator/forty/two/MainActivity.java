@@ -1714,7 +1714,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 			settings.removeValue("settings_haptic_feedback");
 			settings.putInt("settings_haptic_feedback_duration", 25);
 		}
-		org.emulator.calculator.HapticFeedback.migrate(settings);   // the old default of 80 ms becomes 30 ms, once
 	}
 
     /** The calculator that was open, until the file that takes its place is read. */

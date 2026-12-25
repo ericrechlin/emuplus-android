@@ -19,21 +19,4 @@ public class HapticFeedbackTest {
     public void theDefaultIs30() {
         assertEquals(30, HapticFeedback.DEFAULT_MS);
     }
-
-    @Test
-    public void nothingStoredStaysUnstoredAndGets30AsTheDefault() {
-        assertEquals(-1, HapticFeedback.migrated(false, HapticFeedback.DEFAULT_MS, false));
-    }
-
-    @Test
-    public void theOldDefaultBecomes30Once() {
-        assertEquals(30, HapticFeedback.migrated(true, 80, false));
-        assertEquals(-1, HapticFeedback.migrated(true, 80, true));    // chosen again after the migration: it stays
-    }
-
-    @Test
-    public void aValueTheUserChoseStays() {
-        for (int ms : new int[]{0, 10, 25, 30, 79, 81, 120, 200})
-            assertEquals("" + ms, -1, HapticFeedback.migrated(true, ms, false));
-    }
 }

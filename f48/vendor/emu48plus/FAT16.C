@@ -24,13 +24,13 @@
 
 #define SECTOR 512
 #define ENTRIES (SECTOR / 32)                  // directory entries a sector
-#define LAST_CLUSTER 0xFFEF                    // the last cluster number of a chain
 #define LAST_VOLUME_CLUSTERS 0xFFF4            // the clusters that make it FAT16
 #define FIRST_VOLUME_CLUSTERS 0xFF5            // and not FAT12
 #define ATTR_LFN 0x0F                          // the attribute byte of a long name entry
 #define ATTR_VOLID 0x08                        // and of a volume label
 #define DELETED 0xE5
-#define CLUSTER_OF(w) ((w) >= 2 && (w) <= LAST_CLUSTER)
+// a cluster of the volume mounted: a damaged card may name others
+#define CLUSTER_OF(w) ((w) >= 2 && (w) < fs.dwClusters + 2)
 
 typedef struct
 {
@@ -232,6 +232,7 @@ static INT DirEntry(const FAT16POS *pPos, DWORD dwIndex, LPBYTE pbyBuf, DWORD *p
    else
    {
       DWORD dwEntries = fs.wSpc * ENTRIES;
+      DWORD dwMark = dwCluster, dwSteps = 0, dwPower = 1;
 
       while (dwIndex >= dwEntries)
       {
@@ -239,6 +240,14 @@ static INT DirEntry(const FAT16POS *pPos, DWORD dwIndex, LPBYTE pbyBuf, DWORD *p
             return -2;
          if (!CLUSTER_OF(dwCluster))
             return -1;
+         if (dwCluster == dwMark)              // the chain runs in a circle
+            return -2;
+         if (++dwSteps == dwPower)
+         {
+            dwMark = dwCluster;
+            dwPower *= 2;
+            dwSteps = 0;
+         }
          dwIndex -= dwEntries;
       }
       *pdwSector = LbaOf(dwCluster) + dwIndex / ENTRIES;
@@ -511,6 +520,7 @@ static BOOL DirFind(const FAT16POS *pPos, const char *szName, FAT16POS *pAt, LPB
 // of a full one; dwIndex the first of them
 static BOOL DirFreeRun(FAT16POS *pPos, DWORD *pdwIndex, UINT n)
 {
+   DWORD dwLeft;
    BYTE pby[SECTOR];
    DWORD dwSector, dwIndex, dwStart = 0, dwRun = 0, dwCluster, dwNew;
    INT nOff;
@@ -533,9 +543,12 @@ static BOOL DirFreeRun(FAT16POS *pPos, DWORD *pdwIndex, UINT n)
    if (nOff != -1 || !CLUSTER_OF(pPos->dwFirst))
       return FALSE;
    dwCluster = pPos->dwFirst;
-   for (;;)
+   for (dwLeft = fs.dwClusters; ; )
    {
       DWORD dwNext;
+
+      if (dwLeft-- == 0)
+         return FALSE;
 
       if (!FatGet(dwCluster, &dwNext))
          return FALSE;

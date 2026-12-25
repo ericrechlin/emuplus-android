@@ -52,6 +52,8 @@
 
 #define GARBAGECOL	0x0497D		// =GARBAGECOL
 
+#define MAXOBDEPTH	1024					// objects inside objects
+
 static DWORD RPL_GarbageCol(VOID)			// RPL variables must be in system RAM
 {
 	CHIPSET OrgChipset;
@@ -149,7 +151,9 @@ DWORD RPL_SkipOb(DWORD d)
 	return d+l;
 }
 
-DWORD RPL_ObjectSize(BYTE *o,DWORD s)
+DWORD RPL_ObjectSize(BYTE *o,DWORD s);
+
+static DWORD RPL_ObjectSizeAt(BYTE *o,DWORD s)
 {
 	DWORD n, l = 0;
 
@@ -219,6 +223,19 @@ DWORD RPL_ObjectSize(BYTE *o,DWORD s)
 	default: l=5;
 	}
 	return (s >= l) ? l : BAD_OB;
+}
+
+DWORD RPL_ObjectSize(BYTE *o,DWORD s)
+{
+	static UINT uDepth = 0;
+	DWORD n;
+
+	// a made-up object can nest without end and use up the stack
+	if (uDepth >= MAXOBDEPTH) return BAD_OB;
+	++uDepth;
+	n = RPL_ObjectSizeAt(o,s);
+	--uDepth;
+	return n;
 }
 
 DWORD RPL_CreateTemp(DWORD l)

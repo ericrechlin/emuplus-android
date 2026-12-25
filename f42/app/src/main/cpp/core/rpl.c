@@ -15,6 +15,8 @@
 #pragma clang diagnostic ignored "-Wunneeded-internal-declaration"
 #endif
 
+#define MAXOBDEPTH	1024					// objects inside objects
+
 static DWORD RPL28_GarbageCol(VOID)			// RPL variables must be in system RAM
 {
 	CHIPSET_M OrgChipset;
@@ -102,7 +104,9 @@ static DWORD RPL28_SkipOb(DWORD d)
 	return d+l;
 }
 
-static DWORD RPL28_ObjectSize(BYTE *o,DWORD s)
+static DWORD RPL28_ObjectSize(BYTE *o,DWORD s);
+
+static DWORD RPL28_ObjectSizeAt(BYTE *o,DWORD s)
 {
 	DWORD n, l = 0;
 
@@ -176,6 +180,19 @@ static DWORD RPL28_ObjectSize(BYTE *o,DWORD s)
 	return (s >= l) ? l : BAD_OB;
 }
 
+static DWORD RPL28_ObjectSize(BYTE *o,DWORD s)
+{
+	static UINT uDepth = 0;
+	DWORD n;
+
+	// a made-up object can nest without end and use up the stack
+	if (uDepth >= MAXOBDEPTH) return BAD_OB;
+	++uDepth;
+	n = RPL28_ObjectSizeAt(o,s);
+	--uDepth;
+	return n;
+}
+
 static DWORD RPL42_SkipOb(DWORD d)
 {
 	BYTE X[8];
@@ -227,7 +244,9 @@ static DWORD RPL42_SkipOb(DWORD d)
 	return d+l;
 }
 
-static DWORD RPL42_ObjectSize(BYTE *o,DWORD s)
+static DWORD RPL42_ObjectSize(BYTE *o,DWORD s);
+
+static DWORD RPL42_ObjectSizeAt(BYTE *o,DWORD s)
 {
 	DWORD n, l = 0;
 
@@ -293,6 +312,19 @@ static DWORD RPL42_ObjectSize(BYTE *o,DWORD s)
 	return (s >= l) ? l : BAD_OB;
 }
 
+static DWORD RPL42_ObjectSize(BYTE *o,DWORD s)
+{
+	static UINT uDepth = 0;
+	DWORD n;
+
+	// a made-up object can nest without end and use up the stack
+	if (uDepth >= MAXOBDEPTH) return BAD_OB;
+	++uDepth;
+	n = RPL42_ObjectSizeAt(o,s);
+	--uDepth;
+	return n;
+}
+
 DWORD RPL_SkipOb(DWORD d)
 {
 #if 0
@@ -310,7 +342,9 @@ DWORD RPL_SkipOb(DWORD d)
 	}
 }
 
-DWORD RPL_ObjectSize(BYTE *o,DWORD s)
+DWORD RPL_ObjectSize(BYTE *o,DWORD s);
+
+static DWORD RPL_ObjectSizeAt(BYTE *o,DWORD s)
 {
 #if 0
 	_ASSERT(   cCurrentRomType == 'D'		// HP42S (Davinci)
@@ -325,6 +359,19 @@ DWORD RPL_ObjectSize(BYTE *o,DWORD s)
 	{
 		return RPL28_ObjectSize(o,s);
 	}
+}
+
+DWORD RPL_ObjectSize(BYTE *o,DWORD s)
+{
+	static UINT uDepth = 0;
+	DWORD n;
+
+	// a made-up object can nest without end and use up the stack
+	if (uDepth >= MAXOBDEPTH) return BAD_OB;
+	++uDepth;
+	n = RPL_ObjectSizeAt(o,s);
+	--uDepth;
+	return n;
 }
 
 DWORD RPL_CreateTemp(DWORD l)

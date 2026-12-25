@@ -8,8 +8,8 @@
    1.68.2.0-preview1 precedes the public release 1.68.2.0. */
 /* A new number here is also written into PLUS_RC_VERSION below, by hand: a build does not do it. */
 #define PLUS_MAJOR 1
-#define PLUS_MINOR 68
-#define PLUS_BUILD 1
+#define PLUS_MINOR 69
+#define PLUS_BUILD 0
 #define PLUS_FACE 0
 #define PLUS_PREVIEW 0
 #define PLUS_STR_INNER(x) #x
@@ -43,4 +43,4 @@
 /* The version resource shows the version above: FILEVERSION and PRODUCTVERSION take its four numbers. Its
    two strings are written out here, as Visual C++ 6's rc.exe is not relied on to stringize or join literals;
    tools/check_exe_version.py compares them with the numbers in every Windows package. */
-#define PLUS_RC_VERSION "1.68.1.0"
+#define PLUS_RC_VERSION "1.69.0.0"

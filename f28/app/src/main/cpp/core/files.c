@@ -561,9 +561,16 @@ BOOL MapRomBmp(HBITMAP hBmp)
 		}
 		else
 		{
+			bBitmapROM = FALSE;
+		}
+		// the memory map needs the same sizes of it as of a ROM file
+		if (dwRomSize < ADDR_SIZE || (dwRomSize & (dwRomSize - 1)) != 0)
+			bBitmapROM = FALSE;
+		if (!bBitmapROM)
+		{
 			free(pbyRom);
 			pbyRom = NULL;
-			bBitmapROM = FALSE;
+			dwRomSize = 0;
 		}
 	}
 	return bBitmapROM;
@@ -996,7 +1003,12 @@ static HPALETTE CreateBIPalette(__unaligned BITMAPINFOHEADER CONST *lpbi)
 
 static HBITMAP DecodeBmp(LPBMPFILE pBmp,BOOL bPalette)
 {
-	DWORD dwFileSize;
+	DWORD dwFileSize,dwData;
+	struct
+	{
+		BITMAPINFOHEADER bmiHeader;
+		RGBQUAD          bmiColors[256];
+	} bmi;								// a copy: the file is mapped read only
 
 	HBITMAP hBitmap = NULL;
 
@@ -1007,38 +1019,51 @@ static HBITMAP DecodeBmp(LPBMPFILE pBmp,BOOL bPalette)
 	// size of bitmap header information & check for bitmap
 	dwFileSize = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER);
 	if (   pBmp->dwFileSize < dwFileSize	// minimum size to read data from BITMAPFILEHEADER + BITMAPINFOHEADER
-		|| pBmfh->bfType != 0x4D42)			// "BM"
+		|| pBmfh->bfType != 0x4D42			// "BM"
+		// other headers have width and height elsewhere
+		|| pBmi->bmiHeader.biSize != sizeof(BITMAPINFOHEADER))
 		return NULL;
 
 	// size with color table
 	if (pBmi->bmiHeader.biCompression == BI_BITFIELDS)
 	{
+		if (pBmi->bmiHeader.biClrUsed != 0) return NULL;
 		dwFileSize += 3 * sizeof(DWORD);
 	}
 	else
 	{
+		if ((DWORD) DibNumColors(&pBmi->bmiHeader) > ARRAYSIZEOF(bmi.bmiColors)) return NULL;
 		dwFileSize += DibNumColors(&pBmi->bmiHeader) * sizeof(RGBQUAD);
 	}
-	if (dwFileSize != pBmfh->bfOffBits) return NULL;
+	if (dwFileSize != pBmfh->bfOffBits || pBmp->dwFileSize < dwFileSize) return NULL;
 
-	// size with bitmap data
-	if (pBmi->bmiHeader.biCompression != BI_RGB)
+	// size with bitmap data: of uncompressed data it follows from width and
+	// height, which are limited so that the product cannot wrap
+	if (pBmi->bmiHeader.biCompression != BI_RGB && pBmi->bmiHeader.biCompression != BI_BITFIELDS)
 	{
-		dwFileSize += pBmi->bmiHeader.biSizeImage;
+		dwData = pBmi->bmiHeader.biSizeImage;
 	}
 	else
 	{
-		dwFileSize += WIDTHBYTES(pBmi->bmiHeader.biWidth * pBmi->bmiHeader.biBitCount)
-					* labs(pBmi->bmiHeader.biHeight);
+		if (   pBmi->bmiHeader.biWidth <= 0 || pBmi->bmiHeader.biWidth > 0x7FFF
+			|| pBmi->bmiHeader.biHeight < -0x7FFF || pBmi->bmiHeader.biHeight > 0x7FFF
+			|| pBmi->bmiHeader.biBitCount > 32)
+			return NULL;
+		dwData = WIDTHBYTES(pBmi->bmiHeader.biWidth * pBmi->bmiHeader.biBitCount)
+				 * labs(pBmi->bmiHeader.biHeight);
 	}
-	if (pBmp->dwFileSize < dwFileSize) return NULL;
+	if (dwData > pBmp->dwFileSize - dwFileSize) return NULL;
+
+	// the file may name another data size than its width and height need
+	CopyMemory(&bmi,pBmi,dwFileSize - sizeof(BITMAPFILEHEADER));
+	bmi.bmiHeader.biSizeImage = dwData;
 
 	VERIFY(hBitmap = CreateDIBitmap(
 		hWindowDC,
-		&pBmi->bmiHeader,
+		&bmi.bmiHeader,
 		CBM_INIT,
 		pBmp->pbyFile + pBmfh->bfOffBits,
-		pBmi, DIB_RGB_COLORS));
+		(LPBITMAPINFO) &bmi, DIB_RGB_COLORS));
 	if (hBitmap == NULL) return NULL;
 
 	if (bPalette && hPalette == NULL)
@@ -1332,7 +1357,7 @@ static HBITMAP DecodeGif(LPBMPFILE pBmp,DWORD *pdwTransparentColor,BOOL bPalette
 						if (bEndCodeSeen) continue;
 
 						nBitsAvailable = 8;
-						while (nBitsAvailable != 0)
+						while (nBitsAvailable != 0 && !bEndCodeSeen)
 						{
 							INT nBitsCopied = (nBitsNeeded < nBitsAvailable)
 											? nBitsNeeded

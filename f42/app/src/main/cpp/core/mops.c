@@ -1101,7 +1101,7 @@ static VOID ReadLewisIO(BYTE *a, DWORD d, DWORD s, BOOL bUpdate)
 			*a = Chipset.IORam[d];
 		}
 
-		ChipsetS.crc = UpCRC(ChipsetS.crc,0); // slave CRC update
+		if (bUpdate) ChipsetS.crc = UpCRC(ChipsetS.crc,0); // slave CRC update
 		// the first 3 nibbles of the master CRC do not update the master CRC itself
 		if (bUpdate && (d < CRC || d > CRC + 2))
 			Chipset.crc = UpCRC(Chipset.crc,*a);
@@ -1380,7 +1380,7 @@ static VOID ReadLewisSlaveIO(BYTE *a, DWORD d, DWORD s, BOOL bUpdate)
 			*a = ChipsetS.IORam[d];
 		}
 
-		Chipset.crc = UpCRC(Chipset.crc,*a); // master CRC update
+		if (bUpdate) Chipset.crc = UpCRC(Chipset.crc,*a); // master CRC update
 		// the first 3 nibbles of the slave CRC do not update the slave CRC itself
 		if (bUpdate && (d < CRC || d > CRC + 2))
 			ChipsetS.crc = UpCRC(ChipsetS.crc,0);

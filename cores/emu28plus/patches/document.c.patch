@@ -1,46 +1,46 @@
 diff --git a/document.c b/document.c
-index e9531b2..36dae61 100644
+index 9977cb9..1cd50b3 100644
 --- a/document.c
 +++ b/document.c
-@@ -196,6 +196,33 @@ static BOOL ReadKmlName(HANDLE hFile)
- 	return TRUE;
+@@ -491,7 +491,7 @@ static HANDLE OpenDocumentAgain(LPCTSTR szFilename)
+ 	return NULL;
  }
  
-+// Up to 1.40.0.0 a new or reset HP-28C had both its modules on the second
-+// half's place until it was first paused, and a file saved in that pause holds
-+// the data of both in the first half of pbyRamExt. Opened, module 1 lies in the
-+// empty second half: give it what it read when the file was saved. Only that
-+// file is changed: the ROM's end of low memory points into module 1, and module
-+// 1 is empty.
-+static VOID ShareExtRam(VOID)
-+{
-+	DWORD i, p, end;
-+
-+	// an HP-28C with its own RAM and both modules where its ROM puts them
-+	if (Chipset.type != 'P' || !Chipset.RamCfigS || Chipset.RamBaseS != 0x13C
-+		|| !Chipset.Ext1Cfig || Chipset.Ext1Base != 0x140 || Chipset.Ext1Size != _KB(32)
-+		|| !Chipset.Ext2Cfig || Chipset.Ext2Base != 0x180 || Chipset.Ext2Size != _KB(32))
-+		return;
-+	for (p = 0, i = 5; i-- > 0;)			// the pointer at #4F05F
-+		p = (p << 4) | (Chipset.RamS[0x5F + i] & 0xF);
-+	if (p <= 0x50000 || p > 0x60000)		// nothing of module 1 in use
-+		return;
-+	for (i = Chipset.Ext2Size; i < EXTMEM; ++i)
-+		if (pbyRamExt[i]) return;			// module 1 has its own data
-+	end = p - 0x50000;
-+	for (i = 0; i < end && !pbyRamExt[i]; ++i) {}
-+	if (i == end) return;					// nothing there to give it
-+	CopyMemory(pbyRamExt + Chipset.Ext2Size,pbyRamExt,Chipset.Ext1Size);
-+}
-+
- BOOL OpenDocument(LPCTSTR szFilename)
+-#ifndef EMUPLUS_PORT_WEB
++#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
+ static BOOL IsSameFile(HANDLE hFile, LPCTSTR szFilename)
  {
- 	#define CHECKAREA(s,e) (offsetof(CHIPSET,e)-offsetof(CHIPSET,s)+sizeof(((CHIPSET *)NULL)->e))
-@@ -267,6 +294,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
+ 	BY_HANDLE_FILE_INFORMATION one, other;
+@@ -514,7 +514,7 @@ static BOOL IsSameFile(HANDLE hFile, LPCTSTR szFilename)
+ // again: then *phFile is NULL, and the next save opens it.
+ static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
+ {
+-#ifndef EMUPLUS_PORT_WEB
++#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
+ 	TCHAR  szFull[MAX_PATH], szNew[MAX_PATH+8];
+ 	LPTSTR pszName;
+ 	HANDLE hNew;
+@@ -555,19 +555,23 @@ static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
+ // relative one: keep the full one, the folder may change until then.
+ static VOID KeepFullName(VOID)
+ {
++#ifndef EMUPLUS_PORT_ANDROID				// the name may be the address of a document, and no save closes the file
+ 	TCHAR szFull[MAX_PATH];
+ 	DWORD dwLength;
  
- 		// check if external RAM data is packed
- 		if (IsDataPacked(pbyRamExt,EXTMEM)) goto read_err;
-+		ShareExtRam();
- 	}
+ 	if (hCurrentFile != NULL || !szCurrentFilename[0]) return;
+ 	dwLength = GetFullPathName(szCurrentFilename,ARRAYSIZEOF(szFull),szFull,NULL);
+ 	if (dwLength != 0 && dwLength < ARRAYSIZEOF(szFull)) lstrcpy(szCurrentFilename,szFull);
++#endif
+ }
  
- 	SetWindowLocation(hWnd,Chipset.nPosX,Chipset.nPosY);
+ BOOL SaveDocument(VOID)
+ {
++#ifndef EMUPLUS_PORT_ANDROID				// the app saves to a copy and puts that in place itself
+ 	// a save before may have left the file closed
+ 	if (hCurrentFile == NULL && szCurrentFilename[0])
+ 		hCurrentFile = OpenDocumentAgain(szCurrentFilename);
++#endif
+ 	if (hCurrentFile == NULL && !szCurrentFilename[0]) return FALSE;
+ 	if (hCurrentFile != NULL && WriteDocumentFile(szCurrentFilename,&hCurrentFile))
+ 	{

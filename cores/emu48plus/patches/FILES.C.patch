@@ -1,142 +1,75 @@
 diff --git a/FILES.C b/FILES.C
-index 46413cb..2732947 100644
+index c2aebab..a95427b 100644
 --- a/FILES.C
 +++ b/FILES.C
-@@ -750,59 +750,69 @@ BOOL MapRom(LPCTSTR szFilename)
- 	return TRUE;
+@@ -677,10 +677,12 @@ BOOL MapRom(LPCTSTR szFilename)
+ 		hRomFile = NULL;
+ 		return FALSE;
+ 	}
++#ifndef EMUPLUS_PORT_ANDROID				// the ROM inside the app can never be written
+ 	// a flash ROM that is only readable takes what is stored in port 2 until it is closed
+ 	if (!bRomRW && bRomWriteable && (cCurrentRomType == 'X' || cCurrentRomType == 'Q'))
+ 		InfoMessage(_T("The ROM file can only be read, perhaps because another Emu48+ is using it.\n")
+ 					_T("What is stored in port 2 will not be kept."));
++#endif
+ 	dwRomSize = GetFileSize(hRomFile, NULL);
+ 
+ 	// read the first 4 bytes
+@@ -1608,7 +1610,7 @@ static HANDLE OpenDocumentAgain(LPCTSTR szFilename)
+ 	return NULL;
  }
  
--VOID UnmapRom(VOID)
-+// Write the changed pages of the flash memory into the ROM file. The ROM in
-+// memory stays as it is, so the calculator can go on afterwards. A page that
-+// could not be written stays marked. No message here: the caller has the result.
-+BOOL WriteRomChanges(VOID)
+-#ifndef EMUPLUS_PORT_WEB
++#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
+ static BOOL IsSameFile(HANDLE hFile, LPCTSTR szFilename)
  {
--	if (pbyRom == NULL) return;				// ROM not mapped
--	RestorePatchesUntil(NULL);						// restore ROM patches
--	if (hRomFile)							// ROM file still open (only in R/W case)
-+	BYTE  byPage[ROMPAGESIZE];				// the page as it belongs into the file
-+	DWORD i,j;
-+	BOOL  bSucc = TRUE;
-+
-+	if (hRomFile == NULL) return TRUE;		// ROM not mapped, or only for reading
-+
-+	_ASSERT(pbyRomDirtyPage != NULL);
-+
-+	// scan for every dirty page
-+	for (i = 0; i < dwRomDirtyPageSize; ++i)
- 	{
--		DWORD i;
--		BOOL  bWritten = TRUE;				// every changed page is in the file
-+		CONST DWORD dwLinPos = i * ROMPAGESIZE; // position inside emulator memory
-+		DWORD dwSize = ROMPAGESIZE;			// bytes to write
-+		DWORD dwFilePos = dwLinPos;			// ROM file position
-+		DWORD dwWritten;
-+		TREENODE *p;
+ 	BY_HANDLE_FILE_INFORMATION one, other;
+@@ -1631,7 +1633,7 @@ static BOOL IsSameFile(HANDLE hFile, LPCTSTR szFilename)
+ // again: then *phFile is NULL, and the next save opens it.
+ static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
+ {
+-#ifndef EMUPLUS_PORT_WEB
++#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
+ 	TCHAR  szFull[MAX_PATH], szNew[MAX_PATH+8];
+ 	LPTSTR pszName;
+ 	HANDLE hNew;
+@@ -1672,24 +1674,30 @@ static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
+ // relative one: keep the full one, the folder may change until then.
+ static VOID KeepFullName(VOID)
+ {
++#ifndef EMUPLUS_PORT_ANDROID				// the name may be the address of a document, and no save closes the file
+ 	TCHAR szFull[MAX_PATH];
+ 	DWORD dwLength;
  
--		_ASSERT(pbyRomDirtyPage != NULL);
-+		if (!pbyRomDirtyPage[i]) continue;	// page not changed
- 
--		// scan for every dirty page
--		for (i = 0; i < dwRomDirtyPageSize; ++i)
--		{
--			if (pbyRomDirtyPage[i])			// page dirty
--			{
--				DWORD dwSize,dwLinPos,dwFilePos,dwWritten;
-+		CopyMemory(byPage,&pbyRom[dwLinPos],sizeof(byPage));
- 
--				dwLinPos = i * ROMPAGESIZE;	// position inside emulator memory
-+		// the patches are not part of the ROM file
-+		for (p = nodePatch; p != NULL; p = p->next)
-+		{
-+			if (p->bPatch && p->dwAddress / ROMPAGESIZE == i)
-+				byPage[p->dwAddress % ROMPAGESIZE] = p->byROM;
-+		}
- 
--				dwSize = ROMPAGESIZE;		// bytes to write
--				while (i+1 < dwRomDirtyPageSize && pbyRomDirtyPage[i+1])
--				{
--					dwSize += ROMPAGESIZE;	// next page is also dirty
--					++i;					// skip next page in outer loop
--				}
-+		if (bRomPacked)						// repack data
-+		{
-+			dwSize /= 2;					// adjust no. of bytes to write
-+			dwFilePos /= 2;					// linear pos in packed file
- 
--				dwFilePos = dwLinPos;		// ROM file position
-+			for (j = 0; j < dwSize; ++j)
-+				byPage[j] = byPage[2*j] | (byPage[2*j+1] << 4);
-+		}
- 
--				if (bRomPacked)				// repack data
--				{
--					LPBYTE pbySrc,pbyDest,pbyEnd;
-+		if (   SetFilePointer(hRomFile,dwFilePos,NULL,FILE_BEGIN) == dwFilePos
-+			&& WriteFile(hRomFile,byPage,dwSize,&dwWritten,NULL)
-+			&& dwWritten == dwSize)
-+			pbyRomDirtyPage[i] = FALSE;		// page is in the file
-+		else
-+			bSucc = FALSE;
-+	}
-+	return bSucc;
-+}
- 
--					dwSize /= 2;			// adjust no. of bytes to write
--					dwFilePos /= 2;			// linear pos in packed file
-+VOID UnmapRom(VOID)
-+{
-+	if (pbyRom == NULL) return;				// ROM not mapped
-+	RestorePatchesUntil(NULL);						// restore ROM patches
-+	if (hRomFile)							// ROM file still open (only in R/W case)
-+	{
-+		BOOL bWritten;
- 
--					// pack data in page
--					pbySrc = pbyDest = &pbyRom[dwLinPos];
--					pbyEnd = pbyDest + dwSize;
--					while (pbyDest < pbyEnd)
--					{
--						*pbyDest =  *pbySrc++;
--						*pbyDest |= *pbySrc++ << 4;
--						++pbyDest;
--					}
--				}
-+		_ASSERT(pbyRomDirtyPage != NULL);
- 
--				if (   SetFilePointer(hRomFile,dwFilePos,NULL,FILE_BEGIN) != dwFilePos
--					|| !WriteFile(hRomFile,&pbyRom[dwLinPos],dwSize,&dwWritten,NULL)
--					|| dwWritten != dwSize)
--					bWritten = FALSE;
--			}
--		}
-+		bWritten = WriteRomChanges();		// every changed page is in the file
- 
- 		free(pbyRomDirtyPage);
- 		if (!CloseHandle(hRomFile)) bWritten = FALSE;
-@@ -1474,7 +1484,15 @@ static BOOL WriteDocument(HANDLE hFile)
+ 	if (hCurrentFile != NULL || !szCurrentFilename[0]) return;
+ 	dwLength = GetFullPathName(szCurrentFilename,ARRAYSIZEOF(szFull),szFull,NULL);
+ 	if (dwLength != 0 && dwLength < ARRAYSIZEOF(szFull)) lstrcpy(szCurrentFilename,szFull);
++#endif
+ }
  
  BOOL SaveDocument(VOID)
  {
--	if (hCurrentFile && WriteDocument(hCurrentFile)) return TRUE;
-+	if (hCurrentFile && WriteDocument(hCurrentFile))
-+	{
-+#ifndef EMUPLUS_PORT_ANDROID				// there when the copy is in its place (endStateCopy)
-+		// The state holds the fingerprint of the ROM with the flash memory as it
-+		// is now. Closing tries a page again that fails here, and says so.
-+		WriteRomChanges();
++#ifndef EMUPLUS_PORT_ANDROID				// the app saves to a copy and puts that in place itself
+ 	// a save before may have left the file closed
+ 	if (hCurrentFile == NULL && szCurrentFilename[0])
+ 		hCurrentFile = OpenDocumentAgain(szCurrentFilename);
 +#endif
-+		return TRUE;
-+	}
- 	AbortMessage(_T("Could not write into document file!"));
- 	return FALSE;
- }
-@@ -1514,6 +1532,9 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
- 	if (hCurrentFile) CloseHandle(hCurrentFile);
+ 	if (hCurrentFile && WriteDocumentFile(szCurrentFilename,&hCurrentFile))
+ 	{
++#ifndef EMUPLUS_PORT_ANDROID				// there when the copy is in its place (endStateCopy)
+ 		// The state holds the fingerprint of the ROM with the flash memory as it
+ 		// is now. Closing tries a page again that fails here, and says so.
+ 		WriteRomChanges();
++#endif
+ 		KeepFullName();
+ 		return TRUE;
+ 	}
+@@ -1734,7 +1742,9 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
  	lstrcpy(szCurrentFilename, szFilename);	// save new file name
  	hCurrentFile = hFile;					// and the corresponding handle
+ 	KeepFullName();
 +#ifndef EMUPLUS_PORT_ANDROID
-+	WriteRomChanges();						// the flash memory goes with the state
+ 	WriteRomChanges();						// the flash memory goes with the state
 +#endif
  	#if defined _USRDLL						// DLL version
  		// notify main proc about current document file

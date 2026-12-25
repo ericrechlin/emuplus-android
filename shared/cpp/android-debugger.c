@@ -292,6 +292,24 @@ BOOL SaveBreakpointList(HANDLE hFile)		// files.c checks the result
 	return bOk;
 }
 
+// The list of the user's backup is held aside while the slot serves New or Open.
+static WORD wHeldBreakpointCount;
+static BP_T sHeldBreakpoint[MAXBREAKPOINTS];
+
+VOID HoldBackupBreakpointList(VOID) {
+	pthread_mutex_lock(&dbg_lock);
+	wHeldBreakpointCount = wBackupBreakpointCount;
+	memcpy(sHeldBreakpoint, sBackupBreakpoint, sizeof(sHeldBreakpoint));
+	pthread_mutex_unlock(&dbg_lock);
+}
+
+VOID ReturnBackupBreakpointList(VOID) {
+	pthread_mutex_lock(&dbg_lock);
+	wBackupBreakpointCount = wHeldBreakpointCount;
+	memcpy(sBackupBreakpoint, sHeldBreakpoint, sizeof(sBackupBreakpoint));
+	pthread_mutex_unlock(&dbg_lock);
+}
+
 VOID CreateBackupBreakpointList(VOID) {
 	pthread_mutex_lock(&dbg_lock);
 	wBackupBreakpointCount = wBreakpointCount;

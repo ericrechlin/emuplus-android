@@ -363,6 +363,12 @@ enum FilePointerType {
 #define INVALID_FILE_SIZE ((DWORD)0xFFFFFFFF)
 #define INVALID_SET_FILE_POINTER ((DWORD)-1)
 #define NO_ERROR 0L                 // dderror
+#ifndef ERROR_ACCESS_DENIED
+#define ERROR_ACCESS_DENIED 5L
+#endif
+#ifndef FILE_ATTRIBUTE_READONLY
+#define FILE_ATTRIBUTE_READONLY 0x01
+#endif
 #define ERROR_IO_PENDING 997L		// dderror
 extern DWORD GetLastError(VOID);
 

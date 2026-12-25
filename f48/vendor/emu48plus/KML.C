@@ -226,6 +226,43 @@ VOID KmlLog(LPCTSTR szString)
 	return;
 }
 
+// where in the log of a failed script the first error stands, -1 if none is
+// recognized; notes that something was ignored are not the reason
+static INT KmlReasonAt(LPCTSTR szText)
+{
+	static const LPCTSTR pszStart[] =
+	{
+		_T("Cannot "), _T("Error"), _T("Fatal Error"), _T("This KML "), _T("The KML "), _T("File is too large"),
+		_T("Too many "), _T("Please put "), _T("Include: "), _T("Invalid "), _T("Not enough memory"),
+		_T("The face "), _T("The Scale "), _T("A face "), _T("A digit-face "), _T("A dot "), _T("FacePixels "),
+		_T("AlternateFace ")
+	};
+	LPCTSTR pszLine,pszEnd,p;
+	UINT i;
+	BOOL bError;
+
+	for (pszLine = szText; *pszLine; pszLine = *pszEnd ? pszEnd + 1 : pszEnd)
+	{
+		pszEnd = _tcschr(pszLine,_T('\n'));
+		if (pszEnd == NULL) pszEnd = pszLine + lstrlen(pszLine);
+
+		// the parser names the line of the script: "12: Invalid Command x."
+		for (p = pszLine; *p >= _T('0') && *p <= _T('9'); ++p) ;
+		bError = p != pszLine && p[0] == _T(':') && p[1] == _T(' ');
+		for (i = 0; !bError && i < ARRAYSIZEOF(pszStart); ++i)
+			bError = _tcsncmp(pszLine,pszStart[i],lstrlen(pszStart[i])) == 0;
+
+		if (!bError) continue;
+		p = _tcsstr(pszLine,_T("gnored"));
+		if (p != NULL && p < pszEnd) continue;
+		p = _tcsstr(pszLine,_T("shown whole"));
+		if (p != NULL && p < pszEnd) continue;
+		if (_tcsncmp(pszLine,_T("Cannot load Icon"),16) == 0) continue;
+		return (INT) (pszLine - szText);
+	}
+	return -1;
+}
+
 static INT_PTR CALLBACK KMLLogProc(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 {
 	LPCTSTR szString;
@@ -247,6 +284,19 @@ static INT_PTR CALLBACK KMLLogProc(HWND hDlg, UINT message, WPARAM wParam, LPARA
 		szString = szLog;
 		if (szString == NULL) szString = _T("Memory Allocation Failure.");
 		SetDlgItemText(hDlg,IDC_KMLLOG,szString);
+		// a script that failed: bring the reason into view
+		if (!lParam)
+		{
+			INT nAt = KmlReasonAt(szString);
+
+			if (nAt >= 0)
+			{
+				// long lines are wrapped: ask the control which line it is
+				INT nLine = (INT) SendDlgItemMessage(hDlg,IDC_KMLLOG,EM_LINEFROMCHAR,nAt,0);
+
+				SendDlgItemMessage(hDlg,IDC_KMLLOG,EM_LINESCROLL,0,nLine > 1 ? nLine - 1 : 0);
+			}
+		}
 		// set IDC_ALWAYSDISPLOG
 		CheckDlgButton(hDlg,IDC_ALWAYSDISPLOG,bAlwaysDisplayLog);
 		return TRUE;
@@ -2342,6 +2392,13 @@ static VOID DrawButton(UINT nId)
 	return;
 }
 
+// buttons whose scripts press or release each other would call without end
+#define MAXBUTTONNESTING 32
+static UINT uButtonNesting = 0;
+// once the limit is hit no script runs until the outermost has ended: two calls
+// at every level would otherwise take practically for ever
+static BOOL bButtonTooDeep = FALSE;
+
 static VOID PressButton(UINT nId)
 {
 	if (!pButton[nId].bDown)				// button not pressed
@@ -2359,10 +2416,14 @@ static VOID PressButton(UINT nId)
 		else
 		{
 			KmlLine* pLine = pButton[nId].pOnDown;
+			if (uButtonNesting >= MAXBUTTONNESTING) bButtonTooDeep = TRUE;
+			if (bButtonTooDeep) return;
+			++uButtonNesting;
 			while ((pLine)&&(pLine->eCommand!=TOK_END))
 			{
 				pLine = RunLine(pLine);
 			}
+			if (--uButtonNesting == 0) bButtonTooDeep = FALSE;
 		}
 	}
 	return;
@@ -2385,10 +2446,14 @@ static VOID ReleaseButton(UINT nId)
 		else
 		{
 			KmlLine* pLine = pButton[nId].pOnUp;
+			if (uButtonNesting >= MAXBUTTONNESTING) bButtonTooDeep = TRUE;
+			if (bButtonTooDeep) return;
+			++uButtonNesting;
 			while ((pLine)&&(pLine->eCommand!=TOK_END))
 			{
 				pLine = RunLine(pLine);
 			}
+			if (--uButtonNesting == 0) bButtonTooDeep = FALSE;
 		}
 	}
 	return;

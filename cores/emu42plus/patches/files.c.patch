@@ -1,0 +1,47 @@
+diff --git a/files.c b/files.c
+index 6cdaeda..10c4b1e 100644
+--- a/files.c
++++ b/files.c
+@@ -1344,7 +1344,7 @@ static HANDLE OpenDocumentAgain(LPCTSTR szFilename)
+ 	return NULL;
+ }
+ 
+-#ifndef EMUPLUS_PORT_WEB
++#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
+ static BOOL IsSameFile(HANDLE hFile, LPCTSTR szFilename)
+ {
+ 	BY_HANDLE_FILE_INFORMATION one, other;
+@@ -1367,7 +1367,7 @@ static BOOL IsSameFile(HANDLE hFile, LPCTSTR szFilename)
+ // again: then *phFile is NULL, and the next save opens it.
+ static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
+ {
+-#ifndef EMUPLUS_PORT_WEB
++#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
+ 	TCHAR  szFull[MAX_PATH], szNew[MAX_PATH+8];
+ 	LPTSTR pszName;
+ 	HANDLE hNew;
+@@ -1408,20 +1408,24 @@ static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
+ // relative one: keep the full one, the folder may change until then.
+ static VOID KeepFullName(VOID)
+ {
++#ifndef EMUPLUS_PORT_ANDROID				// the name may be the address of a document, and no save closes the file
+ 	TCHAR szFull[MAX_PATH];
+ 	DWORD dwLength;
+ 
+ 	if (hCurrentFile != NULL || !szCurrentFilename[0]) return;
+ 	dwLength = GetFullPathName(szCurrentFilename,ARRAYSIZEOF(szFull),szFull,NULL);
+ 	if (dwLength != 0 && dwLength < ARRAYSIZEOF(szFull)) lstrcpy(szCurrentFilename,szFull);
++#endif
+ }
+ 
+ BOOL SaveDocument(VOID)
+ {
+ 	bWriteSaid = FALSE;
++#ifndef EMUPLUS_PORT_ANDROID				// the app saves to a copy and puts that in place itself
+ 	// a save before may have left the file closed
+ 	if (hCurrentFile == NULL && szCurrentFilename[0])
+ 		hCurrentFile = OpenDocumentAgain(szCurrentFilename);
++#endif
+ 	if (hCurrentFile == NULL && !szCurrentFilename[0]) return FALSE;
+ 	if (hCurrentFile != NULL && WriteDocumentFile(szCurrentFilename,&hCurrentFile))
+ 	{

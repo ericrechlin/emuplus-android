@@ -827,6 +827,8 @@ static LRESULT OnFileSaveAs(VOID)
 	return 0;
 }
 
+static BOOL bClosedByUser = FALSE;			// File, Close
+
 //
 // ID_FILE_CLOSE
 //
@@ -838,6 +840,7 @@ static LRESULT OnFileClose(VOID)
 		if (SaveChanges(bAutoSave) != IDCANCEL)
 		{
 			ResetDocument();
+			bClosedByUser = TRUE;
 		}
 		else
 		{
@@ -1452,7 +1455,34 @@ static LRESULT OnToolDisasm(VOID)			// disasm dialogbox call
 
 static LRESULT OnTopics(VOID)
 {
-	ShellExecute(hWnd,_T("open"),_T("Emu28.htm"),NULL,szEmuDirectory,SW_SHOWNORMAL);
+	TCHAR  szName[MAX_PATH+32];
+	LPTSTR pszFile;
+
+	// the help file beside the program
+	GetModuleFileName(NULL,szName,MAX_PATH);
+	pszFile = _tcsrchr(szName,_T('\\'));
+	pszFile = (pszFile != NULL) ? pszFile + 1 : szName;
+	lstrcpy(pszFile,_T("Emu28Plus.htm"));
+	if (GetFileAttributes(szName) != 0xFFFFFFFF)
+	{
+		ShellExecute(hWnd,_T("open"),szName,NULL,NULL,SW_SHOWNORMAL);
+	}
+	// or the one of Emu28 in the folder of the faceplates
+	else if ((INT_PTR) ShellExecute(hWnd,_T("open"),_T("Emu28.htm"),NULL,szEmuDirectory,SW_SHOWNORMAL) <= 32)
+	{
+		lstrcpy(pszFile,_T("README.md"));
+		if (GetFileAttributes(szName) != 0xFFFFFFFF)
+		{
+			TCHAR szQuoted[MAX_PATH+40];
+
+			wsprintf(szQuoted,_T("\"%s\""),szName);
+			ShellExecute(hWnd,_T("open"),_T("notepad.exe"),szQuoted,NULL,SW_SHOWNORMAL);
+		}
+		else
+		{
+			InfoMessage(_T("The help file Emu28Plus.htm is missing."));
+		}
+	}
 	return 0;
 }
 
@@ -1730,6 +1760,31 @@ cancel:
 #define WM_DPICHANGED 0x02E0
 #endif
 
+// The stored name of the last calculator stays when no calculator is open and
+// the user has not closed one: a start that could not open it, or a second
+// program which was refused it, must not make the next one forget it.
+static VOID WriteLastDocumentName(VOID)
+{
+	TCHAR  szName[MAX_PATH];
+	LPTSTR lpFilePart;
+
+	if (!bDocumentAvail && !bClosedByUser) return;
+	if (GetFullPathName(szCurrentFilename,ARRAYSIZEOF(szName),szName,&lpFilePart) == 0)
+		szName[0] = 0;						// no last document name
+	WriteLastDocument(szName);
+	return;
+}
+
+// What a normal exit writes besides the document: without it the next start
+// would not know which calculator was in use.
+static VOID WriteSessionSettings(VOID)
+{
+	WriteLastDocumentName();
+	WriteSettings();
+	MruWriteList();
+	return;
+}
+
 LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
 	switch (uMsg)
@@ -1866,6 +1921,7 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 			SaveDocument();
 			SwitchToState(previous);
 		}
+		if (wParam) WriteSessionSettings();
 		break;
 	case WM_CONTEXTMENU:
 		if (!bMouseButton) OnContextMenu(lParam);
@@ -1897,6 +1953,31 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 	return DefWindowProc(hWindow, uMsg, wParam, lParam);
 }
 
+// The arguments of the command line. __targv is the wide list of the C library in a Unicode build, and the
+// start code fills that one only when the entry point of the program is the wide one: with WinMain() it is
+// a null pointer (Visual C++). Without it the list is made from the command line itself (Windows 2000 and
+// later); it stays until the program ends.
+static VOID GetArguments(VOID)
+{
+	nArgc = __argc;							// no. of command line arguments
+	ppArgv = (LPCTSTR *) __targv;			// command line arguments
+	#if defined _UNICODE
+	if (ppArgv == NULL)
+	{
+		// not in the headers of every compiler
+		typedef LPWSTR * (WINAPI *COMMANDLINETOARGV)(LPCWSTR lpCmdLine, int *pNumArgs);
+		COMMANDLINETOARGV pCommandLineToArgv = NULL;
+		HMODULE hLib = LoadLibrary(_T("shell32.dll"));
+		int nCount = 0;
+
+		if (hLib != NULL) pCommandLineToArgv = (COMMANDLINETOARGV) GetProcAddress(hLib,"CommandLineToArgvW");
+		if (pCommandLineToArgv != NULL) ppArgv = (LPCTSTR *) pCommandLineToArgv(GetCommandLineW(),&nCount);
+		nArgc = (ppArgv != NULL) ? nCount : 0;	// no list: a start without a file
+	}
+	#endif
+	return;
+}
+
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR lpCmdLine, int nCmdShow)
 {
 	MSG msg;
@@ -1917,8 +1998,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR lpCmdLine, int nC
 	_CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
 
 	hApp = hInst;
-	nArgc = __argc;							// no. of command line arguments
-	ppArgv = (LPCTSTR *) __targv;			// command line arguments, read only
+	GetArguments();						// command line arguments
 
 	if(!QueryPerformanceFrequency(&lFreq))	// init high resolution counter
 	{
@@ -2192,11 +2272,7 @@ start:
 
 	SoundClose();							// close waveform-audio output device
 
-	// get full path name of szCurrentFilename
-	if (GetFullPathName(szCurrentFilename,ARRAYSIZEOF(szBufferFilename),szBufferFilename,&lpFilePart) == 0)
-		szBufferFilename[0] = 0;			// no last document name
-
-	WriteLastDocument(szBufferFilename);	// save last document setting
+	WriteLastDocumentName();				// save last document setting
 	WriteSettings();						// save emulation settings
 
 	CloseHandle(hThread);					// close thread handle

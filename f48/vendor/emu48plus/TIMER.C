@@ -309,10 +309,8 @@ VOID SetHP48Time(VOID)						// set date and time
 	time += OFF_TIME;						// add 10 min for auto off
 
 	pbyTime = Port0 + RPLTIME;				// HP addresses for clock in port0
-#ifdef EMUPLUS_PORT_WEB
 	// The 64 KiB HP38G maps its clock at F0058 in the upper RAM bank.
 	if (cCurrentRomType == '6' && Chipset.Port0Size == 64) pbyTime += 0x10000;
-#endif
 
 	crc = 0x0;								// reset crc value
 	for (i = 0; i < 13; ++i)				// write date and time

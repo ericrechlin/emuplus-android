@@ -3312,6 +3312,24 @@ BOOL SaveBreakpointList(HANDLE hFile)
 //
 // create a copy of the breakpoint list
 //
+// The list of the user's backup is held aside while the slot serves New or Open.
+static WORD   wHeldBreakpointCount;
+static BP_T   sHeldBreakpoint[MAXBREAKPOINTS];
+
+VOID HoldBackupBreakpointList(VOID)
+{
+	wHeldBreakpointCount = wBackupBreakpointCount;
+	CopyMemory(sHeldBreakpoint,sBackupBreakpoint,sizeof(sHeldBreakpoint));
+	return;
+}
+
+VOID ReturnBackupBreakpointList(VOID)
+{
+	wBackupBreakpointCount = wHeldBreakpointCount;
+	CopyMemory(sBackupBreakpoint,sHeldBreakpoint,sizeof(sBackupBreakpoint));
+	return;
+}
+
 VOID CreateBackupBreakpointList(VOID)
 {
 	_ASSERT(sizeof(sBackupBreakpoint) == sizeof(sBreakpoint));
@@ -3410,6 +3428,11 @@ static BOOL LoadMemData(LPCTSTR lpszFilename,DWORD dwStartAddr,UINT uBitMode)
 		return FALSE;
 
 	dwFileSize = GetFileSize(hFile, NULL);
+	if (dwFileSize == 0)					// realloc to 0 bytes would free the block twice
+	{
+		CloseHandle(hFile);
+		return FALSE;
+	}
 
 	if ((pbyData = (LPBYTE) malloc(dwFileSize)) != NULL)
 	{
@@ -3431,6 +3454,22 @@ static BOOL LoadMemData(LPCTSTR lpszFilename,DWORD dwStartAddr,UINT uBitMode)
 				bPacked = ((pbyData[dwIndex] & 0xF0) != 0);
 			}
 			uBitMode = bPacked ? 0 : 1;		// 0=8-bit, 1=4-bit
+		}
+
+		if (uBitMode == 1)					// 4-bit: a byte holds one nibble
+		{
+			DWORD dwIndex;
+
+			for (dwIndex = 0; dwIndex < dwFileSize; ++dwIndex)
+			{
+				// a larger value would spoil the memory and the saved document
+				if (pbyData[dwIndex] > 0x0F)
+				{
+					free(pbyData);
+					CloseHandle(hFile);
+					return FALSE;
+				}
+			}
 		}
 
 		if (uBitMode == 0)					// 0=8-bit

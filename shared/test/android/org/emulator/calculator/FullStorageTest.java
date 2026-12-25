@@ -125,6 +125,16 @@ public class FullStorageTest {
         SystemClock.sleep(6000);        // also until the short messages about a save are gone
     }
 
+    /** As the user does it: the icon has to lead to this calculator, not to the list of calculators. */
+    private void launchByIcon() throws Exception {
+        Instrumentation.ActivityMonitor calculator = instrumentation.addMonitor(app().getComponent().getClassName(), null, false);
+        context.startActivity(context.getPackageManager().getLaunchIntentForPackage(context.getPackageName()));
+        activity = instrumentation.waitForMonitorWithTimeout(calculator, 60000);
+        assertNotNull("the icon opens the calculator that was in front last", activity);
+        await("a calculator is open", NativeLib::isDocumentAvailable);
+        SystemClock.sleep(6000);
+    }
+
     private void comeBack() throws Exception {
         Activity left = activity;
         context.startActivity(app().addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP));
@@ -276,7 +286,7 @@ public class FullStorageTest {
     private void startsAgain(boolean named) throws Exception {
         try {
             after(1);
-            launch(app());
+            launchByIcon();
             assertTrue("VOID: the storage is still full", filler.length() > 0);
             assertTold(named ? NAME + AT_START + " It opens as it was last saved." + CHECK : NativeLib.getKMLTitle() + AT_START + CHECK);
         } finally {

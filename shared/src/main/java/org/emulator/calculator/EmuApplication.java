@@ -19,9 +19,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.os.Bundle;
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import androidx.preference.PreferenceManager;
 import android.content.SharedPreferences;
 import java.util.List;
@@ -66,9 +63,7 @@ public class EmuApplication extends Application {
 			// The launcher process opens the family that was in front last.
 			registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
 				@Override public void onActivityResumed(Activity activity) {
-					try (FileOutputStream out = new FileOutputStream(new File(getFilesDir(), "last-family"))) {
-						out.write(Family.id().getBytes(StandardCharsets.UTF_8));
-					} catch (IOException ignored) { }
+					LastFamily.note(new File(getFilesDir(), "last-family"), Family.id());
 				}
 				@Override public void onActivityCreated(Activity a, Bundle b) { }
 				@Override public void onActivityStarted(Activity a) { }

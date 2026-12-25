@@ -328,11 +328,16 @@ public class OpenFileTest {
         ui(() -> note.invoke(activity, good));
         char[] name = new char[5000];
         java.util.Arrays.fill(name, 'A');
-        Intent view = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("content://" + LocalFileProvider.AUTHORITY + "/"
-                + new String(name) + ".e" + ownKind()));
+        // the long part is a folder, the file is a whole calculator: only the length can be the reason not to open it
+        String address = "content://" + LocalFileProvider.AUTHORITY + "/" + new String(name) + "/"
+                + android.net.Uri.parse(good).getLastPathSegment();
+        assertArrayEquals("the address leads to the file", content(good), content(address));
+        Intent view = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(address));
         ui(() -> { instrumentation.callActivityOnNewIntent(activity, view); return null; });
         SystemClock.sleep(1500);
         button(android.R.string.cancel, 3000);
+        assertTrue("an address that is too long is refused", (int) ui(() -> NativeLib.onFileOpen(address, null)) <= 0);
+        assertEquals("the open calculator keeps its file", good, NativeLib.getCurrentFilename());
         typeAndSave("an address that is too long", '4', good);
     }
 

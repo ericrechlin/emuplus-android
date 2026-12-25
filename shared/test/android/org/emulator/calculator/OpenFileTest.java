@@ -386,7 +386,9 @@ public class OpenFileTest {
     /** Leaves the app and starts it again; the calculator then comes from what was saved. */
     private void startAgain(String when, String name) throws Exception {
         close();
+        if (watching) instrumentation.removeMonitor(starts);      // it would take this start for one of the app's own
         launch(null);
+        if (watching) instrumentation.addMonitor(starts);
         await(when + ": started again", NativeLib::isDocumentAvailable);
         SystemClock.sleep(2000);
         assertSameCalculator(when + ", started again", name);

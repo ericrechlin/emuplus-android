@@ -194,6 +194,15 @@ JNI(jstring,mountDrive)(JNIEnv *env, jclass cls, jint drive, jstring path, jbool
 	return ok ? NULL : Utf(env,err);
 }
 
+// What the user is to be told of the image on the drive 1 or 2, once; null when there is nothing (HPILDISK.C)
+JNI(jstring,driveNews)(JNIEnv *env, jclass cls, jint drive)
+{
+	TCHAR text[HPIL_DISK_NEWS];
+
+	if (drive < 1 || drive > HPIL_DISK_DRIVES || !HpilDiskNews((UINT) drive - 1,text,ARRAYSIZEOF(text))) return NULL;
+	return Utf(env,text);
+}
+
 // A new LIF volume of the given sectors on the drive; the path in the files of the app
 JNI(jstring,createDrive)(JNIEnv *env, jclass cls, jint drive, jstring path, jint sectors, jstring label)
 {

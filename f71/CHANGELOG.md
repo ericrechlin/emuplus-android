@@ -3,6 +3,8 @@
 ## 1.0.1
 
 - The app no longer ends when the calculator writes to an HP-IL drive image.
+- A disk image with one file that was cut off when the app ended is opened again: the missing part of that file is blank, the other files are unchanged. Emu+ says so once.
+- Emu+ says when a disk image cannot be opened at the start, and why.
 - The Adaptive faceplates have small, sharp corners.
 
 ## 1.0

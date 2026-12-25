@@ -79,6 +79,8 @@ public final class LargeScreen {
     public static native String mountDrive(int drive, String path, boolean readOnly);
     public static native String createDrive(int drive, String path, int sectors, String label);
     public static native void detachDrive(int drive);
+    /** What the user is to be told of the image on a drive, once; null when there is nothing. */
+    public static native String driveNews(int drive);
     public static native String[] driveStatus(int drive);
     public static native void flushDrives();
     public static native boolean doslinkSet(String in, String out);
@@ -104,6 +106,15 @@ public final class LargeScreen {
         String in = p.getString("DoslinkIn", "");
         String out = p.getString("DoslinkOut", "");
         if (!in.isEmpty() || !out.isEmpty()) doslinkSet(in, out);
+    }
+
+    /** The last message about a disk image that was refused, as the user saw it; null when there is none. */
+    public static String getRefusal(Context context, int drive) {
+        return prefs(context).getString("DriveRefused" + drive, null);
+    }
+
+    public static void setRefusal(Context context, int drive, String text) {
+        prefs(context).edit().putString("DriveRefused" + drive, text).apply();
     }
 
     /** After a choice of the menu, a drive or DOSLINK: what the native side holds goes to the preferences. */

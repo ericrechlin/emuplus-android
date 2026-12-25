@@ -998,6 +998,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	    int result = NativeLib.onFileNew(kmlScriptFilename, kmlScriptFolder);
         if(result > 0) {
             showCalculatorView(true);
+            mainScreenView.post(hpilTools::showDriveNews);
             displayFilename("");
             showKMLLog();
             if(kmlScriptFolder != null) {
@@ -2082,6 +2083,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 			settings.putString("settings_kml_folder_embedded", kmlScriptFolder);
 			changeKMLFolder(kmlScriptFolder);
 	        showCalculatorView(true);
+            mainScreenView.post(hpilTools::showDriveNews);
             String name = previous.nameOf(this, url);
             if (!name.equals(url)) NativeLib.setStateFilename(name);
             displayFilename(name);

@@ -190,7 +190,7 @@ for F in ${families//,/ }; do
     if [ $F = f48 ]; then run port2card -e class org.emulator.calculator.Port2CardTest; fi
     if [ $F = f48 ]; then run flash-rom -e class org.emulator.calculator.FlashRomTest; fi
     if [ $F = f71 ]; then
-        for C in LifRuntimeTest HpilFirmwareTest LifUiTest DrivesTest DriveWriteTest PortUiTest PortConfigReopenTest SaveFailureTest \
+        for C in LifRuntimeTest HpilFirmwareTest LifUiTest DrivesTest DriveNewsTest DriveWriteTest PortUiTest PortConfigReopenTest SaveFailureTest \
                  ChristophStateTest IncludedModulesTest DebuggerTest BundledAssetsTest ZoomxyInstrumentedTest \
                  ScreenInsetsTest LargeScreenResumeTest ReviewInputTest LargeScreenIdleTest PlusFaceplatesTest; do
             case $C in   # what these tests ask for before they replace the open calculator

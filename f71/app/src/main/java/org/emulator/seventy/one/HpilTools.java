@@ -13,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.emulator.calculator.LargeScreen;
+import org.emulator.calculator.NativeLib;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -155,6 +156,7 @@ final class HpilTools {
                     for (String path : staged)
                         HpilFiles.discard(dir("loadprog"), new File(path), mounted);
                     activity.refreshAfterNativeChange();
+                    showDriveNews();
                 });
             }
         }, "LoadProgram");
@@ -215,12 +217,48 @@ final class HpilTools {
     }
 
     // ---- the HP-IL drives
+    // What is still to be told of drive 1 and 2, until the user has closed the message: an activity made anew shows it again
+    private static final String[] news = new String[2];
+    private AlertDialog newsDialog;
+
+    /**
+     * A disk image that was repaired or refused while a calculator was opened: the core keeps the
+     * text until the calculator is on the screen. Of a disk that is refused at every start the user is told once.
+     */
+    void showDriveNews() {
+        if (activity.isFinishing() || activity.isDestroyed() || !NativeLib.isDocumentAvailable()) return;
+        if (newsDialog != null && newsDialog.isShowing()) return;
+        for (int drive = 1; drive <= 2; drive++) {
+            final boolean attached = "1".equals(LargeScreen.driveStatus(drive)[0]);
+            if (attached) LargeScreen.setRefusal(activity, drive, null);
+            String text = LargeScreen.driveNews(drive);
+            if (text != null) news[drive - 1] = text.equals(LargeScreen.getRefusal(activity, drive)) ? null : text;
+            if (news[drive - 1] == null) continue;
+            final int shown = drive;
+            newsDialog = new AlertDialog.Builder(activity).setTitle(R.string.hpil_drives_title).setMessage(news[drive - 1])
+                    .setPositiveButton(android.R.string.ok, (d, which) -> newsRead(shown))
+                    .setOnCancelListener(d -> newsRead(shown)).create();
+            newsDialog.setOnShowListener(d -> {
+                if (!attached) LargeScreen.setRefusal(activity, shown, news[shown - 1]);
+            });
+            newsDialog.show();
+            return;
+        }
+    }
+
+    private void newsRead(int drive) {
+        news[drive - 1] = null;
+        newsDialog = null;
+        showDriveNews();
+    }
+
     void drivesDialog() {
         String[] items = new String[2];
         for (int drive = 1; drive <= 2; drive++) items[drive - 1] = driveLine(drive);
         new AlertDialog.Builder(activity).setTitle(R.string.hpil_drives_title)
                 .setItems(items, (d, which) -> driveDialog(which + 1))
                 .setNegativeButton(android.R.string.ok, null).show();
+        showDriveNews();
     }
 
     private String driveLine(int drive) {

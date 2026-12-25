@@ -44,6 +44,9 @@ add_compile_options(-DLODEPNG_NO_COMPILE_CRC)
 
 add_compile_options(-DEMUXX=42)
 
+# A function that takes more than 64 KB of the stack is an error: a thread has less than 1 MB of it.
+add_compile_options(-Wframe-larger-than=65536 -Werror=frame-larger-than)
+
 add_compile_options(-fpermissive)
 add_compile_options(-Wno-error=incompatible-pointer-types)
 add_compile_options(-Wno-absolute-value)

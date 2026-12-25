@@ -27,6 +27,9 @@ add_compile_options(-DLODEPNG_NO_COMPILE_CRC)
 add_compile_options(-DSTG_NO_COMPILE_ENCODER)
 
 add_compile_options(-DEMUXX=28)
+
+# A function that takes more than 64 KB of the stack is an error: a thread has less than 1 MB of it.
+add_compile_options(-Wframe-larger-than=65536 -Werror=frame-larger-than)
 add_compile_options(-DNP_FACE_EMBED -DEMUPLUS_PORT -DEMUPLUS_PORT_ANDROID)
 
 # The Windows core and the vendored face renderer stay byte-identical to

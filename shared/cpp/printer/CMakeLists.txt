@@ -1,6 +1,8 @@
 # libemuplus_printer: the animated HP 82240B of the printer screen.
 cmake_minimum_required(VERSION 3.22.1)
 project(emuplus_printer C CXX)
+# A function that takes more than 64 KB of the stack is an error: a thread has less than 1 MB of it.
+add_compile_options(-Wframe-larger-than=65536 -Werror=frame-larger-than)
 
 add_library(emuplus_printer SHARED jni.cpp PrinterFace.cpp PrinterMotion.cpp PrinterPaper.cpp
         face/face.c face/face_raster.c)

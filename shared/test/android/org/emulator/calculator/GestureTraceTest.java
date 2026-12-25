@@ -817,15 +817,17 @@ public class GestureTraceTest {
         return settled;
     }
 
-    private int catchUpLooks;           // how often pictureCatchUp() looked: a phone that stands still leaves it only a few
+    private static final int LOOKS = 10;
+    private int catchUpLooks;           // how often pictureCatchUp() looked
 
-    /** Waits up to maxMs for the view to hold the emulator's finished picture; returns the state and how long it took. */
+    /** Waits up to maxMs, and at least LOOKS looks, for the view to hold the emulator's finished picture: a phone that
+     *  stands still uses up the time with one look, and that one can fall into the painting of the next picture; returns the state and how long it took. */
     private String[] pictureCatchUp(long maxMs) throws Exception {
         long began = SystemClock.uptimeMillis();
         String state = pictureState();
         catchUpLooks = 1;
         // "none": the view has no finished picture yet (a new size was just made) and shows only its background
-        while ((state.equals("STALE") || state.equals("none")) && SystemClock.uptimeMillis() - began < maxMs) {
+        while ((state.equals("STALE") || state.equals("none")) && (catchUpLooks < LOOKS || SystemClock.uptimeMillis() - began < maxMs)) {
             SystemClock.sleep(30);
             state = pictureState();
             catchUpLooks++;

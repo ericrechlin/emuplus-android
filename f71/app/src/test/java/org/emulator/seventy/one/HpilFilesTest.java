@@ -35,6 +35,8 @@ public class HpilFilesTest {
         File created = new File(root, "hdrive1-1.dat");
         Files.write(created.toPath(), new byte[]{1});
         Files.write(new File(root, "hdrive1-1.dat.journal").toPath(), new byte[]{1});
+        Files.write(new File(root, "hdrive1-1.dat.journal.old").toPath(), new byte[]{1});
+        Files.write(new File(root, "hdrive1-1.dat.journal.old2").toPath(), new byte[]{1});
         File copied = HpilFiles.stage(root, "disk.lif", new ByteArrayInputStream(new byte[]{2}));
         assertTrue(created.setLastModified(1000000) && copied.setLastModified(2000000));
         assertEquals(java.util.Arrays.asList(copied, created), HpilFiles.kept(root, "", ""));

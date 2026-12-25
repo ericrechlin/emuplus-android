@@ -39,7 +39,7 @@ final class HpilFiles {
             File[] inside = file.isDirectory() ? file.listFiles() : new File[] {file};
             if (inside == null) continue;
             for (File image : inside)
-                if (image.isFile() && !image.getName().endsWith(".journal")
+                if (image.isFile() && !image.getName().matches(".*\\.journal(\\.old\\d*)?")   // nor one put aside
                         && !java.util.Arrays.asList(mounted).contains(image.getAbsolutePath())) images.add(image);
         }
         java.util.Collections.sort(images, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));

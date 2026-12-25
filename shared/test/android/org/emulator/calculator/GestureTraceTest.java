@@ -817,14 +817,18 @@ public class GestureTraceTest {
         return settled;
     }
 
+    private int catchUpLooks;           // how often pictureCatchUp() looked: a phone that stands still leaves it only a few
+
     /** Waits up to maxMs for the view to hold the emulator's finished picture; returns the state and how long it took. */
     private String[] pictureCatchUp(long maxMs) throws Exception {
         long began = SystemClock.uptimeMillis();
         String state = pictureState();
+        catchUpLooks = 1;
         // "none": the view has no finished picture yet (a new size was just made) and shows only its background
         while ((state.equals("STALE") || state.equals("none")) && SystemClock.uptimeMillis() - began < maxMs) {
             SystemClock.sleep(30);
             state = pictureState();
+            catchUpLooks++;
         }
         return new String[]{state, String.valueOf(SystemClock.uptimeMillis() - began)};
     }
@@ -873,10 +877,11 @@ public class GestureTraceTest {
         probe.afterTyping();
         String[] last = pictureCatchUp(1500);   // a blinking cursor keeps the engine painting; a stale picture stays stale
         String after = last[0];
+        int looks = catchUpLooks;
         phases++;
         if (!(after.equals("current") || after.equals("n/a")) || !(state.equals("current") || state.equals("n/a")))
             Log.i("GestureFrames", "PICTURE-DIAG " + label + " first=" + state + "(+" + behind + "ms) after=" + after
-                    + "(+" + last[1] + "ms) " + diagnosePicture());
+                    + "(+" + last[1] + "ms, " + looks + " looks) " + diagnosePicture());
         badFrames += probe.wrongCorner + probe.blankLcd + probe.overlayBlank;
         if (probe.w <= 0 || probe.h <= 0 || !(after.equals("current") || after.equals("n/a"))
                 || !(state.equals("current") || state.equals("n/a"))) stalePictures++;

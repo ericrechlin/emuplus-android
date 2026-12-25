@@ -9,6 +9,7 @@
 - HP 49G, 49g+ and 50g: Emu+ says so when your Flash ROM file cannot be written. The calculator is saved all the same.
 - HP 38G: the display no longer goes blank for a moment when an entry begins.
 - HP 48GX: DEL stands in the middle of its key on the Adaptive faceplates.
+- Add to Home screen: the picture of the calculator on the icon keeps its fine lines and is made in the full size of the home screen. Icons added before stay as they are until you add them again.
 
 ## 1.0.1
 

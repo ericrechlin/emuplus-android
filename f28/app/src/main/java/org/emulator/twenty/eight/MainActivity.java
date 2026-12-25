@@ -432,14 +432,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         Bitmap face = mainScreenView.getBitmap();
         android.graphics.drawable.Icon icon = android.graphics.drawable.Icon.createWithResource(this, R.mipmap.f28_ic_launcher);
         if (face != null && face.getWidth() > 0 && face.getHeight() > 0) {
-            Bitmap thumbnail = Bitmap.createBitmap(108, 108, Bitmap.Config.ARGB_8888);
-            android.graphics.Canvas canvas = new android.graphics.Canvas(thumbnail);
-            float scale = 66f / Math.max(face.getWidth(), face.getHeight());
-            float width = face.getWidth() * scale, height = face.getHeight() * scale;
-            canvas.drawBitmap(face, null, new android.graphics.RectF((108 - width) / 2,
-                    (108 - height) / 2, (108 + width) / 2, (108 + height) / 2),
-                    new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
-            icon = android.graphics.drawable.Icon.createWithAdaptiveBitmap(thumbnail);
+            icon = FaceShortcuts.icon(this, face);
         }
         String id = java.util.UUID.nameUUIDFromBytes((folder + "\n" + script)
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();

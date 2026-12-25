@@ -4,6 +4,7 @@
 
 - Adaptive faceplates (.face files) open from a folder of your own.
 - HP-28C: before a file that 1.0 left with part of its memory in the wrong place is put right, the original is kept in the app; the message offers to save it as a file.
+- Add to Home screen: the picture of the calculator on the icon keeps its fine lines and is made in the full size of the home screen. Icons added before stay as they are until you add them again.
 
 ## 1.0.1
 

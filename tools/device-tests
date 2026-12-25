@@ -146,6 +146,7 @@ for F in ${families//,/ }; do
     # types on a clock of its own: run it without other load on the machine, or it fails for the load
     run hardware-keys -e class org.emulator.calculator.HardwareKeysTest
     run start-request -e class org.emulator.calculator.StartRequestTest
+    run face-icon -e class org.emulator.calculator.FaceIconTest
     run open-file -e class org.emulator.calculator.OpenFileTest
     if [ $F != f71 ]; then      # each step in an app started anew; a step leaves the storage full for the next one, the last ones free it
         for S in namedIsLeft namedIsNotRead namedStartsAgain namedWasSaved newIsLeft newIsNotRead newStartsAgain newWasKept; do

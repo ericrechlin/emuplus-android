@@ -4,6 +4,7 @@
 
 - Adaptive faceplates (.face files) open from a folder of your own.
 - HP 10B: the display no longer goes blank for a moment while keys are typed.
+- Add to Home screen: the picture of the calculator on the icon keeps its fine lines and is made in the full size of the home screen. Icons added before stay as they are until you add them again.
 
 ## 1.0.1
 

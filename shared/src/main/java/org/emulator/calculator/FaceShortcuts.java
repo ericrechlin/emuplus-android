@@ -1,11 +1,14 @@
 package org.emulator.calculator;
 
+import android.app.ActivityManager;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.PersistableBundle;
@@ -23,6 +26,29 @@ public final class FaceShortcuts extends BroadcastReceiver {
     public static final String EXTRA_KML = "kml";
     public static final String EXTRA_FOLDER = "folder";
     private static final String TITLE = "faceTitle";
+
+    /** The face in the safe middle (66 of 108) of an adaptive icon, in the size the home screen of this device asks for. */
+    @RequiresApi(Build.VERSION_CODES.O)
+    public static Icon icon(Context context, Bitmap face) {
+        ActivityManager manager = context.getSystemService(ActivityManager.class);
+        int density = Math.max(context.getResources().getDisplayMetrics().densityDpi, manager == null ? 0 : manager.getLauncherLargeIconDensity());
+        return Icon.createWithAdaptiveBitmap(picture(face, Math.max(108, Math.min(432, Math.round(108f * density / 160)))));
+    }
+
+    static Bitmap picture(Bitmap face, int size) {
+        float scale = size * 66f / 108 / Math.max(face.getWidth(), face.getHeight());
+        int width = Math.max(1, Math.round(face.getWidth() * scale)), height = Math.max(1, Math.round(face.getHeight() * scale));
+        Bitmap small;
+        if (width <= face.getWidth() && height <= face.getHeight()) {
+            int[] points = new int[face.getWidth() * face.getHeight()];
+            face.getPixels(points, 0, face.getWidth(), 0, 0, face.getWidth(), face.getHeight());
+            small = Bitmap.createBitmap(AreaAverage.reduce(points, face.getWidth(), face.getHeight(), width, height),
+                    width, height, Bitmap.Config.ARGB_8888);
+        } else small = Bitmap.createScaledBitmap(face, width, height, true);
+        Bitmap picture = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        new Canvas(picture).drawBitmap(small, (size - width) / 2, (size - height) / 2, null);
+        return picture;
+    }
 
     @RequiresApi(Build.VERSION_CODES.O)
     public static boolean pin(Context context, ShortcutManager manager, String id, String script,

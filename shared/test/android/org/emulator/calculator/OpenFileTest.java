@@ -248,4 +248,129 @@ public class OpenFileTest {
         choose(good);
         assertSameCalculator("a good file", good);
     }
+
+    /** After a file that did not open, the calculator still saves to its own file: with Save, and when the app is left. */
+    @Test public void afterADamagedFileTheCalculatorStillSavesToItsFile() throws Exception {
+        startAndType();
+        String good = file("good", new byte[0]);
+        assertEquals("Save As", 1, (int) ui(() -> NativeLib.onFileSaveAs(good)));
+        byte[] state = content(good);
+        for (int length : new int[] {40, 700}) {
+            choose(file("cut", java.util.Arrays.copyOf(state, length)));
+            assertSameCalculator("cut off after " + length, good);
+        }
+        java.lang.reflect.Method note = activity.getClass().getDeclaredMethod("saveLastDocument", String.class);
+        note.setAccessible(true);
+        ui(() -> note.invoke(activity, good));
+
+        press('4');
+        Bitmap before = typed;
+        typed = settled();
+        assertFalse("typing shows on the display", typed.sameAs(before));
+        assertEquals("Save", 1, (int) ui(NativeLib::onFileSave));
+        startAgain("saved with Save", good);
+
+        // The same, and now only the app is left.
+        choose(file("cut", java.util.Arrays.copyOf(state, 700)));
+        assertSameCalculator("cut off once more", good);
+        press('5');
+        before = typed;
+        typed = settled();
+        assertFalse("typing shows on the display", typed.sameAs(before));
+        startAgain("saved when the app was left", good);
+
+        // A file that takes nothing: the save says so, and the calculator is still there.
+        choose(file("cut", java.util.Arrays.copyOf(state, 700)));
+        assertSameCalculator("cut off, last time", good);
+        android.net.Uri uri = android.net.Uri.parse(good);
+        activity.getContentResolver().call(uri, "cut", uri.getLastPathSegment(), new android.os.Bundle());
+        assertEquals("Save to a file that refuses it", 0, (int) ui(NativeLib::onFileSave));
+        assertSameCalculator("after the refused save", good);
+        activity.getContentResolver().call(uri, "whole", uri.getLastPathSegment(), null);
+    }
+
+    /** The same, when the question for a faceplate folder that such a file brings up is answered: Cancel, or OK and a folder. */
+    @Test public void theQuestionForAFolderDoesNotCostTheFile() throws Exception {
+        startAndType();
+        String good = file("good", new byte[0]);
+        assertEquals("Save As", 1, (int) ui(() -> NativeLib.onFileSaveAs(good)));
+        String cut = file("cut", java.util.Arrays.copyOf(content(good), 700));
+        java.lang.reflect.Method note = activity.getClass().getDeclaredMethod("saveLastDocument", String.class);
+        note.setAccessible(true);
+        ui(() -> note.invoke(activity, good));
+
+        choose(cut);
+        button(android.R.string.cancel);
+        typeAndSave("Cancel", '4', good);
+
+        choose(cut);
+        button(android.R.string.ok);
+        assertEquals("a folder is asked for", Intent.ACTION_OPEN_DOCUMENT_TREE, sent.get(sent.size() - 1).getAction());
+        java.lang.reflect.Method answer = Activity.class.getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class);
+        answer.setAccessible(true);
+        java.lang.reflect.Field request = activity.getClass().getDeclaredField("INTENT_PICK_KML_FOLDER_FOR_KML_NOT_FOUND");
+        request.setAccessible(true);
+        Intent folder = new Intent().setData(android.provider.DocumentsContract.buildTreeDocumentUri(LocalFileProvider.AUTHORITY, "folder"))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        ui(() -> answer.invoke(activity, request.getInt(activity), Activity.RESULT_OK, folder));
+        SystemClock.sleep(1500);
+        button(android.R.string.cancel);        // the file does not open with that folder either
+        typeAndSave("OK and a folder", '5', good);
+    }
+
+    private void typeAndSave(String when, int key, String good) throws Exception {
+        while (button(android.R.string.ok, 1000)) { }      // whatever else was said
+        assertSameCalculator(when, good);
+        press(key);
+        Bitmap before = typed;
+        typed = settled();
+        assertFalse(when + ": typing shows on the display", typed.sameAs(before));
+        assertEquals(when + ": Save", 1, (int) ui(NativeLib::onFileSave));
+        startAgain(when, good);
+    }
+
+    private void button(int text) throws Exception {
+        assertTrue("a question with " + activity.getString(text), button(text, 10000));
+    }
+
+    private boolean button(int text, long wait) {
+        String label = activity.getString(text);
+        long deadline = SystemClock.uptimeMillis() + wait;
+        do {
+            android.view.accessibility.AccessibilityNodeInfo window = instrumentation.getUiAutomation().getRootInActiveWindow();
+            if (window != null)
+                for (android.view.accessibility.AccessibilityNodeInfo node : window.findAccessibilityNodeInfosByText(label))
+                    if (node.isClickable() && label.equalsIgnoreCase(String.valueOf(node.getText()))) {
+                        node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+                        SystemClock.sleep(1000);
+                        return true;
+                    }
+            SystemClock.sleep(200);
+        } while (SystemClock.uptimeMillis() < deadline);
+        return false;
+    }
+
+    /** A calculator that has no file yet comes back too, with what was typed after the file that did not open. */
+    @Test public void afterADamagedFileACalculatorWithoutAFileIsKept() throws Exception {
+        startAndType();
+        String good = file("good", new byte[0]);
+        assertEquals("Save As", 1, (int) ui(() -> NativeLib.onFileSaveAs(good)));
+        ui(() -> { NativeLib.setStateFilename(""); return null; });
+        choose(file("cut", java.util.Arrays.copyOf(content(good), 700)));
+        assertSameCalculator("cut off", "");
+        press('4');
+        Bitmap before = typed;
+        typed = settled();
+        assertFalse("typing shows on the display", typed.sameAs(before));
+        startAgain("never saved to a file", "");
+    }
+
+    /** Leaves the app and starts it again; the calculator then comes from what was saved. */
+    private void startAgain(String when, String name) throws Exception {
+        close();
+        launch(null);
+        await(when + ": started again", NativeLib::isDocumentAvailable);
+        SystemClock.sleep(2000);
+        assertSameCalculator(when + ", started again", name);
+    }
 }

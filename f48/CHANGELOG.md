@@ -6,6 +6,7 @@
 - Adaptive faceplates (.face files) open from a folder of your own.
 - HP 48SX and 48GX: the app says so when the file of the port 2 card cannot be written.
 - HP 38G: the display no longer goes blank for a moment when an entry begins.
+- HP 48GX: DEL stands in the middle of its key on the Adaptive faceplates.
 
 ## 1.0.1
 

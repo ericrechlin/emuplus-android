@@ -250,32 +250,97 @@ static BOOL ReadKmlName(HANDLE hFile)
 	return TRUE;
 }
 
-// Up to 1.40.0.0 a new or reset HP-28C had both its modules on the second
-// half's place until it was first paused, and a file saved in that pause holds
-// the data of both in the first half of pbyRamExt. Opened, module 1 lies in the
-// empty second half: give it what it read when the file was saved. Only that
-// file is changed: the ROM's end of low memory points into module 1, and module
-// 1 is empty.
-static VOID ShareExtRam(VOID)
-{
-	DWORD i, p, end;
+// A port that keeps the original in its own way defines SHAREDRAM_BY_PORT and
+// calls SharedExtRamLost() and RestoreSharedExtRam() itself after OpenDocument().
+#if !defined SHAREDRAM_BY_PORT
 
-	// an HP-28C with its own RAM and both modules where its ROM puts them
-	if (Chipset.type != 'P' || !Chipset.RamCfigS || Chipset.RamBaseS != 0x13C
-		|| !Chipset.Ext1Cfig || Chipset.Ext1Base != 0x140 || Chipset.Ext1Size != _KB(32)
-		|| !Chipset.Ext2Cfig || Chipset.Ext2Base != 0x180 || Chipset.Ext2Size != _KB(32))
-		return;
-	for (p = 0, i = 5; i-- > 0;)			// the pointer at #4F05F
-		p = (p << 4) | (Chipset.RamS[0x5F + i] & 0xF);
-	if (p <= 0x50000 || p > 0x60000)		// nothing of module 1 in use
-		return;
-	for (i = Chipset.Ext2Size; i < EXTMEM; ++i)
-		if (pbyRamExt[i]) return;			// module 1 has its own data
-	end = p - 0x50000;
-	for (i = 0; i < end && !pbyRamExt[i]; ++i) {}
-	if (i == end) return;					// nothing there to give it
-	CopyMemory(pbyRamExt + Chipset.Ext2Size,pbyRamExt,Chipset.Ext1Size);
+// TRUE if the file holds exactly what hSource holds.
+static BOOL IsSameContent(HANDLE hSource, LPCTSTR szName)
+{
+	BYTE  byA[4096], byB[4096];
+	DWORD dwA, dwB;
+	BOOL  bSame = FALSE;
+	HANDLE h = CreateFile(szName, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	if (h == INVALID_HANDLE_VALUE) return FALSE;
+	if (SetFilePointer(hSource,0,NULL,FILE_BEGIN) == 0)
+	{
+		do
+		{
+			bSame = ReadFile(hSource,byA,sizeof(byA),&dwA,NULL)
+				&& ReadFile(h,byB,sizeof(byB),&dwB,NULL)
+				&& dwA == dwB && memcmp(byA,byB,dwA) == 0;
+		}
+		while (bSame && dwA > 0);
+	}
+	CloseHandle(h);
+	return bSame;
 }
+
+// Keep the file as it is under its name with .old, .old2 ... behind it, never
+// over another file. *pbNew is FALSE if such a copy was there already.
+static BOOL KeepOriginal(HANDLE hSource, LPCTSTR szFilename, LPTSTR szKept, BOOL *pbNew)
+{
+	TCHAR szNumber[8];
+	BYTE  byData[4096];
+	DWORD dwRead, dwWritten;
+	UINT  n;
+
+	if (lstrlen(szFilename) + 7 > MAX_PATH) return FALSE;
+	for (n = 1; n < 100; ++n)
+	{
+		HANDLE h;
+		BOOL bOK;
+
+		lstrcpy(szKept,szFilename);
+		lstrcat(szKept,_T(".old"));
+		if (n > 1)
+		{
+			wsprintf(szNumber,_T("%u"),n);
+			lstrcat(szKept,szNumber);
+		}
+		h = CreateFile(szKept, GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL);
+		if (h == INVALID_HANDLE_VALUE)
+		{
+			if (GetFileAttributes(szKept) == 0xFFFFFFFF) return FALSE;
+			*pbNew = FALSE;
+			if (IsSameContent(hSource,szKept)) return TRUE;
+			continue;
+		}
+		bOK = SetFilePointer(hSource,0,NULL,FILE_BEGIN) == 0;
+		while (bOK)
+		{
+			bOK = ReadFile(hSource,byData,sizeof(byData),&dwRead,NULL);
+			if (!bOK || dwRead == 0) break;
+			bOK = WriteFile(h,byData,dwRead,&dwWritten,NULL) && dwWritten == dwRead;
+		}
+		bOK = bOK && FlushFileBuffers(h);
+		CloseHandle(h);
+		if (!bOK) DeleteFile(szKept);
+		*pbNew = TRUE;
+		return bOK;
+	}
+	return FALSE;
+}
+
+// An HP-28C file that lost its first module: keep it as it is, then put it
+// right. Without the copy it opens as it is.
+static VOID RepairSharedExtRam(HANDLE hFile, LPCTSTR szFilename)
+{
+	TCHAR szKept[MAX_PATH], szMessage[MAX_PATH + 256];
+	LPCTSTR p, szName;
+	BOOL  bNew;
+
+	if (!SharedExtRamLost() || !KeepOriginal(hFile,szFilename,szKept,&bNew))
+		return;
+	RestoreSharedExtRam();
+	if (!bNew) return;						// said when the copy was made
+	for (p = szName = szKept; *p; ++p)
+		if (*p == _T('\\') || *p == _T('/')) szName = p + 1;
+	wsprintf(szMessage,_T("This file was saved by an earlier version with part of its memory ")
+		_T("in the wrong place. It has been put right. The original file was kept as %s."),szName);
+	InfoMessage(szMessage);
+}
+#endif
 
 static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 {
@@ -354,7 +419,6 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 
 		// check if external RAM data is packed
 		if (IsDataPacked(pbyRamExt,EXTMEM)) goto read_err;
-		ShareExtRam();
 	}
 
 	SetWindowLocation(hWnd,Chipset.nPosX,Chipset.nPosY);
@@ -391,6 +455,9 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 	ReloadButtons(Chipset.Keyboard_Row,ARRAYSIZEOF(Chipset.Keyboard_Row));
 
 	LoadBreakpointList(hFile);				// load debugger breakpoint list
+#if !defined SHAREDRAM_BY_PORT
+	RepairSharedExtRam(hFile,szFilename);	// after all reading, before any writing
+#endif
 
 	SetDocumentFile(hFile,szFilename);
 	bDocumentAvail = TRUE;					// document available

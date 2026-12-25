@@ -84,6 +84,7 @@ public class NativeLib {
     public static native int onFileNew(String kmlFilename, String kmlFolder);
     public static int onFileOpen(String filename, String kmlFolder) {
         if (!Family.opensStateFromDescriptor()) {
+            opening = filename;
             String copy = StateFile.recoveryPath(EmuApplication.getContext(), filename);
             if (copy == null) return openStateByPath(filename, kmlFolder);
             Log.w("NativeLib", "The last save was cut short: opening the private copy");
@@ -99,6 +100,13 @@ public class NativeLib {
             Log.w("NativeLib", "Could not open calculator state", e);
             return 0;
         }
+    }
+
+    private static String opening;
+
+    /** Called by Emu28+ while it opens a state whose memory it is about to put right. False: nothing is changed. */
+    private static boolean keepOriginal(String path) {
+        return KeptOriginal.keep(EmuApplication.getContext(), path, opening);
     }
 
     public static synchronized int onFileSave() {

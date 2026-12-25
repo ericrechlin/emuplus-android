@@ -132,6 +132,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     public static final int INTENT_MACRO_SAVE = 14;
 	public static final int INTENT_CREATE_FLASH_ROM = 15;
 	public static final int INTENT_LOAD_FLASH_ROM = 16;
+    public static final int INTENT_SAVE_ORIGINAL = 17;
 
 	public static String intentPickKmlFolderForUrlToOpen;
 	public String urlToOpenInIntentPort2Load;
@@ -1406,7 +1407,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             super.onActivityResult(requestCode, resultCode, data);
             return;
         }
-        if(resultCode == Activity.RESULT_OK && data != null) {
+        if (requestCode == INTENT_SAVE_ORIGINAL)
+            org.emulator.calculator.KeptOriginal.saveTo(this, resultCode == Activity.RESULT_OK && data != null ? data.getData() : null, requestCode);
+        else if(resultCode == Activity.RESULT_OK && data != null) {
             Uri uri = data.getData();
             String url = null;
             if (uri != null)
@@ -1834,6 +1837,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             displayFilename(name);
             if (!name.isEmpty()) saveLastDocument(name);
             previous.discard(this);
+            org.emulator.calculator.KeptOriginal.tell(this, INTENT_SAVE_ORIGINAL);
 	        showKMLLog();
 	    } else {
 		    // Because the state file failed to load, we switch to the default settings.

@@ -141,6 +141,8 @@ get_filename_component(REPOSITORY_DIR ../.. ABSOLUTE)
 target_compile_options(native-f28 PRIVATE "-ffile-prefix-map=${REPOSITORY_DIR}=src" "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=app" "-ffile-prefix-map=${COMMON_DIR}=common"
     "-fdebug-prefix-map=${CMAKE_BINARY_DIR}=native-build" -fno-strict-aliasing)
 target_include_directories(native-f28 PRIVATE src/main/cpp)
+# HP-28C: the app keeps the original of a file whose memory is put right (emu-jni.c, KeptOriginal.java)
+target_compile_definitions(native-f28 PRIVATE SHAREDRAM_BY_PORT)
 
 # A face and its fonts in a folder of the user are read through the document provider (shared/cpp/android-face.c).
 set_source_files_properties(src/main/cpp/core/face/np_face.c PROPERTIES COMPILE_DEFINITIONS "fopen=android_face_open")

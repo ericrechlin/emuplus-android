@@ -961,3 +961,5 @@ finish:
 	if (dwAnnunciator) UpdateAnnunciators(dwAnnunciator);
 	return;
 }
+
+#include "SHAREDRAM.H"

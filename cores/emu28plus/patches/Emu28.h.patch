@@ -1,5 +1,5 @@
 diff --git a/Emu28.h b/Emu28.h
-index fff81f6..71deaa8 100644
+index 353d629..0452357 100644
 --- a/Emu28.h
 +++ b/Emu28.h
 @@ -266,6 +266,9 @@ extern VOID  StartTimers(enum CHIP eChip);
@@ -11,8 +11,8 @@ index fff81f6..71deaa8 100644
 +#endif
  
  // MOps.c
- extern BOOL        bLowBatDisable;
-@@ -293,6 +296,22 @@ extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
+ extern BOOL        SharedExtRamLost(VOID);
+@@ -295,6 +298,22 @@ extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
  extern VOID  KeyboardEvent(BOOL bPress, UINT out, UINT in);
  extern BOOL  PcKeyOrder(BYTE nId, BOOL bPress);
  extern VOID  KeyboardSettle(VOID);

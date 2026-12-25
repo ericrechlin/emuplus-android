@@ -3,6 +3,7 @@
 ## 1.1
 
 - Adaptive faceplates (.face files) open from a folder of your own.
+- HP-28C: before a file that 1.0 left with part of its memory in the wrong place is put right, the original is kept in the app; the message offers to save it as a file.
 
 ## 1.0.1
 

@@ -1,8 +1,8 @@
 diff --git a/document.c b/document.c
-index 9977cb9..1cd50b3 100644
+index ac736a3..1c2b006 100644
 --- a/document.c
 +++ b/document.c
-@@ -491,7 +491,7 @@ static HANDLE OpenDocumentAgain(LPCTSTR szFilename)
+@@ -558,7 +558,7 @@ static HANDLE OpenDocumentAgain(LPCTSTR szFilename)
  	return NULL;
  }
  
@@ -11,7 +11,7 @@ index 9977cb9..1cd50b3 100644
  static BOOL IsSameFile(HANDLE hFile, LPCTSTR szFilename)
  {
  	BY_HANDLE_FILE_INFORMATION one, other;
-@@ -514,7 +514,7 @@ static BOOL IsSameFile(HANDLE hFile, LPCTSTR szFilename)
+@@ -581,7 +581,7 @@ static BOOL IsSameFile(HANDLE hFile, LPCTSTR szFilename)
  // again: then *phFile is NULL, and the next save opens it.
  static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
  {
@@ -20,7 +20,7 @@ index 9977cb9..1cd50b3 100644
  	TCHAR  szFull[MAX_PATH], szNew[MAX_PATH+8];
  	LPTSTR pszName;
  	HANDLE hNew;
-@@ -555,19 +555,23 @@ static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
+@@ -622,19 +622,23 @@ static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
  // relative one: keep the full one, the folder may change until then.
  static VOID KeepFullName(VOID)
  {

@@ -194,7 +194,10 @@ for F in ${families//,/ }; do
         run face-corners -e class org.emulator.calculator.FaceCornerTest
     fi
     if [ $F = f28 ] || [ $F = f42 ]; then run screen-insets -e class org.emulator.calculator.ScreenInsetsTest -e screenInsets true; fi
-    if [ $F = f28 ]; then run reset-memory -e class org.emulator.calculator.ResetMemoryTest; fi
+    if [ $F = f28 ]; then
+        run reset-memory -e class org.emulator.calculator.ResetMemoryTest
+        run kept-original -e class org.emulator.calculator.KeptOriginalTest
+    fi
     if [ $F = f42 ]; then run registers-text -e class org.emulator.calculator.RegistersTextTest; fi
     if [ $F = f48 ]; then run port2card -e class org.emulator.calculator.Port2CardTest; fi
     if [ $F = f48 ]; then       # in parts, for the time limit of one; every method of the class is in one of them

@@ -771,6 +771,12 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JN
     lastKMLFilename[0] = '\0';
     BOOL result = OpenDocument(szBufferFilename);
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
+    // before the calculator runs: memory that 1.0 left in the wrong place, but only when the original is kept
+    if (result && SharedExtRamLost()) {
+        jmethodID keepOriginal = (*env)->GetStaticMethodID(env, thisz, "keepOriginal", "(Ljava/lang/String;)Z");
+        if (keepOriginal && (*env)->CallStaticBooleanMethod(env, thisz, keepOriginal, stateFilename)) RestoreSharedExtRam();
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    }
     mainViewResizeCallback(nBackgroundW, nBackgroundH);
     if(result) {
         if (pbyRom) SwitchToState(SM_RUN);

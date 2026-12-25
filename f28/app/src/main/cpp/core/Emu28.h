@@ -271,6 +271,8 @@ extern VOID  TimerSlept(VOID);
 #endif
 
 // MOps.c
+extern BOOL        SharedExtRamLost(VOID);
+extern VOID        RestoreSharedExtRam(VOID);
 extern BOOL        bLowBatDisable;
 extern LPBYTE      RMap[1<<PAGE_BITS];
 extern LPBYTE      WMap[1<<PAGE_BITS];

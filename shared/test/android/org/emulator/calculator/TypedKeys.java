@@ -58,7 +58,7 @@ final class TypedKeys {
         }
     }
 
-    private static MainScreenView view(Activity activity) {
+    static MainScreenView view(Activity activity) {
         MainScreenView view = find(activity.getWindow().getDecorView());
         if (view == null) throw new AssertionError("no calculator on the screen");
         return view;

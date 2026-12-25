@@ -1,0 +1,17 @@
+# What is different from the released faceplates on purpose. family, file, Git blob ID in the app (- : not in the app), reason
+48	real39g-adaptive.face	070914b819ac8fddf7b2979e6c0f0d259275b575	the same but for the file name of its italic font, which the release calls Bezel Sans Italic
+48	real39g-adaptive-landscape.face	2f4a0cb74342134a67fea5f6032f7cebbd1e5170	the same but for the file name of its italic font, which the release calls Bezel Sans Italic
+48	real40g-adaptive.face	ab37b16340fb1f9a27a741994f9e8ac65ea406ba	the same but for the file name of its italic font, which the release calls Bezel Sans Italic
+48	real40g-adaptive-landscape.face	dcda7ca0cfad6494006cfd7de98ec6683477c7aa	the same but for the file name of its italic font, which the release calls Bezel Sans Italic
+48	real49g-adaptive.face	c1728a5ee6a399de20bae89e629f815a6a6c5ac8	the same but for the file name of its italic font, which the release calls Bezel Sans Italic
+48	real49g-adaptive-landscape.face	01fd4a2a8ea17f03e1d906267d549d4a47ebb703	the same but for the file name of its italic font, which the release calls Bezel Sans Italic
+48	real39g-adaptive-regular-italic.ttf	33bb8afeeec44191303ab89c4975d645a12cd21c	Bezel Sans Italic under its name before the release; only the name table differs
+48	real49g-adaptive-regular-italic.ttf	33bb8afeeec44191303ab89c4975d645a12cd21c	Bezel Sans Italic under its name before the release; only the name table differs
+48	real49g-adaptive-medium-italic.ttf	cb3bc94310b4c367c4653eba62c45477851c35ab	Bezel Sans Italic under its name before the release; only the name table differs
+48	real49g-adaptive-bold-italic.ttf	69e4a3b332a21af0fe073f364fad1df3a7f3bfb8	Bezel Sans Italic under its name before the release; only the name table differs
+48	README-Bezel-Sans.txt	686a53b80dd0ba0d73aeb269b1451b28253cfb23	without the paragraph about Bezel Sans Italic, which has its earlier name here
+71	real71b-adaptive-body.kmi	b4b765cc09e9e256e5069294f8434e2cf0492a55	one word of a comment differs
+48	real48s-adaptive*	-	not in the app
+48	real48g-adaptive*	-	not in the app
+48	real48gp-adaptive*	-	not in the app
+48	real50gblue-adaptive*	-	not in the app

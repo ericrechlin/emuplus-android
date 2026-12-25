@@ -14,3 +14,5 @@ have the same key: the app reads the photo faceplates only then.
 Each version is built from released commits of the Windows emulators: `cores/cores.ini` pins them, and
 `tools/components.py` lists them in About. To make the next version,
 move the pins (`tools/cores.py update`), run `tools/components.py`, raise `VERSION`, and run `tools/check.sh --full`.
+The faceplates are the released ones of emuplus-faceplates: run `tools/faceplates.py verify --upstream` too, which
+also finds a faceplate that was repaired there after it was copied here.

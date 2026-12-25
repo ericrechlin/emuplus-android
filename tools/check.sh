@@ -11,6 +11,7 @@
 # The cores: tools/cores.py verify --offline checks the lists and the patches. With
 # EMU28PLUS_REPO, EMU42PLUS_REPO, EMU48PLUS_REPO and EMU71PLUS_REPO (clones of the
 # four Windows repositories) set, it also rebuilds every vendored tree from its pinned commit.
+# With EMUPLUS_FACEPLATES_REPO (a clone of emuplus-faceplates) set, it compares the faceplates with its releases.
 set -eu
 cd "$(dirname "$0")/.."
 mode=${1-}
@@ -26,6 +27,12 @@ step 'cores: every vendored tree is the pinned commit plus our patches'
 python3 tools/cores.py verify --offline
 if [ -n "${EMU28PLUS_REPO-}${EMU42PLUS_REPO-}${EMU48PLUS_REPO-}${EMU71PLUS_REPO-}" ]; then
     python3 tools/cores.py verify --upstream
+fi
+
+step 'faceplates: the released ones, but for the listed exceptions'
+python3 tools/faceplates.py verify
+if [ -n "${EMUPLUS_FACEPLATES_REPO-}" ]; then
+    python3 tools/faceplates.py verify --upstream
 fi
 
 step 'About screen: the component versions match the cores'

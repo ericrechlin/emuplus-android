@@ -1971,6 +1971,9 @@ VOID KillKML(VOID)
 		SwitchToState(SM_RETURN);
 		DestroyWindow(hWnd);
 	}
+#ifdef EMUPLUS_PORT_ANDROID
+	ResetAnnunciators();					// first: a timer may still draw one that went off
+#endif
 	ScaleKmlStop();							// resizable window: forget the skin of this script
 	FaceFree();								// and the face of this script
 	ResetAnnunciators();						// and that none of its annunciators is shown

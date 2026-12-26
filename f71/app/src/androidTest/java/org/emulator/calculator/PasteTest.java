@@ -77,8 +77,11 @@ public class PasteTest {
     }
 
     private void clear() throws Exception {
-        ui(() -> NativeLib.keyTap(0x1B, false));       // ON, ATTN
-        SystemClock.sleep(800);
+        // a slow computer: the calculator does not see every short tap
+        for (int i = 0; i < 5 && (i == 0 || !last().equals(">")); i++) {
+            ui(() -> NativeLib.keyTap(0x1B, false));   // ON, ATTN
+            SystemClock.sleep(800);
+        }
     }
 
     private void clipboard(String text) throws Exception {

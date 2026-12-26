@@ -404,6 +404,13 @@ public class MainScreenView extends PanAndScaleView {
         return true;
     }
 
+    private Integer characterKey(char c) {
+        // The 28C and 28S scripts have a key for the quote itself, independent of the keyboard layout.
+        if (c == '"' && (Family.is28() || (Family.is42() && NativeLib.getCurrentModel() == 'O')))
+            return 205;
+        return charmap.get(c);
+    }
+
     /** A key of a connected keyboard that is a calculator key, or a PC key of the Large Screen. */
     private boolean isForCalculator(int keyCode, KeyEvent event) {
         if (!nativeInputEnabled || event.isSystem()
@@ -411,7 +418,7 @@ public class MainScreenView extends PanAndScaleView {
                 || (event.getSource() & InputDevice.SOURCE_KEYBOARD) != InputDevice.SOURCE_KEYBOARD
                 || (!event.isNumLockOn() && numpadKey.indexOf(keyCode) != -1)) return false;
         return dosKeyboard() || keyboardKeys.isDown(keyCode)
-                || charmap.get((char) event.getUnicodeChar()) != null || vkmap.get(keyCode) != 0;
+                || characterKey((char) event.getUnicodeChar()) != null || vkmap.get(keyCode) != 0;
     }
 
 	@Override
@@ -449,7 +456,7 @@ public class MainScreenView extends PanAndScaleView {
                     return true;
             }
             char pressedKey = (char) event.getUnicodeChar();
-            Integer windowsKeycode = charmap.get(pressedKey);
+            Integer windowsKeycode = characterKey(pressedKey);
             if(windowsKeycode == null)
                 windowsKeycode = vkmap.get(keyCode);
             // a held key that repeats stays the key it was, also when Shift was let go since
@@ -489,7 +496,7 @@ public class MainScreenView extends PanAndScaleView {
             if (Family.is71() && dosKeys.up(keyCode))
                 return true;
             char pressedKey = (char) event.getUnicodeChar();
-            Integer windowsKeycode = charmap.get(pressedKey);
+            Integer windowsKeycode = characterKey(pressedKey);
             if(windowsKeycode == null)
                 windowsKeycode = vkmap.get(keyCode);
             if (!keyboardKeys.isDown(keyCode)) {
@@ -626,7 +633,7 @@ public class MainScreenView extends PanAndScaleView {
 
     // ---- Emu28+, Emu42+, Emu48+
     private int getWindowsKeycodeForCharOld(char c) {
-        Integer windowsKeycode = charmap.get(c);
+        Integer windowsKeycode = characterKey(c);
         if (windowsKeycode != null) return windowsKeycode;
         windowsKeycode = charmap.get(Character.toUpperCase(c));
         if (windowsKeycode != null) return windowsKeycode;

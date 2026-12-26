@@ -7,6 +7,8 @@ import android.content.ClipboardManager;
 import android.content.ClipData;
 import android.content.Intent;
 import android.os.SystemClock;
+import android.view.KeyCharacterMap;
+import android.view.KeyEvent;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -67,11 +69,37 @@ public class StackPasteTest {
             return null;
         });
         SystemClock.sleep(500);
+        return copy();
+    }
+
+    private String copy() throws Exception {
+        ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
         return ui(() -> {
             clipboard.setPrimaryClip(ClipData.newPlainText("", "no copy"));
             NativeLib.onStackCopy();
             return clipboard.getPrimaryClip().getItemAt(0).getText().toString();
         });
+    }
+
+    /** A quote must start a string on either 28, including when calculator Shift is already set. */
+    @Test public void typeStringOn28() throws Exception {
+        open(Family.is28() ? "28c" : "28s");
+        assertEquals("77", paste("77"));
+        TypedKeys.write(activity, 400, "\"A2");
+        TypedKeys.press(activity, 150, 1200, 13);
+        assertEquals("on-screen keyboard", "A2", copy());
+
+        TypedKeys.press(activity, 150, 800, 9);  // calculator Shift
+        KeyCharacterMap keyboard = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD);
+        KeyEvent[] quote = keyboard.getEvents(new char[]{'"'});
+        assertNotNull(quote);
+        for (KeyEvent event : quote) {
+            assertTrue(ui(() -> TypedKeys.view(activity).dispatchKeyEventPreIme(event)));
+            SystemClock.sleep(200);
+        }
+        TypedKeys.press(activity, 150, 500, 'B', '3', 13);
+        SystemClock.sleep(800);
+        assertEquals("connected keyboard after calculator Shift", "B3", copy());
     }
 
     @Test public void pasteSymbols() throws Exception {

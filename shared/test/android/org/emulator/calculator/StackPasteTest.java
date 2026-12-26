@@ -128,7 +128,13 @@ public class StackPasteTest {
         assertEquals(alpha ? "↑↓???" : roman ? "?????" : "↑↓σωΩ", paste("↑↓σωΩ"));
         assertEquals("π→Σ√≤", paste(paste("π→Σ√≤")));
         numbers();
-        if (!alpha) assertEquals("«→ A»", paste("«→ A»"));
+        if (!alpha) {
+            assertEquals("«→ A»", paste("«→ A»"));
+            // A malformed number must stay text, even when its mantissa is zero.
+            for (String text : new String[]{"0.0+1", "1E4294967297", "1,,234.5", "(1,2,3)"})
+                assertEquals(text, paste(text));
+            number("1,234.5", "1234.5");
+        }
     }
 
     private String number(String input, String expected) throws Exception {

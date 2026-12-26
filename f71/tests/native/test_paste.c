@@ -5,6 +5,7 @@
 #include <string.h>
 #include "pch.h"
 #include "Emu71.h"
+#include "io.h"
 #include "LOADPROG.H"
 
 BOOL bDocumentAvail = TRUE;
@@ -14,10 +15,26 @@ static int count = 3, messages;
 static const char *expected;
 HWND hWnd;
 LPTSTR szTitle;
+CHIPSET Chipset;
+UINT nState = SM_RUN;
+DWORD dwWakeupDelay = 200;
+static DWORD now;
+static int presses;
+static BOOL wakes;
+DWORD GetTickCount(void) { return now; }
+void Sleep(int ms) { now += ms; }
+static void rest(BOOL asleep, BOOL cursor) {
+    Chipset.Shutdn = asleep;
+    Chipset.dd[MASTER].IORam[DD1CTL & 0xFF] = cursor ? WKE : 0;
+}
+void KeyboardEvent(BOOL press, UINT out, UINT in) {
+    if (press) ++presses;
+    else if (wakes) rest(TRUE, TRUE);
+}
 
 int AppMessageBox(HWND parent, LPCTSTR text, LPCTSTR title, UINT type) {
     ++messages;
-    if (!expected || !strstr(text, expected) || !strstr(text, "U+0000")) ++failures;
+    if (!expected || !strstr(text, expected)) ++failures;
     return IDOK;
 }
 
@@ -53,6 +70,7 @@ extern void Java_org_emulator_calculator_LargeScreen_paste(JNIEnv *, jclass, jst
 
 int main(void) {
     JNIEnv env = &ops;
+    rest(TRUE, TRUE);
     for (int i=0; i<2; ++i) {
         selected[0]='1'; selected[1]='2'; selected[2]=i ? 0x2033 : '3';
         Java_org_emulator_calculator_LargeScreen_paste(&env,NULL,(jstring)selected);
@@ -73,6 +91,25 @@ int main(void) {
     Java_org_emulator_calculator_LargeScreen_paste(&env,NULL,(jstring)blanks);
     printf("Embedded NUL: %d warnings, %d unexpected calls to the core\n", messages, calls-2);
     if (messages!=3 || live) ++failures;
+    // A running program is left alone, and the wait has an end. A calculator that is off is switched on.
+    jchar plain[] = {'1','2','3'};
+    memcpy(selected, plain, sizeof(plain));
+    count = 3;
+    messages = calls = 0;
+    expected = "nothing was pasted";
+    rest(FALSE, FALSE);
+    now = 0;
+    Java_org_emulator_calculator_LargeScreen_paste(&env,NULL,(jstring)selected);
+    if (messages != 1 || calls || presses || now > 2000) ++failures;
+    rest(TRUE, FALSE);
+    now = 0;
+    Java_org_emulator_calculator_LargeScreen_paste(&env,NULL,(jstring)selected);
+    if (messages != 2 || calls || presses != 1 || now > 4000) ++failures;
+    expected = NULL;
+    wakes = TRUE;
+    rest(TRUE, FALSE);
+    Java_org_emulator_calculator_LargeScreen_paste(&env,NULL,(jstring)selected);
+    if (messages != 2 || calls != 1 || presses != 2 || live) ++failures;
     printf("Paste: %d calls, %d failures, %d allocations left\n",calls,failures,live);
-    return calls!=2 || failures!=0;
+    return calls!=1 || failures!=0;
 }

@@ -23,6 +23,7 @@
 
 #include "pch.h"
 #include "Emu71.h"
+#include "io.h"
 #include "LOADPROG.H"
 #include "HPILDISK.H"
 #include "LIF.H"
@@ -195,6 +196,30 @@ static void ReportPasteZero(const jchar *text, size_t n)
 	else InfoMessage("The text has a character that the HP-71B does not take (U+0000). Nothing was pasted.");
 }
 
+// OnStackPaste presses ON when the cursor does not blink, and then waits without a limit for the HP-71B to rest. Paste
+// comes from the thread of the user interface, which Android ends after five seconds: so it is called at a cursor only.
+static BOOL AtCursor(DWORD limit)
+{
+	DWORD start = GetTickCount();
+	while (!(Chipset.Shutdn && (Chipset.dd[MASTER].IORam[DD1CTL & 0xFF] & WKE)))
+	{
+		if (GetTickCount() - start >= limit) return FALSE;
+		Sleep(10);
+	}
+	return TRUE;
+}
+
+static BOOL ReadyForPaste(VOID)
+{
+	if (nState != SM_RUN) return FALSE;
+	if (AtCursor(1500)) return TRUE;
+	if (!Chipset.Shutdn) return FALSE;		// a command or a program is running: ON would break it off
+	KeyboardEvent(TRUE,0,0x8000);			// the HP-71B is off
+	Sleep(dwWakeupDelay);
+	KeyboardEvent(FALSE,0,0x8000);
+	return AtCursor(1500);
+}
+
 JNI(void,paste)(JNIEnv *env, jclass cls, jstring text)
 {
 	const jchar *units;
@@ -212,6 +237,8 @@ JNI(void,paste)(JNIEnv *env, jclass cls, jstring text)
 		for (i = 0; i < n; ++i) copy[i] = units[i] < 128 ? (char) units[i] : '?';
 		copy[n] = 0;
 		if (memchr(copy, 0, n)) ReportPasteZero(units, n);
+		else if (!ReadyForPaste())
+			AppMessageBox(hWnd,"The calculator is busy: nothing was pasted. Paste again when the cursor blinks.",szTitle,MB_OK | MB_ICONINFORMATION);
 		else
 		{
 			pasteLine = copy;

@@ -3,6 +3,7 @@
 ## 1.1
 
 - Paste uses the text you chose even if another app changes the clipboard. If it contains a zero character, Emu+ stops before typing the first line.
+- Paste no longer breaks off a running command or program, and the app no longer stops responding while Paste waits for the calculator. When the cursor does not blink, Emu+ says that nothing was pasted.
 - Exporting a mounted disk includes changes that have yet to reach the disk image.
 - The program or block of RAM chosen for export stays the same while you choose a file.
 - Selecting Receive only in Doslink clears the input file selection.

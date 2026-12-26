@@ -2558,6 +2558,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 							settings.getBoolean("settings_port2en", false) ? 1 : 0,
 							settings.getBoolean("settings_port2wr", false) ? 1 : 0,
 							settings.getString("settings_port2load", ""));
+                    String previousCard = NativeLib.takePort2ChangeFailure();
+                    if (previousCard != null) {
+                        settings.putBoolean("settings_port2en", NativeLib.getPort2Plugged());
+                        settings.putBoolean("settings_port2wr", NativeLib.getPort2Writable());
+                        settings.putString("settings_port2load", previousCard);
+                        showAlert(getString(R.string.f48_message_port2_change_failed), true);
+                    }
                     break;
 	            case "settings_flash_port2":
 		            String settingsFlashPort2Url = settings.getString("settings_flash_port2", null);

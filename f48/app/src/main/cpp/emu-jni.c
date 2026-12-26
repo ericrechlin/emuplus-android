@@ -42,6 +42,7 @@ BOOL securityExceptionOccured;
 BOOL kmlFileNotFound = FALSE;
 BOOL settingsPort2en;
 BOOL settingsPort2wr;
+static BOOL port2ChangeFailed;
 BOOL soundAvailable = FALSE;
 BOOL soundEnabled = FALSE;
 BOOL serialPortSlowDown = FALSE;
@@ -686,6 +687,12 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_getPort2Plugge
 
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_getPort2Writable(JNIEnv *env, jobject thisz) {
     return (jboolean) (pbyPort2 != NULL && bPort2Writeable);
+}
+
+JNIEXPORT jstring JNICALL Java_org_emulator_calculator_NativeLib_takePort2ChangeFailure(JNIEnv *env, jobject thisz) {
+    if (!port2ChangeFailed) return NULL;
+    port2ChangeFailed = FALSE;
+    return (*env)->NewStringUTF(env, szPort2Filename);
 }
 
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_getSoundEnabled(JNIEnv *env, jobject thisz) {
@@ -1400,61 +1407,36 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setConfiguration(J
 	        while (nState!=nNextState) Sleep(0);
         }
     } else if(_tcscmp(_T("settings_port2"), configKey) == 0) {
-        settingsPort2en = (BOOL)intValue1;
-        settingsPort2wr = (BOOL)intValue2;
-        const char * settingsPort2load = settingsPort2en ? configStringValue : NULL;
-
-        LPCTSTR szActPort2Filename = _T("");
-        BOOL bPort2CfgChange = FALSE;
-        BOOL bPort2AttChange = FALSE;
-
-        // HP48SX/GX port2 change settings detection
-        if (supportsRemovablePorts()) {
-            if(settingsPort2en && settingsPort2load) {
-                if(_tcscmp(szPort2Filename, settingsPort2load) != 0) {
-                    _tcscpy(szPort2Filename, settingsPort2load);
-                    bPort2CfgChange = TRUE;    // slot2 configuration changed
-                }
-                szActPort2Filename = szPort2Filename;
-
-                // R/W port
-                if (*szActPort2Filename != 0 && (BOOL) settingsPort2wr != bPort2Writeable) {
-                    bPort2AttChange = TRUE;    // slot2 file R/W attribute changed
-                    bPort2CfgChange = TRUE;    // slot2 configuration changed
-                }
-            } else {
-                if(szPort2Filename[0] != '\0') {
-                    bPort2CfgChange = TRUE;    // slot2 configuration changed
-                    szPort2Filename[0] = '\0';
-                }
-            }
-        }
-
-        if (bPort2CfgChange)			// slot2 configuration changed
-        {
+        LPCTSTR path = intValue1 && configStringValue ? configStringValue : _T("");
+        BOOL changeAccess = *path && (BOOL)intValue2 != bPort2Writeable;
+        port2ChangeFailed = FALSE;
+        if (!supportsRemovablePorts() || (!changeAccess && !_tcscmp(szPort2Filename, path))) {
+            settingsPort2en = (BOOL)intValue1;
+            settingsPort2wr = (BOOL)intValue2;
+        } else if (strlen(path) >= sizeof(szPort2Filename)) {
+            port2ChangeFailed = TRUE;
+        } else {
             UINT nOldState = SwitchToState(SM_INVALID);
-	        //LOGE("NativeLib_setConfiguration port2 start SwitchToState %d -> SM_INVALID", nOldState);
-
-            UnmapPort2();				// unmap port2
-
-            if (cCurrentRomType)		// ROM defined
-            {
-                MapPort2(szActPort2Filename);
-
-                // port2 changed and card detection enabled
-                if (   (bPort2AttChange || Chipset.wPort2Crc != wPort2Crc)
-                       && (Chipset.IORam[CARDCTL] & ECDT) != 0 && (Chipset.IORam[TIMER2_CTRL] & RUN) != 0
-                        )
-                {
-                    Chipset.HST |= MP;		// set Module Pulled
-                    IOBit(SRQ2,NINT,FALSE);	// set NINT to low
-                    Chipset.SoftInt = TRUE;	// set interrupt
-                    bInterrupt = TRUE;
+            // Unmapping releases the provider's memory copy. Keep the live card on any short write.
+            if (pbyPort2 && bPort2Writeable && !SaveMapViewToFile(pbyPort2)) {
+                port2ChangeFailed = TRUE;
+            } else {
+                UnmapPort2();
+                settingsPort2en = (BOOL)intValue1;
+                settingsPort2wr = (BOOL)intValue2;
+                _tcscpy(szPort2Filename, path);
+                if (cCurrentRomType) {
+                    MapPort2(szPort2Filename);
+                    if ((changeAccess || Chipset.wPort2Crc != wPort2Crc)
+                            && (Chipset.IORam[CARDCTL] & ECDT) != 0 && (Chipset.IORam[TIMER2_CTRL] & RUN) != 0) {
+                        Chipset.HST |= MP;
+                        IOBit(SRQ2,NINT,FALSE);
+                        Chipset.SoftInt = TRUE;
+                        bInterrupt = TRUE;
+                    }
+                    Chipset.wPort2Crc = wPort2Crc;
                 }
-                // save fingerprint of port2
-                Chipset.wPort2Crc = wPort2Crc;
             }
-	        //LOGE("NativeLib_setConfiguration port2 end SwitchToState %d", nOldState);
             SwitchToState(nOldState);
         }
     } else if(_tcscmp(_T("settings_serial_ports_wire"), configKey) == 0) {

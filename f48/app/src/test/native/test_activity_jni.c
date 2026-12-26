@@ -29,8 +29,26 @@ BOOL CommOpen(LPTSTR wire, LPTSTR ir) { assert(0); return FALSE; }
 BOOL CommIsOpen(void) { assert(0); return FALSE; }
 void Sleep(int ms) { assert(0); }
 void IOBit(DWORD d, BYTE bit, BOOL set) { assert(0); }
-void UnmapPort2(void) {}
-BOOL MapPort2(LPCTSTR path) { return TRUE; }
+LPBYTE pbyPort2;
+static BYTE card, stored;
+static BOOL refuse;
+BOOL SaveMapViewToFile(LPCVOID address) {
+    assert(address == &card && bPort2Writeable);
+    if (refuse) return FALSE;
+    stored = card;
+    return TRUE;
+}
+void UnmapPort2(void) {
+    pbyPort2 = NULL;
+    bPort2Writeable = FALSE;
+}
+BOOL MapPort2(LPCTSTR path) {
+    if (!path[0]) return FALSE;
+    pbyPort2 = &card;
+    card = stored;
+    bPort2Writeable = settingsPort2wr;
+    return TRUE;
+}
 
 UINT SwitchToState(UINT state) { return SM_RUN; }
 void draw(void) {}
@@ -137,10 +155,38 @@ static void removablePorts(void) {
     assert(Chipset.cards_status == 0);
 }
 
+static void setCard(BOOL plugged, BOOL writable, const char *path) {
+    Java_org_emulator_calculator_NativeLib_setConfiguration(
+        &env, NULL, (jstring)"settings_port2", 1, plugged, writable, (jstring)path);
+}
+
+static void keepCardChanges(void) {
+    cCurrentRomType = 'G';
+    stored = 5;
+    setCard(TRUE, TRUE, "ram.bin");
+    assert(pbyPort2 && bPort2Writeable && card == 5);
+    card = 9;
+    setCard(TRUE, FALSE, "ram.bin");
+    assert(pbyPort2 && !bPort2Writeable && card == 9 && stored == 9);
+    setCard(TRUE, TRUE, "ram.bin");
+    card = 7;
+    refuse = TRUE;
+    setCard(TRUE, FALSE, "ram.bin");
+    assert(pbyPort2 && bPort2Writeable && settingsPort2wr && card == 7);
+    setCard(TRUE, TRUE, "other.bin");
+    assert(pbyPort2 && !strcmp(szPort2Filename, "ram.bin") && card == 7);
+    setCard(FALSE, FALSE, "");
+    assert(pbyPort2 && settingsPort2en && settingsPort2wr && card == 7 && stored == 9);
+    refuse = FALSE;
+    setCard(FALSE, FALSE, "");
+    assert(!pbyPort2 && stored == 7);
+}
+
 int main(void) {
     java_machine = &vm;
     changeFace();
     removablePorts();
+    keepCardChanges();
     mainActivity = (jobject)&env;
     assert(serialPortPurgeComm(17, 4) == 4); // PURGE_TXCLEAR
     assert(serialPortPurgeComm(17, 8) == 8); // PURGE_RXCLEAR

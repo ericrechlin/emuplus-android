@@ -73,6 +73,8 @@ public class NativeLib {
     public static native boolean getPort2Writable();
     /** True, once, after a save with which the file of the card in Port 2 refused what was to be written. */
     public static native boolean takePort2CardFailure();
+    /** Emu48+: the previous card name if a change was refused, null otherwise. */
+    public static native String takePort2ChangeFailure();
     public static native boolean getPort1Writable();
     public static native boolean getSoundEnabled();
     public static native int getGlobalColor();

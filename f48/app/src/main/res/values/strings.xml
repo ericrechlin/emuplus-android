@@ -34,6 +34,7 @@
     <string name="sd_card_only_49">Open an HP 49g+ or HP 50g to use an SD card image.</string>
     <string name="sd_card_size">%1$d MB</string>
 	<string name="f48_message_port2_save_failed">The calculator is saved, but its port 2 card is not: the file \"%s\" could not be written.</string>
+    <string name="f48_message_port2_change_failed">Port 2 settings are unchanged. Check that the card file can be written and try again.</string>
 	<string name="settings_port2load_choose_title">Choose a Port 2 file…</string>
 	<string name="settings_port2load_create_summary">Create a new RAM Card:</string>
 	<string name="settings_port2load_create_title">Create</string>

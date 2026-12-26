@@ -115,6 +115,53 @@ public class Port2CardTest {
         Log.i("Port2Card", "RESULT PASS");
     }
 
+    /** A provider refuses the write when the user protects the card, then accepts a retry on the same descriptor. */
+    @Test public void refusingTheWriteKeepsTheLiveCard() throws Exception {
+        launch(true);
+        String name = "card-" + System.nanoTime() + ".bin";
+        android.net.Uri card = android.net.Uri.parse("content://" + LocalFileProvider.AUTHORITY + "/" + name);
+        byte[] original = new byte[65536];
+        original[1234] = 7;
+        original[original.length - 1] = 9;
+        try (java.io.OutputStream out = activity.getContentResolver().openOutputStream(card)) {
+            out.write(original);
+        }
+        android.os.Bundle limit = new android.os.Bundle();
+        limit.putLong("bytes", 100);
+        android.content.ContentResolver files = activity.getContentResolver();
+        files.call(card, "cut", name, limit);
+        settings(true, card.toString());
+        assertTrue("the card is writable", NativeLib.getPort2Writable());
+        Settings prefs = EmuApplication.getSettings();
+        java.lang.reflect.Method apply = activity.getClass().getDeclaredMethod("updateFromPreferences", String.class, boolean.class);
+        apply.setAccessible(true);
+        try {
+            protect(prefs, apply);
+            TestDisplay.save(activity, "port2-refused", instrumentation.getUiAutomation().takeScreenshot());
+            assertTrue("the provider refused a write", read(card.toString())[0] != 0);
+            assertTrue("the card stays writable", NativeLib.getPort2Writable());
+            assertTrue("the setting is restored", prefs.getBoolean("settings_port2wr", false));
+            assertEquals(card.toString(), prefs.getString("settings_port2load", ""));
+        } finally {
+            files.call(card, "whole", name, null);
+        }
+        protect(prefs, apply);
+        assertTrue("the card is now protected", NativeLib.getPort2Plugged() && !NativeLib.getPort2Writable());
+        org.junit.Assert.assertArrayEquals("the live copy repaired the entire card", original, read(card.toString()));
+        settings(false, "");
+    }
+
+    private void protect(Settings prefs, java.lang.reflect.Method apply) throws Exception {
+        java.util.concurrent.FutureTask<Void> change = new java.util.concurrent.FutureTask<>(() -> {
+            prefs.putBoolean("settings_port2wr", false);
+            apply.invoke(activity, "settings_port2", true);
+            return null;
+        });
+        instrumentation.runOnMainSync(change);
+        change.get();
+        SystemClock.sleep(800);
+    }
+
     /** The file of the card refuses to be written: the app must know, and must not once the file takes it again. */
     @Test public void refusedCardIsNoticed() throws Exception {
         launch(true);

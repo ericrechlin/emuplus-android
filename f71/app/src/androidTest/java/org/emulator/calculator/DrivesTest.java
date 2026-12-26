@@ -10,9 +10,6 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 
-import android.os.SystemClock;
-import android.view.accessibility.AccessibilityNodeInfo;
-
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.platform.app.InstrumentationRegistry;
 
@@ -77,27 +74,7 @@ public class DrivesTest {
         }
     }
 
-    // The running LCD keeps drawing. Look for the dialog directly without waiting for UI idle.
-    private static void chooseReceiveOnly() {
-        android.app.Instrumentation test = InstrumentationRegistry.getInstrumentation();
-        String label = test.getTargetContext().getString(R.string.doslink_receive_only);
-        long end = SystemClock.uptimeMillis() + 15000;
-        while (SystemClock.uptimeMillis() < end) {
-            AccessibilityNodeInfo window = test.getUiAutomation().getRootInActiveWindow();
-            if (window != null) {
-                for (AccessibilityNodeInfo item : window.findAccessibilityNodeInfosByText(label)) {
-                    if (label.equals(String.valueOf(item.getText())) && item.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                        SystemClock.sleep(500);
-                        return;
-                    }
-                }
-            }
-            SystemClock.sleep(100);
-        }
-        org.junit.Assert.fail("Could not choose " + label);
-    }
-
-    @Test public void receiveOnlyClearsInput() {
+    @Test public void receiveOnlyClearsInput() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(a -> {
                 java.io.File input = new java.io.File(a.getFilesDir(), "input.dat");
@@ -113,7 +90,8 @@ public class DrivesTest {
                 NavigationView nav = a.findViewById(R.id.nav_view);
                 a.onNavigationItemSelected(nav.getMenu().findItem(R.id.nav_doslink));
             });
-            chooseReceiveOnly();
+            PortConfigReopenTest.chooseFromDialog(InstrumentationRegistry.getInstrumentation()
+                    .getTargetContext().getString(R.string.doslink_receive_only));
             assertEquals("", LargeScreen.doslinkStatus()[0]);
             scenario.recreate();
             scenario.onActivity(a -> {

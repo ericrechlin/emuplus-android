@@ -381,7 +381,6 @@ final class HpilTools {
     private void exportDrive(int drive) {
         String[] s = LargeScreen.driveStatus(drive);
         if (!"1".equals(s[0])) return;
-        LargeScreen.flushDrives();
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("application/octet-stream");
@@ -480,7 +479,17 @@ final class HpilTools {
                 case REQUEST_EXPORT_DRIVE + 1: {
                     if (uri == null) break;
                     int drive = 1 + request - REQUEST_EXPORT_DRIVE;
-                    copyOut(HpilFiles.exportImage(LargeScreen.driveStatus(drive)), uri);
+                    try {
+                        byte[] image = LargeScreen.driveImage(drive);
+                        if (image == null || image.length == 0) throw new IOException("No mounted disk");
+                        try (OutputStream out = activity.getContentResolver().openOutputStream(uri, "wt")) {
+                            if (out == null) throw new IOException("No output stream");
+                            out.write(image);
+                        }
+                    } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                        activity.showAlert(activity.getString(R.string.hpil_export_failed), true);
+                        break;
+                    }
                     activity.showAlert(activity.getString(R.string.hpil_exported));
                     break;
                 }

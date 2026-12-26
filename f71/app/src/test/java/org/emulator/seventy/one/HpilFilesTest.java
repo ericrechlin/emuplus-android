@@ -44,13 +44,6 @@ public class HpilFilesTest {
         assertTrue(HpilFiles.kept(new File(root, "missing"), "", "").isEmpty());
     }
 
-    @Test public void exportNeedsAnAttachedDriveAfterThePickerReturns() throws IOException {
-        assertThrows(IOException.class, () -> HpilFiles.exportImage(new String[6]));
-        assertThrows(IOException.class, () -> HpilFiles.exportImage(new String[]{"0", "0", ""}));
-        File disk = tmp.newFile();
-        assertEquals(disk, HpilFiles.exportImage(new String[]{"1", "1", disk.getAbsolutePath()}));
-    }
-
     @Test public void failedCopyLeavesThePreviousImageIntact() throws IOException {
         File root = tmp.newFolder();
         File disk = HpilFiles.stage(root, "disk.lif", new ByteArrayInputStream(new byte[]{7}));

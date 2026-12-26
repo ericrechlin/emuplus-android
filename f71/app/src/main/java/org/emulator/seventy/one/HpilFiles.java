@@ -46,13 +46,6 @@ final class HpilFiles {
         return images;
     }
 
-    static File exportImage(String[] status) throws IOException {
-        if (status == null || status.length < 3 || !"1".equals(status[0]) ||
-                status[2] == null || status[2].isEmpty())
-            throw new IOException("No mounted image to export");
-        return new File(status[2]);
-    }
-
     static void copy(InputStream in, OutputStream out) throws IOException {
         byte[] buffer = new byte[64 * 1024];
         int n;

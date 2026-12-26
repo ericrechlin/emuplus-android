@@ -84,6 +84,7 @@ public final class LargeScreen {
     /** What the user is to be told of the image on a drive, once; null when there is nothing. */
     public static native String driveNews(int drive);
     public static native String[] driveStatus(int drive);
+    public static native byte[] driveImage(int drive);
     public static native void flushDrives();
     public static native boolean doslinkSet(String in, String out);
     public static native String[] doslinkStatus();

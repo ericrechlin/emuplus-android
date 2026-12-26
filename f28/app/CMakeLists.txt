@@ -30,7 +30,7 @@ add_compile_options(-DEMUXX=28)
 
 # A function that takes more than 64 KB of the stack is an error: a thread has less than 1 MB of it.
 add_compile_options(-Wframe-larger-than=65536 -Werror=frame-larger-than)
-add_compile_options(-DNP_FACE_EMBED -DEMUPLUS_PORT -DEMUPLUS_PORT_ANDROID)
+add_compile_options(-DNP_FACE_EMBED -DEMUPLUS_PORT -DEMUPLUS_PORT_ANDROID -ffp-contract=off)
 
 # The Windows core and the vendored face renderer stay byte-identical to
 # upstream, so their Win32-isms are silenced for them alone (see below).
@@ -48,7 +48,7 @@ set(ANDROID_WARNING_FLAGS -Wno-ignored-pragmas -Wno-invalid-source-encoding
 
 if(CMAKE_BUILD_TYPE STREQUAL Release)
 	message("RELEASE BUILD")
-	add_compile_options(-O2 -ffp-contract=off)
+	add_compile_options(-O2)
 endif()
 
 # win32/case: this app's case aliases of core headers; then the shared

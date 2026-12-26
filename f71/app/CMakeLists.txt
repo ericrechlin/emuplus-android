@@ -38,11 +38,6 @@ add_compile_options(-Wno-pointer-sign)
 add_compile_options(-Wno-return-type)
 add_compile_options(-Wno-unsequenced)
 
-if(CMAKE_BUILD_TYPE STREQUAL Release)
-	message("RELEASE BUILD")
-	add_compile_options(-Ofast)
-endif()
-
 include(src/main/cpp/plus-core.cmake)
 set(PLUS ${vendor})
 # The shared Android layer (common/) comes first; this app's own headers

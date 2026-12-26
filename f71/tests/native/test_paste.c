@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Paste must own the same text throughout validation and the subsequent wait for the cursor.
+// Paste must own the same text until the core has read it, and a character of another alphabet is one question mark.
 #include <jni.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,16 +38,14 @@ HGLOBAL GlobalFree(HGLOBAL block) {
     return NULL;
 }
 
-// The core reads wide text first, then narrow text for a plain single line.
-LRESULT OnEditPaste(void) {
-    const WCHAR *wide = (const WCHAR *)AndroidClipboardData(CF_UNICODETEXT);
-    ++calls;
-    if (expected) { ++failures; return 0; }
-    if (!wide || wide[0]!='1' || wide[1]!='2' || wide[2]!=selected[2] || wide[3]) ++failures;
-    if (selected[2]==0x2033) return 0;  // refused
-    selected[0]='9';                   // the source has changed by the time the cursor is ready
+// The core asks whether there is text, then reads it.
+LRESULT OnStackPaste(void) {
     const char *line = (const char *)AndroidClipboardData(CF_TEXT);
-    if (!line || strcmp(line,"123")) ++failures;
+    ++calls;
+    if (expected || AndroidClipboardData(CF_UNICODETEXT)) ++failures;
+    if (!line || strcmp(line, selected[2]=='3' ? "123" : "12?")) ++failures;
+    selected[0]='9';                   // the source changes in between
+    if (AndroidClipboardData(CF_TEXT) != (HANDLE)line || line[0]!='1') ++failures;
     return 0;
 }
 

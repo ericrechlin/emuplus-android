@@ -8,6 +8,7 @@
 - The Adaptive faceplates have small, sharp corners.
 - Keys typed on a new HP-71B before it shows Memory Lost are no longer lost.
 - A command that shows its result in steps, such as CAT, or a running program could stop until a key was pressed. It now goes on by itself.
+- Load Program: when Android ends the app while the lines go in, the calculator is as it was before loading, and a message says so. In 1.0 half of the program was left, and a program that it replaced was gone.
 - Paste while a command was running could break the command off, a COPY to a drive for example, and leave the file incomplete. Paste now writes only while the cursor blinks in a line, and otherwise says that nothing was pasted.
 - After an interrupted session, a disk image that another disk or an older copy had replaced got the old journal written into it. Such a journal is now not used: it is renamed to NAME.journal.old, and a message names the image and that file.
 - Add to Home screen: the picture of the calculator on the icon keeps its fine lines and is made in the full size of the home screen. Icons added before stay as they are until you add them again.

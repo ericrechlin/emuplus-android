@@ -13,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.emulator.calculator.LargeScreen;
+import org.emulator.calculator.LoadGuard;
 import org.emulator.calculator.NativeLib;
 
 import java.io.File;
@@ -45,6 +46,7 @@ final class HpilTools {
     private final MainActivity activity;
     private volatile AlertDialog progress;
     private volatile TextView progressText;
+    private volatile Runnable atReport;
 
     HpilTools(MainActivity activity) {
         this.activity = activity;
@@ -134,56 +136,81 @@ final class HpilTools {
     }
 
     private void runLoad(List<Uri> uris) {
+        List<String> names = new ArrayList<>();
+        for (Uri uri : uris) names.add(displayName(activity, uri));
+        LoadGuard.start(activity, false, android.text.TextUtils.join(", ", names), () -> load(uris));
+    }
+
+    private void load(List<Uri> uris) {
         String[] previous = drivePaths();
-        Thread worker = new Thread(() -> {
-            List<String> staged = new ArrayList<>();
-            try {
-                for (Uri uri : uris) staged.add(stage(uri, "loadprog", "").getAbsolutePath());
-                if (!activity.isDestroyed() && !activity.isFinishing())
-                    LargeScreen.loadProgram(staged.toArray(new String[0]));
-            } catch (IOException | SecurityException e) {
-                activity.runOnUiThread(() -> activity.showAlert(activity.getString(R.string.message_file_not_read)));
-            } finally {
-                activity.runOnUiThread(() -> {
-                    if (activity.isDestroyed()) return;
-                    hideProgress();
-                    String[] mounted = drivePaths();
-                    if (staged.contains(mounted[0]) || staged.contains(mounted[1])) {
-                        LargeScreen.loopChanged();
-                        saveDrives(previous);
-                    }
-                    // Never sweep another load's files, even if it chose the same display name.
-                    for (String path : staged)
-                        HpilFiles.discard(dir("loadprog"), new File(path), mounted);
-                    activity.refreshAfterNativeChange();
-                    showDriveNews();
-                });
-            }
-        }, "LoadProgram");
-        worker.start();
+        List<String> staged = new ArrayList<>();
+        // a disk that was loaded: at the report, before the calculator is saved, for the app can end before its OK
+        final boolean[] done = {false};
+        Runnable noteDrives = () -> {
+            String[] mounted = drivePaths();
+            if (done[0] || !staged.contains(mounted[0]) && !staged.contains(mounted[1])) return;
+            done[0] = true;
+            LargeScreen.loopChanged();
+            saveDrives(previous);
+        };
+        atReport = noteDrives;
+        try {
+            for (Uri uri : uris) staged.add(stage(uri, "loadprog", "").getAbsolutePath());
+            if (!activity.isDestroyed() && !activity.isFinishing())
+                LargeScreen.loadProgram(staged.toArray(new String[0]));
+        } catch (IOException | SecurityException e) {
+            activity.runOnUiThread(() -> activity.showAlert(activity.getString(R.string.message_file_not_read)));
+        } finally {
+            Thread thread = Thread.currentThread();
+            activity.runOnUiThread(() -> {
+                if (activity.isDestroyed()) return;
+                hideProgress();
+                noteDrives.run();
+                String[] mounted = drivePaths();
+                // Never sweep another load's files, even if it chose the same display name.
+                for (String path : staged)
+                    HpilFiles.discard(dir("loadprog"), new File(path), mounted);
+                activity.refreshAfterNativeChange();
+                showDriveNews();
+                LoadGuard.ended(activity, thread);
+            });
+        }
     }
 
     /** Called by the native loader, on its thread: a question that waits for the answer. */
     boolean askQuestion(String title, String text) {
         final boolean[] answer = {false};
         final CountDownLatch latch = new CountDownLatch(1);
-        activity.runOnUiThread(() -> new AlertDialog.Builder(activity)
-                .setTitle(title).setMessage(text).setCancelable(false)
-                .setPositiveButton(R.string.yes, (d, w) -> { answer[0] = true; latch.countDown(); })
-                .setNegativeButton(R.string.no, (d, w) -> latch.countDown())
-                .show());
-        awaitQuietly(latch);
-        return answer[0];
+        activity.runOnUiThread(() -> {
+            if (activity.isDestroyed()) return;
+            new AlertDialog.Builder(activity)
+                    .setTitle(title).setMessage(text).setCancelable(false)
+                    .setPositiveButton(R.string.yes, (d, w) -> { answer[0] = true; latch.countDown(); })
+                    .setNegativeButton(R.string.no, (d, w) -> latch.countDown())
+                    .show();
+        });
+        return LoadGuard.await(latch) && answer[0];
     }
 
     /** Called by the native loader, on its thread: the report, which waits for its OK. */
     void showMessage(String title, String text) {
         final CountDownLatch latch = new CountDownLatch(1);
-        activity.runOnUiThread(() -> new AlertDialog.Builder(activity)
-                .setTitle(title).setMessage(text).setCancelable(false)
-                .setPositiveButton(android.R.string.ok, (d, w) -> latch.countDown())
-                .show());
-        awaitQuietly(latch);
+        final boolean report = LoadGuard.isWorker();    // other threads of the core have messages too
+        activity.runOnUiThread(() -> {
+            if (report) {
+                if (atReport != null && !activity.isDestroyed()) atReport.run();
+                LoadGuard.finished(activity, LoadGuard.isPaste() || "Warning".equals(title) ? text : null);  // the caption of its icon, win32-layer.c
+            }
+            if (activity.isDestroyed()) return;
+            new AlertDialog.Builder(activity)
+                    .setTitle(title).setMessage(text).setCancelable(false)
+                    .setPositiveButton(android.R.string.ok, (d, w) -> {
+                        if (report) LoadGuard.told(activity);
+                        latch.countDown();
+                    })
+                    .show();
+        });
+        LoadGuard.await(latch);
     }
 
     void showProgress(String text) {
@@ -206,14 +233,6 @@ final class HpilTools {
         AlertDialog dialog = progress;
         progress = null;
         if (dialog != null) dialog.dismiss();
-    }
-
-    private static void awaitQuietly(CountDownLatch latch) {
-        try {
-            latch.await();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
     }
 
     // ---- the HP-IL drives

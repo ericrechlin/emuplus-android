@@ -74,6 +74,7 @@ public final class LargeScreen {
     public static native String getSetting(String section, String key);
     public static native int loadProgram(String[] paths);
     public static native void cancelLoad();
+    public static native void abandonLoad(boolean abandon);
     /** A Load Program selection attached a disk directly through the core. */
     public static native void loopChanged();
     public static native String mountDrive(int drive, String path, boolean readOnly);

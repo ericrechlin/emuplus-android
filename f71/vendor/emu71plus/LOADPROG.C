@@ -114,6 +114,13 @@ VOID AndroidLoadCancel(VOID)
 {
 	bCancelLoad = TRUE;
 }
+// the window and the engine go away: nothing more is waited for
+static volatile BOOL bAbandonLoad = FALSE;
+VOID AndroidLoadAbandon(BOOL bAbandon)
+{
+	bAbandonLoad = bAbandon;
+	if (bAbandon) bCancelLoad = TRUE;
+}
 #endif
 static HWND hProgress = NULL;				// that dialog
 static CHAR szProgressName[HP71_NAME + 1];	// the file its lines go into
@@ -240,6 +247,9 @@ static BOOL WaitIdle(VOID)
 
 	while (GetTickCount() - t < LOAD_TIMEOUT)
 	{
+#ifdef EMUPLUS_PORT_ANDROID
+		if (bAbandonLoad) return FALSE;
+#endif
 		PumpProgress();
 		if (Chipset.Shutdn && !Chipset.SoftInt && !Chipset.bShutdnWake)
 		{

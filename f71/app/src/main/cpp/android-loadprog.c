@@ -30,6 +30,7 @@
 #include "android-hpil.h"
 
 extern void AndroidLoadCancel(void);
+extern VOID AndroidLoadAbandon(BOOL bAbandon);
 extern VOID HpilTopologyChanged(VOID);	// MOPS.C
 
 //################
@@ -160,6 +161,12 @@ JNI(jint,loadProgram)(JNIEnv *env, jclass cls, jobjectArray paths)
 JNI(void,cancelLoad)(JNIEnv *env, jclass cls)
 {
 	AndroidLoadCancel();
+}
+
+// TRUE: the thread that types ends at once, also in the middle of a line. FALSE before the next one starts
+JNI(void,abandonLoad)(JNIEnv *env, jclass cls, jboolean abandon)
+{
+	AndroidLoadAbandon(abandon ? TRUE : FALSE);
 }
 
 //#### the HP-IL drives

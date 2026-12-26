@@ -80,6 +80,7 @@ import org.emulator.calculator.InfoWebFragment;
 import org.emulator.calculator.LCDOverlappingView;
 import org.emulator.calculator.MainScreenView;
 import org.emulator.calculator.LargeScreen;
+import org.emulator.calculator.LoadGuard;
 import org.emulator.calculator.NativeLib;
 import org.emulator.calculator.PrinterSimulator;
 import org.emulator.calculator.PrinterSimulatorFragment;
@@ -263,6 +264,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             }
         });
         AssetManager assetManager = getResources().getAssets();
+        LoadGuard.abandon();
         org.emulator.calculator.EngineOwner.claim(this);
         NativeLib.start(assetManager, this);
         android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
@@ -363,6 +365,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             }
         else if(!openDefaultCalculator() && drawer != null)
             drawer.openDrawer(GravityCompat.START);
+        LoadGuard.atStart(this);
     }
 
     // The face a launch with no calculator state to open starts with (the first launch, or after
@@ -387,6 +390,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (LoadGuard.running()) {
+            LoadGuard.afterwards(() -> onNewIntent(intent));
+            return;
+        }
         if (openFaceShortcut(intent, true)) return;
         // launchMode="singleTop": a second "Open with" while the activity is
         // running must open the new document instead of being ignored.
@@ -561,7 +568,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onPause() {
-        UnsavedState.keep(this);
+        // while a program or a text goes in line by line, what was saved before it stays
+        boolean loading = LoadGuard.running();
+        if (!loading) UnsavedState.keep(this);
         largeScreenTimer.removeCallbacks(largeScreenTick);
         if (hpilTools != null) LargeScreen.flushDrives();
         org.emulator.calculator.DebuggerFragment.dismissIfShowing(getSupportFragmentManager());
@@ -574,7 +583,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		    if (lcdOverlappingView != null)
 			    lcdOverlappingView.saveViewLayout();
 
-		    if (NativeLib.isDocumentAvailable() && settings.getBoolean("settings_autosave", true)) {
+		    if (!loading && NativeLib.isDocumentAvailable() && settings.getBoolean("settings_autosave", true)) {
 			    String currentFilename = NativeLib.getCurrentFilename();
 			    // Never launch a save-as picker from onPause: starting activities
 			    // during pause is unreliable and used to produce a save dialog
@@ -598,6 +607,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if (mainScreenView != null) mainScreenView.closeInput();
         androidx.fragment.app.Fragment editor = getSupportFragmentManager().findFragmentByTag("PortConfigurationFragment");
         if (editor instanceof PortSettingsFragment) ((PortSettingsFragment) editor).closeEditor();
+        if (org.emulator.calculator.EngineOwner.isOwner(this)) LoadGuard.abandon();
         org.emulator.calculator.EngineOwner.release(this);
         super.onDestroy();
     }
@@ -638,6 +648,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     public boolean onNavigationItemSelected(@NonNull MenuItem item) {
         // Handle navigation view item clicks here.
         int id = item.getItemId();
+        if (LoadGuard.running()) return true;       // its dialog may not be there yet
         if (id == R.id.nav_debugger) {
             if (NativeLib.isDocumentAvailable()) {
                 mainScreenView.releaseHeldInput();
@@ -2378,6 +2389,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @SuppressWarnings("UnusedDeclaration")
     public void sendMenuItemCommand(int menuItem) {
+        if (LoadGuard.running()) return;
         switch (menuItem) {
             case 1: // FILE_NEW
                 OnFileNew();

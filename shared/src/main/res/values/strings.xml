@@ -51,6 +51,7 @@
     <string name="message_open_copy_failed">This file can only be read, and a copy of it could not be made. Check the free storage of the phone.</string>
     <string name="message_open_not_allowed">Android does not allow Emu+ to read this file. Try to choose it again with Open...</string>
     <string name="message_open_recovery">The last save was interrupted. The recovery copy is open. Use Save As... to keep it. Nothing will be written to the original file.</string>
+    <string name="message_save_as_failed">The calculator could not be kept for Save As. No file was saved.</string>
     <string name="message_open_read_only">This file can only be read. The calculator in it is open as a new one that has no file yet: nothing is written to the file it came from. Use Save As... to keep it in a file of your own.</string>
     <string name="message_open_unreadable">This file cannot be opened. It was moved or deleted, or the app it belongs to does not hand it out.</string>
     <string name="message_open_security">Permission Denied</string>

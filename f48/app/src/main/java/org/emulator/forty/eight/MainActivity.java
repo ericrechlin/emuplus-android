@@ -138,6 +138,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	private boolean kmlFolderChange = true;
 
 	private boolean saveWhenLaunchingActivity = true;
+    private final org.emulator.calculator.PendingSaveAs pendingSaveAs = new org.emulator.calculator.PendingSaveAs();
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        pendingSaveAs.save(state);
+    }
 
     private boolean[] objectsToSaveItemChecked = null;
 
@@ -161,6 +167,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (pendingSaveAs.restore(savedInstanceState)) saveWhenLaunchingActivity = false;
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -678,7 +685,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     protected void onPause() {
         leaving = true;
-        FailedSave.keepUnsaved(this);
+        if (!pendingSaveAs.pending()) FailedSave.keepUnsaved(this);
         flashSaved();
         org.emulator.calculator.DebuggerFragment.dismissIfShowing(getSupportFragmentManager());
     	// Following the Activity lifecycle (https://developer.android.com/reference/android/app/Activity),
@@ -1093,6 +1100,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         ensureDocumentSaved(null, false, true);
     }
     private void OnFileSaveAs() {
+        if (!pendingSaveAs.begin(this) || port2CardFailed()) {
+            pendingSaveAs.cancel();
+            fileSaveAsCallback = null;
+            return;
+        }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
@@ -1542,6 +1554,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        if (requestCode == INTENT_GETSAVEFILENAME && !pendingSaveAs.finish(this)) {
+            saveWhenLaunchingActivity = true;
+            fileSaveAsCallback = null;
+            super.onActivityResult(requestCode, resultCode, data);
+            return;
+        }
         if(resultCode == Activity.RESULT_OK && data != null) {
             Uri uri = data.getData();
             String url = null;
@@ -1892,7 +1910,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             String name = previous.nameOf(this, url);
             if (!name.equals(url)) NativeLib.setStateFilename(name);
             displayFilename(name);
-            if (!name.isEmpty()) saveLastDocument(name);
+            if (UnsavedState.isFile(this, url) && pendingSaveAs.pending()) {
+                String original = pendingSaveAs.reopened();
+                NativeLib.setStateFilename(original);
+                displayFilename(original);
+            } else if (!name.isEmpty()) saveLastDocument(name);
             previous.discard(this);
             org.emulator.calculator.OpenableFile.opened(this, url);
 	        showKMLLog();

@@ -700,58 +700,75 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *
     }
     return result;
 }
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JNIEnv *env, jobject thisz, jstring stateFilename, jstring kmlFolder) {
+// OpenDocument calls back on this thread before it repairs RAM or runs the calculator.
+struct StateOpen {
+    JNIEnv *env;
+    jclass type;
+    jstring path;
+    TCHAR folder[MAX_PATH];
+    BOOL refused;
+};
+static _Thread_local struct StateOpen *opening;
+
+// Only after SaveBackup has kept the outgoing calculator with its own directory.
+VOID AndroidOpenDirectory(VOID) {
+    if (opening) COPY_PATH(szEmuDirectory, opening->folder);
+}
+
+BOOL KeepSharedRamOriginal(VOID) {
+    if (!opening) return FALSE;
+    JNIEnv *env = opening->env;
+    jmethodID keep = (*env)->GetStaticMethodID(env, opening->type, "keepOriginal", "(Ljava/lang/String;)Z");
+    BOOL ok = keep && (*env)->CallStaticBooleanMethod(env, opening->type, keep, opening->path);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        ok = FALSE;
+    }
+    opening->refused = !ok;
+    return ok;
+}
+
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JNIEnv *env, jclass type, jstring stateFilename, jstring kmlFolder) {
+    struct StateOpen request = { env, type, stateFilename };
+    if ((*env)->GetStringUTFLength(env, stateFilename) >= sizeof(szBufferFilename)) return 0;
+    const char *name = (*env)->GetStringUTFChars(env, stateFilename, NULL);
+    if (!name) return 0;
+    COPY_PATH(szBufferFilename, name);
+    (*env)->ReleaseStringUTFChars(env, stateFilename, name);
+    if (kmlFolder) {
+        const char *folder = (*env)->GetStringUTFChars(env, kmlFolder, NULL);
+        if (!folder) return 0;
+        COPY_PATH(request.folder, folder);
+        (*env)->ReleaseStringUTFChars(env, kmlFolder, folder);
+    } else COPY_PATH(request.folder, bundledDirectory);
+
+    UINT previous = SM_INVALID;
     if (bDocumentAvail) {
-        SwitchToState(SM_INVALID);
-        if(bAutoSave) {
-            SaveDocument();
-        }
+        previous = SwitchToState(SM_INVALID);
+        if (bAutoSave) SaveDocument();
     }
-    const char *stateFilenameUTF8 = (*env)->GetStringUTFChars(env, stateFilename, NULL);
-    COPY_PATH(szBufferFilename, stateFilenameUTF8);
-	(*env)->ReleaseStringUTFChars(env, stateFilename, stateFilenameUTF8);
-
-	chooseCurrentKmlMode = ChooseKmlMode_FILE_OPEN;
-	if(kmlFolder) {
-		const char *kmlFolderUTF8 = (*env)->GetStringUTFChars(env, kmlFolder, NULL);
-		// The folder URL is separated from the script filename (not in the document: URL) and comes from the JSON settings in the state file.
-		COPY_PATH(szEmuDirectory, kmlFolderUTF8);
-		//_tcscpy(szRomDirectory, kmlFolderUTF8);
-		(*env)->ReleaseStringUTFChars(env, kmlFolder, kmlFolderUTF8);
-		chooseCurrentKmlMode = ChooseKmlMode_FILE_OPEN_WITH_FOLDER;
-	} else { //TODO asset folder does not exist with Emu42!!!
-		// We are loading a KML script from the embedded asset folder inside the Android App.
-		// We directly set the variable "szEmuDirectory"/"szRomDirectory" and "szCurrentAssetDirectory" with the KML folder
-		// which contain the script and its dependencies like the includes, the images and the ROMs.
-		COPY_PATH(szEmuDirectory, bundledDirectory);
-		//_tcscpy(szRomDirectory, "assets/calculators/");
-	}
-
-	kmlFileNotFound = FALSE;
+    chooseCurrentKmlMode = kmlFolder ? ChooseKmlMode_FILE_OPEN_WITH_FOLDER : ChooseKmlMode_FILE_OPEN;
+    kmlFileNotFound = FALSE;
     lastKMLFilename[0] = '\0';
+    struct StateOpen *outer = opening;
+    opening = &request;
     BOOL result = OpenDocument(szBufferFilename);
+    opening = outer;
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
-    // before the calculator runs: memory that 1.0 left in the wrong place, but only when the original is kept
-    if (result && SharedExtRamLost()) {
-        jmethodID keepOriginal = (*env)->GetStaticMethodID(env, thisz, "keepOriginal", "(Ljava/lang/String;)Z");
-        if (keepOriginal && (*env)->CallStaticBooleanMethod(env, thisz, keepOriginal, stateFilename)) RestoreSharedExtRam();
-        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-    }
     mainViewResizeCallback(nBackgroundW, nBackgroundH);
-    if(result) {
-        if (pbyRom) SwitchToState(SM_RUN);
-    }
+    if (bDocumentAvail && pbyRom) SwitchToState(result ? SM_RUN : previous);
     draw();
-    if(securityExceptionOccured) {
+    if (securityExceptionOccured) {
         securityExceptionOccured = FALSE;
         result = -2;
     }
-    if(kmlFileNotFound) {
-	    kmlFileNotFound = FALSE;
-	    result = -3;
+    if (kmlFileNotFound) {
+        kmlFileNotFound = FALSE;
+        result = -3;
     }
-    return result;
+    return request.refused ? -4 : result;
 }
+
 
 // Write the open calculator, which has no name for this, to a private file and leave it without a name
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy(JNIEnv *env, jobject thisz, jstring filename) {

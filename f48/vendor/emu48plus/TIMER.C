@@ -303,7 +303,11 @@ VOID SetHP48Time(VOID)						// set date and time
 	// create timerticks = (s + ms) * 8192
 	ticks = (ticks << 13) | (((ULONGLONG) ts.wMilliseconds << 10) / 125);
 
-	ticks += Chipset.t2;					// add actual timer2 value
+	// The clock update can wait until SHUTDN, with timer 2 running.
+	EnterCriticalSection(&csT2Lock);
+	// The ROM subtracts a signed countdown. FFFFFFFF at expiry is -1 tick.
+	ticks += (ULONGLONG) (LONG) CalcT2();
+	LeaveCriticalSection(&csT2Lock);
 
 	time = ticks;							// save for calc. timeout
 	time += OFF_TIME;						// add 10 min for auto off

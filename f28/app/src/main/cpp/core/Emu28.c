@@ -21,7 +21,6 @@
 
 #include "VERSION.plus"
 
-#define PRODUCT_NAME _T("Emu28+")
 static const TCHAR szUntitledCaption[] = _T("Untitled - ") PRODUCT_NAME;
 static const TCHAR szVersion[] = PRODUCT_NAME _T(" ") PLUS_VERSION_T
 #ifdef _DEBUG
@@ -1451,29 +1450,24 @@ static LRESULT OnTopics(VOID)
 	LPTSTR pszFile;
 
 	// the help file beside the program
-	GetModuleFileName(NULL,szName,MAX_PATH);
+	DWORD length = GetModuleFileName(NULL,szName,MAX_PATH);
+	if (!length || length >= MAX_PATH)
+	{
+		InfoMessage(_T("Could not locate the help file Emu28Plus.htm."));
+		return 0;
+	}
 	pszFile = _tcsrchr(szName,_T('\\'));
 	pszFile = (pszFile != NULL) ? pszFile + 1 : szName;
 	lstrcpy(pszFile,_T("Emu28Plus.htm"));
 	if (GetFileAttributes(szName) != 0xFFFFFFFF)
 	{
-		ShellExecute(hWnd,_T("open"),szName,NULL,NULL,SW_SHOWNORMAL);
+		if ((INT_PTR) ShellExecute(hWnd,_T("open"),szName,NULL,NULL,SW_SHOWNORMAL) <= 32)
+			InfoMessage(_T("Could not open Emu28Plus.htm. Try opening it in a web browser."));
 	}
-	// or the one of Emu28 in the folder of the faceplates
+	// Keep support for the original manual beside an older faceplate.
 	else if ((INT_PTR) ShellExecute(hWnd,_T("open"),_T("Emu28.htm"),NULL,szEmuDirectory,SW_SHOWNORMAL) <= 32)
 	{
-		lstrcpy(pszFile,_T("README.md"));
-		if (GetFileAttributes(szName) != 0xFFFFFFFF)
-		{
-			TCHAR szQuoted[MAX_PATH+40];
-
-			wsprintf(szQuoted,_T("\"%s\""),szName);
-			ShellExecute(hWnd,_T("open"),_T("notepad.exe"),szQuoted,NULL,SW_SHOWNORMAL);
-		}
-		else
-		{
-			InfoMessage(_T("The help file Emu28Plus.htm is missing."));
-		}
+		InfoMessage(_T("The help file Emu28Plus.htm is missing. Extract it from the Windows ZIP beside Emu28Plus.exe."));
 	}
 	return 0;
 }

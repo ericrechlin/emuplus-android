@@ -205,34 +205,32 @@ static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_
 	_ASSERT((TIMER1 & 0xFF) == (TIMER2 & 0xFF));
 	_ASSERT((TIMER1 & 0xFF) == (TIMER3 & 0xFF));
 
-	// update the 6 timer nibbles
+	// SetHPTime must see all six nibbles on the same side of a borrow.
+	EnterCriticalSection(&csTLock);
 	for (uNib = 0, dwAddr = (TIMER1 & 0xFF); dwAddr < (DCONTR & 0xFF); ++dwAddr, uNib += 4)
 	{
 		// update all timer internally independent if they are mapped or not
 		for (i = 0; i < ARRAYSIZEOF(Chipset.dd); ++i)
 		{
-			EnterCriticalSection(&csTLock);
+			_ASSERT(i < ARRAYSIZEOF(sState));
+			Chipset.dd[i].IORam[dwAddr] -= sState[i].byDecr;
+
+			// no underflow
+			if ((Chipset.dd[i].IORam[dwAddr]) <= 0x0F)
 			{
-				_ASSERT(i < ARRAYSIZEOF(sState));
-				Chipset.dd[i].IORam[dwAddr] -= sState[i].byDecr;
-
-				// no underflow
-				if ((Chipset.dd[i].IORam[dwAddr]) <= 0x0F)
-				{
-					sState[i].byDecr = 0;	// clear borrow
-				}
-				else
-				{
-					// adjust timer nibble
-					Chipset.dd[i].IORam[dwAddr] &= 0x0F;
-				}
-
-				// packed timer value
-				sState[i].dwTimerVal |= (Chipset.dd[i].IORam[dwAddr] << uNib);
+				sState[i].byDecr = 0;	// clear borrow
 			}
-			LeaveCriticalSection(&csTLock);
+			else
+			{
+				// adjust timer nibble
+				Chipset.dd[i].IORam[dwAddr] &= 0x0F;
+			}
+
+			// packed timer value
+			sState[i].dwTimerVal |= (Chipset.dd[i].IORam[dwAddr] << uNib);
 		}
 	}
+	LeaveCriticalSection(&csTLock);
 
 	// check wakeup condition of each 1LF3 chip
 	for (bWke = FALSE, i = 0; i < ARRAYSIZEOF(Chipset.dd); ++i)

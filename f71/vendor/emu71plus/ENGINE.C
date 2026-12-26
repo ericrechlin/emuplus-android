@@ -485,6 +485,7 @@ UINT SwitchToState(UINT nNewState)
 
 UINT WINAPI WorkerThread(LPVOID pParam)
 {
+	BOOL bSetClock = FALSE;
 	LARGE_INTEGER lDummyInt;				// sample timer ticks
 	QueryPerformanceFrequency(&lDummyInt);	// init timer ticks
 	lDummyInt.QuadPart /= SAMPLE;			// calculate sample ticks
@@ -516,7 +517,7 @@ loop:
 			dwOldCyc = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
 			QueryPerformanceCounter(&lDummyInt);
 			dwSpeedRef = lDummyInt.LowPart;
-			SetHPTime();					// update time & date
+			bSetClock = TRUE;
 			StartDisplay();					// start display update engine
 			StartTimers();
 		}
@@ -559,6 +560,21 @@ loop:
 		// enter SHUTDN handler only in RUN mode
 		if (Chipset.Shutdn && !(nDbgState == DBG_STEPINTO || nDbgState == DBG_STEPOVER))
 		{
+			// NXTIRQ is also the deadline of WAIT. After a pause or an Open,
+			// leave it to the ROM until the calculator rests at the keyboard
+			// (master wake enabled) or is off.
+			if (bSetClock)
+			{
+				BYTE byCtl = Chipset.dd[MASTER].IORam[DD1CTL & 0xFF];
+
+				EnterCriticalSection(&csTLock);
+				if (!Chipset.SoftInt && !Chipset.bShutdnWake && (!(byCtl & DON) || (byCtl & WKE)))
+				{
+					SetHPTime();
+					bSetClock = FALSE;
+				}
+				LeaveCriticalSection(&csTLock);
+			}
 			if (!Chipset.SoftInt)			// ignore SHUTDN on interrupt request
 				WaitForSingleObject(hEventShutdn,INFINITE);
 			else

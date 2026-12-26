@@ -850,7 +850,7 @@ static LPTSTR disasm_8 (DWORD *addr, LPTSTR out)
 						case CLASS_MNEMONICS:
 							p = append_str (out, (n == 0xf) ? _T("exg.1") : _T("move.1"));
 							p = append_tab (out);
-							wsprintf (buf, (n == 0xd) ? _T("p, c.%d") : _T("c.%d, p"), fn);
+							wsprintf (buf, (n == 0xc) ? _T("p, c.%d") : _T("c.%d, p"), fn);
 									 p = append_str (p, buf);
 							break;
 						default:

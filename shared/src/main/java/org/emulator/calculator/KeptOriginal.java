@@ -64,6 +64,7 @@ public final class KeptOriginal {
      */
     static boolean keep(Context context, String path, String name) {
         File directory = directory(context), staged = new File(directory, ".new");
+        File notice = new File(directory, ".notice");
         try {
             if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("No directory");
             try (InputStream in = open(context, path); FileOutputStream out = new FileOutputStream(staged)) {
@@ -76,18 +77,24 @@ public final class KeptOriginal {
                     if (isSame(kept, staged)) return true;      // opened before; an unanswered message is told again
                     continue;
                 }
-                try (FileOutputStream out = new FileOutputStream(mark(context))) {      // first: a copy without it would never be told
+                try (FileOutputStream out = new FileOutputStream(notice)) {
                     out.write(kept.getName().getBytes(StandardCharsets.UTF_8));
                     out.getFD().sync();
                 }
-                if (!staged.renameTo(kept)) throw new IOException("Could not name the copy");
+                // A copy without a notice would never be offered to the user.
+                if (!notice.renameTo(mark(context))) throw new IOException("Could not keep the name of the original");
+                if (!staged.renameTo(kept)) {
+                    answered(context);
+                    throw new IOException("Could not name the copy");
+                }
                 return true;
             }
         } catch (IOException | RuntimeException e) {
-            Log.w(TAG, "Could not keep the original, the calculator opens as it is", e);
+            Log.w(TAG, "Could not keep the original, opening stopped", e);
             return false;
         } finally {
             if (staged.exists() && !staged.delete()) Log.w(TAG, "Could not remove the unfinished copy");
+            if (notice.exists() && !notice.delete()) Log.w(TAG, "Could not remove the unfinished notice");
         }
     }
 

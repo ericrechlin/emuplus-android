@@ -9,6 +9,7 @@
 #include "pch.h"
 #include "Emu28.h"
 #include "KML.H"
+#include "io.h"
 #include "DEBUGGER.H"
 
 // external memory
@@ -279,9 +280,10 @@ static BOOL ReadKmlName(HANDLE hFile)
 	return TRUE;
 }
 
-// A port that keeps the original in its own way defines SHAREDRAM_BY_PORT and
-// calls SharedExtRamLost() and RestoreSharedExtRam() itself after OpenDocument().
-#if !defined SHAREDRAM_BY_PORT
+#if defined SHAREDRAM_BY_PORT
+// Keep the original before repairing RAM or running the CPU.
+extern BOOL KeepSharedRamOriginal(VOID);
+#else
 
 // TRUE if the file holds exactly what hSource holds.
 static BOOL IsSameContent(HANDLE hSource, LPCTSTR szName)
@@ -377,6 +379,36 @@ static BOOL RepairSharedExtRam(HANDLE hFile, LPCTSTR szFilename)
 }
 #endif
 
+// Earlier versions could save the CPU running past SHUTDN with its sleep
+// flag still set. Only 807 can sleep with the display on on the HP-28C.
+// RMap is empty until the first run. Read only mapped ROM, never I/O.
+static BOOL ResumeOldSleep(VOID)
+{
+	DWORD i, dwStart;
+	BYTE byOp[3];
+
+	if (!Chipset.Shutdn || !Chipset.pc || !(Chipset.IORamM[DSPCTL] & DON)
+		|| cCurrentRomType != 'P' || !pbyRom)
+		return TRUE;
+	for (i = 0; i < 3; ++i)
+	{
+		DWORD d = (Chipset.pc - 3 + i) & 0xFFFFF;
+		if (d >= dwRomSize || MapData(d) != M_ROM) return TRUE;
+		byOp[i] = pbyRom[d];
+	}
+	if (byOp[0] == 8 && byOp[1] == 0 && byOp[2] == 7) return TRUE;
+
+	// Finish the interrupted operation before accepting input or saving.
+	Chipset.Shutdn = FALSE;
+	SwitchToState(SM_RUN);
+	dwStart = timeGetTime();
+	while (!Chipset.Shutdn && timeGetTime() - dwStart < 3000) Sleep(0);
+	SwitchToState(SM_INVALID);
+	if (Chipset.Shutdn) return TRUE;
+	AbortMessage(_T("The saved calculator did not finish its last operation."));
+	return FALSE;
+}
+
 static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 {
 	#define CHECKAREA(s,e) (offsetof(CHIPSET,e)-offsetof(CHIPSET,s)+sizeof(((CHIPSET *)NULL)->e))
@@ -395,6 +427,12 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 
 	if (hadDocument && !SaveBackup()) return FALSE;
 	ResetDocument();
+#ifdef EMUPLUS_PORT_ANDROID
+	{
+		extern VOID AndroidOpenDirectory(VOID);
+		AndroidOpenDirectory();
+	}
+#endif
 
 	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)
@@ -502,9 +540,16 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 	ReloadButtons(Chipset.Keyboard_Row,ARRAYSIZEOF(Chipset.Keyboard_Row));
 
 	LoadBreakpointList(hFile);				// load debugger breakpoint list
-#if !defined SHAREDRAM_BY_PORT
+#if defined SHAREDRAM_BY_PORT
+	if (SharedExtRamLost())
+	{
+		if (!KeepSharedRamOriginal()) goto restore;
+		RestoreSharedExtRam();
+	}
+#else
 	if (!RepairSharedExtRam(hFile,szFilename)) goto restore;
 #endif
+	if (!ResumeOldSleep()) goto restore;
 
 	SetDocumentFile(hFile,szFilename);
 	bDocumentAvail = TRUE;					// document available

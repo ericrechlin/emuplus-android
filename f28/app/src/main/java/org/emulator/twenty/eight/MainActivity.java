@@ -1883,7 +1883,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		    // Because the state file failed to load, we switch to the default settings.
 		    settings.setIsDefaultSettings(true);
 		    settings.clearEmbeddedStateSettings();
-		    if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP // >= API 21
+		    if (result == -4) {
+                new AlertDialog.Builder(this).setMessage(R.string.message_original_not_kept)
+                        .setPositiveButton(android.R.string.ok, null).show();
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP // >= API 21
 		    && (result < 0 || kmlScriptFolder == null)) {
 			    // If the KML file takes an access denied (-2) or the KML file has not been found (-3) or kmlScriptFolder is null,
 			    // we must prompt the use to choose one (after onFileOpen to know the model)!

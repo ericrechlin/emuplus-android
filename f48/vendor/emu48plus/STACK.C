@@ -359,21 +359,28 @@ static __inline INT SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,
 		cp++;
 
 	// only '.', '0' .. '9' are valid here
-	if (!((*cp == cDec) || (*cp >= _T('0')) || (*cp <= _T('9'))))
+	if (*cp != cDec && (*cp < _T('0') || *cp > _T('9')))
 		return 0;
 
 	nIp = 0;								// length of integer part
 	if (*cp != cDec)						// no decimal point
 	{
-		// count integer part
+		INT lastSeparator = 0;
+
+		// Check grouping here too. Complex components bypass decimal detection.
 		for (; (*cp >= _T('0') && *cp <= _T('9')) || *cp == cThousand; ++cp)
 		{
 			if (*cp != cThousand)			// not thousand separator
 			{
 				byNum[++nIp] = *cp - _T('0');
 			}
+			else
+			{
+				if (lastSeparator ? nIp - lastSeparator != 3 : nIp > 3) return 0;
+				lastSeparator = nIp;
+			}
 		}
-		if (!nIp) return 0;
+		if (!nIp || (lastSeparator && nIp - lastSeparator != 3)) return 0;
 	}
 
 	// only '.', 'E', 'e' or end are valid here
@@ -404,18 +411,8 @@ static __inline INT SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,
 			byNum[j] = byNum[j + i];
 	}
 
-	if (byNum[1] == 0)						// number is 0
-	{
-		ZeroMemory(pbyNum,nMantLen + nExpLen + 1);
-		return nMantLen + nExpLen + 1;
-	}
-
-	for (i = nIp + nDp; i < nMantLen;)		// fill rest of mantissa with 0
-		byNum[++i] = 0;
-
-	// must be 'E', 'e' or end
-	if (!(!*cp || (*cp == _T('E')) || (*cp == _T('e'))))
-		return 0;
+	for (nMaxExp = 5, i = 1; i < nExpLen; ++i)
+		nMaxExp *= 10;
 
 	lExp = 0;
 	if (*cp == _T('E') || *cp == _T('e'))
@@ -432,7 +429,11 @@ static __inline INT SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,
 		if (*cp < _T('0') || *cp > _T('9')) return 0;
 
 		while (*cp >= _T('0') && *cp <= _T('9'))
+		{
 			lExp = lExp * 10 + *cp++ - _T('0');
+			// Even the longest allowed mantissa cannot bring this back in range.
+			if (lExp >= nMaxExp + (LONG) ARRAYSIZEOF(byNum)) return 0;
+		}
 
 		if (i) lExp = -lExp;
 	}
@@ -440,15 +441,20 @@ static __inline INT SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,
 	if (*cp != 0) return 0;
 
 	// adjust exponent value with exponent from normalized mantissa
-	lExp += nIp - 1;
-
-	// calculate max. posive exponent
-	for (nMaxExp = 5, i = 1; i < nExpLen; ++i)
-		nMaxExp *= 10;
+	if (byNum[1] != 0) lExp += nIp - 1;
 
 	// check range of exponent
 	if ((lExp < 0 && -lExp >= nMaxExp) || (lExp >= nMaxExp))
 		return 0;
+
+	if (byNum[1] == 0)						// validate the entire input even for zero
+	{
+		ZeroMemory(pbyNum,nMantLen + nExpLen + 1);
+		return nMantLen + nExpLen + 1;
+	}
+
+	for (i = nIp + nDp; i < nMantLen;)		// fill rest of mantissa with 0
+		byNum[++i] = 0;
 
 	if (lExp < 0) lExp += 2 * nMaxExp;		// adjust negative offset
 
@@ -813,6 +819,7 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 	HANDLE hClipObj;
 
 	BOOL bSuccess = FALSE;
+	BOOL bNoMemory = FALSE;
 
 	// check if clipboard format is available
 	if (!IsClipboardFormatAvailable(CF_TEXTFORMAT))
@@ -993,6 +1000,7 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 #if defined _UNICODE
 				free(converted);
 #endif
+				bNoMemory = !bSuccess;
 				GlobalUnlock(hClipObj);
 			}
 		}
@@ -1004,7 +1012,10 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 	_ASSERT(nState == SM_RUN);
 
 	if (bSuccess == FALSE)					// data not copied
+	{
+		if (bNoMemory) AbortMessage(_T("There is not enough free memory to paste the object."));
 		goto cancel;
+	}
 
 	KeyboardEvent(TRUE,0,0x8000);
 	Sleep(dwWakeupDelay);

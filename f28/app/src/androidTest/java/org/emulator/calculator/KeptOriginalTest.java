@@ -232,7 +232,10 @@ public class KeptOriginalTest {
     }
 
     private boolean told(long wait) {
-        String text = context.getString(R.string.message_memory_put_right, "%").split("%")[0];
+        return told(context.getString(R.string.message_memory_put_right, "%").split("%")[0], wait);
+    }
+
+    private boolean told(String text, long wait) {
         long deadline = SystemClock.uptimeMillis() + wait;
         do {
             if (find(text) != null) return true;
@@ -315,21 +318,62 @@ public class KeptOriginalTest {
         return same * 2 > used;
     }
 
+    // Running with missing RAM would let the next automatic save overwrite the only original.
+    private void assertRefused(String url, String name) throws Exception {
+        assertEquals("Refuse to run with missing RAM", name == null ? "" : name, NativeLib.getCurrentFilename());
+        assertArrayEquals("original unchanged", damaged, content(url));
+        assertEquals("no part of a copy is left", 0, originals().length);
+        assertFalse(new File(KeptOriginal.directory(context), ".new").exists());
+        assertFalse(new File(KeptOriginal.directory(context), ".notice").exists());
+        assertFalse(new File(KeptOriginal.directory(context), ".untold").exists());
+        TestDisplay.save(activity, "refused", instrumentation.getUiAutomation().takeScreenshot());
+        assertTrue("the user is told why Open stopped", told(context.getString(R.string.message_original_not_kept), 10000));
+        answer(android.R.string.ok);
+        assertFalse(told(500));
+        if (name == null) {
+            assertFalse(ui(NativeLib::isDocumentAvailable));
+            return;
+        }
+        assertTrue(ui(NativeLib::isDocumentAvailable));
+        assertTrue("previous display", counted.sameAs(currentDisplay()));
+        TypedKeys.press(activity, 150, 300, '9', '7', 13);
+        assertFalse("previous calculator still runs", counted.sameAs(currentDisplay()));
+        assertArrayEquals(damaged, content(url));
+    }
+
+    private Bitmap currentDisplay() throws Exception {
+        return TestDisplay.settled(() -> ui(() -> TypedKeys.view(activity).getBitmap().copy(Bitmap.Config.ARGB_8888, false)));
+    }
+
     @Test public void withoutACopyNothingIsChanged() throws Exception {
         remove(KeptOriginal.directory(context));
-        try (OutputStream out = new FileOutputStream(KeptOriginal.directory(context))) { out.write(1); }   // a file is in the way
+        try (OutputStream out = new FileOutputStream(KeptOriginal.directory(context))) { out.write(1); }
         String url = file("no-copy", damaged);
         choose(url);
-        assertEquals("the file is open", url, NativeLib.getCurrentFilename());
-        assertFalse("nothing was done, nothing is told", told(5000));
-        assertFalse("the memory is as the file has it", putRight());
-        // the same file when the copy can be made
+        assertRefused(url, "");
+        // The same file once there is room for its original.
         remove(KeptOriginal.directory(context));
-        choose(file("copy", damaged));
+        choose(url);
         assertTrue("the user is told", told(10000));
         answer(android.R.string.ok);
         assertTrue("the memory was put right", putRight());
         assertKept(1);
+        assertWhole("after refusal");
+    }
+
+    @Test public void aRefusedNativeOpenRestoresTheOldCalculatorAndItsDirectory() throws Exception {
+        remove(KeptOriginal.directory(context));
+        try (OutputStream out = new FileOutputStream(KeptOriginal.directory(context))) { out.write(1); }
+        String url = file("no-copy", damaged);
+        String directory = ui(NativeLib::getEmuDirectory);
+        assertEquals(-4, (int) ui(() -> NativeLib.onFileOpen(url, directory + "/./")));
+        assertEquals(directory, ui(NativeLib::getEmuDirectory));
+        assertEquals("", NativeLib.getCurrentFilename());
+        assertTrue("previous display", counted.sameAs(currentDisplay()));
+        TypedKeys.press(activity, 150, 300, '9', '7', 13);
+        assertFalse("previous calculator still runs", counted.sameAs(currentDisplay()));
+        assertArrayEquals(damaged, content(url));
+        assertKept(0);
     }
 
     /** Whether a file as long as the state cannot be written now. */
@@ -348,6 +392,8 @@ public class KeptOriginalTest {
 
     @Test public void withAFullStorageNothingIsChanged() throws Exception {
         String url = file("full", damaged);
+        // With another calculator open, its own backup could stop Open before the RAM check.
+        ui(NativeLib::onFileClose);
         File filler = new File(context.getNoBackupFilesDir(), "filler");      // Android empties the cache when the storage is full
         try {
             TestDisplay.reserve(filler);
@@ -392,9 +438,6 @@ public class KeptOriginalTest {
         } finally {
             filler.delete();
         }
-        assertEquals("the file is open", url, NativeLib.getCurrentFilename());
-        assertFalse("nothing was done, nothing is told", told(5000));
-        assertEquals("no part of a copy is left", 0, originals().length);
-        assertFalse("the memory is as the file has it", putRight());
+        assertRefused(url, null);
     }
 }

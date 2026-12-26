@@ -488,10 +488,16 @@ extern BOOL DLLDestroyWnd(VOID);
 #endif
 
 // Message Boxes
-static __inline int InfoMessage(LPCTSTR szMessage)  {return AppMessageBox(hWnd, szMessage, szTitle, MB_APPLMODAL|MB_OK|MB_ICONINFORMATION|MB_SETFOREGROUND);}
-static __inline int AbortMessage(LPCTSTR szMessage) {return AppMessageBox(hWnd, szMessage, szTitle, MB_APPLMODAL|MB_OK|MB_ICONSTOP|MB_SETFOREGROUND);}
-static __inline int YesNoMessage(LPCTSTR szMessage) {return AppMessageBox(hWnd, szMessage, szTitle, MB_APPLMODAL|MB_YESNO|MB_ICONEXCLAMATION|MB_SETFOREGROUND);}
-static __inline int YesNoCancelMessage(LPCTSTR szMessage,UINT uStyle) {return AppMessageBox(hWnd, szMessage, szTitle, MB_APPLMODAL|MB_YESNOCANCEL|MB_ICONEXCLAMATION|MB_SETFOREGROUND|uStyle);}
+static __inline LPCTSTR MessageTitle(VOID)
+{
+	// Windows labels a message with a null caption "Error".
+	return szTitle ? szTitle : _T("Emu48+");
+}
+
+static __inline int InfoMessage(LPCTSTR szMessage)  {return AppMessageBox(hWnd, szMessage, MessageTitle(), MB_APPLMODAL|MB_OK|MB_ICONINFORMATION|MB_SETFOREGROUND);}
+static __inline int AbortMessage(LPCTSTR szMessage) {return AppMessageBox(hWnd, szMessage, MessageTitle(), MB_APPLMODAL|MB_OK|MB_ICONSTOP|MB_SETFOREGROUND);}
+static __inline int YesNoMessage(LPCTSTR szMessage) {return AppMessageBox(hWnd, szMessage, MessageTitle(), MB_APPLMODAL|MB_YESNO|MB_ICONEXCLAMATION|MB_SETFOREGROUND);}
+static __inline int YesNoCancelMessage(LPCTSTR szMessage,UINT uStyle) {return AppMessageBox(hWnd, szMessage, MessageTitle(), MB_APPLMODAL|MB_YESNOCANCEL|MB_ICONEXCLAMATION|MB_SETFOREGROUND|uStyle);}
 
 // Missing Win32 API calls
 static __inline LPTSTR DuplicateString(LPCTSTR szString)

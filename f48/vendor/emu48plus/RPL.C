@@ -408,18 +408,21 @@ DWORD RPL_CreateTemp(DWORD l,BOOL bGarbageCol)
 {
 	DWORD a, b, c;
 	BYTE *p;
+	// Load and Paste can collect garbage and need one slot for RPL_Push.
+	// The ROM and SD card request only a temporary object.
+	const DWORD slot = bGarbageCol ? 5 : 0;
 
 	l += 6;									// memory for link field (5) + marker (1) and end
 	b = Read5(RSKTOP);						// tail address of rtn stack
 	c = Read5(DSKTOP);						// top of data stack
-	if ((b+l)>c && bGarbageCol)				// there's not enough memory to move DSKTOP
+	if (bGarbageCol && b + l + slot > c)
 	{
 		RPL_GarbageCol();					// do a garbage collection
 		b = Read5(RSKTOP);					// reload tail address of rtn stack
 		c = Read5(DSKTOP);					// reload top of data stack
 	}
 	a = Read5(TEMPTOP);						// tail address of top object
-	if (a > b || (b+l)>c) return 0;		// check if now there's enough memory to move DSKTOP
+	if (a > b || b + l + slot > c) return 0;
 	// An empty return stack has no nibbles to move.
 	p = NULL;
 	if (a < b && (p = (LPBYTE)malloc(b-a)) == NULL) return 0;

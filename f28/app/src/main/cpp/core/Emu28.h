@@ -12,6 +12,8 @@
 
 #define	_KB(a)			((a)*2*1024)
 
+#define PRODUCT_NAME _T("Emu28+")
+
 #define HARDWARE		"Centipede"			// emulator hardware
 #define MODELS			"CP"				// valid calculator models
 
@@ -401,10 +403,16 @@ extern BOOL DLLDestroyWnd(VOID);
 #endif
 
 // Message Boxes
-static __inline int InfoMessage(LPCTSTR szMessage)  {return MessageBox(hWnd, szMessage, szTitle, MB_APPLMODAL|MB_OK|MB_ICONINFORMATION|MB_SETFOREGROUND);}
-static __inline int AbortMessage(LPCTSTR szMessage) {return MessageBox(hWnd, szMessage, szTitle, MB_APPLMODAL|MB_OK|MB_ICONSTOP|MB_SETFOREGROUND);}
-static __inline int YesNoMessage(LPCTSTR szMessage) {return MessageBox(hWnd, szMessage, szTitle, MB_APPLMODAL|MB_YESNO|MB_ICONEXCLAMATION|MB_SETFOREGROUND);}
-static __inline int YesNoCancelMessage(LPCTSTR szMessage,UINT uStyle) {return MessageBox(hWnd, szMessage, szTitle, MB_APPLMODAL|MB_YESNOCANCEL|MB_ICONEXCLAMATION|MB_SETFOREGROUND|uStyle);}
+// Windows would give a message with a null caption the title "Error".
+static __inline LPCTSTR MessageTitle(VOID)
+{
+	return szTitle ? szTitle : PRODUCT_NAME;
+}
+
+static __inline int InfoMessage(LPCTSTR szMessage)  {return MessageBox(hWnd, szMessage, MessageTitle(), MB_APPLMODAL|MB_OK|MB_ICONINFORMATION|MB_SETFOREGROUND);}
+static __inline int AbortMessage(LPCTSTR szMessage) {return MessageBox(hWnd, szMessage, MessageTitle(), MB_APPLMODAL|MB_OK|MB_ICONSTOP|MB_SETFOREGROUND);}
+static __inline int YesNoMessage(LPCTSTR szMessage) {return MessageBox(hWnd, szMessage, MessageTitle(), MB_APPLMODAL|MB_YESNO|MB_ICONEXCLAMATION|MB_SETFOREGROUND);}
+static __inline int YesNoCancelMessage(LPCTSTR szMessage,UINT uStyle) {return MessageBox(hWnd, szMessage, MessageTitle(), MB_APPLMODAL|MB_YESNOCANCEL|MB_ICONEXCLAMATION|MB_SETFOREGROUND|uStyle);}
 
 // Missing Win32 API calls
 static __inline LPTSTR DuplicateString(LPCTSTR szString)

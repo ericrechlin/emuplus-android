@@ -539,6 +539,7 @@ UINT SwitchToState(UINT nNewState)
 
 UINT WINAPI WorkerThread(LPVOID pParam)
 {
+	BOOL bSetClock = FALSE;
 	LARGE_INTEGER lDummyInt;				// sample timer ticks
 	QueryPerformanceFrequency(&lDummyInt);	// init timer ticks
 	lDummyInt.QuadPart /= SAMPLE;			// calculate sample ticks
@@ -599,7 +600,10 @@ loop:
 			QueryPerformanceCounter(&lDummyInt);
 			dwSpeedRef = lDummyInt.LowPart;
 			SetT2Cycles();					// set device specific cpu cycles in interval
-			SetHP48Time();					// update HP48 time & date
+			// A reset starts a new clock. A resumed instruction may be halfway
+			// through reading the clock and its CRC, even after opening a file.
+			bSetClock = Chipset.pc != 0;
+			if (!bSetClock) SetHP48Time();
 			// start display counter/update engine
 			StartDisplay((BYTE)(((Chipset.IORam[LINECOUNT+1]<<4)|Chipset.IORam[LINECOUNT])&0x3F));
 			StartBatMeasure();				// start battery measurement
@@ -631,6 +635,11 @@ loop:
 		// enter SHUTDN handler only in RUN mode
 		if (Chipset.Shutdn && !(nDbgState == DBG_STEPINTO || nDbgState == DBG_STEPOVER))
 		{
+			if (bSetClock && nNextState == SM_RUN && !Chipset.SoftInt && !Chipset.bShutdnWake)
+			{
+				SetHP48Time();
+				bSetClock = FALSE;
+			}
 			if (!Chipset.SoftInt)
 			{
 				// A key can interrupt before the wait and leave the event set.

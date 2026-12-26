@@ -31,6 +31,7 @@
 //#
 //################
 
+#define A_ENDLINE		0x2F466				// KEYSAV, column 9: bit 1 is END LINE
 #define A_DSPVARS		0x2F471				// the memory of the display driver: WINDST to DSPMSK
 #define A_DSPSTA		0x2F475				// the display status
 #define A_CURSOR		0x2F47E				// the cursor: where it stands in the display buffer
@@ -530,24 +531,29 @@ static VOID PasteLine(LPCSTR szLine)
 	return;
 }
 
-// Presses a key of the calculator until it wakes up on it, lets it go at
-// once, and waits until the calculator came to rest again: SM_SLEEP at the
-// end, or szWhy says what it shows instead. The key goes up before the wait:
-// the operating system waits for a key to be up before it rests
+// From SM_SLEEP, presses a key and waits for the calculator to come to rest
+// again in SM_SLEEP. On failure szWhy says what it shows instead. The key
+// must go up before the operating system can come to rest.
 static BOOL TapKey(UINT uRow,UINT uCol,LPSTR szWhy,UINT nWhy)
 {
 	CHAR szText[N_DSPCHARS + 1];
 	DWORD t, dwCycles;
 	UINT attempt;
 	BOOL bWoke = FALSE;
+	BOOL bEndLine = uCol == COL_ENDLINE && KeyscnRom();
 
+	// Check the signature before CpuRun(). The CPU remaps the ROM on resume.
+	CpuRun();
 	for (attempt = 0; attempt < 4 && !bWoke; ++attempt)
 	{
 		dwCycles = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
 		KeyboardEvent(TRUE,uRow,uCol);			// the key stays down for dwKeyMinDelay
 		t = GetTickCount();
-		// the calculator has to wake up on it: its cycle counter runs then
-		while ((DWORD) (Chipset.cycles & 0xFFFFFFFF) == dwCycles && GetTickCount() - t < 250)
+		// Cycles run even before KEYSCN reads the row. Hold END LINE until
+		// the HP-71B has recorded it in KEYSAV or the wait runs out.
+		while (GetTickCount() - t < (bEndLine ? 750U : 250U)
+			&& ((DWORD) (Chipset.cycles & 0xFFFFFFFF) == dwCycles
+				|| (bEndLine && !(*IRAM(A_ENDLINE) & (1 << ROW_ENDLINE)))))
 		{
 			PumpProgress();
 			Sleep(1);
@@ -593,7 +599,6 @@ static BOOL EndLine(LPCSTR szLine,LPSTR szWhy,UINT nWhy)
 
 	for (attempt = 0; attempt < 3; ++attempt)
 	{
-		CpuRun();
 		if (!TapKey(ROW_ENDLINE,COL_ENDLINE,szWhy,nWhy)) return FALSE;
 		if (AtCommandLine()) return TRUE;
 		// behind a line of 95 characters the cursor stands on the last place of the display
@@ -611,7 +616,6 @@ static BOOL KeyCommand(LPCSTR szCmd,LPSTR szWhy,UINT nWhy)
 {
 	CHAR szText[N_DSPCHARS + 1];
 
-	CpuRun();
 	if (!TapKey(ROW_ATTN,COL_ATTN,szWhy,nWhy)) return FALSE;
 	if (!AtCommandLine())
 	{
@@ -661,11 +665,9 @@ static BOOL EditFile(LPCSTR szName,LPSTR szWhy,UINT nWhy)
 	PasteLine(szCmd);
 	// END LINE here does not bring the empty command line back, but the line
 	// of the new file as the catalog shows it, and a wait for a key
-	CpuRun();
 	if (!TapKey(ROW_ENDLINE,COL_ENDLINE,szWhy,nWhy)) return FALSE;
 	for (attempt = 0; attempt < 3 && !AtCommandLine(); ++attempt)
 	{
-		CpuRun();
 		if (!TapKey(ROW_ATTN,COL_ATTN,szWhy,nWhy)) return FALSE;
 	}
 	if (!AtCommandLine())
@@ -1281,7 +1283,6 @@ static BOOL BeginLoad(LPSTR szWhy,UINT nWhy)
 	{
 		// no program executes: what the display shows is left over from a command, an error, or a keystroke.
 		// ATTN empties the command line, and ends CALC mode
-		CpuRun();
 		if (!TapKey(ROW_ATTN,COL_ATTN,szWhy,nWhy)) return FALSE;
 	}
 	if (!AtCommandLine() || GetSystemFlag(flCALC) || ProgramRuns())

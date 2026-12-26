@@ -29,32 +29,22 @@ BOOL bLocaleDecimalPoint = FALSE;			// use decimal point character from calculat
 //
 static BOOL CheckThousandGroup(LPCTSTR cp,TCHAR cGroup)
 {
-	UINT uLastPos;
-	UINT i;
+	UINT digits = 0;
+	BOOL grouped = FALSE;
 
-	// get decimal point
-	CONST TCHAR cDecimalPoint = cGroup ^ (_T('.') ^ _T(','));
-
-	BOOL bFound = FALSE;					// 1st separator not found
-	BOOL bPosOK = TRUE;
-
-	for (i = 0; bPosOK && cp[i] != cDecimalPoint && cp[i] != 0; ++i)
+	// The sign has already been removed. Only the integer part can be grouped.
+	for (; *cp == cGroup || (*cp >= _T('0') && *cp <= _T('9')); ++cp)
 	{
-		if (cp[i] == cGroup)				// found separator
+		if (*cp != cGroup)
+			++digits;
+		else
 		{
-			if (bFound)
-			{
-				// verify separator position
-				bPosOK = (uLastPos + 4 == i);
-			}
-
-			uLastPos = i;					// last position of separator
-			bFound = TRUE;					// separator found
+			if (digits == 0 || digits > 3 || (grouped && digits != 3)) return FALSE;
+			grouped = TRUE;
+			digits = 0;
 		}
 	}
-
-	// check last grouping
-	return bPosOK && bFound && (uLastPos + 4 == i);
+	return grouped && digits == 3;
 }
 
 //
@@ -97,21 +87,15 @@ static TCHAR GetClpbrdDecimalPoint(LPCTSTR cp)
 	}
 	else if (uComma == 1 && uPoint == 1)	// one single ',' and '.'
 	{
-		// change from ',' to '.' or vice versa
-		const TCHAR cFirst = cLast ^ (_T('.') ^ _T(','));
-
-		if (CheckThousandGroup(cp,cFirst))	// check if 1st character is grouped
-		{
-			cDec = cLast;
-		}
+		cDec = cLast;						// SetBcd checks grouping in each number
 	}
 	// multiple grouped ',' and single or none '.'
-	else if (uComma > 1 && uPoint <= 1 && CheckThousandGroup(cp,_T(',')))
+	else if (uComma > 1 && uPoint <= 1)
 	{
 		cDec = _T('.');
 	}
 	// multiple grouped '.' and single or none ','
-	else if (uComma <= 1 && uPoint > 1 && CheckThousandGroup(cp,_T('.')))
+	else if (uComma <= 1 && uPoint > 1)
 	{
 		cDec = _T(',');
 	}
@@ -254,7 +238,9 @@ static __inline INT SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,
 		cp++;
 
 	// only '.', '0' .. '9' are valid here
-	if (!((*cp == cDec) || (*cp >= _T('0')) || (*cp <= _T('9'))))
+	if (*cp != cDec && (*cp < _T('0') || *cp > _T('9')))
+		return 0;
+	if (_tcschr(cp,cThousand) && !CheckThousandGroup(cp,cThousand))
 		return 0;
 
 	nIp = 0;								// length of integer part
@@ -299,18 +285,8 @@ static __inline INT SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,
 			byNum[j] = byNum[j + i];
 	}
 
-	if(byNum[1] == 0)						// number is 0
-	{
-		ZeroMemory(pbyNum,nMantLen + nExpLen + 1);
-		return nMantLen + nExpLen + 1;
-	}
-
-	for (i = nIp + nDp; i < nMantLen;)		// fill rest of mantissa with 0
-		byNum[++i] = 0;
-
-	// must be 'E', 'e' or end
-	if (!(!*cp || (*cp == _T('E')) || (*cp == _T('e'))))
-		return 0;
+	for (nMaxExp = 5, i = 1; i < nExpLen; ++i)
+		nMaxExp *= 10;
 
 	lExp = 0;
 	if (*cp == _T('E') || *cp == _T('e'))
@@ -327,7 +303,11 @@ static __inline INT SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,
 		if (*cp < _T('0') || *cp > _T('9')) return 0;
 
 		while (*cp >= _T('0') && *cp <= _T('9'))
+		{
 			lExp = lExp * 10 + *cp++ - _T('0');
+			// Even the longest allowed mantissa cannot bring this back in range.
+			if (lExp >= nMaxExp + (LONG) ARRAYSIZEOF(byNum)) return 0;
+		}
 
 		if(i) lExp = -lExp;
 	}
@@ -335,15 +315,20 @@ static __inline INT SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,
 	if (*cp != 0) return 0;
 
 	// adjust exponent value with exponent from normalized mantissa
-	lExp += nIp - 1;
-
-	// calculate max. posive exponent
-	for (nMaxExp = 5, i = 1; i < nExpLen; ++i)
-		nMaxExp *= 10;
+	if (byNum[1] != 0) lExp += nIp - 1;
 
 	// check range of exponent
 	if ((lExp < 0 && -lExp >= nMaxExp) || (lExp >= nMaxExp))
 		return 0;
+
+	if (byNum[1] == 0)						// validate the entire input even for zero
+	{
+		ZeroMemory(pbyNum,nMantLen + nExpLen + 1);
+		return nMantLen + nExpLen + 1;
+	}
+
+	for (i = nIp + nDp; i < nMantLen;)		// fill rest of mantissa with 0
+		byNum[++i] = 0;
 
 	if (lExp < 0) lExp += 2 * nMaxExp;		// adjust negative offset
 
@@ -835,6 +820,7 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 	BOOL  bPostStackLiftEn = FALSE;
 
 	BOOL bSuccess = FALSE;
+	BOOL bNoMemory = FALSE;
 
 	// check if clipboard format is available
 	if (!IsClipboardFormatAvailable(CF_TEXTFORMAT))
@@ -1002,6 +988,7 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 							{
 								// get TEMPOB memory for real object
 								dwAddress = RPL_CreateTemp(16+5);
+								bNoMemory = !dwAddress && cCurrentRomType == 'O';
 								if ((bSuccess = (dwAddress > 0)))
 								{
 									// check if both objects have same address
@@ -1042,6 +1029,7 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 
 							// get TEMPOB memory for complex object
 							dwAddress = RPL_CreateTemp(16+16+5);
+							bNoMemory = !dwAddress && cCurrentRomType == 'O';
 							if ((bSuccess = (dwAddress > 0)))
 							{
 								Write5(dwAddress,O_DOCMP); // prolog
@@ -1129,6 +1117,7 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 							{
 								// get TEMPOB memory for string object
 								dwAddress = RPL_CreateTemp(dwSize+10);
+								bNoMemory = !dwAddress;
 								if ((bSuccess = (dwAddress > 0)))
 								{
 									Write5(dwAddress,O_DOCSTR); // String
@@ -1160,7 +1149,8 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 
 	if (bSuccess == FALSE)					// data not copied
 	{
-		MessageBeep(MB_OK);					// error beep
+		if (bNoMemory) AbortMessage(_T("There is not enough free memory to paste the object."));
+		else MessageBeep(MB_OK);					// error beep
 		goto cancel;
 	}
 

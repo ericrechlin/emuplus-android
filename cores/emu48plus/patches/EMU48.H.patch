@@ -1,5 +1,5 @@
 diff --git a/EMU48.H b/EMU48.H
-index d9c948c..cd15033 100644
+index 95e9d20..fe96276 100644
 --- a/EMU48.H
 +++ b/EMU48.H
 @@ -367,6 +367,22 @@ extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);

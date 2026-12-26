@@ -42,8 +42,9 @@
 	<string name="message_open_kml_not_found_description2">The KML script "%s" cannot be found. You must select the folder where are the KML and ROM files, please.</string>
 	<string name="message_open_port2_file_not_found">Port 2 File not Found</string>
 	<string name="message_open_port2_file_not_found_description">The port 2 file "%s" cannot be found. You should select it again, please.</string>
-    <string name="message_memory_put_right">This file was saved by an earlier version with part of its memory in the wrong place. It has been put right. The original file was kept in the app as %s. Save original stores it where you want.</string>
+    <string name="message_memory_put_right">An earlier version saved part of the memory in the wrong place. Emu+ kept the original file as %s. Choose Save original to store a copy where you want.</string>
     <string name="message_memory_save_original">Save original</string>
+    <string name="message_original_not_kept">The phone’s storage is full or cannot be written to. Emu+ could not keep the original file before repairing its memory. Nothing was changed. Free some space and open the file again.</string>
     <string name="message_not_saved_at_start">%s could not be saved when Emu+ was last closed. It opens as it was last saved. Check the free storage of the phone.</string>
     <string name="message_not_saved_at_start_other">%s could not be saved when Emu+ was last closed. Check the free storage of the phone.</string>
     <string name="message_not_saved_new">A new calculator</string>

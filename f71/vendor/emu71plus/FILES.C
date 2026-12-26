@@ -636,6 +636,7 @@ VOID ResetDocument(VOID)
 	szCurrentFilename[0] = 0;
 	if (hWnd) SetWindowTitle(NULL);
 	ZeroMemory(&Chipset,sizeof(Chipset));
+	bClockLost = FALSE;						// a cold start belonged to the previous document
 
 	DismountPorts();						// dismount the ports
 	HpilVideoDetach();
@@ -1521,6 +1522,34 @@ restore:
 	#undef CHECKAREA
 }
 
+// Older versions could set the clock past WAIT while saving. Put the
+// missed deadline back and subtract the same distance from the counter
+// so a wait that still had time left keeps it. A negative T2 is due.
+static VOID RecoverWait(VOID)
+{
+	LPBYTE pIrq = IRAM(0x2F70D);			// NXTIRQ
+	LPBYTE pWait = IRAM(0x2F749);			// ALRM5
+	LPBYTE pTimer = &Chipset.dd[SLAVE2].IORam[TIMER2 & 0xFF];
+	ULONGLONG irq = 0, alarm = 0;
+	DWORD timer;
+	INT i;
+
+	if (!Chipset.Shutdn || !(*IRAM(0x2F479) & 4) || (*IRAM(0x2F762) & 1))
+		return;								// cursor on, or ALRM5 already pending
+	for (i = 11; i >= 0; --i)
+	{
+		irq = (irq << 4) | pIrq[i];
+		alarm = (alarm << 4) | pWait[i];
+	}
+	if (alarm && irq > alarm)
+	{
+		timer = Npack(pTimer,6);
+		CopyMemory(pIrq,pWait,12);
+		Nunpack(pTimer,(timer & 0x800000) || irq - alarm >= timer
+				? 0xFFFFFF : timer - (DWORD)(irq - alarm),6);
+	}
+}
+
 #ifdef EMUPLUS_PORT_ANDROID
 BOOL OpenDocument(LPCTSTR szFilename, HANDLE hFile)
 #else
@@ -1535,6 +1564,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 #else
 	bSucc = OpenDocumentInSlot(szFilename);
 #endif
+	if (bSucc) RecoverWait();
 	ReturnBackup(bSucc);
 	return bSucc;
 }

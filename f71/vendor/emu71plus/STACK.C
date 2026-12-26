@@ -166,7 +166,7 @@ BOOL ProgramRuns(VOID)
 }
 
 // The calculator is on, and the cursor blinks in a line
-static BOOL AtLine(VOID)
+BOOL AtLine(VOID)
 {
 	BYTE byCtl = Chipset.dd[MASTER].IORam[DD1CTL & 0xFF];
 

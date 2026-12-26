@@ -1,5 +1,5 @@
 diff --git a/EMU71.H b/EMU71.H
-index 0356d8c..464b237 100644
+index a561e99..ebe4e91 100644
 --- a/EMU71.H
 +++ b/EMU71.H
 @@ -262,9 +262,14 @@ extern VOID      ResetPortData(PPORTDATA *ppsData);

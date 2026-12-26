@@ -518,6 +518,14 @@ loop:
 			QueryPerformanceCounter(&lDummyInt);
 			dwSpeedRef = lDummyInt.LowPart;
 			bSetClock = TRUE;
+			// The timer may have expired while the worker was stopping.
+			// A negative counter has no new sign edge to wake it on resume.
+			if (Chipset.Shutdn && (Chipset.dd[SLAVE2].IORam[DD2CTL & 0xFF] & WKE)
+				&& (Chipset.dd[SLAVE2].IORam[(TIMER2 + 5) & 0xFF] & 8))
+			{
+				Chipset.SREQ |= 1;
+				Chipset.bShutdnWake = TRUE;
+			}
 			StartDisplay();					// start display update engine
 			StartTimers();
 		}
@@ -560,22 +568,22 @@ loop:
 		// enter SHUTDN handler only in RUN mode
 		if (Chipset.Shutdn && !(nDbgState == DBG_STEPINTO || nDbgState == DBG_STEPOVER))
 		{
-			// NXTIRQ is also the deadline of WAIT. After a pause or an Open,
-			// leave it to the ROM until the calculator rests at the keyboard
-			// (master wake enabled) or is off.
+			// WAIT can enable master wake too. Keep its deadline in NXTIRQ
+			// until the command prompt (cursor on, no program) or power off.
 			if (bSetClock)
 			{
 				BYTE byCtl = Chipset.dd[MASTER].IORam[DD1CTL & 0xFF];
 
 				EnterCriticalSection(&csTLock);
-				if (!Chipset.SoftInt && !Chipset.bShutdnWake && (!(byCtl & DON) || (byCtl & WKE)))
+				if (!Chipset.SoftInt && !Chipset.bShutdnWake && !ProgramRuns()
+					&& (!(byCtl & DON) || AtLine()))
 				{
 					SetHPTime();
 					bSetClock = FALSE;
 				}
 				LeaveCriticalSection(&csTLock);
 			}
-			if (!Chipset.SoftInt)			// ignore SHUTDN on interrupt request
+			if (!Chipset.SoftInt && !Chipset.bShutdnWake) // a wake may already be pending
 				WaitForSingleObject(hEventShutdn,INFINITE);
 			else
 				Chipset.bShutdnWake = TRUE;	// waked by interrupt

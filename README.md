@@ -9,9 +9,27 @@ One app with 27 HP calculators: the HP-10B to 42S, the HP-28C and 28S, the HP 38
 3. The menu is behind the three dots at the top left, or swipe in from the left edge. **New...** starts another calculator and **Settings...** has the display, sound and vibration.
 4. The app keeps the calculator you are using, saved to a file or not. If **New...** asks whether to save changes, Yes saves it to a file and No deletes it. **Save As...** saves it at any time. The files also work in the Windows programs. Uninstalling the app deletes every calculator you did not save to a file.
 
+## Keeping your work
+
+Before **Open...** replaces a calculator, Emu+ keeps a copy so it can bring your work back if the other file fails to open. If the phone cannot store the copy, **Cancel** leaves your calculator open. Free some space or use **Save As...** to save it elsewhere. **Open without a copy** discards unsaved changes even if the other file fails to open.
+
+If a save was interrupted, Emu+ can open a recovered calculator without a filename. Use **Save As...** to keep it. This leaves any replacement file at the old address alone. Canceling **Save As...** keeps your changes even if Android recreates the screen while you choose a file.
+
+## Loading objects and pasting text
+
+Before using **Load Object...**, wait until the calculator is idle. By default, Emu+ asks whether to show the warning again. **No** opens the file picker and turns off the warning for future loads. To see the warning again, turn on **Show Load Object Warning** in Settings. The HP-71B has **Load Program...** instead.
+
+**Paste Stack** recognizes calculator symbols such as →, π, ≤ and the minus sign. An unsupported character becomes one question mark. For example, pasting 12″ gives the text 12? on an HP 48GX. On calculators that accept only numbers, a paste like this leaves the registers alone.
+
+## Printing
+
+When sharing a printout as a picture, the printed dots now stay visible on a white background.
+
 ## Photo faceplates
 
 The photographic faceplates of all four calculators are one optional second package, **Emu+ Photo Faceplates** (`emuplus-photo-faceplates-1.1.apk`, application id `org.emuplus.photos`). Install it beside Emu+ and they appear in **Change KML Script...** Both packages must be signed with the same key.
+
+Photo Faceplates 1.0 still works with Emu+ 1.1. For the HP-28S double quote key and the corrected HP-27S picture, install Photo Faceplates 1.1.
 
 ## How it is built
 

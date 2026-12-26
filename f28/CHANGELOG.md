@@ -3,7 +3,13 @@
 ## 1.1
 
 - HP-28C: a new or reset calculator with 64 KB no longer loses its stack and memory the first time the app is left or a file is saved.
-- HP-28C: a calculator that 1.0 saved just before this loss opens with its stack and memory, unless it had been reset after earlier use. The original file is kept in the app first; the message offers to save it.
+- When 1.0 saved the HP-28C just before this loss, Emu+ can recover its stack and memory unless it had been reset after earlier use. Emu+ keeps the original first and offers to save it. If it cannot keep the original, it leaves the file alone and asks you to free space before trying again.
+- The HP-28C can finish an interrupted operation when opening an older file. Pasting again could otherwise clear the stack.
+- Paste Stack recognizes calculator symbols such as →, π, ≤ and the minus sign. Each unsupported character becomes one question mark. In 1.0 pasting 12″ could enter the number 123.
+- You can type a double quote to start a string on the phone keyboard or a connected keyboard, even with calculator Shift on.
+- Restoring a backup from another file leaves both files intact. Use Save As to name the restored calculator.
+- Save As checks that the calculator can keep the full file address before writing.
+- Load Object now warns you by default. Answering No turns off future warnings and opens the file picker.
 - After a file that could not be opened, the calculator saves to its own file again. In 1.0 every later save was lost without a message.
 - Saving is safe when the app or the phone stops in the middle of it: a complete copy is kept until the file is written, and is opened if the file is not whole. A save that does not reach the file is reported.
 - A calculator that cannot be saved while the app is left, as when the phone's storage is full, keeps its file as it was. A message says so when you return to it.

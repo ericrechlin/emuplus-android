@@ -2,6 +2,13 @@
 
 ## 1.1
 
+- Paste uses the text you chose even if another app changes the clipboard. If it contains a zero character, Emu+ stops before typing the first line.
+- A program in WAIT now finishes its delay after you leave the app and come back or reopen the saved calculator.
+- Paste and Load Program wait up to 750 milliseconds for the calculator to register END LINE before releasing the key.
+- Exporting a mounted disk includes changes that have yet to reach the disk image.
+- The program or block of RAM chosen for export stays the same while you choose a file.
+- Selecting Receive only in Doslink clears the input file selection.
+- When the end of a saved Large Screen is missing, Emu+ warns you and opens the calculator without a filename. Save As lets you keep it separately.
 - The app no longer ends when the calculator writes to an HP-IL drive image.
 - A disk image with one file that was cut off when the app ended is opened again: the missing part of that file is blank, the other files are unchanged. Emu+ says so once.
 - Emu+ says when a disk image cannot be opened at the start, and why.

@@ -1342,7 +1342,7 @@ alloc_err:
 	AbortMessage(_T("Memory Allocation Failure."));
 	goto restore;
 read_err:
-	AbortMessage(_T("This file must be truncated, and cannot be loaded."));
+	AbortMessage(_T("This file is incomplete and cannot be loaded. It may have been cut short."));
 restore:
 #ifndef EMUPLUS_PORT_ANDROID
 	if (INVALID_HANDLE_VALUE != hFile)		// close if valid handle

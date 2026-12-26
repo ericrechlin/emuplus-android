@@ -2,9 +2,11 @@
 package org.emulator.calculator;
 
 import static org.junit.Assert.assertEquals;
+import android.view.accessibility.AccessibilityNodeInfo;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNull;
 
 import android.app.Instrumentation;
 import android.content.ClipData;
@@ -23,6 +25,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.util.concurrent.Callable;
+import java.util.List;
 import java.util.concurrent.FutureTask;
 
 /** Paste on the HP-71B: a running command is not broken off, the screen does not stand still, and at the cursor the text is there. */
@@ -108,7 +111,7 @@ public class PasteTest {
         EmuApplication.getSettings().putString("lastDocument", "");
     }
 
-    @Test public void aRunningCommandGoesOnAndAtTheCursorTheTextIsThere() throws Exception {
+    private void open() throws Exception {
         UnsavedState.discard(instrumentation.getTargetContext());
         Instrumentation.ActivityMonitor started = instrumentation.addMonitor(MainActivity.class.getName(), null, false);
         instrumentation.getTargetContext().startActivity(new Intent("org.emuplus.action.NEW_FACE").putExtra("script", "real71b-terminal.kml")
@@ -119,6 +122,10 @@ public class PasteTest {
         for (int i = 0; i < 600 && !ui(() -> NativeLib.isDocumentAvailable() && LargeScreen.isActive()); i++) SystemClock.sleep(100);
         SystemClock.sleep(8000);
         clear();
+    }
+
+    @Test public void aRunningCommandGoesOnAndAtTheCursorTheTextIsThere() throws Exception {
+        open();
         clipboard("111+222");
 
         // at the cursor
@@ -136,6 +143,9 @@ public class PasteTest {
         SystemClock.sleep(1000);
         long busy = paste();
         shot("2-busy");
+        String told = message(5000);
+        assertEquals("The calculator is busy: nothing was pasted. Paste again when the cursor blinks.", told);
+        ok();
         android.util.Log.i("TestResult", "71B paste while a command runs: the screen stood still for " + busy + " ms at most");
         assertFalse("nothing was pasted; screen:\n" + screen(), screen().contains(">111+222\n111+222"));
         assertFalse("the command still runs after the paste; screen:\n" + screen(), screen().matches("(?s).*\\n *777\\s.*"));
@@ -150,14 +160,135 @@ public class PasteTest {
         assertEquals("pasted after the command", ">111+222", last());
         shot("4-line");
 
-        // another calculator is opened before the wait has ended: the text was not for it
+        // the text goes in on its own thread: no other calculator is opened meanwhile
         clear();
-        assertTrue("a new calculator", ui(() -> {
-            activity.sendMenuItemCommand(20);
-            return NativeLib.onFileNew("real71b-terminal.kml", null);
-        }) != 0);
-        SystemClock.sleep(8000);
-        shot("5-another");
-        assertFalse("nothing was pasted into the new calculator; screen:\n" + screen(), screen().contains("111+222"));
+        ui(() -> { activity.sendMenuItemCommand(20); assertTrue("the paste is on its way", LoadGuard.running()); return null; });
+        for (int i = 0; i < 100 && ui(LoadGuard::running); i++) SystemClock.sleep(50);
+        assertFalse("the paste has ended", ui(LoadGuard::running));
+    }
+
+    /** The text of the message on the screen, null when there is none. */
+    private String message(long ms) {
+        for (long end = SystemClock.uptimeMillis() + ms; ; SystemClock.sleep(200)) {
+            AccessibilityNodeInfo root = instrumentation.getUiAutomation().getRootInActiveWindow();
+            if (root != null && !root.findAccessibilityNodeInfosByViewId("android:id/button1").isEmpty()) {
+                List<AccessibilityNodeInfo> text = root.findAccessibilityNodeInfosByViewId("android:id/message");
+                if (!text.isEmpty()) return String.valueOf(text.get(0).getText());
+            }
+            if (SystemClock.uptimeMillis() >= end) return null;
+        }
+    }
+
+    private void ok() {
+        AccessibilityNodeInfo root = instrumentation.getUiAutomation().getRootInActiveWindow();
+        assertTrue("OK", root.findAccessibilityNodeInfosByViewId("android:id/button1").get(0).performAction(AccessibilityNodeInfo.ACTION_CLICK));
+        SystemClock.sleep(1000);
+    }
+
+    /** Pastes the text until its lines are in, or a message says why not. */
+    private String pasteText(String text) throws Exception {
+        clipboard(text);
+        ui(() -> { activity.sendMenuItemCommand(20); return null; });
+        long begin = SystemClock.uptimeMillis();
+        while (ui(LoadGuard::running) && SystemClock.uptimeMillis() < begin + 300000) SystemClock.sleep(100);
+        android.util.Log.i("TestResult", "71B paste of " + text.length() + " characters: " + (SystemClock.uptimeMillis() - begin) + " ms");
+        String told = message(1500);
+        if (told != null) {
+            android.util.Log.i("TestResult", "71B paste told: " + told);
+            ok();
+        }
+        return told;
+    }
+
+    private void command(String text, String... shows) throws Exception {
+        line(text);
+        type("\n");
+        boolean all = false;
+        for (int i = 0; i < 100 && !all; i++) {
+            SystemClock.sleep(100);
+            String after = screen().substring(screen().lastIndexOf(">" + text) + 1);
+            all = true;
+            for (String show : shows) all &= after.contains(show);
+        }
+        assertTrue(text + " shows " + java.util.Arrays.toString(shows) + "; screen:\n" + screen(), all);
+        clear();
+    }
+
+    private void newProgram() throws Exception {
+        line("PURGE");
+        type("\n");
+        SystemClock.sleep(1500);
+        clear();
+    }
+
+    @Test public void severalLinesGoInOneByOneAndWhatDoesNotIsTold() throws Exception {
+        open();
+        String three = "10 DISP \"HELLO\"\r\n20 DISP 6*7\r\n30 END\r\n";
+        for (String end : new String[]{"\r\n", "\n", "\r"}) {
+            newProgram();
+            assertNull("three lines", pasteText(three.replace("\r\n", end)));
+            command("LIST", "10 DISP 'HELLO'", "20 DISP 6*7", "30 END");
+            command("RUN", "HELLO", "42");
+        }
+        shot("6-three");
+
+        newProgram();
+        StringBuilder hundred = new StringBuilder("1 A=0\r\n");
+        for (int n = 10; n <= 980; n += 10) hundred.append(n).append(" A=A+1\r\n");
+        assertNull("100 lines", pasteText(hundred.append("990 DISP A\r\n").toString()));
+        command("RUN", "98");
+        shot("7-hundred");
+
+        newProgram();
+        StringBuilder x = new StringBuilder();
+        while (x.length() < 90) x.append('X');
+        String told = pasteText("10 A=1\r\n20 DISP \"" + x + "\"\r\n30 B=2\r\n");
+        assertTrue("too long: " + told, told != null && told.startsWith("Line 2 of the text has ") && told.endsWith("Nothing was pasted."));
+        assertEquals("nothing went in", ">", last());
+
+        told = pasteText("10 A=1\r\n20 DISP )(\r\n30 DISP A\r\n");
+        shot("8-wrong");
+        assertTrue("refused: " + told, told != null && told.startsWith("Pasting stopped at line 2 of the text")
+                && told.endsWith("The lines after it were not typed."));
+        clear();
+        command("LIST", "10 A=1");
+        assertFalse("line 30 was not typed; screen:\n" + screen(), screen().contains("30 DISP A"));
+
+        // a character that the HP-71B does not have is named, whole, and nothing goes in
+        clear();
+        told = pasteText("10 A=1\r\n20 DISP \u201cHELLO\u201d\r\n");
+        assertEquals("Line 2 of the text has a character that the HP-71B does not take: \"\u201c\" (U+201C). Nothing was pasted.", told);
+        assertEquals("The text has a character that the HP-71B does not take: \"\u0131\" (U+0131). Nothing was pasted.", pasteText("DISP \u0131"));
+        assertEquals("The text has a character that the HP-71B does not take: \"\u00e9\" (U+00E9). Nothing was pasted.", pasteText("DISP '\u00e9'"));
+        assertEquals("The text has a character that the HP-71B does not take: \"\ud83d\ude00\" (U+1F600). Nothing was pasted.", pasteText("DISP '\ud83d\ude00'"));
+        assertEquals("nothing went in", ">", last());
+        assertNull("a tab and a no-break space are blanks", pasteText("DISP\t6*7,\u00a08"));
+        assertEquals(">DISP 6*7, 8", last());
+
+        // the first line works for longer than Paste waits: told as busy, the second is not typed
+        clear();
+        x.setLength(66);
+        told = pasteText("WAIT 20 @ DISP \"" + x.toString().replace('X', 'W') + "\"\r\nDISP 1\r\n");
+        shot("9-slow");
+        assertEquals("Pasting stopped at line 1 of the text: the HP-71B is still busy with it. The lines after it were not typed.", told);
+        for (int i = 0; i < 200 && !screen().contains("\n" + x.toString().replace('X', 'W')); i++) SystemClock.sleep(100);
+        assertTrue("the line that ran has gone on to its end; screen:\n" + screen(), screen().contains("\n" + x.toString().replace('X', 'W')));
+        assertFalse("DISP 1 was not typed; screen:\n" + screen(), screen().contains("DISP 1"));
+
+        // a command with output between the lines: the output stands there without the prompt, so it stops and says so
+        clear();
+        told = pasteText("DISP 5\r\n10 A=1\r\n");
+        assertEquals("Pasting stopped at line 1 of the text: the HP-71B shows \"5\". The lines after it were not typed.", told);
+        assertFalse("line 10 was not typed; screen:\n" + screen(), screen().endsWith("10 A=1"));
+
+        // one line, with and without its end: the END LINE is the user's
+        for (String one : new String[]{"DISP 6*7", "DISP 6*7\r\n"}) {
+            clear();
+            assertNull("one line", pasteText(one));
+            assertEquals("in the command line", ">DISP 6*7", last());
+        }
+        assertNotNull("several lines into a begun line are told", pasteText(three));
+        assertEquals("and the line is as it was", ">DISP 6*7", last());
+        clear();
     }
 }

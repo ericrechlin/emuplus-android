@@ -1,5 +1,5 @@
 diff --git a/FILES.C b/FILES.C
-index 1fe1a9a..f30102a 100644
+index 10f1c81..3cc8825 100644
 --- a/FILES.C
 +++ b/FILES.C
 @@ -937,12 +937,20 @@ static VOID LoadScreenState(HANDLE hFile)
@@ -52,7 +52,7 @@ index 1fe1a9a..f30102a 100644
  		if (pEmuDocumentNotify) pEmuDocumentNotify(szCurrentFilename);
 @@ -1332,8 +1344,10 @@ alloc_err:
  read_err:
- 	AbortMessage(_T("This file must be truncated, and cannot be loaded."));
+ 	AbortMessage(_T("This file is incomplete and cannot be loaded. It may have been cut short."));
  restore:
 +#ifndef EMUPLUS_PORT_ANDROID
  	if (INVALID_HANDLE_VALUE != hFile)		// close if valid handle

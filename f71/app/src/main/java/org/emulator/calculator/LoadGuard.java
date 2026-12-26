@@ -56,9 +56,17 @@ public final class LoadGuard {
     }
 
     /** Saves the calculator, then runs the work on a thread of its own. When it cannot be saved the user decides. */
-    public static void start(Activity activity, boolean paste, String name, Runnable work) {
+    public static void start(Activity activity, boolean paste, boolean several, String name, Runnable work) {
         if (running || !NativeLib.isDocumentAvailable()) return;
         pasting = paste;
+        if (!several) {
+            // One line is whole or not there, so there is nothing to tell. But Paste may wait for the calculator, and
+            // the app is not saved meanwhile when it is left: so it is saved now, as leaving it would do.
+            store(activity);
+            noted = false;
+            go(work);
+            return;
+        }
         int stored = store(activity);
         String title = activity.getString(paste ? R.string.paste_broken_title : R.string.load_broken_title);
         String text = (paste ? activity.getString(R.string.paste_broken_text) : activity.getString(R.string.load_broken_text, name))

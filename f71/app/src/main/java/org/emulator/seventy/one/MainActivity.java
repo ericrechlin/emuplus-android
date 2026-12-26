@@ -1216,26 +1216,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private void OnStackCopy() {
         NativeLib.onStackCopy();
     }
-    /** Waits until the cursor blinks in a line, 3 seconds at most: not on the UI thread. */
-    private static native boolean waitForPasteLine();
-    /** Another number after every New, Open, Close and Restore Backup. */
-    private static native int documentCount();
-    private boolean pasteWaits;
-
     private void OnStackPaste() {
-        if (pasteWaits || NativeLib.getState() != 0 /*SM_RUN*/) return;
-        pasteWaits = true;
-        int document = documentCount();
-        new Thread(() -> {
-            boolean line = waitForPasteLine();
-            runOnUiThread(() -> {
-                pasteWaits = false;
-                if (document != documentCount()) return;   // the text was for another calculator
-                if (isDestroyed() || NativeLib.getState() != 0) return;   // closed or paused meanwhile
-                if (line) NativeLib.onStackPaste();
-                else showAlert(getString(R.string.message_paste_busy), true);
-            });
-        }, "paste").start();
+        if (NativeLib.isDocumentAvailable() && NativeLib.getState() == 0 /*SM_RUN*/) hpilTools.paste(clipboardPasteText());
     }
     private void OnViewReset() {
         DialogInterface.OnClickListener onClickListener = (dialog, which) -> {
@@ -1638,6 +1620,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @SuppressWarnings("UnusedDeclaration")
     public void showLoadProgress(String text) {
         hpilTools.showProgress(text);
+    }
+
+    @SuppressWarnings("UnusedDeclaration")
+    public void showLoadTitle(String title) {
+        hpilTools.titleProgress(title);
     }
 
     @SuppressWarnings("UnusedDeclaration")

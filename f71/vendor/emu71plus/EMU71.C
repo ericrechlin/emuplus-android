@@ -1806,7 +1806,11 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 		case ID_EDIT_PORTCONFIG:     return OnEditPortConfig();
 		case ID_EDIT_HPILDRIVES:     return OnEditHpilDrives();
 		case ID_STACK_COPY:          return OnStackCopy();
-		case ID_STACK_PASTE:         return OnStackPaste();
+#ifdef EMUPLUS_PORT_WEB
+		case ID_STACK_PASTE:         return OnStackPaste();	// the page feeds it line by line
+#else
+		case ID_STACK_PASTE:         return OnEditPaste();
+#endif
 		case ID_VIEW_COPY:           return OnViewCopy();
 		case ID_VIEW_COPYTEXT:       return OnViewCopyText();
 		case ID_VIEW_RESET:          return OnViewReset();

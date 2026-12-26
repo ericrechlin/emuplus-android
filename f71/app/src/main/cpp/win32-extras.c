@@ -152,6 +152,85 @@ BOOL SetDlgItemTextA(HWND dlg, int id, LPCSTR text)
 	return TRUE;
 }
 
+// The title of that dialog
+BOOL SetWindowTextA(HWND dlg, LPCSTR text)
+{
+	if (dlg != (HWND) &dialogShown) return FALSE;
+	CallJava("showLoadTitle", "(Ljava/lang/String;)V", NULL, text, NULL);
+	return TRUE;
+}
+
+// The clipboard. The narrow text has the low byte of each character only: Paste
+// gets the characters as they are, to tell one that the HP-71B does not have
+HANDLE AndroidClipboardData(UINT format)
+{
+	JNIEnv *env;
+	jclass cls;
+	jmethodID method;
+	jstring text = NULL;
+	jchar unit;
+	jsize n, i;
+	WCHAR *wide = NULL;
+
+	if (format != CF_UNICODETEXT) return GetClipboardData(format);
+	env = getJNIEnvironment();
+	if (!env || !mainActivity) return NULL;
+	cls = (*env)->GetObjectClass(env, mainActivity);
+	method = cls ? (*env)->GetMethodID(env, cls, "clipboardPasteText", "()Ljava/lang/String;") : NULL;
+	if (method) text = (jstring) (*env)->CallObjectMethod(env, mainActivity, method);
+	if ((*env)->ExceptionCheck(env))
+	{
+		(*env)->ExceptionClear(env);
+		text = NULL;
+	}
+	if (text)
+	{
+		n = (*env)->GetStringLength(env, text);
+		wide = (WCHAR *) GlobalAlloc(0, ((size_t) n + 1) * sizeof(*wide));
+		for (i = 0; wide != NULL && i < n; ++i)
+		{
+			(*env)->GetStringRegion(env, text, i, 1, &unit);
+			wide[i] = unit;
+		}
+		if (wide != NULL) wide[n] = 0;
+		(*env)->DeleteLocalRef(env, text);
+	}
+	if (cls) (*env)->DeleteLocalRef(env, cls);
+	return (HANDLE) wide;
+}
+
+// One character for a message, as NewStringUTF() reads it: one above U+FFFF is
+// its two surrogates there. The buffer takes 7 bytes
+void AndroidCharText(DWORD code, LPSTR text)
+{
+	DWORD unit[2];
+	int n = 1, i;
+
+	unit[0] = code;
+	if (code > 0xFFFF)
+	{
+		unit[0] = 0xD800 + ((code - 0x10000) >> 10);
+		unit[1] = 0xDC00 + ((code - 0x10000) & 0x3FF);
+		n = 2;
+	}
+	for (i = 0; i < n; ++i)
+	{
+		if (unit[i] < 0x80) *text++ = (CHAR) unit[i];
+		else if (unit[i] < 0x800)
+		{
+			*text++ = (CHAR) (0xC0 | unit[i] >> 6);
+			*text++ = (CHAR) (0x80 | (unit[i] & 0x3F));
+		}
+		else
+		{
+			*text++ = (CHAR) (0xE0 | unit[i] >> 12);
+			*text++ = (CHAR) (0x80 | (unit[i] >> 6 & 0x3F));
+			*text++ = (CHAR) (0x80 | (unit[i] & 0x3F));
+		}
+	}
+	*text = 0;
+}
+
 // DestroyWindow() of the handle CreateDialog() made
 BOOL AndroidDialogDestroy(HWND dlg)
 {

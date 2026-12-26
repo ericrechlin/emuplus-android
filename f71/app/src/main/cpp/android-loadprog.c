@@ -158,6 +158,12 @@ JNI(jint,loadProgram)(JNIEnv *env, jclass cls, jobjectArray paths)
 	return (jint) taken;
 }
 
+// Edit, Paste, on the thread of the load: it waits for the calculator, and several lines go in one by one
+JNI(void,paste)(JNIEnv *env, jclass cls)
+{
+	if (bDocumentAvail) OnEditPaste();
+}
+
 JNI(void,cancelLoad)(JNIEnv *env, jclass cls)
 {
 	AndroidLoadCancel();

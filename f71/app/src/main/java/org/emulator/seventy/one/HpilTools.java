@@ -138,7 +138,7 @@ final class HpilTools {
     private void runLoad(List<Uri> uris) {
         List<String> names = new ArrayList<>();
         for (Uri uri : uris) names.add(displayName(activity, uri));
-        LoadGuard.start(activity, false, android.text.TextUtils.join(", ", names), () -> load(uris));
+        LoadGuard.start(activity, false, true, android.text.TextUtils.join(", ", names), () -> load(uris));
     }
 
     private void load(List<Uri> uris) {
@@ -226,6 +226,31 @@ final class HpilTools {
                 progress.show();
             }
             progressText.setText(text);
+        });
+    }
+
+    void titleProgress(String title) {
+        activity.runOnUiThread(() -> {
+            if (progress != null) progress.setTitle(title);
+        });
+    }
+
+    /** Edit, Paste: several lines are typed one by one, and are lost as little as a program when the app ends. */
+    void paste(String clipboard) {
+        atReport = null;
+        int lines = 0;
+        for (String line : clipboard.split("[\r\n]")) if (!line.trim().isEmpty()) lines++;
+        LoadGuard.start(activity, true, lines > 1, "", () -> {
+            Thread thread = Thread.currentThread();
+            try {
+                LargeScreen.paste();
+            } finally {
+                activity.runOnUiThread(() -> {
+                    if (activity.isDestroyed()) return;
+                    hideProgress();
+                    LoadGuard.ended(activity, thread);
+                });
+            }
         });
     }
 

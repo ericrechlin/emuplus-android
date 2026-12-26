@@ -30,4 +30,8 @@ extern LRESULT OnDropFiles(HDROP hDrop);
 // changed. Returns the number of the files the calculator took.
 extern UINT LoadProgramFiles(const LPCTSTR *apszFile,UINT nFiles);
 
+// Edit, Paste: one line goes into the display, several are keyed in, each with
+// END LINE
+extern LRESULT OnEditPaste(VOID);
+
 #endif

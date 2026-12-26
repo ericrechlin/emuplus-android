@@ -724,13 +724,6 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getMacroState(JNIE
 
 
 extern void lif71_clear_snapshot(void);
-// Raised with every New, Open, Close and Restore Backup: what was begun for one calculator does not go into another
-static jint documentCount;
-
-JNIEXPORT jint JNICALL Java_org_emulator_seventy_one_MainActivity_documentCount(JNIEnv *env, jclass cls) {
-    (void) env; (void) cls;
-    return documentCount;
-}
 
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *env, jobject thisz, jstring kmlFilename, jstring kmlFolder) {
     bNewStarting = FALSE;
@@ -762,7 +755,6 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *
         //_tcscpy(szRomDirectory, "assets/calculators/");
     }
 
-    documentCount++;
     BOOL result = NewDocument();
 
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
@@ -811,7 +803,6 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateFromFd(JN
     lastKMLFilename[0] = '\0';
     struct _HANDLE file = { .handleType = HANDLE_TYPE_FILE, .fileDescriptor = fd };
     securityExceptionOccured = FALSE;
-    documentCount++;
     BOOL result = OpenDocument(szBufferFilename, &file);
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
     mainViewResizeCallback(nBackgroundW, nBackgroundH);
@@ -863,7 +854,6 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileClose(JNIEnv
     if (bDocumentAvail)
     {
         SwitchToState(SM_INVALID);
-        documentCount++;
         ResetDocument();
         SetWindowTitle(NULL);
         szKmlTitle[0] = '\0';
@@ -1081,7 +1071,6 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupSave(JNIEn
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupRestore(JNIEnv *env, jobject thisz) {
     lif71_clear_snapshot();
     SwitchToState(SM_INVALID);
-    documentCount++;
     RestoreBackup();
     if (pbyRom) SwitchToState(SM_RUN);
 }

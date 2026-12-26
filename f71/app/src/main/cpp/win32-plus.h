@@ -44,11 +44,17 @@ extern BOOL PeekMessage(LPMSG msg, HWND hwnd, UINT min, UINT max, UINT remove);
 #define ShowWindow(h,c) ((void)0)
 extern HWND CreateDialog(HINSTANCE, LPCSTR, HWND, DLGPROC);
 extern BOOL SetDlgItemTextA(HWND dlg, int id, LPCSTR text);
+extern BOOL SetWindowTextA(HWND dlg, LPCSTR text);
 extern int AndroidAskQuestion(LPCTSTR title, LPCTSTR text);
 extern int AndroidShowMessage(LPCTSTR title, LPCTSTR text);
 #define OFN_ALLOWMULTISELECT 0
 #define DragQueryFile(h,i,b,n) 0
 #define DragFinish(h) ((void)0)
+
+// Edit, Paste of LOADPROG.C reads the clipboard as wide text
+#define CF_UNICODETEXT 13
+extern HANDLE AndroidClipboardData(UINT format);
+extern void AndroidCharText(DWORD code, LPSTR text);
 
 extern BOOL FlushFileBuffers(HANDLE h);
 extern BOOL DeleteFile(LPCSTR path);

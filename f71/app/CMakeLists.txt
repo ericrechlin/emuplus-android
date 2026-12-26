@@ -99,7 +99,7 @@ add_library( # Sets the name of the library.
         ${core}/settings.c
 #        ${core}/sndenum.c
         ${core}/sound.c
-        src/main/cpp/android-stack.c # STACK.C with a door to its wait for the cursor
+        ${core}/stack.c
         ${core}/symbfile.c
         ${core}/tcpip.c #NEW
         ${core}/hpildisk.c # internal HP-IL drives

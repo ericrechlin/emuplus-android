@@ -7,18 +7,28 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = "assets/calculators/"
+LOCAL = "assets/f28/calculators/"
 REFERENCE = re.compile(
     rb'^\s*(?:Include|Bitmap|Rom|Face|AlternateFace|Icon|Patch|font\s+\w+)\s+"([^"]+)"', re.I | re.M)
 
 
 def assets(module, apk):
-    directory = ROOT / module / "src/main" / PREFIX
-    files = {f.name: f.read_bytes() for f in directory.iterdir() if f.is_file()}
+    base = ROOT / module / "src/main"
+    files = {f.name: f.read_bytes() for prefix in (PREFIX, LOCAL)
+             for f in (base / prefix).iterdir() if f.is_file()}
+    # The two calculators test different Shift annunciators in identically named scripts.
+    other = ROOT.parent / "f42/app/src/main" / PREFIX
+    maps = {name: (other / name).read_bytes() for name in ("kb28-gr.kmi", "kb28-uk.kmi", "kb28-us.kmi")}
+    for name, data in maps.items():
+        assert b"IfMem 323850 " in files[name] and b"IfMem 786702 " in data, name
     if apk:
         with ZipFile(apk) as archive:
-            packed = {i.filename.removeprefix(PREFIX): archive.read(i)
-                      for i in archive.infolist() if i.filename.startswith(PREFIX)}
-        assert packed == files, f"{apk} calculator assets differ from {directory}"
+            for name, data in files.items():
+                path = (LOCAL if name in maps else PREFIX) + name
+                assert archive.read(path) == data, (apk, path)
+            for name, data in maps.items():
+                assert archive.read(PREFIX + name) == data, (apk, name)
+        print("PASS packaged HP-28C assets and separate HP-28S keyboard maps")
     return files
 
 

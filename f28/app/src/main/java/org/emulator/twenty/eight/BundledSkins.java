@@ -56,6 +56,8 @@ final class BundledSkins {
             return;
         }
         Set<String> files = new HashSet<>();
+        // The HP-28S scripts in the flat folder have the same names, but read Shift at a different address.
+        install(context.getAssets(), "f28/calculators", files, first);
         install(context.getAssets(), "calculators", files, first);
         if (photo != null) install(photo.getAssets(), "f28/calculators", files, true);
         File[] installed = directory.listFiles();

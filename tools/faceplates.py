@@ -68,7 +68,9 @@ def in_app():
     """{(adaptive or photo, family, file name): Git blob ID}"""
     found = {}
     for number, core in FAMILIES.items():
-        for kind, folder in (("adaptive", ("f" + number, "app", "src", "main", "assets", "calculators")),
+        assets = ("f" + number, "app", "src", "main", "assets")
+        for kind, folder in (("adaptive", assets + ("calculators",)),
+                             ("adaptive", assets + ("f" + number, "calculators")),
                              ("photo", ("photos", "src", "main", "assets", "f" + number, "calculators"))):
             top = os.path.join(ROOT, *folder)
             for where, _, names in os.walk(top):

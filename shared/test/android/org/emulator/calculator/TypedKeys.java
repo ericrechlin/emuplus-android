@@ -62,6 +62,8 @@ final class TypedKeys {
         switch (windowsKey) {
             case 9: return KeyEvent.KEYCODE_TAB;
             case 13: return KeyEvent.KEYCODE_ENTER;
+            case 32: return KeyEvent.KEYCODE_SPACE;
+            case 109: return KeyEvent.KEYCODE_MINUS;
             case 190: return KeyEvent.KEYCODE_PERIOD;
             default: throw new IllegalArgumentException("key " + windowsKey);
         }

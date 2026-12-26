@@ -7,6 +7,10 @@ import android.content.ClipboardManager;
 import android.content.Intent;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
+import androidx.fragment.app.DialogFragment;
+import androidx.fragment.app.Fragment;
+import androidx.preference.PreferenceFragmentCompat;
+import androidx.preference.TwoStatePreference;
 import androidx.test.platform.app.InstrumentationRegistry;
 import org.emulator.forty.eight.MainActivity;
 import org.junit.After;
@@ -130,4 +134,279 @@ public class CardChangeTest {
         checkStack();
     }
 
+    private DialogFragment edit() throws Exception {
+        java.lang.reflect.Method open = MainActivity.class.getDeclaredMethod("OnSettings");
+        open.setAccessible(true);
+        ui(() -> open.invoke(activity));
+        for (int i = 0; i < 100; i++) {
+            DialogFragment d = ui(() -> (DialogFragment) activity.getSupportFragmentManager()
+                    .findFragmentByTag("SettingsFragment"));
+            if (d != null && ui(() -> list(d) != null)) return d;
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("Settings did not open");
+    }
+
+    private PreferenceFragmentCompat list(DialogFragment d) {
+        for (Fragment f : d.getChildFragmentManager().getFragments())
+            if (f instanceof PreferenceFragmentCompat && f.isAdded() && f.getView() != null)
+                return (PreferenceFragmentCompat) f;
+        return null;
+    }
+
+    private void switches(DialogFragment d, String... keys) throws Exception {
+        ui(() -> {
+            for (String key : keys) {
+                TwoStatePreference p = list(d).findPreference("settings_" + key);
+                p.setChecked(!p.isChecked());
+            }
+            return null;
+        });
+    }
+
+    private void done(DialogFragment d) throws Exception {
+        ui(() -> { d.requireDialog().onBackPressed(); return null; });
+        SystemClock.sleep(500);
+    }
+
+    private void answer(String label) throws Exception {
+        AccessibilityNodeInfo change = button("Change Card");
+        shot("question-" + label);
+        assertNotNull("Ask before changing the card", change);
+        AccessibilityNodeInfo cancel = button("Cancel");
+        assertNotNull(cancel);
+        assertTrue("Cancel has focus", cancel.isFocused());
+        assertTrue((label.equals("Cancel") ? cancel : change).performAction(AccessibilityNodeInfo.ACTION_CLICK));
+        SystemClock.sleep(600);
+    }
+
+    private void card(int first) throws Exception {
+        settings.putString("settings_port2load", image(first, 128));
+    }
+
+    private String image(int first, int kb) throws Exception {
+        String url = "content://" + LocalFileProvider.AUTHORITY + "/card-" + System.nanoTime();
+        byte[] bytes = new byte[kb * 2048];
+        bytes[0] = (byte) first;
+        try (java.io.OutputStream out = activity.getContentResolver().openOutputStream(android.net.Uri.parse(url))) {
+            out.write(bytes);
+        }
+        return url;
+    }
+
+    private void home(boolean inserted) throws Exception {
+        File saved = UnsavedState.file(activity);
+        long before = android.system.Os.stat(saved.getPath()).st_ino;
+        assertTrue(runner.getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME));
+        for (int i = 0; i < 100 && before == android.system.Os.stat(saved.getPath()).st_ino; i++) SystemClock.sleep(100);
+        assertNotEquals(before, android.system.Os.stat(saved.getPath()).st_ino);
+        byte[] bytes = Files.readAllBytes(saved.toPath());
+        int n = bytes.length, count = 256 * (bytes[n-6] & 255) + (bytes[n-5] & 255);
+        org.json.JSONObject tail = new org.json.JSONObject(new String(bytes, n-6-count, count, "UTF-8"));
+        assertEquals("Home wrote only the mounted Port 2", inserted, tail.optBoolean("settings_port2en"));
+        assertEquals(inserted, ui(NativeLib::getPort2Plugged));
+        ui(() -> {
+            activity.startActivity(new Intent(activity, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            return null;
+        });
+        SystemClock.sleep(2000);
+    }
+
+    @Test public void cancelKeepsBothPortsAndTheStack() throws Exception {
+        start();
+        stack();
+        card(0);
+        DialogFragment d = edit();
+        switches(d, "port1wr", "port2en", "port2wr");
+        home(false);
+        done(d);
+        assertNotNull("Ask before changing the card", button("Change Card"));
+        try {
+            assertTrue(runner.getUiAutomation().setRotation(android.app.UiAutomation.ROTATION_FREEZE_90));
+            SystemClock.sleep(1800);
+            shot("turned");
+            assertTrue(ui(NativeLib::getPort1Writable));
+            assertFalse(ui(NativeLib::getPort2Plugged));
+            assertFalse(settings.getBoolean("settings_port2en", false));
+        } finally {
+            runner.getUiAutomation().setRotation(android.app.UiAutomation.ROTATION_UNFREEZE);
+            SystemClock.sleep(1600);
+        }
+        answer("Cancel");
+        assertTrue(ui(NativeLib::getPort1Writable));
+        assertFalse(ui(NativeLib::getPort2Plugged));
+        assertTrue(settings.getBoolean("settings_port1wr", false));
+        assertFalse(settings.getBoolean("settings_port2en", false));
+        checkStack();
+    }
+
+    @Test public void changeThenResetToCommon() throws Exception {
+        start();
+        stack();
+        card(9); // Different CRC even with both sides read-only.
+        DialogFragment d = edit();
+        switches(d, "port2en");
+        done(d);
+        answer("Change Card");
+        for (int i = 0; i < 60 && !ui(NativeLib::getPort2Plugged); i++) SystemClock.sleep(100);
+        assertTrue(ui(NativeLib::getPort2Plugged));
+        SystemClock.sleep(3500);
+        shot("changed");
+        assertEquals("empty", top());
+        String file = settings.getString("settings_port2load", "");
+        DialogFragment again = edit();
+        ui(() -> {
+            androidx.appcompat.widget.Toolbar bar = again.requireView().findViewById(
+                    activity.getResources().getIdentifier("my_toolbar", "id", activity.getPackageName()));
+            assertTrue(bar.getMenu().performIdentifierAction(activity.getResources().getIdentifier(
+                    "menu_settings_reset_to_common", "id", activity.getPackageName()), 0));
+            return null;
+        });
+        SystemClock.sleep(800);
+        home(true);
+        done(again);
+        answer("Cancel");
+        assertTrue(ui(NativeLib::getPort2Plugged));
+        assertEquals(file, settings.getString("settings_port2load", ""));
+    }
+
+    @Test public void blankReadOnlyCardStillNeedsPermission() throws Exception {
+        start();
+        stack();
+        card(0);
+        DialogFragment d = edit();
+        switches(d, "port2en");
+        done(d);
+        answer("Cancel");
+        assertFalse(ui(NativeLib::getPort2Plugged));
+        checkStack();
+        stack();
+        d = edit();
+        switches(d, "port2en");
+        done(d);
+        answer("Change Card");
+        SystemClock.sleep(4000);
+        assertTrue(ui(NativeLib::getPort2Plugged));
+        assertFalse(ui(NativeLib::getPort2Writable));
+        shot("blank-mounted");
+        assertEquals("empty", top());
+    }
+
+    @Test public void identicalFileAndUnreadableFile() throws Exception {
+        start();
+        card(0);
+        DialogFragment d = edit();
+        switches(d, "port2en");
+        done(d);
+        answer("Change Card");
+        SystemClock.sleep(3500);
+        assertTrue(ui(NativeLib::getPort2Plugged));
+        stack();
+        String first = settings.getString("settings_port2load", "");
+        String second = image(0, 128), larger = image(0, 256);
+        assertNotEquals(first, second);
+        for (String url : new String[]{second, second + "-missing", larger}) {
+            DialogFragment dialog = edit();
+            ui(() -> {
+                java.lang.reflect.Field f = dialog.getClass().getDeclaredField("cards");
+                f.setAccessible(true);
+                Object cards = f.get(dialog);
+                java.lang.reflect.Method choose = cards.getClass().getDeclaredMethod("choose", String.class);
+                choose.setAccessible(true);
+                return choose.invoke(cards, url);
+            });
+            done(dialog);
+            if (url.equals(larger)) {
+                // The size is the only difference. Both fingerprints are zero.
+                answer("Change Card");
+                SystemClock.sleep(4000);
+                shot("larger");
+                assertEquals(larger, settings.getString("settings_port2load", ""));
+                assertEquals("empty", top());
+                break;
+            }
+            SystemClock.sleep(2400);
+            shot(url.equals(second) ? "same" : "missing");
+            assertTrue(ui(NativeLib::getPort2Plugged));
+            assertEquals(second, settings.getString("settings_port2load", ""));
+            assertEquals("3", top());
+            if (!url.equals(second)) {
+                checkStack();
+                stack();
+            }
+        }
+    }
+
+    private void confirmed(int first, int second, String file) throws Exception {
+        long start = SystemClock.uptimeMillis();
+        int result = ui(() -> NativeLib.changeCards(first, second, file, true, true));
+        while (result == -2 && SystemClock.uptimeMillis() - start < 5000) {
+            SystemClock.sleep(50);
+            result = ui(() -> NativeLib.changeCards(first, second, file, true, false));
+        }
+        android.util.Log.i("TestResult", "Ports " + first + "/" + second + " result " + result
+                + " after " + (SystemClock.uptimeMillis()-start) + " ms");
+        if (result != 0) shot("card-failed");
+        assertEquals(0, result);
+    }
+
+    @Test public void twoChangesLeaveTheHomeVariable() throws Exception {
+        rapidChanges(false);
+    }
+
+    @Test public void insertThenRemoveLeavesTheHomeVariable() throws Exception {
+        rapidChanges(true);
+    }
+
+    private void rapidChanges(boolean second) throws Exception {
+        start();
+        TypedKeys.press(activity, 150, 600, '7', '3', '1', 13);
+        touch(144, 1246); // '
+        touch(144, 1699); // alpha
+        touch(144, 937);  // A
+        TypedKeys.press(activity, 150, 700, 13);
+        touch(296, 1246); // STO
+        touch(602, 1096); // VAR
+        touch(144, 937);
+        shot("stored-A");
+        assertEquals("731", top());
+        if (second) {
+            confirmed(-1, 1, image(0, 128));
+            confirmed(-1, 0, "");
+        } else {
+            confirmed(1, -1, "");
+            confirmed(3, -1, "");
+        }
+        SystemClock.sleep(4000);
+        shot("after-two");
+        assertTrue(ui(NativeLib::getPort1Writable));
+        assertFalse(ui(NativeLib::getPort2Plugged));
+        assertEquals("empty", top());
+        touch(602, 1096);
+        touch(144, 937);
+        shot("recalled-A");
+        assertEquals("731", top());
+    }
+
+    @Test public void busyCalculatorKeepsRunning() throws Exception {
+        start();
+        touch(144, 1850);
+        TypedKeys.press(activity, 130, 500, 109, 118, 118);
+        for (char c : "DO TICKS DROP UNTIL KEY END DROP ".toCharArray())
+            TypedKeys.press(activity, 120, 360, c);
+        TypedKeys.press(activity, 130, 600, 118, '5', '7', '9', 13);
+        shot("loop");
+        TypedKeys.press(activity, 150, 900, 'O'); // EVAL
+        DialogFragment d = edit();
+        switches(d, "port1wr");
+        done(d);
+        answer("Change Card");
+        SystemClock.sleep(5000);
+        shot("busy");
+        assertTrue(ui(NativeLib::getPort1Writable));
+        assertTrue(settings.getBoolean("settings_port1wr", false));
+        TypedKeys.press(activity, 150, 3000, '8');
+        shot("loop-finished");
+        assertEquals("579", top());
+    }
 }

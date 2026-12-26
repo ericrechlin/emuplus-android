@@ -357,6 +357,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     protected void onNewIntent(Intent intent) {
         previous.cancelOpen();
+        dismissCardWarning();
         super.onNewIntent(intent);
         if (openFaceShortcut(intent, true)) return;
         // launchMode="singleTop": a second "Open with" (or a file sent here by the file router)
@@ -717,6 +718,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onDestroy() {
+        dismissCardWarning();
         //onDestroy is never called!
         unregisterReceiver(packageChanges);
         org.emulator.calculator.EngineOwner.release(this);
@@ -1040,6 +1042,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     private void closeCurrentDocument() {
+        dismissCardWarning();
         documentId++;
         NativeLib.onFileClose();
     }
@@ -1157,6 +1160,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     private void OnSettings() {
+        dismissCardWarning();
 	    SettingsFragment settingsFragment = new SettingsFragment();
 	    applySettingsOf(settingsFragment);
 	    settingsFragment.show(getSupportFragmentManager(), "SettingsFragment");
@@ -1164,19 +1168,20 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     /** Also for settings that were open when Android made this screen again. */
     void applySettingsOf(SettingsFragment settingsFragment) {
+        long editing = documentId;
 	    settingsFragment.registerOnSettingsKeyChangedListener(settingsKeyChanged -> {
+            settingsFragment.unregisterOnSettingsKeyChangedListener();
+            if (editing != documentId || !org.emulator.calculator.EngineOwner.isOwner(this)) return;
 		    HashSet<String> changedKeysCleaned = new HashSet<>();
 		    for (String key : settingsKeyChanged) {
 			    if(debug) Log.d(TAG, "ChangedKey): " + key);
 			    switch (key) {
 				    case "settings_port1en":
 				    case "settings_port1wr":
-					    changedKeysCleaned.add("settings_port1");
-					    break;
 				    case "settings_port2en":
 				    case "settings_port2wr":
 				    case "settings_port2load":
-					    changedKeysCleaned.add("settings_port2");
+                        // Both ports are handled together after the other settings.
 					    break;
 				    default:
 					    changedKeysCleaned.add(key);
@@ -1186,8 +1191,53 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		    for (String key : changedKeysCleaned) {
 			    updateFromPreferences(key, true);
 		    }
-		    settingsFragment.unregisterOnSettingsKeyChangedListener();
+            applyCards(settingsFragment.cards, false);
 	    });
+    }
+
+    private AlertDialog cardWarning;
+    private int cardRequest;
+
+    private void dismissCardWarning() {
+        cardRequest++;
+        if (cardWarning != null) cardWarning.dismiss();
+        cardWarning = null;
+    }
+
+    private void applyCards(CardSettings cards, boolean confirmed) {
+        tryCards(cards, confirmed, ++cardRequest, android.os.SystemClock.uptimeMillis() + 5000, true);
+    }
+
+    private void tryCards(CardSettings cards, boolean confirmed, int request, long deadline, boolean begin) {
+        if (request != cardRequest || !org.emulator.calculator.EngineOwner.isOwner(this)) return;
+        if (android.os.SystemClock.uptimeMillis() >= deadline) {
+            showAlert(getString(R.string.f48_card_busy), true);
+            return;
+        }
+        int first = cards.change(settings, 1), second = cards.change(settings, 2);
+        int result = (first < 0 && second < 0) || settings.getIsDefaultSettings()
+                ? 0 : NativeLib.changeCards(first, second, cards.file(), confirmed, begin);
+        if (result == 0) {
+            cards.store(settings);
+        } else if (result == -2) {
+            new Handler(getMainLooper()).postDelayed(() -> tryCards(cards, confirmed, request, deadline, false), 50);
+        } else if (result < 0) {
+            showAlert(getString(R.string.f48_card_change_failed), true);
+        } else {
+            dismissCardWarning();
+            cardWarning = new AlertDialog.Builder(this)
+                    .setMessage(R.string.f48_card_warning)
+                    .setPositiveButton(R.string.f48_change_card, (dialog, which) -> {
+                        if (dialog == cardWarning && org.emulator.calculator.EngineOwner.isOwner(this))
+                            applyCards(cards, true);
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setOnDismissListener(dialog -> { if (dialog == cardWarning) cardWarning = null; })
+                    .show();
+            Button cancel = cardWarning.getButton(DialogInterface.BUTTON_NEGATIVE);
+            cancel.setFocusableInTouchMode(true);
+            cancel.requestFocus();
+        }
     }
 
     private void openDocument() {

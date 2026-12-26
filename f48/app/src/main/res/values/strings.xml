@@ -35,6 +35,10 @@
     <string name="sd_card_size">%1$d MB</string>
 	<string name="f48_message_port2_save_failed">The port 2 card could not be saved to \"%s\". Try again before closing the calculator.</string>
     <string name="f48_message_port2_change_failed">Port 2 settings are unchanged. Check that the card file can be written and try again.</string>
+    <string name="f48_card_warning">Changing this card restarts the calculator and clears the stack. If the card is merged with the calculator memory, your variables can be lost too. If you still need them, cancel and save the calculator to a file first.</string>
+    <string name="f48_change_card">Change Card</string>
+    <string name="f48_card_busy">The calculator is busy. Change the card when it has finished.</string>
+    <string name="f48_card_change_failed">The cards are unchanged. Check that the card files can be read and any changes saved.</string>
 	<string name="settings_port2load_choose_title">Choose a Port 2 file…</string>
 	<string name="settings_port2load_create_summary">Create a new RAM Card:</string>
 	<string name="settings_port2load_create_title">Create</string>

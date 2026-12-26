@@ -28,7 +28,11 @@ void SoundClose(void) { assert(0); }
 BOOL CommOpen(LPTSTR wire, LPTSTR ir) { assert(0); return FALSE; }
 BOOL CommIsOpen(void) { assert(0); return FALSE; }
 void Sleep(int ms) { assert(0); }
-void IOBit(DWORD d, BYTE bit, BOOL set) { assert(0); }
+static int interrupts;
+void IOBit(DWORD d, BYTE bit, BOOL set) {
+    assert(d == SRQ2 && bit == NINT && !set);
+    ++interrupts;
+}
 LPBYTE pbyPort2;
 static BYTE card, stored;
 static BOOL refuse;
@@ -50,7 +54,22 @@ BOOL MapPort2(LPCTSTR path) {
     return TRUE;
 }
 
-UINT SwitchToState(UINT state) { return SM_RUN; }
+UINT SwitchToState(UINT state) { nState = nNextState = state; return SM_RUN; }
+BOOL bDocumentAvail;
+static DWORD now;
+static BOOL clockShown, wakeAtStop;
+DWORD timeGetTime(void) { return now; }
+BOOL RPL_GetSystemFlag(INT flag) { assert(flag == 40); return clockShown; }
+BOOL WaitForSleepState(void) {
+    assert(nState == SM_RUN && Chipset.Shutdn && !Chipset.SoftInt && !Chipset.bShutdnWake);
+    SwitchToState(SM_SLEEP);
+    if (wakeAtStop) Chipset.bShutdnWake = TRUE;
+    return FALSE;
+}
+int TryPort2(LPCTSTR path, BOOL writable, BOOL ask, DWORD cycles, BOOL *interrupt) {
+    assert(nState == SM_SLEEP && CardStillAsleep(cycles));
+    return -1; // a replacement that cannot be opened
+}
 void draw(void) {}
 void CpuReset(void) { assert(0); }
 void ResetDocument(void) { ++resets; }
@@ -182,11 +201,54 @@ static void keepCardChanges(void) {
     assert(!pbyPort2 && stored == 7);
 }
 
+static void waitForCards(void) {
+    cCurrentRomType = 'G';
+    bDocumentAvail = TRUE;
+    Chipset.Port0Size = 32;
+    assert(!supportsRemovablePorts());
+    Chipset.Port0Size = Chipset.Port1Size = 128;
+    Chipset.IORam[CARDCTL] = ECDT;
+    Chipset.IORam[TIMER2_CTRL] = RUN;
+    Chipset.cards_status = PORT1_PRESENT | PORT1_WRITE;
+    Chipset.Shutdn = TRUE;
+    SwitchToState(SM_RUN);
+    assert(changeCards(3, -1, "", FALSE, TRUE) == 0);
+    assert(changeCards(-1, 1, "blank", FALSE, TRUE) == 1);
+    assert(changeCards(1, -1, "", FALSE, TRUE) == 1);
+    assert(changeCards(1, -1, "", TRUE, TRUE) == -2);
+    now = 900;
+    ++Chipset.cycles; // a brief sleep in the middle of the restart
+    assert(changeCards(1, -1, "", TRUE, FALSE) == -2);
+    now = 1899;
+    assert(changeCards(1, -1, "", TRUE, FALSE) == -2);
+    now = 1900;
+    wakeAtStop = TRUE;
+    assert(changeCards(1, -1, "", TRUE, FALSE) == -2);
+    assert(nState == SM_RUN && !interrupts);
+    wakeAtStop = Chipset.bShutdnWake = FALSE;
+    Chipset.SoftInt = TRUE;
+    assert(changeCards(1, -1, "", TRUE, FALSE) == -2);
+    Chipset.SoftInt = FALSE;
+    assert(changeCards(1, 1, "missing", TRUE, TRUE) == -2);
+    now += 1000;
+    assert(changeCards(1, 1, "missing", TRUE, FALSE) == -1);
+    assert(nState == SM_RUN && (Chipset.cards_status & PORT1_WRITE) && !interrupts);
+    Chipset.IORam[BITOFFSET] = DON;
+    clockShown = TRUE;
+    assert(changeCards(1, -1, "", TRUE, TRUE) == -2);
+    now += 499;
+    assert(changeCards(1, -1, "", TRUE, FALSE) == -2);
+    ++now;
+    assert(changeCards(1, -1, "", TRUE, FALSE) == 0);
+    assert(nState == SM_RUN && !(Chipset.cards_status & PORT1_WRITE) && interrupts == 1);
+}
+
 int main(void) {
     java_machine = &vm;
     changeFace();
     removablePorts();
     keepCardChanges();
+    waitForCards();
     mainActivity = (jobject)&env;
     assert(serialPortPurgeComm(17, 4) == 4); // PURGE_TXCLEAR
     assert(serialPortPurgeComm(17, 8) == 8); // PURGE_RXCLEAR

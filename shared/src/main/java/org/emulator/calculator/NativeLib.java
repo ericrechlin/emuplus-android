@@ -71,6 +71,8 @@ public class NativeLib {
     // Emu48+ only: the RAM card in Port 2 (the other calculators have no such card)
     public static native boolean getPort2Plugged();
     public static native boolean getPort2Writable();
+    /** HP 48 settings. 1 requests confirmation, 0 applied, -1 failed, -2 still busy. */
+    public static native int changeCards(int port1, int port2, String file, boolean confirmed, boolean begin);
     /** True, once, after a save with which the file of the card in Port 2 refused what was to be written. */
     public static native boolean takePort2CardFailure();
     /** Emu48+: the previous card name if a change was refused, null otherwise. */

@@ -88,7 +88,7 @@ add_library( # Sets the name of the library.
         ${core}/engine.c
 #        ${core}/external.c # Removed 167/166+
         ${core}/fetch.c
-        ${core}/files.c
+        src/main/cpp/patch/files_ex.c
         ${core}/i28f160.c
         ${core}/keyboard.c
         ${core}/keymacro.c

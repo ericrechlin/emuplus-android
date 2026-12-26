@@ -73,6 +73,7 @@ public class SettingsFragment extends AppCompatDialogFragment {
 	private final HashSet<String> settingsKeyChanged = new HashSet<>();
 	private final Settings.OnOneKeyChangedListener sharedPreferenceChangeListener = settingsKeyChanged::add;
 	private GeneralPreferenceFragment generalPreferenceFragment;
+	CardSettings cards;
 
 	public interface OnSettingsKeyChangedListener {
 		void onSettingsKeyChanged(HashSet<String> settingsKeyChanged);
@@ -82,13 +83,10 @@ public class SettingsFragment extends AppCompatDialogFragment {
 
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
-		super.onCreate(savedInstanceState);
-
+		// super restores the children, which can already ask for these values.
 		settings = EmuApplication.getSettings();
-		settings.registerOnOneKeyChangeListener(sharedPreferenceChangeListener);
-		if (onSettingsKeyChangedListener == null && getActivity() instanceof MainActivity)
-			((MainActivity) getActivity()).applySettingsOf(this);
-
+		cards = new CardSettings(settings);
+		super.onCreate(savedInstanceState);
 		setStyle(AppCompatDialogFragment.STYLE_NO_FRAME, R.style.AppTheme);
 	}
 
@@ -109,6 +107,13 @@ public class SettingsFragment extends AppCompatDialogFragment {
 
 	@Override
 	public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
+		// A restored dialog was created before MainActivity reopened the calculator.
+		// Bind its document and card values now, before rebuilding the preferences.
+		if (onSettingsKeyChangedListener == null && getActivity() instanceof MainActivity) {
+			cards = new CardSettings(settings);
+			((MainActivity) getActivity()).applySettingsOf(this);
+		}
+		settings.registerOnOneKeyChangeListener(sharedPreferenceChangeListener);
 
 		String title = getString(settings.getIsDefaultSettings() ? R.string.dialog_common_settings_title : R.string.dialog_state_settings_title);
 		Dialog dialog = getDialog();
@@ -134,9 +139,13 @@ public class SettingsFragment extends AppCompatDialogFragment {
 			int id = item.getItemId();
 			if(id == R.id.menu_settings_reset_to_default) {
 				settings.clearCommonDefaultSettings();
+				cards = new CardSettings(settings);
 				restartPreferenceFragment();
 			} else if(id == R.id.menu_settings_reset_to_common) {
+				CardSettings mounted = new CardSettings(settings);
 				settings.clearEmbeddedStateSettings();
+				cards = new CardSettings(settings);
+				mounted.store(settings);
 				restartPreferenceFragment();
 			}
 			return true;
@@ -182,6 +191,9 @@ public class SettingsFragment extends AppCompatDialogFragment {
 	}
 
 	public static class GeneralPreferenceFragment extends PreferenceFragmentCompat {
+		private CardSettings cards() {
+			return ((SettingsFragment) requireParentFragment()).cards;
+		}
 
 		Preference preferencePort2load = null;
 
@@ -197,7 +209,7 @@ public class SettingsFragment extends AppCompatDialogFragment {
 					Uri uri = result.getData().getData();
 					if(uri != null) {
 						String url = uri.toString();
-						settings.putString("settings_port2load", url);
+						cards().choose(url);
 						Utils.makeUriPersistable(requireContext(), result.getData(), uri);
 						updatePort2LoadFilename(url);
 					}
@@ -211,7 +223,7 @@ public class SettingsFragment extends AppCompatDialogFragment {
 						// Keep the access to the new file, then fill it with zeros of the chosen size.
 						Utils.makeUriPersistable(requireContext(), result.getData(), uri);
 						if(makeRamCardFile(url, createRamCardSizeKB)) {
-							settings.putString("settings_port2load", url);
+							cards().choose(url);
 							updatePort2LoadFilename(url);
 						} else
 							Utils.showAlert(requireContext(), getString(R.string.message_ram_card_create_failed));
@@ -386,24 +398,14 @@ public class SettingsFragment extends AppCompatDialogFragment {
 					&& preferencePort2load != null) {
 				boolean enablePortPreferences = NativeLib.isPortExtensionPossible();
 
-				Preference.OnPreferenceChangeListener onPreferenceChangeListenerPort1en = (preference, value) -> {
-					preferencePort1en.setEnabled(enablePortPreferences);
-					preferencePort1wr.setEnabled(enablePortPreferences);
-					return true;
-				};
-				preferencePort1en.setOnPreferenceChangeListener(onPreferenceChangeListenerPort1en);
-				onPreferenceChangeListenerPort1en.onPreferenceChange(preferencePort1en, settings.getBoolean(preferencePort1en.getKey(), false));
-
-				Preference.OnPreferenceChangeListener onPreferenceChangeListenerPort2en = (preference, value) -> {
-					preferencePort2en.setEnabled(enablePortPreferences);
-					preferencePort2wr.setEnabled(enablePortPreferences);
-					preferencePort2load.setEnabled(enablePortPreferences);
-					return true;
-				};
-				preferencePort2en.setOnPreferenceChangeListener(onPreferenceChangeListenerPort2en);
-				onPreferenceChangeListenerPort2en.onPreferenceChange(preferencePort2en, settings.getBoolean(preferencePort2en.getKey(), false));
-
-				updatePort2LoadFilename(settings.getString(preferencePort2load.getKey(), ""));
+				for (Preference pref : new Preference[]{preferencePort1en, preferencePort1wr,
+						preferencePort2en, preferencePort2wr}) {
+					pref.setEnabled(enablePortPreferences);
+					pref.setPreferenceDataStore(cards());
+					((androidx.preference.TwoStatePreference) pref).setChecked(cards().getBoolean(pref.getKey(), false));
+				}
+				preferencePort2load.setEnabled(enablePortPreferences);
+				updatePort2LoadFilename(cards().file());
 				preferencePort2load.setOnPreferenceClickListener(preference -> {
 					AlertDialog.Builder dialogBuilder = new AlertDialog.Builder(requireContext());
 					View dialogView = LayoutInflater.from(requireContext()).inflate(R.layout.alert_port2_file, null);
@@ -424,7 +426,7 @@ public class SettingsFragment extends AppCompatDialogFragment {
 
 					dialogView.findViewById(R.id.textViewPort2None).setOnClickListener(v -> {
 						// No Port 2 file: the port is left without card.
-						settings.putString(preferencePort2load.getKey(), "");
+						cards().choose("");
 						updatePort2LoadFilename("");
 						alertDialog.dismiss();
 					});

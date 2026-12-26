@@ -1294,7 +1294,109 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_changeSdCard(
 
 // The SX and GX have removable cards. Model zero allows configuration before startup.
 static BOOL supportsRemovablePorts(void) {
-    return cCurrentRomType == 'S' || cCurrentRomType == 'G' || cCurrentRomType == 0;
+    return cCurrentRomType == 'S' || (cCurrentRomType == 'G' && Chipset.Port0Size != 32)
+            || cCurrentRomType == 0;
+}
+
+static BOOL detectsCardChange(void) {
+    return (Chipset.IORam[CARDCTL] & ECDT) && (Chipset.IORam[TIMER2_CTRL] & RUN);
+}
+
+static void cardInterrupt(void) {
+    Chipset.HST |= MP;
+    IOBit(SRQ2, NINT, FALSE);
+    Chipset.SoftInt = TRUE;
+    bInterrupt = TRUE;
+}
+
+extern int TryPort2(LPCTSTR path, BOOL writable, BOOL ask, DWORD cycles, BOOL *interrupt);
+
+BOOL CardStillAsleep(DWORD cycles) {
+    return Chipset.Shutdn && !Chipset.bShutdnWake && !Chipset.SoftInt && (DWORD)Chipset.cycles == cycles;
+}
+
+// The UI calls back while the calculator runs. A restart can contain a brief
+// SHUTDN of its own. A displayed clock (flag -40) wakes up once a second.
+static int stopForCards(BOOL begin, DWORD *cycles) {
+    static DWORD since, sample, wait;
+    static BOOL sampling;
+    DWORD now = timeGetTime();
+    if (begin || !sampling || !CardStillAsleep(sample)) {
+        sample = (DWORD)Chipset.cycles;
+        sampling = nState == SM_RUN && CardStillAsleep(sample);
+        since = now;
+        wait = 500;
+        return -2;
+    }
+    if (now - since < wait || nState != SM_RUN) return -2;
+    if (WaitForSleepState()) {
+        sampling = FALSE;
+        return -2;
+    }
+    if (CardStillAsleep(sample)) {
+        if (now - since >= 1000 || ((Chipset.IORam[BITOFFSET] & DON) && RPL_GetSystemFlag(40))) {
+            *cycles = sample;
+            return 0;
+        }
+        wait = 1000;
+    }
+    SwitchToState(SM_RUN);
+    return -2;
+}
+
+// Apply both ports together, including when Settings was reset to the common
+// values. A port is -1 for unchanged, otherwise bit 0 is present and bit 1
+// requests write access. The ROM can restart with the display off too.
+static int changeCards(int first, int second, LPCTSTR file, BOOL confirmed, BOOL begin) {
+    if (!bDocumentAvail || !cCurrentRomType || !supportsRemovablePorts()) return 0;
+    LPCTSTR path = second >= 0 && (second & 1) ? file : _T("");
+    if (strlen(path) >= sizeof(szPort2Filename)) return -1;
+    BOOL writable = (second & 2) != 0;
+    BOOL presence = second >= 0 && !!pbyPort2 != !!*path;
+    BOOL access = second >= 0 && *path && writable != bPort2Writeable;
+    BYTE flags = first & 1 ? PORT1_PRESENT | ((first & 2) ? PORT1_WRITE : 0) : 0;
+    BOOL changeFirst = first >= 0 && Chipset.Port1Size
+            && (Chipset.cards_status & (PORT1_PRESENT | PORT1_WRITE)) != flags;
+    BOOL changeSecond = second >= 0 && (presence || access || _tcscmp(path, szPort2Filename));
+    if (!changeFirst && !changeSecond) return 0;
+    // A switch change is known before opening a file. Ask before waiting on a busy program.
+    if (!confirmed && (changeFirst || presence || access)) return 1;
+    DWORD cycles;
+    if (stopForCards(begin, &cycles)) return -2;
+    BYTE status = Chipset.cards_status;
+    if (first >= 0 && Chipset.Port1Size) {
+        status &= ~(PORT1_PRESENT | PORT1_WRITE);
+        status |= flags;
+    }
+    BOOL interrupt = status != Chipset.cards_status || presence || access;
+    int result = 0;
+    if (!CardStillAsleep(cycles)) {
+        result = -2;
+    } else if (!confirmed && interrupt) {
+        result = 1;
+    } else if (changeSecond) {
+        result = TryPort2(path, writable, !confirmed, cycles, &interrupt);
+        if (!result) Chipset.wPort2Crc = wPort2Crc;
+    }
+    if (!result) {
+        Chipset.cards_status = status;
+        if (second >= 0) {
+            settingsPort2en = second & 1;
+            settingsPort2wr = writable;
+        }
+        if (interrupt && detectsCardChange()) cardInterrupt();
+    }
+    SwitchToState(SM_RUN);
+    return result;
+}
+
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_changeCards(
+        JNIEnv *env, jclass type, jint first, jint second, jstring file, jboolean confirmed, jboolean begin) {
+    const char *path = (*env)->GetStringUTFChars(env, file, NULL);
+    if (!path) return -1;
+    int result = changeCards(first, second, path, confirmed, begin);
+    (*env)->ReleaseStringUTFChars(env, file, path);
+    return result;
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setConfiguration(JNIEnv *env, jobject thisz, jstring key, jint isDynamic, jint intValue1, jint intValue2, jstring stringValue) {
@@ -1353,13 +1455,10 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setConfiguration(J
 
             // changed card status in slot1?
             if (   ((byCardsStatus ^ Chipset.cards_status) & (PORT1_PRESENT | PORT1_WRITE)) != 0
-                   && (Chipset.IORam[CARDCTL] & ECDT) != 0 && (Chipset.IORam[TIMER2_CTRL] & RUN) != 0
+                   && detectsCardChange()
                     )
             {
-                Chipset.HST |= MP;		// set Module Pulled
-                IOBit(SRQ2,NINT,FALSE);	// set NINT to low
-                Chipset.SoftInt = TRUE;	// set interrupt
-                bInterrupt = TRUE;
+                cardInterrupt();
             }
 	        //LOGE("NativeLib_setConfiguration port1 end SwitchToState %d", nOldState);
             SwitchToState(nOldState);
@@ -1387,11 +1486,8 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setConfiguration(J
                 if (cCurrentRomType) {
                     MapPort2(szPort2Filename);
                     if ((changeAccess || Chipset.wPort2Crc != wPort2Crc)
-                            && (Chipset.IORam[CARDCTL] & ECDT) != 0 && (Chipset.IORam[TIMER2_CTRL] & RUN) != 0) {
-                        Chipset.HST |= MP;
-                        IOBit(SRQ2,NINT,FALSE);
-                        Chipset.SoftInt = TRUE;
-                        bInterrupt = TRUE;
+                            && detectsCardChange()) {
+                        cardInterrupt();
                     }
                     Chipset.wPort2Crc = wPort2Crc;
                 }

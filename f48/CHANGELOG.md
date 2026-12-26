@@ -2,6 +2,7 @@
 
 ## 1.1
 
+- On an HP 48GX or 48SX, Emu+ asks before changing a card, even a blank one. The restart clears the stack and can lose variables on a merged card.
 - Paste Stack recognizes calculator symbols such as →, π, ≤ and the minus sign. Each unsupported character becomes one question mark. In 1.0 pasting 12″ could enter the number 123.
 - Paste Stack checks the grouping of digits and the exponent before treating text as a number. Load Object and Paste Stack both check that there is room for another stack entry.
 - Saving or opening a calculator during a clock read could restart it and clear its stack or history, even during a keystroke. Emu+ now lets the calculator finish the read. Opening an older file can recover the work if a later save has not already replaced it.

@@ -2,9 +2,6 @@
 
 ## 1.1
 
-- HP-28C: a new or reset calculator with 64 KB no longer loses its stack and memory the first time the app is left or a file is saved.
-- When 1.0 saved the HP-28C just before this loss, Emu+ can recover its stack and memory unless it had been reset after earlier use. Emu+ keeps the original first and offers to save it. If it cannot keep the original, it leaves the file alone and asks you to free space before trying again.
-- The HP-28C can finish an interrupted operation when opening an older file. Pasting again could otherwise clear the stack.
 - Paste Stack recognizes calculator symbols such as →, π, ≤ and the minus sign. Each unsupported character becomes one question mark. In 1.0 pasting 12″ could enter the number 123.
 - You can type a double quote to start a string on the phone keyboard or a connected keyboard, even with calculator Shift on.
 - Restoring a backup from another file leaves both files intact. Use Save As to name the restored calculator.

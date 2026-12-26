@@ -4,13 +4,10 @@
 
 - On an HP 48GX or 48SX, Emu+ asks before changing a card, even a blank one. The restart clears the stack and can lose variables on a merged card.
 - Paste Stack recognizes calculator symbols such as →, π, ≤ and the minus sign. Each unsupported character becomes one question mark. In 1.0 pasting 12″ could enter the number 123.
-- Paste Stack checks the grouping of digits and the exponent before treating text as a number. Load Object and Paste Stack both check that there is room for another stack entry.
-- Saving or opening a calculator during a clock read could restart it and clear its stack or history, even during a keystroke. Emu+ now lets the calculator finish the read. Opening an older file can recover the work if a later save has not already replaced it.
 - Restoring a backup from another file leaves both files intact. Use Save As to name the restored calculator.
 - Save As checks that the calculator can keep the full file address before writing.
 - Load Object now warns you by default. Answering No turns off future warnings and opens the file picker.
-- After a failed write to an SD card, replacing a file could damage a different file. Files with long names can now be recalled and replaced.
-- HP 49G, 49g+ and 50g with a Flash ROM file of your own: what you store in port 2 is kept when Android ends the app, and the calculator no longer restarts when it is saved. A calculator saved with 1.0 may restart once more the first time it is opened; the stack is then empty, variables are kept.
+- HP 49G, 49g+ and 50g with a Flash ROM file of your own: what you store in port 2 is kept when Android ends the app, and the calculator no longer restarts when it is saved. It may restart once when it is opened after the first object was stored in port 2; the stack is then empty, variables are kept.
 - After a file that could not be opened, the calculator saves to its own file again. In 1.0 every later save was lost without a message.
 - Saving is safe when the app or the phone stops in the middle of it: a complete copy is kept until the file is written, and is opened if the file is not whole. A save that does not reach the file is reported.
 - A file address that is too long no longer ends the app.

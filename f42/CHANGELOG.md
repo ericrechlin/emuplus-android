@@ -3,12 +3,9 @@
 ## 1.1
 
 - Paste Stack recognizes calculator symbols and the minus sign. Each unsupported character becomes one question mark. On the HP 32SII, pasting 12″ leaves the registers alone. In 1.0 it entered 123.
-- The HP-28S finishes interrupted operations when reopening older files. Paste Stack checks the grouping of digits and the exponent before treating text as a number.
 - On the HP-28S, you can type a double quote to start a string on the phone keyboard or a connected keyboard, even with calculator Shift on. The photographic faceplate needs Photo Faceplates 1.1 for this key.
 - The HP-20S accepts A through F from a connected keyboard in hexadecimal mode.
 - The HP-27S faceplate fits its picture in Photo Faceplates 1.1.
-- Stack and Registers distinguishes unused statistics registers from sums of zero on the HP 32SII.
-- Leaving the app as the HP-10B switched off could freeze a save.
 - When an HP-42S RAW file contains instructions the calculator does not recognize, you can choose whether to try loading it.
 - Restoring a backup from another file leaves both files intact. Use Save As to name the restored calculator.
 - Save As checks that the calculator can keep the full file address before writing.

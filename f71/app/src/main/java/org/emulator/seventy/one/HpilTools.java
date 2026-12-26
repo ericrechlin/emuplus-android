@@ -410,7 +410,8 @@ final class HpilTools {
                         case 0: pick(openIntent(false), REQUEST_DOSLINK_INPUT); break;
                         case 1: saveDoslinkOutput(); break;
                         case 2:
-                            LargeScreen.doslinkSet(s[0], new File(dir("doslink"), "output.dat").getAbsolutePath());
+                            LargeScreen.doslinkSet("", s[1].isEmpty()
+                                    ? new File(dir("doslink"), "output.dat").getAbsolutePath() : s[1]);
                             LargeScreen.save(activity);
                             activity.showAlert(activity.getString(R.string.doslink_ready));
                             break;

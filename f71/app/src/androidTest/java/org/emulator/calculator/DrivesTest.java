@@ -71,6 +71,33 @@ public class DrivesTest {
         }
     }
 
+    @Test public void receiveOnlyClearsInput() {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(a -> {
+                java.io.File input = new java.io.File(a.getFilesDir(), "input.dat");
+                java.io.File output = new java.io.File(a.getFilesDir(), "doslink/output.dat");
+                output.getParentFile().mkdirs();
+                try (java.io.FileOutputStream out = new java.io.FileOutputStream(input)) {
+                    out.write(65);
+                } catch (java.io.IOException e) {
+                    throw new AssertionError(e);
+                }
+                LargeScreen.doslinkSet(input.getPath(), output.getPath());
+                assertEquals(input.getPath(), LargeScreen.doslinkStatus()[0]);
+            });
+            menu(R.id.nav_doslink);
+            tap("Receive only");
+            assertEquals("", LargeScreen.doslinkStatus()[0]);
+            scenario.recreate();
+            scenario.onActivity(a -> {
+                assertEquals("", LargeScreen.doslinkStatus()[0]);
+                assertEquals(new java.io.File(a.getFilesDir(), "doslink/output.dat").getPath(), LargeScreen.doslinkStatus()[1]);
+                LargeScreen.doslinkSet("", "");
+                LargeScreen.save(a);
+            });
+        }
+    }
+
     @Test public void anEjectedImageCanBeAttachedAgain() {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             menu(R.id.nav_hpil_drives);

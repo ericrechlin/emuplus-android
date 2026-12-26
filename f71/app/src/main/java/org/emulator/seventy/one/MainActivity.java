@@ -2088,6 +2088,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 		// Load the genuine state file
 		if (mainScreenView != null) mainScreenView.releaseHeldInput();
+        coreMessage = null;
 		int result = NativeLib.onFileOpen(url, kmlScriptFolder);
 		if(result > 0) {
 			// Copy the port1 settings from the state file to the settings (for the UI).
@@ -2114,10 +2115,17 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 			changeKMLFolder(kmlScriptFolder);
 	        showCalculatorView(true);
             mainScreenView.post(hpilTools::showDriveNews);
+            // The core opened it without a name: the file is not complete and must stay as it is.
+            boolean unnamed = NativeLib.getCurrentFilename().isEmpty();
             String name = previous.nameOf(this, url);
+            if (unnamed) {
+                name = "";
+                if (coreMessage != null) new AlertDialog.Builder(this).setMessage(coreMessage)
+                        .setPositiveButton(android.R.string.ok, null).show();
+            }
             if (!name.equals(url)) NativeLib.setStateFilename(name);
             displayFilename(name);
-            if (UnsavedState.isFile(this, url) && pendingSaveAs.pending()) {
+            if (!unnamed && UnsavedState.isFile(this, url) && pendingSaveAs.pending()) {
                 String original = pendingSaveAs.reopened();
                 NativeLib.setStateFilename(original);
                 displayFilename(original);
@@ -2390,7 +2398,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		return null;
 	}
 
+	private String coreMessage;	// the last one of the core
+
 	public void showAlert(String text) {
+		coreMessage = text;
 		showAlert(text, false);
 	}
 

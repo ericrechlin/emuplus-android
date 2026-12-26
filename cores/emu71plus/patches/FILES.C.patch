@@ -1,5 +1,5 @@
 diff --git a/FILES.C b/FILES.C
-index 3ecb50e..1ed2cc3 100644
+index 3ecb50e..e492a19 100644
 --- a/FILES.C
 +++ b/FILES.C
 @@ -1078,12 +1078,20 @@ static BOOL LoadScreenState(HANDLE hFile)
@@ -39,7 +39,17 @@ index 3ecb50e..1ed2cc3 100644
  
  	// Read and Compare Emu71 1.0 format signature
  	if (   !ReadBlock(hFile,byFileSignature,sizeof(byFileSignature))
-@@ -1474,8 +1484,10 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
+@@ -1465,7 +1475,9 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
+ 	{
+ 		// the calculator is whole. It goes on without the name of the file: no save, and no
+ 		// automatic one, may put an empty screen over what the file still has
++#ifndef EMUPLUS_PORT_ANDROID
+ 		CloseHandle(hFile);
++#endif
+ 		SetWindowTitle(_T("Untitled"));
+ 		bDocumentAvail = TRUE;				// document available
+ 		InfoMessage(_T("The Large Screen in this file is incomplete. The file may have been cut short.\n\n")
+@@ -1474,8 +1486,10 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
  	}
  
  	lstrcpy(szCurrentFilename, szFilename);
@@ -50,7 +60,7 @@ index 3ecb50e..1ed2cc3 100644
  	#if defined _USRDLL						// DLL version
  		// notify main proc about current document file
  		if (pEmuDocumentNotify) pEmuDocumentNotify(szCurrentFilename);
-@@ -1490,8 +1502,10 @@ alloc_err:
+@@ -1490,8 +1504,10 @@ alloc_err:
  read_err:
  	AbortMessage(_T("This file is incomplete and cannot be loaded. It may have been cut short."));
  restore:
@@ -61,7 +71,7 @@ index 3ecb50e..1ed2cc3 100644
  	if (pbyPlugData != NULL) free(pbyPlugData);
  
  	// reset external port data
-@@ -1505,12 +1519,20 @@ restore:
+@@ -1505,12 +1521,20 @@ restore:
  	#undef CHECKAREA
  }
  
@@ -82,7 +92,7 @@ index 3ecb50e..1ed2cc3 100644
  	ReturnBackup(bSucc);
  	return bSucc;
  }
-@@ -1643,6 +1665,14 @@ static BOOL WriteDocument(HANDLE hFile)
+@@ -1643,6 +1667,14 @@ static BOOL WriteDocument(HANDLE hFile)
  		&& SetEndOfFile(hFile);				// cut the rest
  }
  
@@ -97,7 +107,7 @@ index 3ecb50e..1ed2cc3 100644
  // Open the document's file again. Another program, a virus scanner for one, may
  // hold a new file for a moment.
  static HANDLE OpenDocumentAgain(LPCTSTR szFilename)
-@@ -1796,6 +1826,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
+@@ -1796,6 +1828,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
  	SetWindowPathTitle(szCurrentFilename);	// update window title line
  	return TRUE;
  }
@@ -105,7 +115,7 @@ index 3ecb50e..1ed2cc3 100644
  
  
  
-@@ -1921,6 +1952,7 @@ BOOL RestoreBackup(VOID)
+@@ -1921,6 +1954,7 @@ BOOL RestoreBackup(VOID)
  	if (!InitKML(szBackupKml,TRUE)) return FALSE;
  	lstrcpy(szCurrentKml, szBackupKml);
  	lstrcpy(szCurrentFilename, szBackupFilename);
@@ -113,7 +123,7 @@ index 3ecb50e..1ed2cc3 100644
  	if (szCurrentFilename[0])
  	{
  		hCurrentFile = CreateFile(szCurrentFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-@@ -1930,6 +1962,7 @@ BOOL RestoreBackup(VOID)
+@@ -1930,6 +1964,7 @@ BOOL RestoreBackup(VOID)
  			szCurrentFilename[0] = 0;
  		}
  	}

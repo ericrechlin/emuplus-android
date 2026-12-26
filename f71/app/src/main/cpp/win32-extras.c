@@ -160,44 +160,6 @@ BOOL SetWindowTextA(HWND dlg, LPCSTR text)
 	return TRUE;
 }
 
-// The clipboard. The narrow text has the low byte of each character only: Paste
-// gets the characters as they are, to tell one that the HP-71B does not have
-HANDLE AndroidClipboardData(UINT format)
-{
-	JNIEnv *env;
-	jclass cls;
-	jmethodID method;
-	jstring text = NULL;
-	jchar unit;
-	jsize n, i;
-	WCHAR *wide = NULL;
-
-	if (format != CF_UNICODETEXT) return GetClipboardData(format);
-	env = getJNIEnvironment();
-	if (!env || !mainActivity) return NULL;
-	cls = (*env)->GetObjectClass(env, mainActivity);
-	method = cls ? (*env)->GetMethodID(env, cls, "clipboardPasteText", "()Ljava/lang/String;") : NULL;
-	if (method) text = (jstring) (*env)->CallObjectMethod(env, mainActivity, method);
-	if ((*env)->ExceptionCheck(env))
-	{
-		(*env)->ExceptionClear(env);
-		text = NULL;
-	}
-	if (text)
-	{
-		n = (*env)->GetStringLength(env, text);
-		wide = (WCHAR *) GlobalAlloc(0, ((size_t) n + 1) * sizeof(*wide));
-		for (i = 0; wide != NULL && i < n; ++i)
-		{
-			(*env)->GetStringRegion(env, text, i, 1, &unit);
-			wide[i] = unit;
-		}
-		if (wide != NULL) wide[n] = 0;
-		(*env)->DeleteLocalRef(env, text);
-	}
-	if (cls) (*env)->DeleteLocalRef(env, cls);
-	return (HANDLE) wide;
-}
 
 // One character for a message, as NewStringUTF() reads it: one above U+FFFF is
 // its two surrogates there. The buffer takes 7 bytes

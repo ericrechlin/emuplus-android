@@ -158,10 +158,46 @@ JNI(jint,loadProgram)(JNIEnv *env, jclass cls, jobjectArray paths)
 	return (jint) taken;
 }
 
-// Edit, Paste, on the thread of the load: it waits for the calculator, and several lines go in one by one
-JNI(void,paste)(JNIEnv *env, jclass cls)
+// OnEditPaste checks the wide text, then OnStackPaste can ask again for a plain
+// line after the cursor appears. Both borrow the same selection from this worker.
+static __thread WCHAR *pasteWide;
+static __thread char *pasteLine;
+
+HANDLE AndroidClipboardData(UINT format)
 {
-	if (bDocumentAvail) OnEditPaste();
+	if (format == CF_UNICODETEXT) return (HANDLE) pasteWide;
+	return format == CF_TEXT ? (HANDLE) pasteLine : NULL;
+}
+
+JNI(void,paste)(JNIEnv *env, jclass cls, jstring text)
+{
+	const jchar *units;
+	size_t n, i;
+	WCHAR *copy;
+
+	if (!bDocumentAvail || !text || pasteWide) return;
+	n = (*env)->GetStringLength(env, text);
+	if (n + 1 > SIZE_MAX / (sizeof(*copy) + 1)) return;
+	copy = (WCHAR *) GlobalAlloc(0, (n + 1) * (sizeof(*copy) + 1));
+	if (!copy) return;
+	units = (*env)->GetStringChars(env, text, NULL);
+	if (units)
+	{
+		pasteWide = copy;
+		pasteLine = (char *) (copy + n + 1);
+		for (i = 0; i < n; ++i)
+		{
+			pasteWide[i] = units[i];
+			// Only a validated ASCII line goes through OnStackPaste.
+			pasteLine[i] = units[i] < 128 ? (char) units[i] : '?';
+		}
+		pasteWide[n] = pasteLine[n] = 0;
+		(*env)->ReleaseStringChars(env, text, units);
+		OnEditPaste();
+		pasteLine = NULL;
+		pasteWide = NULL;
+	}
+	GlobalFree((HGLOBAL) copy);
 }
 
 JNI(void,cancelLoad)(JNIEnv *env, jclass cls)

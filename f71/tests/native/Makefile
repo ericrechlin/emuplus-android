@@ -13,10 +13,11 @@ INCLUDES := -include $(COMMON)/test/native/host-stubs/host-prelude.h -I$(COMMON)
 	-I$(COMMON)/cpp/win32 -I$(COMMON)/cpp -I$(ROOT)/app/src/main/cpp/win32 -I$(OUT)/core -I$(CORE) -I$(ROOT)/app/src/main/cpp
 
 .PHONY: check
-check: $(OUT)/test_timer_late $(OUT)/test_line_seen $(OUT)/test_keys_taken $(OUT)/test_face_picture
+check: $(OUT)/test_timer_late $(OUT)/test_line_seen $(OUT)/test_keys_taken $(OUT)/test_face_picture $(OUT)/test_paste
 	$(OUT)/test_timer_late
 	$(OUT)/test_line_seen
 	$(OUT)/test_keys_taken
+	$(OUT)/test_paste
 	$(OUT)/test_face_picture $(wildcard $(ROOT)/app/src/main/assets/calculators/*adaptive*.face)
 
 # The picture of the Adaptive faceplates, with the core's facewin.c and the renderer; optimized, it draws whole faces.
@@ -42,3 +43,8 @@ $(OUT)/test_timer_late: test_timer_late.c $(wildcard $(CORE)/*.C $(CORE)/*.H)
 	cp $(CORE)/EMU71.H $(OUT)/core/Emu71.h
 	$(CC) -std=gnu11 -w $(CFLAGS) $(SAN) -DEMUXX=71 -DNDEBUG $(TIMERDEFS) $(INCLUDES) -ffunction-sections -fdata-sections \
 		test_timer_late.c -Wl,--gc-sections -o $@
+
+# The timer target prepares the lowercase core headers.
+$(OUT)/test_paste: test_paste.c $(ROOT)/app/src/main/cpp/android-loadprog.c | $(OUT)/test_timer_late
+	$(CC) -std=gnu11 -w $(CFLAGS) $(SAN) -DEMUXX=71 -DNDEBUG $(TIMERDEFS) $(INCLUDES) -ffunction-sections -fdata-sections \
+		$^ -Wl,--gc-sections -o $@

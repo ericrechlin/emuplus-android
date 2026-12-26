@@ -73,7 +73,7 @@ public final class LargeScreen {
     public static native void putSetting(String section, String key, String value);
     public static native String getSetting(String section, String key);
     public static native int loadProgram(String[] paths);
-    public static native void paste();
+    public static native void paste(String text);
     public static native void cancelLoad();
     public static native void abandonLoad(boolean abandon);
     /** A Load Program selection attached a disk directly through the core. */

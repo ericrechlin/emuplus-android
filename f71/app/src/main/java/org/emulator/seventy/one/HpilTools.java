@@ -243,7 +243,7 @@ final class HpilTools {
         LoadGuard.start(activity, true, lines > 1, "", () -> {
             Thread thread = Thread.currentThread();
             try {
-                LargeScreen.paste();
+                LargeScreen.paste(clipboard);
             } finally {
                 activity.runOnUiThread(() -> {
                     if (activity.isDestroyed()) return;

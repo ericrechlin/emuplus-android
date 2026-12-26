@@ -124,6 +124,37 @@ public class PasteTest {
         clear();
     }
 
+    /** The user selected one text, but another app replaces it before the paste worker can start. */
+    private void pasteSelection(String selected, String replacement) throws Exception {
+        clipboard(selected);
+        String original = ui(activity::clipboardPasteText);
+        assertEquals(selected, original);
+        clipboard(replacement);
+        assertEquals(replacement, ui(activity::clipboardPasteText));
+        ui(() -> {
+            java.lang.reflect.Field field = MainActivity.class.getDeclaredField("hpilTools");
+            field.setAccessible(true);
+            Object tools = field.get(activity);
+            java.lang.reflect.Method paste = tools.getClass().getDeclaredMethod("paste", String.class);
+            paste.setAccessible(true);
+            paste.invoke(tools, original);
+            return null;
+        });
+    }
+
+    @Test public void pasteChecksAndTypesOnlyTheOriginalSelection() throws Exception {
+        open();
+        pasteSelection("123", "999");
+        assertTrue("the first line is pasted", comes(">123", 5000));
+        clear();
+        pasteSelection("12\u2033", "999");
+        String refused = message(5000);
+        assertNotNull("the first line must be refused", refused);
+        assertTrue(refused, refused.contains("U+2033"));
+        ok();
+        assertEquals("no replacement text pasted", ">", last());
+    }
+
     @Test public void aRunningCommandGoesOnAndAtTheCursorTheTextIsThere() throws Exception {
         open();
         clipboard("111+222");

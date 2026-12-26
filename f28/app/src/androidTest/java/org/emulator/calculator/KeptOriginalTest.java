@@ -14,6 +14,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import android.app.Activity;
 import android.app.Instrumentation;
@@ -331,6 +332,20 @@ public class KeptOriginalTest {
         assertKept(1);
     }
 
+    /** Whether a file as long as the state cannot be written now. */
+    private boolean refused() {
+        File probe = new File(context.getNoBackupFilesDir(), "probe");
+        try (FileOutputStream out = new FileOutputStream(probe)) {
+            out.write(new byte[damaged.length]);
+            out.getFD().sync();
+            return false;
+        } catch (IOException full) {
+            return true;
+        } finally {
+            probe.delete();
+        }
+    }
+
     @Test public void withAFullStorageNothingIsChanged() throws Exception {
         String url = file("full", damaged);
         File filler = new File(context.getNoBackupFilesDir(), "filler");      // Android empties the cache when the storage is full
@@ -355,24 +370,25 @@ public class KeptOriginalTest {
             });
             taking.start();
             SystemClock.sleep(3000);
-            boolean full = false;
+            boolean fullBefore = false, after = false;
             try {
+                fullBefore = refused();
+                SystemClock.sleep(200);      // what the probe gave back is taken again
                 choose(url);
-                File probe = new File(context.getNoBackupFilesDir(), "probe");
-                try (FileOutputStream out = new FileOutputStream(probe)) {
-                    out.write(new byte[damaged.length]);
-                    out.getFD().sync();
-                } catch (IOException expected) {
-                    full = true;
-                }
-                probe.delete();
+                after = refused();
             } finally {
                 done.set(true);
                 taking.join();
                 more.close();
             }
-            android.util.Log.i("TestResult", "28C full storage: filler " + filler.length() + " bytes, " + (filler.length() - before) + " of them taken later, " + damaged.length + " more " + (full ? "refused" : "WRITTEN"));
-            assertTrue("VOID: the storage is not full, the filler has " + filler.length() + " bytes", full);
+            android.util.Log.i("TestResult", "28C full storage: filler " + filler.length() + " bytes, " + (filler.length() - before) + " of them taken later; " + damaged.length + " more: before " + (fullBefore ? "refused" : "WRITTEN") + ", after " + (after ? "refused" : "WRITTEN")
+                    + "; originals kept by the app: " + originals().length);
+            // Android frees storage in between, so a look before or after does not say what the app met: the app does. With
+            // room it keeps the original, as the other tests show; then this one has shown nothing.
+            if (originals().length > 0) {
+                assertKept(1);
+                fail("VOID: there was room for the copy, the filler has " + filler.length() + " bytes");
+            }
         } finally {
             filler.delete();
         }

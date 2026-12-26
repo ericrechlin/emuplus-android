@@ -38,7 +38,7 @@ static pthread_mutex_t dbg_lock = PTHREAD_MUTEX_INITIALIZER;
 typedef int BOOL,INT; typedef unsigned UINT,DWORD; typedef unsigned short WORD;
 typedef short SWORD; typedef unsigned char BYTE,*LPBYTE; typedef char *LPSTR;
 typedef void *HANDLE;
-typedef const char *LPCTSTR;
+typedef char TCHAR; typedef const TCHAR *LPCTSTR;
 #define JNIEXPORT
 #define JNICALL
 typedef int JNIEnv,jboolean,jint;
@@ -78,7 +78,7 @@ typedef struct {int left,top;} RECT;
 typedef struct {int length;RECT rcNormalPosition;} WINDOWPLACEMENT;
 static struct {SWORD nPosX,nPosY;WORD wRomCrc;BOOL bExtModulesPlugged;} Chipset;
 static HANDLE hCurrentFile=(void*)1,hWnd=(void*)2;
-static BYTE bySignature[16]; static const BYTE byScreenTag[14]; typedef void *LPOVERLAPPED; typedef const void *LPCVOID_; typedef DWORD *LPDWORD; typedef long LONG,*PLONG; static char szCurrentKml[]="test.kml";
+static BYTE bySignature[16]; static const BYTE byScreenTag[sizeof("Emu71+ Screen\x01")]; typedef void *LPOVERLAPPED; typedef const void *LPCVOID_; typedef DWORD *LPDWORD; typedef long LONG,*PLONG; static char szCurrentKml[]="test.kml";
 static PPORTDATA psExtPortData[6];
 ''' + bp_type + r'''
 static WORD wBreakpointCount=2;
@@ -137,13 +137,12 @@ int main(void){
      reset();fail_write=i;assert(!SaveDocumentToHandle(hCurrentFile));assert(live==0);
      reset();short_write=i;assert(!SaveDocumentToHandle(hCurrentFile));assert(live==0);
    }
-   /* A buffer that is not there fails the save, except the one for the screen of the Large Screen: it is left out, and the document still loads. */
-   int skipped=0;
-   for(int i=1;i<=allocations;i++){reset();fail_alloc=i;if(SaveDocumentToHandle(hCurrentFile)) skipped++;assert(live==0);}
-   assert(skipped<=1);
+   /* A failed allocation must stop the save, including one for the Large Screen. */
+   assert(allocations>0);
+   for(int i=1;i<=allocations;i++){reset();fail_alloc=i;assert(!SaveDocumentToHandle(hCurrentFile));assert(live==0);}
    reset();fail_seek=1;assert(!SaveDocumentToHandle(hCurrentFile));assert(writes==0);
    reset();fail_truncate=1;assert(!SaveDocumentToHandle(hCurrentFile));assert(live==0);
-   printf("actual state save: %d error writes + %d short writes + %d allocation failures (%d left the screen out) + seek/truncate failures PASS\n",total,total,allocations,skipped);
+   printf("actual state save: %d error writes + %d short writes + %d allocation failures + seek/truncate failures PASS\n",total,total,allocations);
  }
 }
 '''

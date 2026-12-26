@@ -435,9 +435,9 @@ UINT SwitchToState(UINT nNewState)
 		switch (nNewState)
 		{
 		case SM_RUN: // -> Run
-			nNextState = SM_RUN;
 			// don't enter opcode loop on interrupt request
 			bInterrupt = Chipset.Shutdn || Chipset.SoftInt;
+			nNextState = SM_RUN;
 			ResumeDebugger();
 			SetEvent(hEventShutdn);
 			while (nState!=nNextState) Sleep(0);
@@ -459,9 +459,9 @@ UINT SwitchToState(UINT nNewState)
 		switch (nNewState)
 		{
 		case SM_RUN: // -> Run
-			nNextState = SM_RUN;
 			// don't enter opcode loop on interrupt request
 			bInterrupt = (nDbgState == DBG_OFF) && (Chipset.Shutdn || Chipset.SoftInt);
+			nNextState = SM_RUN;
 			ResumeDebugger();
 			SetEvent(hEventShutdn);			// leave sleep state
 			break;
@@ -574,6 +574,10 @@ loop:
 				dwOldCyc = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
 				QueryPerformanceCounter(&lDummyInt);
 				dwSpeedRef = lDummyInt.LowPart;
+			}
+			else if (Chipset.Shutdn && nDbgState == DBG_OFF)
+			{
+				bInterrupt = TRUE;			// event without a wake up, the cpu still sleeps
 			}
 		}
 		if (Chipset.SoftInt)

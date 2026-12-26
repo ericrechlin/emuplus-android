@@ -15,6 +15,7 @@
 #define BitsOK		(1 << (1 - 0))			// display status bits
 #define UpdOff		(1 << (4 - 4))
 #define CurOff		(1 << (6 - 4))
+#define KeyWait		(1 << (10 - 8))			// a text is shown until a key is pressed
 
 #define flCALC		64						// CALC mode?
 
@@ -157,6 +158,56 @@ error:
 	return 0;
 }
 
+// The calculator is on, and the cursor blinks in a line
+static BOOL AtLine(VOID)
+{
+	BYTE byCtl = Chipset.dd[MASTER].IORam[DD1CTL & 0xFF];
+
+	return (byCtl & DON) && (byCtl & WKE) && !(Read2(DSPSTA+4) & CurOff);
+}
+
+// Paste writes into the display buffer. That is right only while the calculator
+// waits in a line with the cursor: the command line or an INPUT. A CPU at rest
+// is not enough, it also rests in the middle of a command. ON is sent only to a
+// calculator that is off, or that shows a text until a key is pressed: in a
+// running command, a COPY to a drive for example, ON breaks it off.
+// FALSE when the line does not come: then nothing was written.
+static BOOL WaitForLine(VOID)
+{
+	DWORD dwRefTime = timeGetTime(), dwRest = 0;
+	BOOL  bRest = FALSE, bKey = FALSE;
+
+	while (timeGetTime() - dwRefTime < 1500L)
+	{
+		if (Chipset.Shutdn && !Chipset.SoftInt && !Chipset.bShutdnWake)
+		{
+			if (!bRest)
+			{
+				bRest = TRUE;
+				dwRest = timeGetTime();
+			}
+			else if (timeGetTime() - dwRest >= 50)
+			{
+				BYTE byCtl = Chipset.dd[MASTER].IORam[DD1CTL & 0xFF];
+
+				if (AtLine()) return TRUE;
+				if (!bKey && (!(byCtl & DON) || (!(byCtl & WKE) && (Read2(DSPSTA+5) & KeyWait))))
+				{
+					KeyboardEvent(TRUE,0,0x8000);
+					Sleep(dwWakeupDelay);
+					KeyboardEvent(FALSE,0,0x8000);
+					bKey = TRUE;
+					bRest = FALSE;
+					dwRefTime = timeGetTime();
+				}
+			}
+		}
+		else bRest = FALSE;
+		Sleep(1);
+	}
+	return FALSE;
+}
+
 //
 // ID_STACK_PASTE
 //
@@ -182,25 +233,22 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 	SuspendDebugger();						// suspend debugger
 	bDbgAutoStateCtrl = FALSE;				// disable automatic debugger state control
 
-	// calculator off or cursor not blinking
-	if (!(Chipset.dd[MASTER].IORam[DD1CTL & 0xFF]&WKE))
-	{
-		KeyboardEvent(TRUE,0,0x8000);
-		Sleep(dwWakeupDelay);
-		KeyboardEvent(FALSE,0,0x8000);
-
-		// wait for sleep mode
-		while(Chipset.Shutdn == FALSE) Sleep(0);
-	}
-
 	_ASSERT(nState == SM_RUN);				// emulator must be in RUN state
-	if (WaitForSleepState())				// wait for cpu SHUTDN then sleep state
+	if (!WaitForLine() || WaitForSleepState()) // wait for the line with the cursor then sleep state
 	{
-		InfoMessage(_T("The emulator is busy."));
+		InfoMessage(_T("The calculator is busy: nothing was pasted. Paste again when the cursor blinks."));
 		goto cancel;
 	}
 
 	_ASSERT(nState == SM_SLEEP);
+
+	if (!AtLine())							// a key or an alarm started a command in between
+	{
+		SwitchToState(SM_RUN);
+		while (nState!=nNextState) Sleep(0);
+		InfoMessage(_T("The calculator is busy: nothing was pasted. Paste again when the cursor blinks."));
+		goto cancel;
+	}
 
 	if (OpenClipboard(hWnd))
 	{

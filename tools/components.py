@@ -18,7 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'app', 'src', 'main', 'assets', 'components.tsv')
 
 # The release of Nonpareil+ whose renderer files are the ones in the four cores (face/).
-RENDERER = 'Nonpareil+ 1.0'
+RENDERER = 'Nonpareil+ 1.1'
 
 # name, core section of cores.ini, version header, the folder with the face renderer's revision
 CORES = [

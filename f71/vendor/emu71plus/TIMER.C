@@ -30,6 +30,7 @@ static DWORD wCnt = 0;						// a phone that stood still has many ticks to make u
 #else
 static WORD  wCnt = 0;						// cycle counter for timing
 #endif
+static BOOL  bRanOut = FALSE;				// a timer ran out while the cpu was awake
 #ifdef EMUPLUS_PORT_WEB_COOP
 #include "emu-web-timer.h"
 #endif
@@ -132,6 +133,22 @@ VOID SetHPTime(VOID)						// set date and time
 		}
 	}
 	return;
+}
+
+// a timer that ran out while the cpu was awake and still asks for service: its wake up
+// has been used up without a sleep to end; the caller holds csTLock
+BOOL TimerRanOut(VOID)
+{
+	BOOL bService = FALSE;
+	UINT i;
+
+	for (i = 0; bRanOut && i < ARRAYSIZEOF(Chipset.dd); ++i)
+	{
+		bService |= (Chipset.dd[i].IORam[(TIMER1 + 5) & 0xFF] & 0x8) != 0
+				 && (Chipset.dd[i].IORam[DD1CTL & 0xFF] & WKE) != 0;
+	}
+	bRanOut = FALSE;
+	return bService;
 }
 
 static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_PTR dw1, DWORD_PTR dw2)
@@ -237,14 +254,19 @@ static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_
 #ifdef EMUPLUS_PORT_WEB
 
 #endif
-	ChangeBit(&Chipset.SREQ,0x01,bSReq);	// update service request of timer
-
-	// cpu sleeping and T -> Wake Up
-	if (Chipset.Shutdn && bWke)
+	EnterCriticalSection(&csTLock);			// not between the parts of a SHUTDN
 	{
-		Chipset.bShutdnWake = TRUE;			// wake up from SHUTDN mode
-		SetEvent(hEventShutdn);				// wake up emulation thread
+		ChangeBit(&Chipset.SREQ,0x01,bSReq); // update service request of timer
+
+		// cpu sleeping and T -> Wake Up
+		if (Chipset.Shutdn && bWke)
+		{
+			Chipset.bShutdnWake = TRUE;		// wake up from SHUTDN mode
+			SetEvent(hEventShutdn);			// wake up emulation thread
+		}
+		else if (bWke) bRanOut = TRUE;		// the next SHUTDN must not sleep over it
 	}
+	LeaveCriticalSection(&csTLock);
 
 	// calculate the delay for the next loop (timer frequency is 512Hz)
 #ifdef EMUPLUS_PORT_WEB_COOP

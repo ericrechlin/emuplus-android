@@ -1,17 +1,17 @@
 diff --git a/FILES.C b/FILES.C
-index aee6f03..b233b19 100644
+index 1fe1a9a..f30102a 100644
 --- a/FILES.C
 +++ b/FILES.C
-@@ -887,12 +887,20 @@ static VOID LoadScreenState(HANDLE hFile)
+@@ -937,12 +937,20 @@ static VOID LoadScreenState(HANDLE hFile)
  	return;
  }
  
 +#ifdef EMUPLUS_PORT_ANDROID
 +// Android: the app has opened the document (a file descriptor of the document
 +// provider) and passes it in; the core does not keep it (hCurrentFile stays NULL)
-+BOOL OpenDocument(LPCTSTR szFilename, HANDLE hFile)
++static BOOL OpenDocumentInSlot(LPCTSTR szFilename, HANDLE hFile)
 +#else
- BOOL OpenDocument(LPCTSTR szFilename)
+ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 +#endif
  {
  	#define CHECKAREA(s,e) (offsetof(CHIPSET,e)-offsetof(CHIPSET,s)+sizeof(((CHIPSET *)NULL)->e))
@@ -23,7 +23,7 @@ index aee6f03..b233b19 100644
  	DWORD  lBytesRead,lSizeofChipset,dwLength;
  	BYTE   byFileSignature[sizeof(bySignature)];
  	LPBYTE pbyPlugData = NULL;				// the module types of the ports
-@@ -907,12 +915,14 @@ BOOL OpenDocument(LPCTSTR szFilename)
+@@ -957,6 +965,7 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
  
  	if (!BeginDocumentChange(&bHadDocument)) return FALSE;
  
@@ -31,14 +31,15 @@ index aee6f03..b233b19 100644
  	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
  	if (hFile == INVALID_HANDLE_VALUE)
  	{
- 		AbortMessage(_T("This file is missing or already loaded in another instance of Emu71+."));
+@@ -969,6 +978,7 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
+ 			AbortMessage(_T("This file is missing or already loaded in another instance of Emu71+."));
  		goto restore;
  	}
 +#endif
  
  	// Read and Compare Emu71 1.0 format signature
  	if (   !ReadBlock(hFile,byFileSignature,sizeof(byFileSignature))
-@@ -1260,8 +1270,10 @@ BOOL OpenDocument(LPCTSTR szFilename)
+@@ -1316,8 +1326,10 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
  	LoadScreenState(hFile);					// what the Large Screen showed
  
  	lstrcpy(szCurrentFilename, szFilename);
@@ -49,7 +50,7 @@ index aee6f03..b233b19 100644
  	#if defined _USRDLL						// DLL version
  		// notify main proc about current document file
  		if (pEmuDocumentNotify) pEmuDocumentNotify(szCurrentFilename);
-@@ -1276,8 +1288,10 @@ alloc_err:
+@@ -1332,8 +1344,10 @@ alloc_err:
  read_err:
  	AbortMessage(_T("This file must be truncated, and cannot be loaded."));
  restore:
@@ -60,7 +61,28 @@ index aee6f03..b233b19 100644
  	if (pbyPlugData != NULL) free(pbyPlugData);
  
  	// reset external port data
-@@ -1419,6 +1433,14 @@ static BOOL WriteDocument(HANDLE hFile)
+@@ -1347,12 +1361,20 @@ restore:
+ 	#undef CHECKAREA
+ }
+ 
++#ifdef EMUPLUS_PORT_ANDROID
++BOOL OpenDocument(LPCTSTR szFilename, HANDLE hFile)
++#else
+ BOOL OpenDocument(LPCTSTR szFilename)
++#endif
+ {
+ 	BOOL bSucc;
+ 
+ 	HoldBackup();
++#ifdef EMUPLUS_PORT_ANDROID
++	bSucc = OpenDocumentInSlot(szFilename,hFile);
++#else
+ 	bSucc = OpenDocumentInSlot(szFilename);
++#endif
+ 	ReturnBackup(bSucc);
+ 	return bSucc;
+ }
+@@ -1485,6 +1507,14 @@ static BOOL WriteDocument(HANDLE hFile)
  		&& SetEndOfFile(hFile);				// cut the rest
  }
  
@@ -72,10 +94,10 @@ index aee6f03..b233b19 100644
 +	return WriteDocument(hFile);
 +}
 +#else
- BOOL SaveDocument(VOID)
- {
- 	if (hCurrentFile == NULL) return FALSE;
-@@ -1469,6 +1491,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
+ // Open the document's file again. Another program, a virus scanner for one, may
+ // hold a new file for a moment.
+ static HANDLE OpenDocumentAgain(LPCTSTR szFilename)
+@@ -1632,6 +1662,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
  	SetWindowPathTitle(szCurrentFilename);	// update window title line
  	return TRUE;
  }
@@ -83,7 +105,7 @@ index aee6f03..b233b19 100644
  
  
  
-@@ -1595,6 +1618,7 @@ BOOL RestoreBackup(VOID)
+@@ -1758,6 +1789,7 @@ BOOL RestoreBackup(VOID)
  	}
  	lstrcpy(szCurrentKml, szBackupKml);
  	lstrcpy(szCurrentFilename, szBackupFilename);
@@ -91,7 +113,7 @@ index aee6f03..b233b19 100644
  	if (szCurrentFilename[0])
  	{
  		hCurrentFile = CreateFile(szCurrentFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-@@ -1604,6 +1628,7 @@ BOOL RestoreBackup(VOID)
+@@ -1767,6 +1799,7 @@ BOOL RestoreBackup(VOID)
  			szCurrentFilename[0] = 0;
  		}
  	}

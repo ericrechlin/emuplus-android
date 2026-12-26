@@ -19,11 +19,12 @@ debug=(root/'../shared/cpp/android-debugger.c').read_text()
 blocks=files[files.index('static BOOL WriteBlock('):files.index('static BOOL ReadBlock(')]
 ours='#ifdef EMUPLUS_PORT_ANDROID\n// Android: the app saves into'
 body=files[files.index('static BOOL WriteDocument(HANDLE hFile)\n{'):files.index(ours)]
-body+=files[files.index('BOOL SaveDocumentToHandle('):files.index('#else\nBOOL SaveDocument(VOID)')]
+start=files.index('BOOL SaveDocumentToHandle(')
+body+=files[start:files.index('#else\n',start)]
 # CMake links the shared Android debugger, including the Emu71 status return.
 bp_type=debug[debug.index('typedef struct {\n\tint32_t  bEnable;'):debug.index('#define MAXBREAKPOINTS')].replace('#endif\n','')
-breakpoints=debug[debug.index('BOOL SaveBreakpointList('):
-                  debug.index('VOID CreateBackupBreakpointList(')]
+start=debug.index('BOOL SaveBreakpointList(')
+breakpoints=debug[start:debug.index('\n}\n',start)+3]
 header=r'''
 #include <assert.h>
 #include <pthread.h>

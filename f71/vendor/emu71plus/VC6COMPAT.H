@@ -215,8 +215,21 @@ static BOOL CompatSetFilePointerEx(HANDLE hFile, LARGE_INTEGER liDistanceToMove,
 	((LONG) InterlockedCompareExchange((PVOID *)(t),(PVOID)(LONG)(v),(PVOID)(LONG)(c)))
 #endif
 
-// The C library of VC6 has _snprintf() only (which does not end the text it cuts short)
-#define snprintf _snprintf
+// The C library of VC6 has _vsnprintf() only, which does not end the text it cuts short
+#include <stdarg.h>
+#include <stdio.h>
+static __inline int CompatSnprintf(char *pszText, size_t nSize, const char *pszFormat, ...)
+{
+	va_list args;
+	int nLength;
+
+	va_start(args,pszFormat);
+	nLength = _vsnprintf(pszText,nSize,pszFormat,args);
+	va_end(args);
+	if (nSize != 0) pszText[nSize-1] = 0;
+	return nLength;
+}
+#define snprintf CompatSnprintf
 
 #define GetFileSizeEx CompatGetFileSizeEx
 #define SetFilePointerEx CompatSetFilePointerEx

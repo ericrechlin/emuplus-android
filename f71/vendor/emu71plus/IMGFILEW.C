@@ -103,6 +103,24 @@ static int WinErase(void *os,const void *path)
 	return GetLastError() == ERROR_FILE_NOT_FOUND ? IMGFILE_OK : IMGFILE_EIO;
 }
 
+static int WinKeep(void *os,const void *path,unsigned number)
+{
+	size_t n = (size_t) lstrlen((LPCTSTR) path) + 16;
+	TCHAR *to = (TCHAR *) malloc(n * sizeof(TCHAR));
+	int rc = IMGFILE_OK;
+
+	UNREFERENCED_PARAMETER(os);
+	if (to == NULL) return IMGFILE_ENOMEM;
+	lstrcpy(to,(LPCTSTR) path);
+	lstrcat(to,_T(".old"));
+	if (number > 1) wsprintf(to + lstrlen(to),_T("%u"),number);
+	// without MOVEFILE_REPLACE_EXISTING: what is there under that name stays
+	if (!MoveFileEx((LPCTSTR) path,to,0))
+		rc = GetFileAttributes(to) != INVALID_FILE_ATTRIBUTES ? IMGFILE_EEXIST : IMGFILE_EIO;
+	free(to);
+	return rc;
+}
+
 static void *WinDupPath(const void *path)
 {
 	size_t n = ((size_t) lstrlen((LPCTSTR) path) + 1) * sizeof(TCHAR);
@@ -118,4 +136,4 @@ static void WinFreePath(void *path)
 	return;
 }
 
-const IMGFILE_OPS ImgFileWin32 = { NULL,WinOpen,WinRead,WinWrite,WinFlush,WinResize,WinClose,WinErase,WinDupPath,WinFreePath };
+const IMGFILE_OPS ImgFileWin32 = { NULL,WinOpen,WinRead,WinWrite,WinFlush,WinResize,WinClose,WinErase,WinDupPath,WinFreePath,WinKeep };

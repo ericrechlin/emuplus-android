@@ -762,6 +762,7 @@ extern BOOL GetSaveFileName(LPOPENFILENAME);
 extern HANDLE LoadImage(HINSTANCE hInst, LPCSTR name, UINT type, int cx, int cy, UINT fuLoad);
 
 #define WM_USER                         0x0400
+#define WM_APP                          0x8000
 #define WM_SETICON                      0x0080
 #define ICON_SMALL          0
 #define ICON_BIG            1

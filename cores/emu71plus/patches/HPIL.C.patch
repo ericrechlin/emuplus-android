@@ -1,5 +1,5 @@
 diff --git a/HPIL.C b/HPIL.C
-index 4ca6411..05ae273 100644
+index 7be4604..05ae273 100644
 --- a/HPIL.C
 +++ b/HPIL.C
 @@ -15,6 +15,9 @@
@@ -12,17 +12,18 @@ index 4ca6411..05ae273 100644
  
  // #define DEBUG_ILIO						// switch for HPIL I/O debug purpose
  
-@@ -118,6 +121,9 @@ static VOID CreateHpilThread(PHPILMEM pMem)
+@@ -118,7 +121,9 @@ static VOID CreateHpilThread(PHPILMEM pMem)
  	bDisplayDevice = bDisplayGivenUp = FALSE;	// the calculator starts with its own display device
  	HpilVideoInit();						// the video device of the loop inside Emu71+ (HPILVID.C)
  	HpilDiskInit();							// internal HP-IL disc drives (HPILDISK.C)
+-	PostMessage(hWnd,WM_DISK_NEWS,0,0);		// what there is to tell of them, when the window is ready
 +#ifdef EMUPLUS_PORT_ANDROID
 +	HpilDoslinkInit();						// DOSLINK on the loop (android-doslink.cpp)
 +#endif
  	InitializeCriticalSection(&pMem->csLock);
  	InitializeCriticalSection(&pMem->csStatus);
  	InitializeCriticalSection(&pMem->csBuffer);
-@@ -188,6 +194,9 @@ static VOID DestroyHpilThread(PHPILMEM pMem)
+@@ -189,6 +194,9 @@ static VOID DestroyHpilThread(PHPILMEM pMem)
  	SetEvent(pMem->hOutGetEvent);
  	TcpCloseSvr(&pMem->sTcp);				// close TCP/IP server
  	HpilDiskShutdown();						// commit drive journals and close images (HPILDISK.C)

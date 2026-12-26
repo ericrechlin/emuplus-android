@@ -17,7 +17,7 @@
 #include "LIF.H"
 
 #define HPIL_DISK_DRIVES	2					// HDRIVE1 and HDRIVE2
-#define HPIL_DISK_NEWS		512					// room for a text of HpilDiskNews
+#define HPIL_DISK_NEWS		1536				// room for a text of HpilDiskNews: two sentences with long names
 #define WM_DISK_NEWS		(WM_APP + 49)		// HPIL.C posts it when the drives are set up
 
 // Per-user defaults and HP-IL device table callbacks

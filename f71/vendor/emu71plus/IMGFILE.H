@@ -30,6 +30,13 @@
 // volume) are supported directly: writing any sector below maxSectors extends
 // the image cleanly, filling any skipped sectors with 0xFF, and crash recovery
 // reproduces the exact same extension from the journal.
+//
+// A record also has a mark of what its sector held before. When another disk or
+// an older copy has got the name of the image since, the journal does not fit: it
+// is neither replayed nor removed, and the image is read-only while it is there.
+// ImgFileKeepJournal renames it out of the way, so that the image can be written.
+// Journals without marks (Emu71+ 1.20.5 and older) are replayed as they are, and
+// those programs can read a journal with marks.
 
 enum
 {
@@ -40,7 +47,8 @@ enum
 	IMGFILE_EROFS,			// image is open read-only
 	IMGFILE_ERANGE,			// sector out of bounds
 	IMGFILE_EIO,			// I/O error on image or journal
-	IMGFILE_ENOMEM			// out of memory
+	IMGFILE_ENOMEM,			// out of memory
+	IMGFILE_EEXIST			// the name is taken
 };
 
 #define IMGFILE_RO		0
@@ -59,6 +67,9 @@ typedef struct IMGFILE_OPS
 	int (*erase)(void *os,const void *path);
 	void *(*dupPath)(const void *path);			// a copy of a path, good until freePath
 	void (*freePath)(void *path);
+	// Renames path to path.old (number 1) or path.old<number>, never over a file
+	// that exists: IMGFILE_EEXIST then. May be NULL: nothing is renamed.
+	int (*keep)(void *os,const void *path,unsigned number);
 } IMGFILE_OPS;
 
 typedef struct IMGFILE IMGFILE;
@@ -75,6 +86,8 @@ extern uint32_t ImgFileSectors(const IMGFILE *f);			// physical sectors currentl
 extern uint32_t ImgFileMaxSectors(const IMGFILE *f);		// logical capacity limit (<= LIF_MAX_SECTORS)
 extern void ImgFileSetMaxSectors(IMGFILE *f,uint32_t maxSectors);
 extern int ImgFileReadOnly(const IMGFILE *f);
+extern int ImgFileForeign(const IMGFILE *f);					// 1 if the journal beside it is of another image
+extern int ImgFileKeepJournal(IMGFILE *f);				// renames another image's journal: its number, 0 if not
 extern uint32_t ImgFileReplayed(const IMGFILE *f);			// journal records replayed on open
 extern int ImgFileTorn(const IMGFILE *f);					// 1 if journal had a trailing torn/corrupt record
 extern const char *ImgFileError(int error);

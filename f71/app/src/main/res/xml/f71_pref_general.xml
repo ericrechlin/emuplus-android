@@ -34,10 +34,6 @@
             android:title="@string/settings_autosave_title"
             android:defaultValue="true" />
         <SwitchPreference
-            android:key="settings_objectloadwarning"
-            android:title="@string/settings_objectloadwarning_title"
-            android:defaultValue="true" />
-        <SwitchPreference
             android:key="settings_alwaysdisplog"
             android:title="@string/settings_alwaysdisplog_title"
             android:defaultValue="false" />

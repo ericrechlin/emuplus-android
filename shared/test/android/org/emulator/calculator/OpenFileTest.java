@@ -625,21 +625,34 @@ public class OpenFileTest {
         startAndType();
         Settings settings = EmuApplication.getSettings();
         String key = "settings_objectloadwarning";
-        boolean previous = settings.getBoolean(key, false);
+        boolean specified = settings.hasValue(key);
+        boolean previous = settings.getBoolean(key, true);
         try {
-            settings.putBoolean(key, true);
+            if (specified) settings.removeValue(key);
             java.lang.reflect.Method load = activity.getClass().getDeclaredMethod("OnObjectLoad");
             load.setAccessible(true);
-            for (int reply : new int[]{android.R.string.yes, android.R.string.no, 0}) {
+            for (int reply : new int[]{R.string.message_yes, R.string.message_no, 0}) {
                 sent.clear();
                 ui(() -> load.invoke(activity));
-                if (reply != 0) button(reply);
+                if (reply != 0) {
+                    assertTrue("the warning comes before the picker", sent.isEmpty());
+                    button(reply);
+                }
                 assertEquals("the picker opened", 1, sent.size());
                 assertEquals(Intent.ACTION_OPEN_DOCUMENT, sent.get(0).getAction());
-                assertEquals("show next time", reply == android.R.string.yes, settings.getBoolean(key, true));
+                assertEquals("show next time", reply == R.string.message_yes, settings.getBoolean(key, true));
+                if (reply == R.string.message_no) {
+                    String saved = file("no-warning", new byte[0]);
+                    assertEquals(1, (int) ui(() -> NativeLib.onFileSaveAs(saved)));
+                    settings.putBoolean(key, true);
+                    choose(saved);
+                    assertEquals(saved, NativeLib.getCurrentFilename());
+                    assertFalse("No survives reopening", settings.getBoolean(key, true));
+                }
             }
         } finally {
-            settings.putBoolean(key, previous);
+            if (specified) settings.putBoolean(key, previous);
+            else settings.removeValue(key);
         }
     }
 

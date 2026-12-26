@@ -1065,7 +1065,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     private void OnObjectLoad() {
-        if(settings.getBoolean("settings_objectloadwarning", false)) {
+        if(settings.getBoolean("settings_objectloadwarning", true)) {
             DialogInterface.OnClickListener onClickListener = (dialog, which) -> {
                 if (which == DialogInterface.BUTTON_NEGATIVE)
                     settings.putBoolean("settings_objectloadwarning", false);
@@ -1073,8 +1073,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             };
             new AlertDialog.Builder(this)
                     .setMessage(getString(R.string.message_object_load))
-                    .setPositiveButton(android.R.string.yes, onClickListener)
-                    .setNegativeButton(android.R.string.no, onClickListener)
+                    .setPositiveButton(R.string.message_yes, onClickListener)
+                    .setNegativeButton(R.string.message_no, onClickListener)
                     .show();
         } else
             openDocument();

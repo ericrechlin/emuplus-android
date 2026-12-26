@@ -1,8 +1,8 @@
 diff --git a/LOADPROG.C b/LOADPROG.C
-index 20e9690..12acb7d 100644
+index 20e9690..9199bee 100644
 --- a/LOADPROG.C
 +++ b/LOADPROG.C
-@@ -108,6 +108,13 @@ typedef struct
+@@ -108,6 +108,20 @@ typedef struct
  
  static BOOL bLoading = FALSE;				// a load is on its way: no second one
  static BOOL bCancelLoad = FALSE;			// Cancel in the dialog of a text: stop behind the line on its way
@@ -12,7 +12,24 @@ index 20e9690..12acb7d 100644
 +{
 +	bCancelLoad = TRUE;
 +}
++// the window and the engine go away: nothing more is waited for
++static volatile BOOL bAbandonLoad = FALSE;
++VOID AndroidLoadAbandon(BOOL bAbandon)
++{
++	bAbandonLoad = bAbandon;
++	if (bAbandon) bCancelLoad = TRUE;
++}
 +#endif
  static HWND hProgress = NULL;				// that dialog
  static CHAR szProgressName[HP71_NAME + 1];	// the file its lines go into
  static UINT nProgressLines = 0;				// how many it has
+@@ -233,6 +247,9 @@ static BOOL WaitIdle(VOID)
+ 
+ 	while (GetTickCount() - t < LOAD_TIMEOUT)
+ 	{
++#ifdef EMUPLUS_PORT_ANDROID
++		if (bAbandonLoad) return FALSE;
++#endif
+ 		PumpProgress();
+ 		if (Chipset.Shutdn && !Chipset.SoftInt && !Chipset.bShutdnWake)
+ 		{

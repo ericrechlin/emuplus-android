@@ -90,7 +90,7 @@ public final class LoadGuard {
     private static void go(Runnable work) {
         LargeScreen.abandonLoad(false);
         running = true;
-        worker = new Thread(work, "LoadProgram");
+        worker = new Thread(null, work, "LoadProgram", 8 << 20);    // writing a disk image takes 1 MB of the stack
         worker.start();
     }
 

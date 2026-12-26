@@ -52,6 +52,10 @@ set_source_files_properties(${PLUS}/face/np_face.c ${PLUS}/face/np_face_raster.c
 # You can define multiple libraries, and CMake builds them for you.
 # Gradle automatically packages shared libraries with your APK.
 
+# The commit of a disk image takes 1 MB of the stack in this core: the threads that do it have 8 MB (win32-sync.inc,
+# LoadGuard.java).
+set_source_files_properties(${core}/imgfile.c PROPERTIES COMPILE_OPTIONS "-Wno-error=frame-larger-than")
+
 add_library( # Sets the name of the library.
         native-f71
 

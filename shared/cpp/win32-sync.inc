@@ -122,7 +122,9 @@ HANDLE CreateThread(LPSECURITY_ATTRIBUTES attributes, SIZE_T stackSize,
 		return NULL;
 	}
 	int error = pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-	if (!error && stackSize) error = pthread_attr_setstacksize(&attr, stackSize);
+	// Android gives a thread less than 1 MB, and writing an HP-IL disk image takes more
+	if (!stackSize) stackSize = 8 * 1024 * 1024;
+	if (!error) error = pthread_attr_setstacksize(&attr, stackSize);
 
 	pthread_mutex_lock(&threadsLock);
 	int slot = 0;

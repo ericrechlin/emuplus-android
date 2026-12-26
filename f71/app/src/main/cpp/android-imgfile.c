@@ -19,7 +19,6 @@
 
 #include <errno.h>
 #include <fcntl.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -116,36 +115,5 @@ static void PosixFreePath(void *path)
 	free(path);
 }
 
-// Puts a file aside as PATH.old, or PATH.old2, .old3 ... for a higher number.
-// rename() replaces a file of that name without a word. So the name is taken first
-// with an empty file of our own, which O_EXCL makes only where there is none, on
-// every file system; then only that empty file can be replaced.
-static int PosixKeep(void *os,const void *path,unsigned number)
-{
-	size_t size = strlen((const char *) path) + 16;
-	char *kept = malloc(size);
-	int result = IMGFILE_EIO, fd;
-
-	(void) os;
-	if (kept == NULL) return IMGFILE_ENOMEM;
-	if (number > 1)
-		snprintf(kept,size,"%s.old%u",(const char *) path,number);
-	else
-		snprintf(kept,size,"%s.old",(const char *) path);
-	fd = open(kept,O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,0600);
-	if (fd < 0)
-		result = errno == EEXIST ? IMGFILE_EEXIST : IMGFILE_EIO;
-	else
-	{
-		close(fd);
-		if (rename((const char *) path,kept) == 0)
-			result = IMGFILE_OK;
-		else
-			unlink(kept);							// the empty one
-	}
-	free(kept);
-	return result;
-}
-
 // The name is the one HPILDISK.C uses for "the file system of the host"
-const IMGFILE_OPS ImgFileWin32 = { NULL,PosixOpen,PosixRead,PosixWrite,PosixFlush,PosixResize,PosixClose,PosixErase,PosixDupPath,PosixFreePath,PosixKeep };
+const IMGFILE_OPS ImgFileWin32 = { NULL,PosixOpen,PosixRead,PosixWrite,PosixFlush,PosixResize,PosixClose,PosixErase,PosixDupPath,PosixFreePath };

@@ -17,11 +17,9 @@
 // program), the internal drives HDRIVE1 and HDRIVE2 (HPILDISK.C) and the
 // DOSLINK device, and the few settings of the Windows program that they read.
 
-#include <errno.h>
 #include <jni.h>
 #include <pthread.h>
 #include <string.h>
-#include <sys/stat.h>
 
 #include "pch.h"
 #include "Emu71.h"
@@ -159,27 +157,24 @@ JNI(jint,loadProgram)(JNIEnv *env, jclass cls, jobjectArray paths)
 	return (jint) taken;
 }
 
-// OnEditPaste checks the wide text, then OnStackPaste can ask again for a plain
-// line after the cursor appears. Both borrow the same selection from this worker.
-static __thread WCHAR *pasteWide;
+// OnStackPaste asks for the text twice. Both borrow the same selection.
 static __thread char *pasteLine;
 
 HANDLE AndroidClipboardData(UINT format)
 {
-	if (format == CF_UNICODETEXT) return (HANDLE) pasteWide;
 	return format == CF_TEXT ? (HANDLE) pasteLine : NULL;
 }
 
 // Java strings can contain U+0000. ClipboardText would stop there and
 // accept a command cut short. Count lines as it does, including the suffix.
-static void ReportPasteZero(const WCHAR *text, size_t n)
+static void ReportPasteZero(const jchar *text, size_t n)
 {
 	unsigned row = 1, bad = 0, lines = 0;
 	BOOL inLine = FALSE;
 	char message[160];
 	for (size_t i = 0; i < n; ++i)
 	{
-		WCHAR c = text[i];
+		jchar c = text[i];
 		if (!c && !bad) bad = row;
 		if (c == '\r' || c == '\n')
 		{
@@ -204,30 +199,26 @@ JNI(void,paste)(JNIEnv *env, jclass cls, jstring text)
 {
 	const jchar *units;
 	size_t n, i;
-	WCHAR *copy;
+	char *copy;
 
-	if (!bDocumentAvail || !text || pasteWide) return;
+	if (!bDocumentAvail || !text || pasteLine) return;
 	n = (*env)->GetStringLength(env, text);
-	if (n + 1 > SIZE_MAX / (sizeof(*copy) + 1)) return;
-	copy = (WCHAR *) GlobalAlloc(0, (n + 1) * (sizeof(*copy) + 1));
+	copy = (char *) GlobalAlloc(0, n + 1);
 	if (!copy) return;
 	units = (*env)->GetStringChars(env, text, NULL);
 	if (units)
 	{
-		pasteWide = copy;
-		pasteLine = (char *) (copy + n + 1);
-		for (i = 0; i < n; ++i)
+		// a character the HP-71B does not have is one question mark, as with the other calculators
+		for (i = 0; i < n; ++i) copy[i] = units[i] < 128 ? (char) units[i] : '?';
+		copy[n] = 0;
+		if (memchr(copy, 0, n)) ReportPasteZero(units, n);
+		else
 		{
-			pasteWide[i] = units[i];
-			// Only a validated ASCII line goes through OnStackPaste.
-			pasteLine[i] = units[i] < 128 ? (char) units[i] : '?';
+			pasteLine = copy;
+			OnStackPaste();
+			pasteLine = NULL;
 		}
-		pasteWide[n] = pasteLine[n] = 0;
 		(*env)->ReleaseStringChars(env, text, units);
-		if (memchr(pasteLine, 0, n)) ReportPasteZero(copy, n);
-		else OnEditPaste();
-		pasteLine = NULL;
-		pasteWide = NULL;
 	}
 	GlobalFree((HGLOBAL) copy);
 }
@@ -277,27 +268,10 @@ JNI(jstring,mountDrive)(JNIEnv *env, jclass cls, jint drive, jstring path, jbool
 	return ok ? NULL : Utf(env,err);
 }
 
-// An image that does not exist is no error: the drive has no disk yet. The core cannot know it here, for
-// GetLastError() does not give the number of the system in this app
-static BOOL ImageMissing(UINT drive)
-{
-	TCHAR key[] = _T("Drive1"), path[MAX_PATH], full[MAX_PATH];
-	struct stat st;
-
-	key[5] = (TCHAR) (_T('0') + drive);
-	ReadSettingsString(_T("HPILDrives"),key,_T(""),path,ARRAYSIZEOF(path));
-	HpilDiskFullPath(path,full);
-	return full[0] != 0 && stat(full,&st) != 0 && (errno == ENOENT || errno == ENOTDIR);
-}
-
-// What the user is to be told of the image on the drive 1 or 2, once; null when there is nothing (HPILDISK.C)
+// The disk drives of this core have no text to tell of a repaired or refused image
 JNI(jstring,driveNews)(JNIEnv *env, jclass cls, jint drive)
 {
-	TCHAR text[HPIL_DISK_NEWS];
-
-	if (drive < 1 || drive > HPIL_DISK_DRIVES || !HpilDiskNews((UINT) drive - 1,text,ARRAYSIZEOF(text))) return NULL;
-	if (ImageMissing((UINT) drive)) return NULL;
-	return Utf(env,text);
+	return NULL;
 }
 
 // A new LIF volume of the given sectors on the drive; the path in the files of the app

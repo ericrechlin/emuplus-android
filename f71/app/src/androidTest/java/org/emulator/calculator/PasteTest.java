@@ -221,6 +221,18 @@ public class PasteTest {
         clear();
     }
 
+    @Test public void aNewCalculatorHasTheDate() throws Exception {
+        open();
+        String before = new java.text.SimpleDateFormat("yy/MM/dd", java.util.Locale.ROOT).format(new java.util.Date());
+        line("DATE$");
+        type("\n");
+        SystemClock.sleep(2000);
+        shot("0-date");
+        String now = new java.text.SimpleDateFormat("yy/MM/dd", java.util.Locale.ROOT).format(new java.util.Date());
+        assertTrue("the date of the phone, " + now + "; screen:\n" + screen(), screen().contains("\n" + now) || screen().contains("\n" + before));
+        clear();
+    }
+
     @Test public void severalLinesGoInOneByOneAndWhatDoesNotIsTold() throws Exception {
         open();
         String three = "10 DISP \"HELLO\"\r\n20 DISP 6*7\r\n30 END\r\n";

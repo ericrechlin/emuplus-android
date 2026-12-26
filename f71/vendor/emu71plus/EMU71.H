@@ -281,6 +281,7 @@ extern HRGN      CreateRgnFromBitmap(HBITMAP hBmp,COLORREF color,DWORD dwTol);
 
 // Timer.c
 extern VOID SetHPTime(VOID);
+extern BOOL bClockLost;
 extern VOID StartTimers(VOID);
 extern BOOL TimerRanOut(VOID);
 extern VOID StopTimers(VOID);

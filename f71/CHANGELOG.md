@@ -7,6 +7,7 @@
 - Emu+ says when a disk image cannot be opened at the start, and why.
 - The Adaptive faceplates have small, sharp corners.
 - Keys typed on a new HP-71B before it shows Memory Lost are no longer lost.
+- A new HP-71B has the date of the phone at once. In 1.0 it showed 00/01/01 at first.
 - A command that shows its result in steps, such as CAT, or a running program could stop until a key was pressed. It now goes on by itself.
 - Load Program: when Android ends the app while the lines go in, the calculator is as it was before loading, and a message says so. In 1.0 half of the program was left, and a program that it replaced was gone.
 - Paste while a command was running could break the command off, a COPY to a drive for example, and leave the file incomplete. Paste now writes only while the cursor blinks in a line, and otherwise says that nothing was pasted.

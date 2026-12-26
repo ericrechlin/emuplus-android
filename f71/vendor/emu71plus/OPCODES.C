@@ -995,6 +995,11 @@ VOID o806(LPBYTE I) // C=ID
 
 VOID o807(LPBYTE I) // SHUTDN
 {
+	if (bClockLost)							// the cold start is over: date and time again
+	{
+		bClockLost = FALSE;
+		SetHPTime();
+	}
 //	w.cycles+=6;
 	w.cycles+=5;							// 1LK7
 

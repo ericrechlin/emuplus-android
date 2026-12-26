@@ -818,6 +818,7 @@ static BOOL NewDocumentInSlot(VOID)
 	CrcRom(&Chipset.wRomCrc);				// save fingerprint of loaded ROM
 	EnsureTerminalHpil();					// the Large Screen is the display of an HP-IL loop
 
+	bClockLost = TRUE;						// the ROM cold starts and clears the date
 	LoadBreakpointList(NULL);				// clear debugger breakpoint list
 	bDocumentAvail = TRUE;					// document available
 	return TRUE;

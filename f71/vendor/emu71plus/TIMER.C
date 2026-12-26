@@ -84,6 +84,8 @@ static VOID CatchUp(VOID)
 }
 #endif
 
+BOOL bClockLost = FALSE;					// a new calculator: its cold start clears the date
+
 VOID SetHPTime(VOID)						// set date and time
 {
 	SYSTEMTIME ts;

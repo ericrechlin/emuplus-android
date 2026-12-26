@@ -1,5 +1,5 @@
 diff --git a/TIMER.C b/TIMER.C
-index 17140d0..79aa890 100644
+index 00bda27..4dca4e2 100644
 --- a/TIMER.C
 +++ b/TIMER.C
 @@ -25,7 +25,11 @@ static BOOL bAccurateTimer = FALSE;			// flag if accurate timer is used
@@ -64,9 +64,9 @@ index 17140d0..79aa890 100644
 +}
 +#endif
  
- VOID SetHPTime(VOID)						// set date and time
- {
-@@ -133,6 +182,9 @@ static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_
+ BOOL bClockLost = FALSE;					// a new calculator: its cold start clears the date
+ 
+@@ -135,6 +184,9 @@ static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_
  	if (!Chipset.Shutdn || !WebTimerStep(TRUE,&bSReq,&bWke))
  		goto reschedule;
  #else
@@ -76,7 +76,7 @@ index 17140d0..79aa890 100644
  	bSReq = FALSE;							// no service request
  
  	// initialize decrement register belonging to the 1LF3 chips
-@@ -229,6 +281,13 @@ reschedule:
+@@ -231,6 +283,13 @@ reschedule:
  	}
  	else
  	{

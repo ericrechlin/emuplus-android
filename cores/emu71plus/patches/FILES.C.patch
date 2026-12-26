@@ -1,8 +1,8 @@
 diff --git a/FILES.C b/FILES.C
-index 10f1c81..3cc8825 100644
+index 35523fe..6feee03 100644
 --- a/FILES.C
 +++ b/FILES.C
-@@ -937,12 +937,20 @@ static VOID LoadScreenState(HANDLE hFile)
+@@ -938,12 +938,20 @@ static VOID LoadScreenState(HANDLE hFile)
  	return;
  }
  
@@ -23,7 +23,7 @@ index 10f1c81..3cc8825 100644
  	DWORD  lBytesRead,lSizeofChipset,dwLength;
  	BYTE   byFileSignature[sizeof(bySignature)];
  	LPBYTE pbyPlugData = NULL;				// the module types of the ports
-@@ -957,6 +965,7 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
+@@ -958,6 +966,7 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
  
  	if (!BeginDocumentChange(&bHadDocument)) return FALSE;
  
@@ -31,7 +31,7 @@ index 10f1c81..3cc8825 100644
  	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
  	if (hFile == INVALID_HANDLE_VALUE)
  	{
-@@ -969,6 +978,7 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
+@@ -970,6 +979,7 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
  			AbortMessage(_T("This file is missing or already loaded in another instance of Emu71+."));
  		goto restore;
  	}
@@ -39,7 +39,7 @@ index 10f1c81..3cc8825 100644
  
  	// Read and Compare Emu71 1.0 format signature
  	if (   !ReadBlock(hFile,byFileSignature,sizeof(byFileSignature))
-@@ -1316,8 +1326,10 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
+@@ -1317,8 +1327,10 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
  	LoadScreenState(hFile);					// what the Large Screen showed
  
  	lstrcpy(szCurrentFilename, szFilename);
@@ -50,7 +50,7 @@ index 10f1c81..3cc8825 100644
  	#if defined _USRDLL						// DLL version
  		// notify main proc about current document file
  		if (pEmuDocumentNotify) pEmuDocumentNotify(szCurrentFilename);
-@@ -1332,8 +1344,10 @@ alloc_err:
+@@ -1333,8 +1345,10 @@ alloc_err:
  read_err:
  	AbortMessage(_T("This file is incomplete and cannot be loaded. It may have been cut short."));
  restore:
@@ -61,7 +61,7 @@ index 10f1c81..3cc8825 100644
  	if (pbyPlugData != NULL) free(pbyPlugData);
  
  	// reset external port data
-@@ -1347,12 +1361,20 @@ restore:
+@@ -1348,12 +1362,20 @@ restore:
  	#undef CHECKAREA
  }
  
@@ -82,7 +82,7 @@ index 10f1c81..3cc8825 100644
  	ReturnBackup(bSucc);
  	return bSucc;
  }
-@@ -1485,6 +1507,14 @@ static BOOL WriteDocument(HANDLE hFile)
+@@ -1486,6 +1508,14 @@ static BOOL WriteDocument(HANDLE hFile)
  		&& SetEndOfFile(hFile);				// cut the rest
  }
  
@@ -97,7 +97,7 @@ index 10f1c81..3cc8825 100644
  // Open the document's file again. Another program, a virus scanner for one, may
  // hold a new file for a moment.
  static HANDLE OpenDocumentAgain(LPCTSTR szFilename)
-@@ -1632,6 +1662,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
+@@ -1633,6 +1663,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
  	SetWindowPathTitle(szCurrentFilename);	// update window title line
  	return TRUE;
  }
@@ -105,7 +105,7 @@ index 10f1c81..3cc8825 100644
  
  
  
-@@ -1758,6 +1789,7 @@ BOOL RestoreBackup(VOID)
+@@ -1759,6 +1790,7 @@ BOOL RestoreBackup(VOID)
  	}
  	lstrcpy(szCurrentKml, szBackupKml);
  	lstrcpy(szCurrentFilename, szBackupFilename);
@@ -113,7 +113,7 @@ index 10f1c81..3cc8825 100644
  	if (szCurrentFilename[0])
  	{
  		hCurrentFile = CreateFile(szCurrentFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-@@ -1767,6 +1799,7 @@ BOOL RestoreBackup(VOID)
+@@ -1768,6 +1800,7 @@ BOOL RestoreBackup(VOID)
  			szCurrentFilename[0] = 0;
  		}
  	}

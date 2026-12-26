@@ -146,16 +146,27 @@ public class StackPasteTest {
         number("1.5E−3", "0.0015");
     }
 
+    // A null snapshot means that the two native reads did not agree or the CPU was busy.
+    // Compare the first complete snapshot, including all the registers below X.
+    private String registers() throws Exception {
+        long end = SystemClock.uptimeMillis() + 5000;
+        for (;;) {
+            String text = ui(RegistersNative::text);
+            if (text != null) return text;
+            assertTrue("no register snapshot", SystemClock.uptimeMillis() < end);
+            SystemClock.sleep(100);
+        }
+    }
+
     @Test public void numbersOnly() throws Exception {
         open("32sii");
         assertEquals("77", paste("77"));
-        String before = ui(RegistersNative::text);
-        assertNotNull(before);
+        String before = registers();
         assertTrue(before, Pattern.compile("(?m)^X:  +77(?:[.,]0*)?$").matcher(before).find());
         assertTrue(before, Pattern.compile("(?m)^Y:  +0(?:[.,]0*)?$").matcher(before).find());
         for (String text : new String[]{"12″", "5′", "5‰", "12≤", "5😀", "12\0" + "3"}) {
             assertEquals(text, "77", paste(text));
-            assertEquals(text, before, ui(RegistersNative::text));
+            assertEquals(text, before, registers());
         }
         numbers();
     }

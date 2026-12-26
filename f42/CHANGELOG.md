@@ -2,16 +2,13 @@
 
 ## 1.1
 
+- After a file that could not be opened, the calculator saves to its own file again. In 1.0 every later save was lost without a message.
+- Saving is safe when the app or the phone stops in the middle of it: a complete copy is kept until the file is written, and is opened if the file is not whole. A save that does not reach the file is reported.
+- A calculator that cannot be saved while the app is left, as when the phone's storage is full, keeps its file as it was. A message says so when you return to it.
 - Adaptive faceplates (.face files) open from a folder of your own.
 - HP 10B: the display no longer goes blank for a moment while keys are typed.
 - Add to Home screen: the picture of the calculator on the icon keeps its fine lines and is made in the full size of the home screen. Icons added before stay as they are until you add them again.
 - A file that may only be read, as from a mail or a chat, now opens, as a calculator that has no file yet. When a file cannot be opened, the message says so and no longer asks for a folder.
-
-## 1.0.1
-
-- After a file that could not be opened, the calculator saves to its own file again. In 1.0 every later save was lost without a message.
-- Saving is safe when the app or the phone stops in the middle of it: a complete copy is kept until the file is written, and is opened if the file is not whole. A save that does not reach the file is reported.
-- A calculator that cannot be saved while the app is left, as when the phone's storage is full, keeps its file as it was. A message says so when you return to it.
 
 ## 1.0
 

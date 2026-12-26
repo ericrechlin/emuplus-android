@@ -1475,7 +1475,9 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 	{
 		// the calculator is whole. It goes on without the name of the file: no save, and no
 		// automatic one, may put an empty screen over what the file still has
+#ifndef EMUPLUS_PORT_ANDROID
 		CloseHandle(hFile);
+#endif
 		SetWindowTitle(_T("Untitled"));
 		bDocumentAvail = TRUE;				// document available
 		InfoMessage(_T("The Large Screen in this file is incomplete. The file may have been cut short.\n\n")

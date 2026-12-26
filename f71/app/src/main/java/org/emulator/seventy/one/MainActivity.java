@@ -1212,8 +1212,26 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private void OnStackCopy() {
         NativeLib.onStackCopy();
     }
+    /** Waits until the cursor blinks in a line, 3 seconds at most: not on the UI thread. */
+    private static native boolean waitForPasteLine();
+    /** Another number after every New, Open, Close and Restore Backup. */
+    private static native int documentCount();
+    private boolean pasteWaits;
+
     private void OnStackPaste() {
-        NativeLib.onStackPaste();
+        if (pasteWaits || NativeLib.getState() != 0 /*SM_RUN*/) return;
+        pasteWaits = true;
+        int document = documentCount();
+        new Thread(() -> {
+            boolean line = waitForPasteLine();
+            runOnUiThread(() -> {
+                pasteWaits = false;
+                if (document != documentCount()) return;   // the text was for another calculator
+                if (isDestroyed() || NativeLib.getState() != 0) return;   // closed or paused meanwhile
+                if (line) NativeLib.onStackPaste();
+                else showAlert(getString(R.string.message_paste_busy), true);
+            });
+        }, "paste").start();
     }
     private void OnViewReset() {
         DialogInterface.OnClickListener onClickListener = (dialog, which) -> {

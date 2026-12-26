@@ -2943,7 +2943,7 @@ BOOL WINAPI EmptyClipboard(VOID) {
 }
 
 HANDLE WINAPI SetClipboardData(UINT uFormat, HANDLE hMem) {
-	if (CF_TEXT) {
+	if (uFormat == CF_TEXT) {
 		clipboardCopyText((const TCHAR *) hMem);
 	}
 	GlobalFree(hMem);
@@ -2951,23 +2951,11 @@ HANDLE WINAPI SetClipboardData(UINT uFormat, HANDLE hMem) {
 }
 
 BOOL WINAPI IsClipboardFormatAvailable(UINT format) {
-#if EMUXX == 71
 	return AndroidClipboardData(format) != NULL;
-#else
-	TCHAR *szText = clipboardPasteText();
-	BOOL result = szText != NULL;
-	GlobalFree(szText);
-	return result;
-#endif
 }
 
 HANDLE WINAPI GetClipboardData(UINT uFormat) {
-#if EMUXX == 71
 	return AndroidClipboardData(uFormat);
-#else
-	TCHAR *szText = clipboardPasteText();
-	return szText;
-#endif
 }
 
 struct timerEvent {

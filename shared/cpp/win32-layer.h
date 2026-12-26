@@ -1408,7 +1408,7 @@ void ResetProgramList(void);
 extern TCHAR getSaveObjectFilenameResult[MAX_PATH];
 BOOL getFirstKMLFilenameForType(BYTE chipsetType);
 void clipboardCopyText(const TCHAR * text);
-const TCHAR * clipboardPasteText();
+extern HANDLE AndroidClipboardData(UINT format);
 void performHapticFeedback();
 void sendByteUdp(unsigned char byteSent);
 void setKMLIcon(int imageWidth, int imageHeight, LPBYTE buffer, int bufferSize);

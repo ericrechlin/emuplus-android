@@ -148,6 +148,11 @@ for F in ${families//,/ }; do
     run start-request -e class org.emulator.calculator.StartRequestTest
     run face-icon -e class org.emulator.calculator.FaceIconTest
     run open-file -e class org.emulator.calculator.OpenFileTest
+    if [ "$F" != f71 ]; then run paste-symbols -e class org.emulator.calculator.StackPasteTest#pasteSymbols; fi
+    if [ "$F" = f42 ]; then
+        run paste-numbers -e class org.emulator.calculator.StackPasteTest#numbersOnly
+        run paste-28s -e class org.emulator.calculator.StackPasteTest#paste28S
+    fi
     if [ $F != f71 ]; then      # each step in an app started anew; a step leaves the storage full for the next one, the last ones free it
         for S in namedIsLeft namedIsNotRead namedStartsAgain namedWasSaved newIsLeft newIsNotRead newStartsAgain newWasKept; do
             run full-storage-$S -e class org.emulator.calculator.FullStorageTest#$S

@@ -221,47 +221,7 @@ BOOL getFirstKMLFilenameForType(BYTE chipsetType) {
 }
 
 
-void clipboardCopyText(const TCHAR * text) {
-    JNIEnv *jniEnv = getJNIEnvironment();
-    if(jniEnv) {
-        jclass mainActivityClass = (*jniEnv)->GetObjectClass(jniEnv, mainActivity);
-        if(mainActivityClass) {
-            jmethodID midStr = (*jniEnv)->GetMethodID(jniEnv, mainActivityClass, "clipboardCopyText", "(Ljava/lang/String;)V");
-            jint length = _tcslen(text);
-            unsigned short * utf16String =  malloc(2 * (length + 1));
-            for (int i = 0; i <= length; ++i)
-                utf16String[i] = ((unsigned char *)text)[i];
-            jstring messageUTF = (*jniEnv)->NewString(jniEnv, utf16String, length);
-            (*jniEnv)->CallVoidMethod(jniEnv, mainActivity, midStr, messageUTF);
-            (*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass);
-            free(utf16String);
-        }
-    }
-}
-const TCHAR * clipboardPasteText() {
-    JNIEnv *jniEnv = getJNIEnvironment();
-    if(jniEnv) {
-        jclass mainActivityClass = (*jniEnv)->GetObjectClass(jniEnv, mainActivity);
-        if(mainActivityClass) {
-            jmethodID midStr = (*jniEnv)->GetMethodID(jniEnv, mainActivityClass, "clipboardPasteText", "()Ljava/lang/String;");
-            jobject result = (*jniEnv)->CallObjectMethod(jniEnv, mainActivity, midStr);
-            (*jniEnv)->DeleteLocalRef(jniEnv, mainActivityClass);
-            if(result) {
-                const jchar *strReturn = (*jniEnv)->GetStringChars(jniEnv, result, 0);
-                jsize length = (*jniEnv)->GetStringLength(jniEnv, result);
-                TCHAR * pasteText = (TCHAR *) GlobalAlloc(0, length + 2);
-                // the characters of a Java string do not end with a zero: only the length of them is read
-                for (int i = 0; strReturn && i < length; ++i)
-                    pasteText[i] = strReturn[i] & 0xFF;
-                pasteText[strReturn ? length : 0] = 0;
-                if (strReturn) (*jniEnv)->ReleaseStringChars(jniEnv, result, strReturn);
-                (*jniEnv)->DeleteLocalRef(jniEnv, result);
-                return pasteText;
-            }
-        }
-    }
-    return NULL;
-}
+#include "stack-clipboard.inc"
 
 void performHapticFeedback() {
     JNIEnv *jniEnv = getJNIEnvironment();
@@ -1140,8 +1100,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onStackCopy(JNIEnv
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onStackPaste(JNIEnv *env, jobject thisz) {
-    //TODO Memory leak -> No GlobalFree of the paste data!!!!
-    OnStackPaste();
+    pasteStack(env);
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onViewReset(JNIEnv *env, jobject thisz) {

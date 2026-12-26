@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+package org.emulator.calculator;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.ClipboardManager;
+import android.content.ClipData;
+import android.content.Intent;
+import android.os.SystemClock;
+
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import java.math.BigDecimal;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+import java.util.regex.Pattern;
+
+import org.junit.After;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import static org.junit.Assert.*;
+
+/** Paste and Copy through Android and the calculator's own stack. */
+@RunWith(AndroidJUnit4.class)
+public class StackPasteTest {
+    private final Instrumentation test = InstrumentationRegistry.getInstrumentation();
+    private Activity activity;
+
+    private <T> T ui(Callable<T> work) throws Exception {
+        FutureTask<T> task = new FutureTask<>(work);
+        test.runOnMainSync(task);
+        return task.get();
+    }
+
+    @After public void close() throws Exception {
+        if (activity == null) return;
+        ui(() -> { activity.finish(); return null; });
+        long end = SystemClock.uptimeMillis() + 15000;
+        while (!activity.isDestroyed() && SystemClock.uptimeMillis() < end) SystemClock.sleep(100);
+        assertTrue(activity.isDestroyed());
+        UnsavedState.discard(test.getTargetContext());
+        EmuApplication.getSettings().putString("lastDocument", "");
+    }
+
+    private void open(String model) throws Exception {
+        UnsavedState.discard(test.getTargetContext());
+        String family = Family.is28() ? "twenty.eight" : Family.is42() ? "forty.two" : "forty.eight";
+        String kml = "real" + model + "-adaptive.kml";
+        Intent intent = new Intent("org.emuplus.action.NEW_FACE").putExtra("script", kml)
+                .setClassName(test.getTargetContext().getPackageName(), "org.emulator." + family + ".MainActivity")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        activity = test.startActivitySync(intent);
+        long end = SystemClock.uptimeMillis() + 30000;
+        while (!ui(NativeLib::isDocumentAvailable) && SystemClock.uptimeMillis() < end) SystemClock.sleep(100);
+        assertEquals(kml, ui(() -> KmlChoice.fileName(NativeLib.getCurrentKml())));
+        SystemClock.sleep(4000);
+        if (Family.is48()) TypedKeys.press(activity, 150, 1500, 117);
+    }
+
+    private String paste(String text) throws Exception {
+        ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+        ui(() -> {
+            clipboard.setPrimaryClip(ClipData.newPlainText("", text));
+            NativeLib.onStackPaste();
+            return null;
+        });
+        SystemClock.sleep(500);
+        return ui(() -> {
+            clipboard.setPrimaryClip(ClipData.newPlainText("", "no copy"));
+            NativeLib.onStackCopy();
+            return clipboard.getPrimaryClip().getItemAt(0).getText().toString();
+        });
+    }
+
+    @Test public void pasteSymbols() throws Exception {
+        open(Family.is28() ? "28c" : Family.is42() ? "42s" : "48gx");
+        symbols(Family.is42(), Family.is28());
+    }
+
+    @Test public void paste28S() throws Exception {
+        open("28s");
+        symbols(false, true);
+    }
+
+    private void symbols(boolean alpha, boolean roman) throws Exception {
+        assertEquals("77", paste("77"));
+        assertEquals("12?", paste("12″"));
+        assertEquals("5?", paste("5′"));
+        assertEquals("5?", paste("5‰"));
+        assertEquals("A?B", paste("A😀B"));
+        assertEquals("??", paste("😀😀"));
+        assertEquals("?A?", paste("\uD83DA\uDE00"));
+        assertEquals("12?3", paste("12\0" + "3"));
+        assertEquals("é÷×µ°", paste("é÷×µ°"));
+        assertEquals("12≤", paste("12≤"));
+        assertEquals(alpha ? "→←?πΣ√" : "→←απΣ√", paste("→←απΣ√"));
+        assertEquals(alpha ? "≤≥≠∫?" : "≤≥≠∫∂", paste("≤≥≠∫∂"));
+        assertEquals(alpha ? "↑↓???" : roman ? "?????" : "↑↓σωΩ", paste("↑↓σωΩ"));
+        assertEquals("π→Σ√≤", paste(paste("π→Σ√≤")));
+        numbers();
+        if (!alpha) assertEquals("«→ A»", paste("«→ A»"));
+    }
+
+    private String number(String input, String expected) throws Exception {
+        String copy = paste(input);
+        BigDecimal value = new BigDecimal(copy.trim().replace(',', '.'));
+        assertEquals(input + " gave " + copy, 0, value.compareTo(new BigDecimal(expected)));
+        return copy;
+    }
+
+    private void numbers() throws Exception {
+        number("−12", "-12");
+        String copy = number("12,5", "12.5");
+        number("1.5E-3", "0.0015");
+        number(copy, "12.5");
+        number("1.5E−3", "0.0015");
+    }
+
+    @Test public void numbersOnly() throws Exception {
+        open("32sii");
+        assertEquals("77", paste("77"));
+        String before = ui(RegistersNative::text);
+        assertNotNull(before);
+        assertTrue(before, Pattern.compile("(?m)^X:  +77(?:[.,]0*)?$").matcher(before).find());
+        assertTrue(before, Pattern.compile("(?m)^Y:  +0(?:[.,]0*)?$").matcher(before).find());
+        for (String text : new String[]{"12″", "5′", "5‰", "12≤", "5😀", "12\0" + "3"}) {
+            assertEquals(text, "77", paste(text));
+            assertEquals(text, before, ui(RegistersNative::text));
+        }
+        numbers();
+    }
+}

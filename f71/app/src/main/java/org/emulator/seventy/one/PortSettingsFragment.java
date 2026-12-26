@@ -129,6 +129,7 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        ramExport.restore(requireContext(), savedInstanceState);
 
         if (debug) Log.d(TAG, "onCreate()");
 
@@ -858,8 +859,18 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
         intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.f71_filename) + "-ram.bin");
         startActivityForResult(intent, INTENT_DATA_LOAD);
     }
+    private final org.emulator.calculator.PendingExport ramExport = new org.emulator.calculator.PendingExport();
+
+    @Override public void onSaveInstanceState(@NonNull Bundle state) {
+        super.onSaveInstanceState(state);
+        ramExport.save(state);
+    }
+
     private void OnPortCfgDataSave(int portModuleIndex) {
-        portModuleIndexForDataSaveLoad = portModuleIndex;
+        if (!ramExport.prepare(requireContext(), path -> dataSave(nActPort, portModuleIndex, path))) {
+            Utils.showAlert(requireContext(), getString(R.string.port_data_save_failed));
+            return;
+        }
 
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -912,6 +923,8 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
 
     @Override
     public void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        if (requestCode == INTENT_DATA_SAVE && !ramExport.finish(requireContext(), resultCode, data))
+            Utils.showAlert(requireContext(), getString(R.string.port_data_save_failed));
         if(resultCode == Activity.RESULT_OK && data != null) {
             if (requestCode == INTENT_OPEN_ROM) {
                 Uri uri = data.getData();
@@ -928,11 +941,6 @@ public class PortSettingsFragment extends AppCompatDialogFragment {
                 Uri uri = data.getData();
                 if (uri == null || !dataLoad(nActPort, portModuleIndexForDataSaveLoad, uri.toString()))
                     Utils.showAlert(requireContext(), getString(R.string.message_file_not_read));
-                portModuleIndexForDataSaveLoad = -1;
-            } else if(requestCode == INTENT_DATA_SAVE && portModuleIndexForDataSaveLoad >= 0) {
-                Uri uri = data.getData();
-                if (uri == null || !dataSave(nActPort, portModuleIndexForDataSaveLoad, uri.toString()))
-                    Utils.showAlert(requireContext(), getString(R.string.port_data_save_failed));
                 portModuleIndexForDataSaveLoad = -1;
             }
         }

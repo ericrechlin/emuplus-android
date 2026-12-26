@@ -119,8 +119,8 @@ add_library( # Sets the name of the library.
         src/main/cpp/core/symbfile.c
         src/main/cpp/core/timer.c
 #        src/main/cpp/core/udp.c
-        src/main/cpp/core/usrprg32.c
-        src/main/cpp/core/usrprg42.c
+        src/main/cpp/android-usrprg32.c
+        src/main/cpp/android-usrprg42.c
 
         ../../shared/cpp/win32-layer.c
         ../../shared/cpp/picture-swap.c

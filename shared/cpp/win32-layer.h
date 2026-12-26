@@ -1404,6 +1404,7 @@ extern TCHAR labels[MAX_LABEL_SIZE];
 #define MAX_ITEMDATA 100
 extern int selItemDataIndex[MAX_ITEMDATA];
 extern int selItemDataCount;
+void ResetProgramList(void);
 extern TCHAR getSaveObjectFilenameResult[MAX_PATH];
 BOOL getFirstKMLFilenameForType(BYTE chipsetType);
 void clipboardCopyText(const TCHAR * text);

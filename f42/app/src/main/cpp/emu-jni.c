@@ -970,6 +970,9 @@ JNIEXPORT jobjectArray JNICALL Java_org_emulator_calculator_NativeLib_getObjects
     return objectArray;
 }
 
+BOOL AndroidWritePrograms32(LPCTSTR path, INT expected);
+BOOL AndroidWritePrograms42(LPCTSTR path, INT expected);
+
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectSave(JNIEnv *env, jobject thisz, jstring filename, jbooleanArray objectsToSaveItemChecked) {
 
     if (nState != SM_RUN) {
@@ -984,7 +987,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectSave(JNIEn
 
     BOOL result = FALSE;
     const char *filenameUTF8 = (*env)->GetStringUTFChars(env, filename, NULL);
-    if (!filenameUTF8 || strlen(filenameUTF8) >= sizeof(getSaveObjectFilenameResult)) goto done;
+    if (!filenameUTF8 || strlen(filenameUTF8) >= MAX_PATH) goto done;
 
     if(objectsToSaveItemChecked &&
         (  cCurrentRomType == 'L'  // HP32S
@@ -1003,19 +1006,16 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectSave(JNIEn
         }
         (*env)->ReleaseBooleanArrayElements(env, objectsToSaveItemChecked, body, 0);
 
-        _tcscpy(getSaveObjectFilenameResult, filenameUTF8);
-
-        if (cCurrentRomType == 'L'
-        ||  cCurrentRomType == 'N') {
-            currentDialogBoxMode = DialogBoxMode_SET_USRPRG32;
-            OnSelectProgram32();
-        } else {
+        if (!selItemDataCount) goto done;
+        ResetProgramList();
+        if (cCurrentRomType == 'D') {
             currentDialogBoxMode = DialogBoxMode_SET_USRPRG42;
-            OnSelectProgram42();
+            result = AndroidWritePrograms42(filenameUTF8, len);
+        } else {
+            currentDialogBoxMode = DialogBoxMode_SET_USRPRG32;
+            result = AndroidWritePrograms32(filenameUTF8, len);
         }
-        getSaveObjectFilenameResult[0] = 0;
         currentDialogBoxMode = DialogBoxMode_UNKNOWN;
-        result = TRUE;
     } else if (cCurrentRomType == 'O') {
         result = SaveObject(filenameUTF8);
     }

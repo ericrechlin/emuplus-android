@@ -177,6 +177,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         pendingSaveAs.save(state);
+        programExport.save(state);
     }
 
     private int selectedRAMSize = -1;
@@ -203,6 +204,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (pendingSaveAs.restore(savedInstanceState)) saveWhenLaunchingActivity = false;
+        programExport.restore(this, savedInstanceState);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -1039,7 +1041,15 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         } else
             openDocument();
     }
+    private final org.emulator.calculator.PendingExport programExport = new org.emulator.calculator.PendingExport();
+
     private void SaveObject() {
+        boolean[] selected = objectsToSaveItemChecked;
+        objectsToSaveItemChecked = null;
+        if (!programExport.prepare(this, path -> NativeLib.onObjectSave(path, selected) != 0)) {
+            showAlert(getString(R.string.f42_object_save_failed), true);
+            return;
+        }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
@@ -1408,8 +1418,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         }
         saveWhenLaunchingActivity = true;
         Runnable afterSaveAs = fileSaveAsCallback;
-        boolean[] selectedPrograms = objectsToSaveItemChecked;
-        if (requestCode == INTENT_OBJECT_SAVE) objectsToSaveItemChecked = null;
+        if (requestCode == INTENT_OBJECT_SAVE && !programExport.finish(this, resultCode, data))
+            showAlert(getString(R.string.f42_object_save_failed), true);
         if (requestCode == INTENT_GETSAVEFILENAME) fileSaveAsCallback = null;
         if(resultCode == Activity.RESULT_OK && data != null) {
             Uri uri = data.getData();
@@ -1433,11 +1443,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     case INTENT_OBJECT_LOAD: {
                     	if(debug) Log.d(TAG, "onActivityResult INTENT_OBJECT_LOAD " + url);
                         NativeLib.onObjectLoad(url);
-                        break;
-                    }
-                    case INTENT_OBJECT_SAVE: {
-                    	if(debug) Log.d(TAG, "onActivityResult INTENT_OBJECT_SAVE " + url);
-                        NativeLib.onObjectSave(url, selectedPrograms);
                         break;
                     }
 	                case INTENT_PORT2LOAD: {

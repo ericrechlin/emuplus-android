@@ -3624,7 +3624,7 @@ static BOOL OnBrowseSaveMem(HWND hDlg)
 	ofn.lpstrFile = szBuffer;
 	ofn.lpstrFile[0] = 0;
 	ofn.nMaxFile = ARRAYSIZEOF(szBuffer);
-	ofn.Flags = OFN_EXPLORER|OFN_HIDEREADONLY|OFN_CREATEPROMPT|OFN_OVERWRITEPROMPT;
+	ofn.Flags = OFN_EXPLORER|OFN_HIDEREADONLY|OFN_PATHMUSTEXIST;
 	if (GetSaveFileName(&ofn))
 	{
 		SetDlgItemText(hDlg,IDC_DEBUG_DATA_FILE,szBuffer);
@@ -3743,23 +3743,43 @@ static BOOL LoadMemData(LPCTSTR lpszFilename,DWORD dwStartAddr,UINT uBitMode)
 //
 // write memory data to file
 //
+#include "SAVEFILE.H"
 static BOOL SaveMemData(LPCTSTR lpszFilename,DWORD dwStartAddr,DWORD dwEndAddr,UINT uBitMode)
 {
+	OUTPUTFILE out;
+	TCHAR question[MAX_PATH+64];
 	HANDLE hFile;
 	DWORD  dwAddr,dwSend,dwWritten;
 	BYTE   byData[2];
 	BOOL   bSucc = TRUE;
 
-	hFile = CreateFile(lpszFilename, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-	if (hFile == INVALID_HANDLE_VALUE)		// error, couldn't create a new file
+	if (dwEndAddr > 0xFFFFF || dwStartAddr > dwEndAddr)
+	{
+		AbortMessage(_T("The start address must not exceed the end address."));
 		return FALSE;
+	}
+	if (!uBitMode && !((dwEndAddr - dwStartAddr) & 1))
+	{
+		AbortMessage(_T("An 8-bit dump needs an even number of nibbles. Use 4-bit for an odd number."));
+		return FALSE;
+	}
+	if (GetFileAttributes(lpszFilename) != INVALID_FILE_ATTRIBUTES)
+	{
+		wsprintf(question,_T("%s already exists.\nReplace this file?"),lpszFilename);
+		if (YesNoCancelMessage(question,MB_DEFBUTTON2) != IDYES) return FALSE;
+	}
+	hFile = BeginOutput(&out,lpszFilename);
+	if (hFile == INVALID_HANDLE_VALUE)
+	{
+		AbortMessage(_T("Cannot create the memory dump."));
+		return FALSE;
+	}
 
 	for (dwAddr = dwStartAddr; bSucc && dwAddr <= dwEndAddr; dwAddr += 2)
 	{
 		_ASSERT(dwAddr <= 0xFFFFF);
-		Npeek(byData,dwAddr,2);				// read two nibble in map mode
-
-		dwSend = 2;							// send 2 nibble
+		dwSend = dwAddr == dwEndAddr ? 1 : 2;
+		Npeek(byData,dwAddr,dwSend);
 		if (uBitMode == 0)					// (0=8-bit, 1=4-bit)
 		{
 			byData[0] = byData[0]|(byData[1]<<4);
@@ -3769,8 +3789,8 @@ static BOOL SaveMemData(LPCTSTR lpszFilename,DWORD dwStartAddr,DWORD dwEndAddr,U
 		bSucc = WriteFile(hFile,&byData,dwSend,&dwWritten,NULL) && dwWritten == dwSend;
 	}
 
-	// a file that is not complete does not count as saved
-	if (!CloseHandle(hFile)) bSucc = FALSE;
+	bSucc = FinishOutput(&out,hFile,bSucc);
+	if (!bSucc) AbortMessage(_T("Could not save the complete memory dump."));
 	return bSucc;
 }
 

@@ -924,23 +924,14 @@ static UINT SaveChanges(BOOL bAuto)
 
 	if (uReply != IDYES) return uReply;
 
-	if (szCurrentFilename[0] == 0)
-	{ // Save As...
-		if (GetSaveAsFilename())
-		{
-			if (SaveDocumentAs(szBufferFilename))
-			{
-				MruAdd(szBufferFilename);
-				return IDYES;
-			}
-			else
-				return IDCANCEL;
-		}
-		return IDCANCEL;
+	if (szCurrentFilename[0] && SaveDocument())
+	{
+		MruAdd(szCurrentFilename);
+		return IDYES;
 	}
-
-	if (!SaveDocument()) return IDCANCEL;
-	MruAdd(szCurrentFilename);
+	// Offer Save As also when the current file could not be replaced.
+	if (!GetSaveAsFilename() || !SaveDocumentAs(szBufferFilename)) return IDCANCEL;
+	MruAdd(szBufferFilename);
 	return IDYES;
 }
 
@@ -1326,6 +1317,7 @@ static LRESULT OnFileSaveAs(VOID)
 	return 0;
 }
 
+static BOOL bSessionAnswered = FALSE;		// the save decision was made during WM_QUERYENDSESSION
 static BOOL bClosedByUser = FALSE;			// File, Close
 
 //
@@ -2501,23 +2493,31 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 		case SC_CLOSE: return OnFileExit();
 		}
 		break;
+	case WM_MACRO_FAILED:
+		AbortMessage(_T("The keyboard macro could not be saved. Recording has stopped."));
+		return 0;
 	case WM_QUERYENDSESSION:
-		// Only the query can be canceled. A forced shutdown must not open dialogs.
-		if (!(lParam & ENDSESSION_CRITICAL) && bDocumentAvail && !szCurrentFilename[0])
+		// Save while Cancel or a failed write can still stop a normal sign-out.
+		bSessionAnswered = FALSE;
+		if (!(lParam & ENDSESSION_CRITICAL) && bDocumentAvail)
 		{
 			UINT previous = SwitchToState(SM_INVALID);
-			UINT reply = SaveChanges(FALSE);
+			UINT reply = SaveChanges(bAutoSaveOnExit && szCurrentFilename[0] != 0);
 			SwitchToState(previous);
-			return reply == IDYES || reply == IDNO;
+			bSessionAnswered = reply == IDYES || reply == IDNO;
+			return bSessionAnswered;
 		}
 		return TRUE;
 	case WM_ENDSESSION:
-		if (wParam && bDocumentAvail && szCurrentFilename[0] && (bAutoSave || bAutoSaveOnExit))
+		if (wParam && !bSessionAnswered && bDocumentAvail && szCurrentFilename[0] && bAutoSaveOnExit)
 		{
 			UINT previous = SwitchToState(SM_INVALID);
+			bSessionEnding = TRUE;
 			SaveDocument();
+			bSessionEnding = FALSE;
 			SwitchToState(previous);
 		}
+		bSessionAnswered = FALSE;
 		if (wParam) WriteSessionSettings();
 		break;
 	case WM_CONTEXTMENU:
@@ -2533,7 +2533,8 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 		ReleasePcKeys();
 		break;
 	case WM_SYSKEYDOWN:
-		if (IsAltGr())
+		if (IsAltGr() || (wParam == VK_F10 && !(lParam & 0x20000000) &&
+		    nState == SM_RUN && IsKeyMapped(VK_F10)))
 			return OnKeyDown((int)wParam, lParam);
 		break;
 	case WM_SYSKEYUP:

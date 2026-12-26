@@ -1008,9 +1008,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     private void OnFileNew() {
-        // By default Port1 is set
-        setPort1Settings(true, true);
-
         ensureDocumentSaved(() -> showKMLPicker(false) );
     }
 
@@ -1056,6 +1053,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	    // Reset the embedded settings to the common settings
 	    settings.setIsDefaultSettings(false);
 	    settings.clearEmbeddedStateSettings();
+        // Only the new calculator gets the standard Port 1 card.
+        settings.putBoolean("settings_port1en", true);
+        settings.putBoolean("settings_port1wr", true);
 
 	    // Update the Emu VM with the new settings
 	    updateFromPreferences(null, false);

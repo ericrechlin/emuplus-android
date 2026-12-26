@@ -35,12 +35,9 @@ int TryPort2(LPCTSTR path, BOOL writable, BOOL ask, DWORD cycles, BOOL *interrup
     CardView old = currentCard();
     TCHAR oldPath[MAX_PATH];
     BOOL oldWrite = settingsPort2wr;
-    BOOL save = old.bytes && old.writable;
-    // Remapping the same card to change access must read back the latest bytes.
-    if (save && !_tcscmp(path, szPort2Filename)) {
-        if (!SaveMapViewToFile(old.bytes)) return -1;
-        save = FALSE;
-    }
+    // Different provider URLs can name the same card. Its new mapping is a
+    // separate copy, so write the live bytes before reading through either name.
+    if (old.bytes && old.writable && !SaveMapViewToFile(old.bytes)) return -1;
     _tcscpy(oldPath, szPort2Filename);
     selectCard((CardView){0});
     _tcscpy(szPort2Filename, path);
@@ -55,7 +52,6 @@ int TryPort2(LPCTSTR path, BOOL writable, BOOL ask, DWORD cycles, BOOL *interrup
                 || (old.size && memcmp(old.bytes, pbyPort2, old.size * 2048)))
             *interrupt = TRUE;
         if (ask && *interrupt) result = 1;
-        else if (save && !SaveMapViewToFile(old.bytes)) result = -1;
         else if (!CardStillAsleep(cycles)) result = -2;
     }
     if (result) {

@@ -350,6 +350,79 @@ public class CardChangeTest {
         assertEquals(0, result);
     }
 
+    private void execute(String commands) throws Exception {
+        ui(() -> {
+            activity.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("", commands));
+            NativeLib.onStackPaste();
+            return null;
+        });
+        SystemClock.sleep(1000);
+        touch(296, 1096); // PRG
+        touch(449, 937);  // TYPE
+        touch(144, 937);  // STR->
+        SystemClock.sleep(1100);
+    }
+
+    @Test public void cardAliasWithAutosave() throws Exception { cardAlias(true); }
+    @Test public void cardAliasWithoutAutosave() throws Exception { cardAlias(false); }
+
+    private void cardAlias(boolean autosave) throws Exception {
+        start();
+        settings.putBoolean("settings_autosave", autosave);
+        String file = image(0, 128);
+        // LocalFileProvider uses the last path segment, so these are two names for one file.
+        String alias = file.replace("/card-", "/other/card-");
+        assertNotEquals(file, alias);
+        settings.putString("settings_port2load", file);
+        DialogFragment d = edit();
+        switches(d, "port2en", "port2wr");
+        done(d);
+        answer("Change Card");
+        SystemClock.sleep(4000);
+        assertTrue(ui(NativeLib::getPort2Writable));
+        execute("731 :2:A STO");
+        shot("stored");
+        execute(":2:A RCL");
+        shot("before-alias");
+        assertEquals("STO in Port 2", "731", top());
+        touch(904, 1548);
+        try (java.io.InputStream in = activity.getContentResolver().openInputStream(android.net.Uri.parse(alias))) {
+            byte[] original = new byte[128 * 2048];
+            new java.io.DataInputStream(in).readFully(original);
+            assertArrayEquals("STO is live and has not yet been saved", new byte[original.length], original);
+        }
+        confirmed(-1, 3, alias);
+        settings.putString("settings_port2load", alias);
+        SystemClock.sleep(4000);
+        execute(":2:A RCL");
+        shot("alias");
+        assertEquals("RCL after choosing the second address", "731", top());
+        touch(904, 1548);
+        String state = file + ".e48";
+        String folder = ui(NativeLib::getEmuDirectory);
+        ui(() -> {
+            java.lang.reflect.Method save = MainActivity.class.getDeclaredMethod("saveDocument", Intent.class, Runnable.class);
+            save.setAccessible(true);
+            save.invoke(activity, new Intent().setData(android.net.Uri.parse(state)), null);
+            assertEquals(state, NativeLib.getCurrentFilename());
+            NativeLib.onFileClose();
+            settings.clearEmbeddedStateSettings();
+            settings.loadFromStateFile(activity, state);
+            assertEquals(alias, settings.getString("settings_port2load", ""));
+            assertEquals(autosave, settings.getBoolean("settings_autosave", !autosave));
+            // This provider has no DocumentFile query. Use the normal native open after resolving the folder.
+            java.lang.reflect.Method open = MainActivity.class.getDeclaredMethod("onFileOpenNative", String.class, String.class);
+            open.setAccessible(true);
+            return open.invoke(activity, state, folder);
+        });
+        SystemClock.sleep(3500);
+        assertEquals(state, ui(NativeLib::getCurrentFilename));
+        assertTrue(ui(NativeLib::getPort2Writable));
+        execute(":2:A RCL");
+        shot("reopened");
+        assertEquals("RCL after save and reopen", "731", top());
+    }
+
     @Test public void twoChangesLeaveTheHomeVariable() throws Exception {
         rapidChanges(false);
     }

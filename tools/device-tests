@@ -216,9 +216,9 @@ for F in ${families//,/ }; do
     if [ $F = f71 ]; then
         for C in EarlyKeysTest ShortTapsTest LifRuntimeTest HpilFirmwareTest LifUiTest DrivesTest DriveNewsTest DriveWriteTest PasteTest PortUiTest PortConfigReopenTest SaveFailureTest \
                  ChristophStateTest IncludedModulesTest DebuggerTest BundledAssetsTest ZoomxyInstrumentedTest \
-                 ScreenInsetsTest LargeScreenResumeTest ReviewInputTest LargeScreenIdleTest PlusFaceplatesTest; do
+                 ScreenInsetsTest LargeScreenResumeTest ShortScreenTest ReviewInputTest LargeScreenIdleTest PlusFaceplatesTest; do
             case $C in   # what these tests ask for before they replace the open calculator
-                PortConfigReopenTest|IncludedModulesTest|ChristophStateTest) opt="-e allowNewDocument true" ;;
+                PortConfigReopenTest|IncludedModulesTest|ChristophStateTest|ShortScreenTest) opt="-e allowNewDocument true" ;;
                 ScreenInsetsTest) opt="-e screenInsets true" ;;
                 DebuggerTest|PortUiTest|LifRuntimeTest|LifUiTest|HpilFirmwareTest|ReviewInputTest) opt="-e reviewConfiguredState true" ;;
                 LargeScreenResumeTest) opt="-e allowNewDocument true${reversi:+ -e reversi /data/local/tmp/reversi.b71}" ;;

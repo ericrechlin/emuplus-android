@@ -247,6 +247,8 @@ extern BOOL      bBackup;
 extern VOID      SetWindowLocation(HWND hWnd,INT nPosX,INT nPosY);
 extern DWORD     GetCutPathName(LPCTSTR szFileName,LPTSTR szBuffer,DWORD dwBufferLength,INT nCutLength);
 extern VOID      SetWindowPathTitle(LPCTSTR szFileName);
+extern CONST TCHAR szModuleName[];
+extern BOOL      ModuleNameFits(LPCTSTR szName);
 extern BOOL      MapFile(LPCTSTR szFilename,LPBYTE *ppbyData,LPDWORD pdwFileSize);
 extern BOOL      CheckForBeepPatch(VOID);
 extern BOOL      PatchRom(LPCTSTR szFilename);
@@ -265,6 +267,7 @@ extern BOOL      OpenDocument(LPCTSTR szFilename, HANDLE hFile);
 extern BOOL      SaveDocumentToHandle(HANDLE hFile);
 #else
 extern BOOL      OpenDocument(LPCTSTR szFilename);
+extern BOOL bSessionEnding;
 extern BOOL      SaveDocument(VOID);
 #endif
 extern BOOL      SaveDocumentAs(LPCTSTR szFilename);
@@ -329,6 +332,7 @@ extern INT     nMacroTimeout;
 extern BOOL    bMacroRealSpeed;
 extern DWORD   dwMacroMinDelay;
 extern VOID    KeyMacroRecord(BOOL bPress, UINT out, UINT in);
+#define WM_MACRO_FAILED (WM_APP + 50)
 extern LRESULT OnToolMacroNew(VOID);
 extern LRESULT OnToolMacroPlay(VOID);
 extern LRESULT OnToolMacroStop(VOID);

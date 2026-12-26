@@ -19,6 +19,7 @@
 #include "HPILDISK.H"
 #include "debugger.h"						// DBG_OFF
 #include "HP71FILE.H"
+#include "IMGFILE.H"
 #include "LOADPROG.H"
 #ifdef EMUPLUS_PORT_WEB
 #include "emu-web-loadprog.h"
@@ -130,6 +131,13 @@ static UINT nProgressLines = 0;				// how many it has
 static UINT nTaken = 0;						// the files that went into the main memory
 static BOOL bFault = FALSE;					// a file did not work out
 static CHAR szReport[REPORT_MAX];			// what became of the files, as narrow text
+
+// A load is on its way, or the lines of a Paste: the calculator must stay the one
+// they began with
+BOOL LoadOnItsWay(VOID)
+{
+	return bLoading;
+}
 
 //################
 //#
@@ -606,7 +614,8 @@ static BOOL EndLine(LPCSTR szLine,LPSTR szWhy,UINT nWhy)
 		CpuRun();
 		if (!TapKey(ROW_ENDLINE,COL_ENDLINE,szWhy,nWhy)) return FALSE;
 		if (AtCommandLine()) return TRUE;
-		if (Read2(A_CURSOR) != n + 1 || !LineShown(szLine)) break;	// the calculator worked on the line: it shows where the error is
+		// behind a line of 95 characters the cursor stands on the last place of the display
+		if (Read2(A_CURSOR) != MIN(n + 1,N_DSPCHARS - 1) || !LineShown(szLine)) break;	// the calculator worked on the line: it shows where the error is
 	}
 	CommandLine(szText,sizeof(szText));
 	sprintf(szWhy,"it shows \"%s\"",szText);
@@ -1053,7 +1062,7 @@ static VOID LoadText(HP71FILE *pFile,LPCSTR szBase)
 	const uint8_t *pLine;
 	CHAR szWhy[MAX_WHY], szAsk[512], szLine[HP71_LINE + 1], szTrace[MAX_PATH + 128];
 	SNAPSHOT *pBefore = NULL;
-	BOOL bWhole = TRUE;
+	BOOL bWhole = TRUE, bNoRoom = FALSE;
 	size_t k, n;
 	UINT i, nRam;
 	DWORD dwBegin;
@@ -1082,38 +1091,26 @@ static VOID LoadText(HP71FILE *pFile,LPCSTR szBase)
 	}
 	ProgressBegin(pFile->name,(UINT) pFile->textLines);
 	dwBegin = GetTickCount();
-	if (pThere != NULL)
+	// an old file goes first; should the calculator not make the new one, or have no
+	// room for all of its lines, the RAM as it is now brings back what was there
+	pBefore = TakeSnapshot();
+	if (pBefore == NULL)
 	{
-		// the old file goes first; should the calculator not make the new one,
-		// the RAM as it is now brings it back
-		pBefore = TakeSnapshot();
-		if (pBefore == NULL)
-		{
-			Report("%s was not loaded: out of memory.\n",szBase);
-			bWhole = FALSE;
-		}
-		else
-		{
-			if (!PurgeRam(pFile->name,szWhy,sizeof(szWhy)))
-			{
-				PutBack(pBefore);				// nothing changed
-				Report("%s was not loaded: %s.\n",szBase,szWhy);
-				bWhole = FALSE;
-			}
-			else if (!EditFile(pFile->name,szWhy,sizeof(szWhy)))
-			{
-				PutBack(pBefore);				// the old file is back
-				Report("%s was not loaded: %s. Nothing was changed.\n",szBase,szWhy);
-				bWhole = FALSE;
-			}
-		}
+		Report("%s was not loaded: out of memory.\n",szBase);
+		bWhole = FALSE;
 	}
-	else if (!EditFile(pFile->name,szWhy,sizeof(szWhy)))
+	else if (pThere != NULL && !PurgeRam(pFile->name,szWhy,sizeof(szWhy)))
 	{
+		PutBack(pBefore);					// nothing changed
 		Report("%s was not loaded: %s.\n",szBase,szWhy);
 		bWhole = FALSE;
 	}
-	if (pBefore != NULL) free(pBefore);
+	else if (!EditFile(pFile->name,szWhy,sizeof(szWhy)))
+	{
+		PutBack(pBefore);					// nothing changed, the old file is back
+		Report("%s was not loaded: %s. Nothing was changed.\n",szBase,szWhy);
+		bWhole = FALSE;
+	}
 	for (k = 0; bWhole && k < pFile->textLines; ++k)
 	{
 		PumpProgress();						// the dialog repaints, and takes Cancel
@@ -1127,16 +1124,25 @@ static VOID LoadText(HP71FILE *pFile,LPCSTR szBase)
 		PasteLine(szLine);
 		if (!EndLine(szLine,szWhy,sizeof(szWhy)))
 		{
+			bWhole = FALSE;
+			bNoRoom = nState == SM_SLEEP && strstr(szWhy,"Insufficient Memory") != NULL;
+			if (bNoRoom)
+			{
+				PutBack(pBefore);			// the memory as it was, an old file of this name with it
+				Report("%s was not loaded: there is not enough memory left in the HP-71B for it. "
+					   "Nothing was changed.\n",szBase);
+				break;
+			}
 			Report("%s was only partly loaded: the HP-71B rejected line %lu, and %s.\n"
 				   "%s has the lines before it.\n",szBase,(unsigned long) k + 1,szWhy,pFile->name);
-			bWhole = FALSE;
 		}
 	}
+	free(pBefore);
 	ProgressEnd();
 	sprintf(szTrace,"LoadProgram: %s, %s, %lu of %lu lines in %lu ms",szBase,pFile->name,(unsigned long) k,
 			(unsigned long) pFile->textLines,(unsigned long) (GetTickCount() - dwBegin));
 	KmlTrace(szTrace);
-	if (bCancelLoad && k < pFile->textLines)
+	if (bCancelLoad && !bNoRoom && k < pFile->textLines)
 	{
 		Report("%s stopped after line %lu: %s has the lines up to there.\n",szBase,(unsigned long) k,pFile->name);
 		bFault = TRUE;
@@ -1161,11 +1167,13 @@ static CONST LPCSTR aszDrive[HPIL_DISK_DRIVES] = { ":HDRIVE1", ":HDRIVE2" };
 // The calculator has its HP-IL interface: then a drive can be on its loop
 static BOOL HpilLoop(VOID)
 {
+	PPORTDATA psData;
 	UINT i;
 
-	for (i = 0; i < NOEXTPORTS; ++i)
+	for (i = 0; i < ARRAYSIZEOF(psExtPortData); ++i)
 	{
-		if (psExtPortData[i] != NULL && psExtPortData[i]->sInfo.nType == TYPE_HPIL) return TRUE;
+		for (psData = psExtPortData[i]; psData != NULL; psData = psData->pNext)
+			if (psData->sInfo.nType == TYPE_HPIL) return TRUE;
 	}
 	return FALSE;
 }
@@ -1362,6 +1370,55 @@ static uint8_t *ReadFileBytes(LPCTSTR szFile,size_t *pnSize,LPSTR szWhy,UINT nWh
 	return pbData;
 }
 
+// A disk image with the journal of a drive beside it, as after a crash: its newest
+// sectors are in the journal still. The disk is taken with them, as a drive takes
+// it, and both files stay as they are. FALSE with szWhy when that cannot be done.
+static BOOL WithJournal(LPCTSTR szFile,const uint8_t **ppbData,size_t *pnSize,HP71FILE *pFile,LPSTR szWhy,UINT nWhy)
+{
+	TCHAR szFull[MAX_PATH], szJournal[MAX_PATH + 16];
+	LPTSTR szPart;
+	IMGFILE *pImg;
+	uint8_t *pbNew;
+	DWORD n;
+	size_t nNew;
+	int nError = IMGFILE_OK;
+
+	n = GetFullPathName(szFile,ARRAYSIZEOF(szFull),szFull,&szPart);
+	if (n == 0 || n >= ARRAYSIZEOF(szFull)) return TRUE;	// too long for a drive too
+	wsprintf(szJournal,_T("%s.journal"),szFull);
+	if (GetFileAttributes(szJournal) == 0xFFFFFFFF) return TRUE;
+	if (pFile->kind != HP71_LIF && pFile->kind != HP71_NONE) return TRUE;
+	pImg = ImgFileOpen(&ImgFileWin32,szFull,szJournal,IMGFILE_RO,&nError);
+	if (pImg == NULL)
+	{
+		if (pFile->kind == HP71_NONE) return TRUE;			// no disk: it is told so
+		sprintf(szWhy,"a recovery journal is beside it, and the two cannot be read together (%s)",ImgFileError(nError));
+		return FALSE;
+	}
+	if (ImgFileReplayed(pImg) == 0)			// nothing in it, or it is of another disk
+	{
+		ImgFileClose(pImg);
+		return TRUE;
+	}
+	nNew = (size_t) ImgFileSectors(pImg) * LIF_SECTOR;
+	if ((pbNew = (uint8_t *) malloc(nNew + 1)) == NULL)
+	{
+		ImgFileClose(pImg);
+		lstrcpynA(szWhy,"out of memory",nWhy);
+		return FALSE;
+	}
+	CopyMemory(pbNew,ImgFileData(pImg),nNew);
+	pbNew[nNew] = 0;
+	ImgFileClose(pImg);
+	Hp71FileClear(pFile);
+	free((void *) *ppbData);
+	*ppbData = pbNew;
+	*pnSize = nNew;
+	ZeroMemory(pFile,sizeof(*pFile));
+	(void) Hp71FileLook(pbNew,nNew,pFile);
+	return TRUE;
+}
+
 #ifdef EMUPLUS_PORT_WEB
 VOID LoadProgramCancel(VOID) { bCancelLoad = TRUE; }
 #endif
@@ -1413,6 +1470,14 @@ UINT LoadProgramFiles(const LPCTSTR *apszFile,UINT nFiles)
 			continue;
 		}
 		(void) Hp71FileLook(pbData,nSize,&file);
+		if (!WithJournal(apszFile[i],&pbData,&nSize,&file,szWhy,sizeof(szWhy)))
+		{
+			Report("%s was not loaded: %s.\n",szBase,szWhy);
+			bFault = TRUE;
+			Hp71FileClear(&file);
+			free((void *) pbData);
+			continue;
+		}
 		bToMemory = TRUE;
 		switch (file.kind)
 		{
@@ -1795,6 +1860,25 @@ static INT_PTR CALLBACK ExportProc(HWND hDlg,UINT uMsg,WPARAM wParam,LPARAM lPar
 //
 // File, Export LIF
 //
+#include "SAVEFILE.H"
+
+static BOOL SaveLifImage(LPCTSTR szFile,const uint8_t *pbyVolume,size_t nSize)
+{
+	OUTPUTFILE out;
+	HANDLE hFile;
+	DWORD dwWritten = 0;
+	BOOL bOk;
+
+	hFile = BeginOutput(&out,szFile);
+	bOk = hFile != INVALID_HANDLE_VALUE;
+	if (bOk)
+	{
+		bOk = WriteFile(hFile,pbyVolume,(DWORD) nSize,&dwWritten,NULL) && dwWritten == nSize;
+		bOk = FinishOutput(&out,hFile,bOk);
+	}
+	return bOk;
+}
+
 LRESULT OnFileExportLif(VOID)
 {
 	BOOL abChosen[MAX_RAMFILES];
@@ -1806,8 +1890,6 @@ LRESULT OnFileExportLif(VOID)
 	uint8_t *pbyVolume;
 	size_t nSize = 0;
 	UINT i, nChosen = 0, nFirst = 0;
-	HANDLE hFile;
-	DWORD dwWritten = 0;
 	BOOL bOk;
 
 	if (bLoading) return 0;
@@ -1864,14 +1946,7 @@ LRESULT OnFileExportLif(VOID)
 		ExportClear();
 		return 0;
 	}
-	hFile = CreateFile(szFile,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
-	bOk = hFile != INVALID_HANDLE_VALUE;
-	if (bOk)
-	{
-		bOk = WriteFile(hFile,pbyVolume,(DWORD) nSize,&dwWritten,NULL) && dwWritten == nSize;
-		if (!CloseHandle(hFile)) bOk = FALSE;
-		if (!bOk) DeleteFile(szFile);
-	}
+	bOk = SaveLifImage(szFile,pbyVolume,nSize);
 	free(pbyVolume);
 	if (bOk)
 	{
@@ -1928,9 +2003,8 @@ static VOID PasteTell(LPCSTR szText)
 // The text of the clipboard, NULL when there is none. To be freed. The HP-71B
 // takes the characters from blank to '~': a tab and a non-breaking space become
 // a blank. Any other character is not guessed at: szBad says which it is and
-// where, and is empty when all can go in. *pbChanged: the text is not the one of
-// the clipboard any more
-static LPSTR ClipboardText(LPTSTR szBad,BOOL *pbChanged)
+// where, and is empty when all can go in
+static LPSTR ClipboardText(LPTSTR szBad)
 {
 	HANDLE hClip;
 	LPSTR szText = NULL;
@@ -1946,7 +2020,6 @@ static LPSTR ClipboardText(LPTSTR szBad,BOOL *pbChanged)
 	WCHAR c;
 
 	szBad[0] = 0;
-	*pbChanged = FALSE;
 	if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(hWnd)) return NULL;
 	if ((hClip = GetClipboardData(CF_UNICODETEXT)) != NULL && (szWide = (LPCWSTR) GlobalLock(hClip)) != NULL)
 	{
@@ -1954,10 +2027,10 @@ static LPSTR ClipboardText(LPTSTR szBad,BOOL *pbChanged)
 		if ((szText = (LPSTR) malloc((size_t) (p - szWide) + 1)) != NULL)
 		{
 			p = szWide;
-			if (*p == 0xFEFF) { ++p; *pbChanged = TRUE; }	// a byte order mark
+			if (*p == 0xFEFF) ++p;				// a byte order mark
 			for (; (c = *p) != 0; ++p)
 			{
-				if (c == L'\t' || c == 0xA0) { c = L' '; *pbChanged = TRUE; }
+				if (c == L'\t' || c == 0xA0) c = L' ';
 				if (c == L'\r' || c == L'\n')
 				{
 					if (c == L'\n' || p[1] != L'\n') ++nRow;
@@ -2138,11 +2211,10 @@ LRESULT OnEditPaste(VOID)
 	size_t n, nOne = 0, nLong = 0;
 	UINT nRow = 0, nLongRow = 0, nLines = 0;
 	DWORD dwRoom;
-	BOOL bAsBefore = FALSE, bChanged;
 	TCHAR szBad[256];
 
 	if (bLoading) return 0;
-	if ((szText = ClipboardText(szBad,&bChanged)) == NULL)
+	if ((szText = ClipboardText(szBad)) == NULL)
 	{
 		MessageBeep(MB_OK);
 		return 0;
@@ -2189,8 +2261,6 @@ LRESULT OnEditPaste(VOID)
 			if (nOne > HP71_LINE || nOne > dwRoom)
 				sprintf(szWhy,"The text has %u characters, the line of the HP-71B takes %u more. Nothing was pasted.",
 						(UINT) nOne,(UINT) MIN(dwRoom,HP71_LINE));
-			else if (!bChanged && strpbrk(szText,"\r\n") == NULL)
-				bAsBefore = TRUE;				// a text without a line end
 			else
 				WriteAtCursor(pOne,(UINT) nOne);
 		}
@@ -2210,7 +2280,6 @@ LRESULT OnEditPaste(VOID)
 	}
 
 	free(szText);
-	if (bAsBefore) return OnStackPaste();		// as ever
 	if (szWhy[0] != 0) PasteTell(szWhy);
 	return 0;
 }

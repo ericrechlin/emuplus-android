@@ -30,6 +30,9 @@
 #include "IMGFILE.H"
 #include "HPILDRIVE.H"
 #include "HPILDISK.H"
+#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
+#include "SAVEFILE.H"
+#endif
 
 typedef struct
 {
@@ -755,7 +758,12 @@ BOOL HpilDiskAttach(UINT nDrive,LPCTSTR szPath,BOOL bReadOnly,DWORD dwDefaultSec
 BOOL HpilDiskCreate(UINT nDrive,LPCTSTR szPath,DWORD dwSectors,LPCSTR szLabel,BOOL bBlank,LPTSTR szErr,UINT nErr)
 {
 	TCHAR szFull[MAX_PATH];
+#if defined(EMUPLUS_PORT_WEB) || defined(EMUPLUS_PORT_ANDROID)
 	TCHAR szTmp[MAX_PATH + 16];
+	UINT attempt;
+#else
+	OUTPUTFILE out;
+#endif
 	TCHAR szJournal[MAX_PATH + 16];
 	uint32_t dirSectors, physSectors;
 	uint8_t *buf;
@@ -779,8 +787,6 @@ BOOL HpilDiskCreate(UINT nDrive,LPCTSTR szPath,DWORD dwSectors,LPCSTR szLabel,BO
 
 	DiskOnce();
 	HpilDiskFullPath(szPath,szFull);
-	lstrcpyn(szTmp,szFull,MAX_PATH);
-	lstrcat(szTmp,_T(".tmp"));
 	MakeJournalPath(szFull,szJournal);
 
 	// Detach first if overwriting the image currently attached to this drive
@@ -833,24 +839,31 @@ BOOL HpilDiskCreate(UINT nDrive,LPCTSTR szPath,DWORD dwSectors,LPCSTR szLabel,BO
 
 	// Atomic create: write temp file, flush, replace target, clean stale journal
 	dwTotal = physSectors * LIF_SECTOR;
-	hFile = CreateFile(szTmp,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
+#if defined(EMUPLUS_PORT_WEB) || defined(EMUPLUS_PORT_ANDROID)
+	for (attempt = 0; attempt < 100; ++attempt)
+	{
+		wsprintf(szTmp,_T("%s.tmp%02u"),szFull,attempt);
+		hFile = CreateFile(szTmp,GENERIC_WRITE,0,NULL,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,NULL);
+		if (hFile != INVALID_HANDLE_VALUE) break;
+	}
 	if (hFile != INVALID_HANDLE_VALUE)
 	{
-		if (WriteFile(hFile,buf,dwTotal,&dwWritten,NULL) && dwWritten == dwTotal && FlushFileBuffers(hFile))
-			bOk = TRUE;
-		CloseHandle(hFile);
+		bOk = WriteFile(hFile,buf,dwTotal,&dwWritten,NULL) && dwWritten == dwTotal && FlushFileBuffers(hFile);
+		if (!CloseHandle(hFile)) bOk = FALSE;
+		if (bOk) bOk = MoveFileEx(szTmp,szFull,MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+		if (!bOk) DeleteFile(szTmp);
 	}
+#else
+	hFile = BeginOutput(&out,szFull);
+	if (hFile != INVALID_HANDLE_VALUE)
+	{
+		bOk = WriteFile(hFile,buf,dwTotal,&dwWritten,NULL) && dwWritten == dwTotal;
+		bOk = FinishOutput(&out,hFile,bOk);
+	}
+#endif
 	free(buf);
-
 	if (!bOk)
 	{
-		DeleteFile(szTmp);
-		FormatAnsiError(szErr,nErr,"Could not write the new image file.");
-		return FALSE;
-	}
-	if (!MoveFileEx(szTmp,szFull,MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-	{
-		DeleteFile(szTmp);
 		FormatAnsiError(szErr,nErr,"Could not save the new image file.");
 		return FALSE;
 	}

@@ -456,23 +456,14 @@ static UINT SaveChanges(BOOL bAuto)
 
 	if (uReply != IDYES) return uReply;
 
-	if (szCurrentFilename[0] == 0)
-	{ // Save As...
-		if (GetSaveAsFilename())
-		{
-			if (SaveDocumentAs(szBufferFilename))
-			{
-				MruAdd(szBufferFilename);
-				return IDYES;
-			}
-			else
-				return IDCANCEL;
-		}
-		return IDCANCEL;
+	if (szCurrentFilename[0] && SaveDocument())
+	{
+		MruAdd(szCurrentFilename);
+		return IDYES;
 	}
-
-	if (!SaveDocument()) return IDCANCEL;
-	MruAdd(szCurrentFilename);
+	// Offer Save As also when the current file could not be replaced.
+	if (!GetSaveAsFilename() || !SaveDocumentAs(szBufferFilename)) return IDCANCEL;
+	MruAdd(szBufferFilename);
 	return IDYES;
 }
 
@@ -784,6 +775,7 @@ static LRESULT OnFileSaveAs(VOID)
 	return 0;
 }
 
+static BOOL bSessionAnswered = FALSE;		// the save decision was made during WM_QUERYENDSESSION
 static BOOL bClosedByUser = FALSE;			// File, Close
 
 //
@@ -1665,12 +1657,51 @@ static LRESULT OnKeyUp(int nVirtKey, LPARAM lKeyData)
 	UNREFERENCED_PARAMETER(lKeyData);
 }
 
-static LRESULT OnCopyData(PCOPYDATASTRUCT psCDS)
+static TCHAR szRequested[MAX_PATH];			// what a second launch asked for during a load
+
+// Opens the calculator a second launch asked for in place of the one that is open
+static VOID OpenAnother(LPCTSTR requested)
 {
-	TCHAR requested[MAX_PATH], current[MAX_PATH];
-	LPCWSTR name = (LPCWSTR) psCDS->lpData;
+	TCHAR current[MAX_PATH];
 	DWORD length;
 	UINT previous = SM_RUN;
+
+	if (bDocumentAvail)
+	{
+		if (szCurrentFilename[0])
+		{
+			length = GetFullPathName(szCurrentFilename,ARRAYSIZEOF(current),current,NULL);
+			if (length && length < ARRAYSIZEOF(current) && !lstrcmpi(requested,current))
+				return;
+		}
+		previous = SwitchToState(SM_INVALID);
+		if (SaveChanges(bAutoSave) == IDCANCEL) goto cancel;
+	}
+	if (OpenDocument(requested)) MruAdd(requested);
+cancel:
+	if (pbyRom) SwitchToState(previous);
+	return;
+}
+
+// Behind a load: the calculator that was asked for meanwhile
+static LRESULT LoadDone(LRESULT lResult)
+{
+	TCHAR requested[MAX_PATH];
+
+	if (szRequested[0] != 0 && !LoadOnItsWay())
+	{
+		lstrcpy(requested,szRequested);
+		szRequested[0] = 0;
+		OpenAnother(requested);
+	}
+	return lResult;
+}
+
+static LRESULT OnCopyData(PCOPYDATASTRUCT psCDS)
+{
+	TCHAR requested[MAX_PATH];
+	LPCWSTR name = (LPCWSTR) psCDS->lpData;
+	DWORD length;
 #if !defined _UNICODE
 	CHAR converted[MAX_PATH];
 #endif
@@ -1690,20 +1721,11 @@ static LRESULT OnCopyData(PCOPYDATASTRUCT psCDS)
 #endif
 	if (!length || length >= ARRAYSIZEOF(requested)) return FALSE;
 
-	if (bDocumentAvail)
-	{
-		if (szCurrentFilename[0])
-		{
-			length = GetFullPathName(szCurrentFilename,ARRAYSIZEOF(current),current,NULL);
-			if (length && length < ARRAYSIZEOF(current) && !lstrcmpi(requested,current))
-				return TRUE;
-		}
-		previous = SwitchToState(SM_INVALID);
-		if (SaveChanges(bAutoSave) == IDCANCEL) goto cancel;
-	}
-	if (OpenDocument(requested)) MruAdd(requested);
-cancel:
-	if (pbyRom) SwitchToState(previous);
+	// The lines of a load or of a Paste are for the calculator they began in: the
+	// other one is opened behind them.
+	szRequested[0] = 0;
+	if (LoadOnItsWay()) lstrcpy(szRequested,requested);
+	else OpenAnother(requested);
 	return TRUE;
 }
 
@@ -1797,7 +1819,7 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 		{
 		case ID_FILE_NEW:            return OnFileNew();
 		case ID_FILE_OPEN:           return OnFileOpen();
-		case ID_FILE_LOADPROGRAM:   return OnFileLoadProgram();
+		case ID_FILE_LOADPROGRAM:   return LoadDone(OnFileLoadProgram());
 		case ID_FILE_EXPORTLIF:     return OnFileExportLif();
 		case ID_FILE_SAVE:           return OnFileSave();
 		case ID_FILE_SAVEAS:         return OnFileSaveAs();
@@ -1809,7 +1831,7 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 #ifdef EMUPLUS_PORT_WEB
 		case ID_STACK_PASTE:         return OnStackPaste();	// the page feeds it line by line
 #else
-		case ID_STACK_PASTE:         return OnEditPaste();
+		case ID_STACK_PASTE:         return LoadDone(OnEditPaste());
 #endif
 		case ID_VIEW_COPY:           return OnViewCopy();
 		case ID_VIEW_COPYTEXT:       return OnViewCopyText();
@@ -1866,23 +1888,31 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 		case SC_CLOSE: return OnFileExit();
 		}
 		break;
+	case WM_MACRO_FAILED:
+		AbortMessage(_T("The keyboard macro could not be saved. Recording has stopped."));
+		return 0;
 	case WM_QUERYENDSESSION:
-		// Only the query can be canceled. A forced shutdown must not open dialogs.
-		if (!(lParam & ENDSESSION_CRITICAL) && bDocumentAvail && !szCurrentFilename[0])
+		// Save while Cancel or a failed write can still stop a normal sign-out.
+		bSessionAnswered = FALSE;
+		if (!(lParam & ENDSESSION_CRITICAL) && bDocumentAvail)
 		{
 			UINT previous = SwitchToState(SM_INVALID);
-			UINT reply = SaveChanges(FALSE);
+			UINT reply = SaveChanges(bAutoSaveOnExit && szCurrentFilename[0] != 0);
 			SwitchToState(previous);
-			return reply == IDYES || reply == IDNO;
+			bSessionAnswered = reply == IDYES || reply == IDNO;
+			return bSessionAnswered;
 		}
 		return TRUE;
 	case WM_ENDSESSION:
-		if (wParam && bDocumentAvail && szCurrentFilename[0] && (bAutoSave || bAutoSaveOnExit))
+		if (wParam && !bSessionAnswered && bDocumentAvail && szCurrentFilename[0] && bAutoSaveOnExit)
 		{
 			UINT previous = SwitchToState(SM_INVALID);
+			bSessionEnding = TRUE;
 			SaveDocument();
+			bSessionEnding = FALSE;
 			SwitchToState(previous);
 		}
+		bSessionAnswered = FALSE;
 		if (wParam) WriteSessionSettings();
 		break;
 	case WM_CONTEXTMENU:
@@ -1910,7 +1940,7 @@ LRESULT CALLBACK MainWndProc(HWND hWindow, UINT uMsg, WPARAM wParam, LPARAM lPar
 	case WM_KEYUP:       return OnKeyUp((int)wParam, lParam);
 	case WM_KEYDOWN:     return OnKeyDown((int)wParam, lParam);
 	case WM_COPYDATA:    return OnCopyData((PCOPYDATASTRUCT) lParam);
-	case WM_DROPFILES:   return OnDropFiles((HDROP) wParam);
+	case WM_DROPFILES:   return LoadDone(OnDropFiles((HDROP) wParam));
 	}
 	return DefWindowProc(hWindow, uMsg, wParam, lParam);
 }

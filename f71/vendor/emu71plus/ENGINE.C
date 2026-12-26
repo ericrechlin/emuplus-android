@@ -398,22 +398,20 @@ UINT SwitchToState(UINT nNewState)
 	case SM_RUN: // Run
 		switch (nNewState)
 		{
+		// SHUTDN may finish after the request, just before the CPU waits.
+		// Stop the instruction loop and wake the wait in either case.
 		case SM_INVALID: // -> Invalid
 			nNextState = SM_INVALID;
-			if (Chipset.Shutdn)
-				SetEvent(hEventShutdn);
-			else
-				bInterrupt = TRUE;
+			bInterrupt = TRUE;
+			SetEvent(hEventShutdn);
 			SuspendDebugger();				// suspend debugger
 			while (nState!=nNextState) Sleep(0);
 			break;
 		case SM_RETURN: // -> Return
 			nNextState = SM_INVALID;		// stop the worker before the debugger wakes it
 			DisableDebugger();				// disable debugger
-			if (Chipset.Shutdn)
-				SetEvent(hEventShutdn);
-			else
-				bInterrupt = TRUE;
+			bInterrupt = TRUE;
+			SetEvent(hEventShutdn);
 			while (nState!=nNextState) Sleep(0);
 			nNextState = SM_RETURN;
 			SetEvent(hEventShutdn);

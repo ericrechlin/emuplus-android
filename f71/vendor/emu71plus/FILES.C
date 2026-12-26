@@ -41,6 +41,7 @@ TCHAR  szEmuDirectory[MAX_PATH];
 TCHAR  szCurrentDirectory[MAX_PATH];
 TCHAR  szCurrentKml[MAX_PATH];
 TCHAR  szBackupKml[MAX_PATH];
+static TCHAR szBackupDirectory[MAX_PATH];
 TCHAR  szCurrentFilename[MAX_PATH];
 TCHAR  szBackupFilename[MAX_PATH];
 TCHAR  szBufferFilename[MAX_PATH];
@@ -773,34 +774,82 @@ static struct
 	CHIPSET Chipset;
 	TCHAR szFilename[MAX_PATH];
 	TCHAR szKml[MAX_PATH];
+	TCHAR szDirectory[MAX_PATH];
 	PPORTDATA psPortData[NOEXTPORTS];
 } Held;
 
-static VOID HoldBackup(VOID)
+static BOOL bRecovering = FALSE;
+
+// What the Large Screen shows, in the backup and in the one held aside: NULL without one
+static LPBYTE pbyBackupScreen = NULL, pbyHeldScreen = NULL;
+static DWORD  dwBackupScreen = 0, dwHeldScreen = 0;
+
+static VOID ResetBackupScreen(VOID)
 {
+	free(pbyBackupScreen);
+	pbyBackupScreen = NULL;
+	dwBackupScreen = 0;
+	return;
+}
+
+static BOOL SaveBackupScreen(VOID)
+{
+	DWORD dwSize = HpilVideoStateSize();
+
+	ResetBackupScreen();
+	if (dwSize == 0) return TRUE;			// no Large Screen
+	if ((pbyBackupScreen = (LPBYTE) malloc(dwSize)) == NULL) return FALSE;
+	dwBackupScreen = HpilVideoSaveState(pbyBackupScreen,dwSize);
+	return dwBackupScreen != 0;
+}
+
+static BOOL HoldBackup(VOID)
+{
+	if (bRecovering)
+	{
+		AbortMessage(_T("Restore or discard the previous calculator in Edit, Backup before opening another one."));
+		return FALSE;
+	}
 	Held.bBackup = bBackup;
 	bBackup = FALSE;
 	CopyMemory(&Held.Chipset,&BackupChipset,sizeof(BackupChipset));
 	lstrcpy(Held.szFilename,szBackupFilename);
 	szBackupFilename[0] = 0;
 	lstrcpy(Held.szKml,szBackupKml);
+	lstrcpy(Held.szDirectory,szBackupDirectory);
 	szBackupKml[0] = 0;
+	szBackupDirectory[0] = 0;
 	CopyMemory(Held.psPortData,psExtPortDataBackup,sizeof(psExtPortDataBackup));
 	ZeroMemory(psExtPortDataBackup,sizeof(psExtPortDataBackup));
+	pbyHeldScreen = pbyBackupScreen;
+	dwHeldScreen = dwBackupScreen;
+	pbyBackupScreen = NULL;
+	dwBackupScreen = 0;
 	HoldBackupBreakpointList();
-	return;
+	return TRUE;
 }
 
 static VOID ReturnBackup(BOOL bSucc)
 {
 	// the old calculator could not be brought back: the slot holds its only copy
-	if (!bSucc && bBackup) return;
+	if (!bSucc && bBackup)
+	{
+		bRecovering = Held.bBackup;
+		return;
+	}
+	bRecovering = FALSE;
 	ResetBackup();
 	bBackup = Held.bBackup;
 	CopyMemory(&BackupChipset,&Held.Chipset,sizeof(BackupChipset));
 	lstrcpy(szBackupFilename,Held.szFilename);
 	lstrcpy(szBackupKml,Held.szKml);
+	lstrcpy(szBackupDirectory,Held.szDirectory);
 	CopyMemory(psExtPortDataBackup,Held.psPortData,sizeof(psExtPortDataBackup));
+	ResetBackupScreen();
+	pbyBackupScreen = pbyHeldScreen;
+	dwBackupScreen = dwHeldScreen;
+	pbyHeldScreen = NULL;
+	dwHeldScreen = 0;
 	ReturnBackupBreakpointList();
 	return;
 }
@@ -808,10 +857,16 @@ static VOID ReturnBackup(BOOL bSucc)
 static BOOL NewDocumentInSlot(VOID)
 {
 	BOOL  bHadDocument;
-	TCHAR selected[MAX_PATH] = _T("");
-	// Cancel leaves the current ROM, window and saved zoom intact.
-	if (!DisplayChooseKml(0,selected)) return FALSE;
-	if (!BeginDocumentChange(&bHadDocument)) return FALSE;
+	TCHAR selected[MAX_PATH] = _T(""), directory[MAX_PATH];
+
+	// Choosing a new script may change the folder before we back up the old one.
+	lstrcpy(directory,szEmuDirectory);
+	if (!DisplayChooseKml(0,selected) || !BeginDocumentChange(&bHadDocument))
+	{
+		lstrcpy(szEmuDirectory,directory);
+		return FALSE;
+	}
+	if (bHadDocument) lstrcpy(szBackupDirectory,directory);
 	lstrcpy(szCurrentKml,selected);
 	if (!InitKML(szCurrentKml,FALSE)) goto restore;
 	Chipset.type = cCurrentRomType;
@@ -831,7 +886,7 @@ BOOL NewDocument(VOID)
 {
 	BOOL bSucc;
 
-	HoldBackup();
+	if (!HoldBackup()) return FALSE;
 	bSucc = NewDocumentInSlot();
 	ReturnBackup(bSucc);
 	return bSucc;
@@ -871,6 +926,89 @@ static BOOL WriteName(HANDLE hFile,LPCTSTR szName)
 	}
 	#endif
 }
+
+CONST TCHAR szModuleName[] =
+	_T("The name or the folder of a plug-in module file has characters that a saved calculator cannot hold. ")
+	_T("Copy the file to a folder and a name with plain letters, then choose it there in Port Configuration.");
+
+BOOL bSessionEnding = FALSE;			// Windows has already committed to sign-out
+
+#if defined _UNICODE && !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
+// The characters of a name come back from the ANSI characters of a file as they are
+static BOOL IsAnsiName(LPCTSTR szName)
+{
+	LPSTR  szAnsi;
+	LPWSTR szBack;
+	BOOL   bSame = FALSE;
+	INT    nSize = lstrlen(szName) + 1;
+
+	szAnsi = (LPSTR) malloc(4 * nSize);
+	szBack = (LPWSTR) malloc(4 * nSize * sizeof(*szBack));
+	if (szAnsi != NULL && szBack != NULL)
+	{
+		bSame = WideCharToMultiByte(CP_ACP,0,szName,-1,szAnsi,4 * nSize,NULL,NULL) != 0
+			 && MultiByteToWideChar(CP_ACP,0,szAnsi,-1,szBack,4 * nSize) == nSize
+			 && memcmp(szName,szBack,nSize * sizeof(*szBack)) == 0;
+	}
+	free(szAnsi);
+	free(szBack);
+	return bSame;
+}
+
+// Another name of a module, for one that has other characters: without its folder when
+// that is the one of the skins, where MapFile looks, else its short path. Not every disk
+// has short names
+static BOOL OtherModuleName(LPCTSTR szName,TCHAR szOther[MAX_PATH])
+{
+	TCHAR szFull[MAX_PATH];
+	DWORD n = lstrlen(szEmuDirectory);
+
+	if (szName[0] == _T('\\') || (szName[0] != 0 && szName[1] == _T(':')))
+	{
+		if (lstrlen(szName) >= ARRAYSIZEOF(szFull)) return FALSE;
+		lstrcpyn(szFull,szName,n + 1);
+		if ((DWORD) lstrlen(szName) > n && szName[n] == _T('\\') && lstrcmpi(szFull,szEmuDirectory) == 0 && IsAnsiName(szName + n + 1))
+		{
+			lstrcpy(szOther,szName + n + 1);
+			return TRUE;
+		}
+		lstrcpy(szFull,szName);
+	}
+	else									// a name in the folder of the skins
+	{
+		if (n + 1 + lstrlen(szName) >= ARRAYSIZEOF(szFull)) return FALSE;
+		wsprintf(szFull,_T("%s\\%s"),szEmuDirectory,szName);
+	}
+	n = GetShortPathName(szFull,szOther,MAX_PATH);
+	return n != 0 && n < MAX_PATH && IsAnsiName(szOther);
+}
+
+// A saved calculator finds its module again
+BOOL ModuleNameFits(LPCTSTR szName)
+{
+	TCHAR szOther[MAX_PATH];
+
+	return IsAnsiName(szName) || OtherModuleName(szName,szOther);
+}
+
+// FALSE also for a name that would not come back: the save fails, and the old one stays
+static BOOL WriteModuleName(HANDLE hFile,LPCTSTR szName)
+{
+	TCHAR szOther[MAX_PATH];
+
+	if (IsAnsiName(szName)) return WriteName(hFile,szName);
+	if (OtherModuleName(szName,szOther)) return WriteName(hFile,szOther);
+	if (!bSessionEnding) InfoMessage(szModuleName);
+	return FALSE;
+}
+#else
+BOOL ModuleNameFits(LPCTSTR szName)
+{
+	(void) szName;
+	return TRUE;
+}
+#define WriteModuleName WriteName
+#endif
 
 // The screen of the Large Screen behind the breakpoint list. When the list
 // is empty, SaveBreakpointList writes nothing: an empty list (no breakpoints,
@@ -921,21 +1059,23 @@ static BOOL IsModuleValid(CONST PORTDATAINFO *psInfo)
 	return dwChipSize >= ADDR_SIZE && (dwChipSize & (dwChipSize - 1)) == 0;
 }
 
-static VOID LoadScreenState(HANDLE hFile)
+// FALSE when the file has the screen, but not whole. A file without one, as the
+// versions before the Large Screen wrote it, is TRUE
+static BOOL LoadScreenState(HANDLE hFile)
 {
 	BYTE  byTag[sizeof(byScreenTag)];
 	BYTE  *pbyData;
 	DWORD dwSize, dwRead;
+	BOOL  bOk;
 
-	if (!ReadFile(hFile,byTag,sizeof(byTag),&dwRead,NULL) || dwRead != sizeof(byTag)) return;
-	if (memcmp(byTag,byScreenTag,sizeof(byTag)) != 0) return;
-	if (!ReadFile(hFile,&dwSize,sizeof(dwSize),&dwRead,NULL) || dwRead != sizeof(dwSize)) return;
-	if (dwSize == 0 || dwSize > 1024 * 1024) return;
-	if ((pbyData = (BYTE *) malloc(dwSize)) == NULL) return;
-	if (ReadFile(hFile,pbyData,dwSize,&dwRead,NULL) && dwRead == dwSize)
-		HpilVideoLoadState(pbyData,dwSize);
+	if (!ReadFile(hFile,byTag,sizeof(byTag),&dwRead,NULL)) return FALSE;
+	if (dwRead == 0 || memcmp(byTag,byScreenTag,dwRead) != 0) return TRUE;	// no screen
+	if (dwRead != sizeof(byTag) || !ReadBlock(hFile,&dwSize,sizeof(dwSize))) return FALSE;
+	if (dwSize == 0 || dwSize > 1024 * 1024) return FALSE;
+	if ((pbyData = (BYTE *) malloc(dwSize)) == NULL) return FALSE;
+	bOk = ReadBlock(hFile,pbyData,dwSize) && HpilVideoLoadState(pbyData,dwSize);
 	free(pbyData);
-	return;
+	return bOk;
 }
 
 #ifdef EMUPLUS_PORT_ANDROID
@@ -1212,6 +1352,13 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 										(*ppsData)->pbyData = NULL;
 									}
 
+									if (!ModuleNameFits(szBuffer))
+									{
+										InfoMessage(szModuleName);
+										bSucc = FALSE;
+										continue;	// ask again
+									}
+
 									// retry with new file name
 									free((*ppsData)->pszName);
 									(*ppsData)->dwNameSize = lstrlen(szBuffer);
@@ -1324,7 +1471,17 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 	ReloadButtons(Chipset.Keyboard_Row,ARRAYSIZEOF(Chipset.Keyboard_Row));
 
 	LoadBreakpointList(hFile);				// load debugger breakpoint list
-	LoadScreenState(hFile);					// what the Large Screen showed
+	if (!LoadScreenState(hFile))			// what the Large Screen showed
+	{
+		// the calculator is whole. It goes on without the name of the file: no save, and no
+		// automatic one, may put an empty screen over what the file still has
+		CloseHandle(hFile);
+		SetWindowTitle(_T("Untitled"));
+		bDocumentAvail = TRUE;				// document available
+		InfoMessage(_T("The Large Screen in this file is incomplete. The file may have been cut short.\n\n")
+					_T("The calculator is open with an empty Large Screen, as a new document. The file stays as it is."));
+		return TRUE;
+	}
 
 	lstrcpy(szCurrentFilename, szFilename);
 #ifndef EMUPLUS_PORT_ANDROID
@@ -1370,7 +1527,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 {
 	BOOL bSucc;
 
-	HoldBackup();
+	if (!HoldBackup()) return FALSE;
 #ifdef EMUPLUS_PORT_ANDROID
 	bSucc = OpenDocumentInSlot(szFilename,hFile);
 #else
@@ -1476,7 +1633,7 @@ static BOOL WriteDocument(HANDLE hFile)
 				case TYPE_HRD:
 				case TYPE_ROM:
 					// length of filename and the filename
-					if (!WriteName(hFile,psData->pszName)) return FALSE;
+					if (!WriteModuleName(hFile,psData->pszName)) return FALSE;
 					break;
 				case TYPE_RAM:
 					// write the port data block
@@ -1532,7 +1689,7 @@ static HANDLE OpenDocumentAgain(LPCTSTR szFilename)
 	return NULL;
 }
 
-#ifndef EMUPLUS_PORT_WEB
+#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
 static BOOL IsSameFile(HANDLE hFile, LPCTSTR szFilename)
 {
 	BY_HANDLE_FILE_INFORMATION one, other;
@@ -1546,54 +1703,47 @@ static BOOL IsSameFile(HANDLE hFile, LPCTSTR szFilename)
 	CloseHandle(h);
 	return bSame;
 }
+
+#include "SAVEFILE.H"
 #endif
 
 // The document is written beside its file and takes the file's place only when
 // it is complete: a save cut short (power, a killed program) leaves the old one.
 // *phFile is the open handle of the file, closed for the change and opened again.
 // With the new file in place the save has succeeded, also if it cannot be opened
-// again: then *phFile is NULL, and the next save opens it.
+// again. The next save then requires an explicit choice of file.
 static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
 {
-#ifndef EMUPLUS_PORT_WEB
-	TCHAR  szFull[MAX_PATH], szNew[MAX_PATH+8];
+#if defined(EMUPLUS_PORT_WEB) || defined(EMUPLUS_PORT_ANDROID)
+	return WriteDocument(*phFile);
+#else
+	TCHAR  szFull[MAX_PATH], szNew[MAX_PATH];
 	LPTSTR pszName;
 	HANDLE hNew;
 	DWORD  dwLength;
 	BOOL   bSucc;
 
 	dwLength = GetFullPathName(szFilename,ARRAYSIZEOF(szFull),szFull,&pszName);
-	// a relative name may by now mean another file: then write the open one
-	if (dwLength != 0 && dwLength < ARRAYSIZEOF(szFull) && IsSameFile(*phFile,szFull))
+	if (!dwLength || dwLength >= ARRAYSIZEOF(szFull)) return FALSE;
+	if (*phFile && !IsSameFile(*phFile,szFull)) return FALSE;
+
+	hNew = CreateSibling(szFull,pszName,szNew);
+	if (hNew == INVALID_HANDLE_VALUE) return FALSE;
+	bSucc = WriteDocument(hNew) && FlushFileBuffers(hNew);
+	if (!CloseHandle(hNew)) bSucc = FALSE;
+	if (bSucc)
 	{
-		lstrcpy(szNew,szFull);
-		lstrcat(szNew,_T(".new"));
-		hNew = CreateFile(szNew, GENERIC_READ|GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-		if (hNew != INVALID_HANDLE_VALUE)
-		{
-			bSucc = WriteDocument(hNew) && FlushFileBuffers(hNew);
-			CloseHandle(hNew);
-			if (bSucc)
-			{
-				CloseHandle(*phFile);
-				bSucc = MoveFileEx(szNew,szFull,MOVEFILE_REPLACE_EXISTING);
-				*phFile = OpenDocumentAgain(szFull);
-				DeleteFile(szNew);		// still there if the file could not be replaced
-				if (bSucc) return TRUE;
-				// held by another program: write the file itself, as before
-				return *phFile != NULL && WriteDocument(*phFile);
-			}
-			DeleteFile(szNew);
-			return FALSE;
-		}
+		// A new Save As destination must still be free at the time of the move.
+		if (*phFile) CloseHandle(*phFile);
+		bSucc = MoveFileEx(szNew,szFull,*phFile ? MOVEFILE_REPLACE_EXISTING : 0);
+		if (*phFile || bSucc) *phFile = OpenDocumentAgain(szFull);
 	}
-	// a folder that takes no new file: write the file itself
+	if (!bSucc) DeleteFile(szNew);
+	return bSucc;
 #endif
-	return WriteDocument(*phFile);
 }
 
-// With the handle lost the document is opened again by its name, which may be a
-// relative one: keep the full one, the folder may change until then.
+// Keep the full name for Save As when the handle was lost and the folder may change.
 static VOID KeepFullName(VOID)
 {
 	TCHAR szFull[MAX_PATH];
@@ -1606,9 +1756,17 @@ static VOID KeepFullName(VOID)
 
 BOOL SaveDocument(VOID)
 {
-	// a save before may have left the file closed
+	// Without a lock the path may now hold somebody else's save.
+#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
+	if (!hCurrentFile && szCurrentFilename[0])
+	{
+		if (!bSessionEnding) AbortMessage(_T("The calculator file could not be kept open. Use Save As to avoid overwriting another save."));
+		return FALSE;
+	}
+#else
 	if (hCurrentFile == NULL && szCurrentFilename[0])
 		hCurrentFile = OpenDocumentAgain(szCurrentFilename);
+#endif
 	if (hCurrentFile == NULL && !szCurrentFilename[0]) return FALSE;
 	if (hCurrentFile != NULL && WriteDocumentFile(szCurrentFilename,&hCurrentFile))
 	{
@@ -1616,7 +1774,7 @@ BOOL SaveDocument(VOID)
 		return TRUE;
 	}
 	KeepFullName();
-	AbortMessage(_T("Could not write into file !"));
+	if (!bSessionEnding) AbortMessage(_T("Could not save the calculator safely. Try Save As in another folder."));
 	return FALSE;
 }
 
@@ -1627,7 +1785,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
 	// Keep the current document open until its replacement has been written. (not in the browser: the
 	// page writes its saves to a temporary file it removes again, so a save to the same
 	// name starts the file anew)
-#ifndef EMUPLUS_PORT_WEB
+#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
 	// The open file denies other writers, including a second handle of our own:
 	// its name may be a relative one, as the command line gave it.
 	if (hCurrentFile)
@@ -1640,8 +1798,13 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
 			return SaveDocument();
 	}
 #endif
+#if defined(EMUPLUS_PORT_WEB) || defined(EMUPLUS_PORT_ANDROID)
 	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);
-	if (hFile == INVALID_HANDLE_VALUE)		// error, couldn't create a new file
+#else
+	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	if (hFile == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND) hFile = NULL;
+#endif
+	if (hFile == INVALID_HANDLE_VALUE)
 	{
 		AbortMessage(_T("This file must be currently used by another instance of Emu71+."));
 		return FALSE;
@@ -1693,6 +1856,7 @@ BOOL SaveBackup(VOID)
 
 	lstrcpy(szBackupFilename, szCurrentFilename);
 	lstrcpy(szBackupKml, szCurrentKml);
+	lstrcpy(szBackupDirectory,szEmuDirectory);
 	CopyMemory(&BackupChipset, &Chipset, sizeof(Chipset));
 
 	for (i = 0; bSucc && i < ARRAYSIZEOF(psExtPortDataBackup); ++i)
@@ -1762,6 +1926,7 @@ BOOL SaveBackup(VOID)
 		}
 	}
 	CreateBackupBreakpointList();
+	if (bSucc) bSucc = SaveBackupScreen();
 	if (!bSucc)								// backup not successful (memory allocation errors)
 	{
 		ResetBackup();						// cleanup remainders
@@ -1783,11 +1948,8 @@ BOOL RestoreBackup(VOID)
 	ResetDocument();
 	// need chipset for contrast setting in InitKML()
 	Chipset.dd[MASTER].IORam[DCONTR & 0xFF] = BackupChipset.dd[MASTER].IORam[DCONTR & 0xFF];
-	if (!InitKML(szBackupKml,TRUE))
-	{
-		InitKML(szCurrentKml,TRUE);
-		return FALSE;
-	}
+	lstrcpy(szEmuDirectory,szBackupDirectory);
+	if (!InitKML(szBackupKml,TRUE)) return FALSE;
 	lstrcpy(szCurrentKml, szBackupKml);
 	lstrcpy(szCurrentFilename, szBackupFilename);
 #ifndef EMUPLUS_PORT_ANDROID
@@ -1868,6 +2030,7 @@ BOOL RestoreBackup(VOID)
 	}
 
 	MountPorts();							// mount the ports
+	if (pbyBackupScreen != NULL) HpilVideoLoadState(pbyBackupScreen,dwBackupScreen);
 	SetWindowPathTitle(szCurrentFilename);	// update window title line
 	SetWindowLocation(hWnd,Chipset.nPosX,Chipset.nPosY);
 	RestoreBackupBreakpointList();			// restore the debugger breakpoint list
@@ -1877,6 +2040,7 @@ BOOL RestoreBackup(VOID)
 		ResetDocument();					// cleanup remainders
 	}
 	bDocumentAvail = bSucc;					// document available
+	if (bSucc && bRecovering) ReturnBackup(TRUE);
 	return bSucc;
 }
 
@@ -1884,9 +2048,16 @@ BOOL ResetBackup(VOID)
 {
 	UINT i;
 
+	if (bRecovering)
+	{
+		ReturnBackup(TRUE);				// discard the recovery copy only
+		return TRUE;
+	}
+	ResetBackupScreen();
 	if (!bBackup) return FALSE;
 	szBackupFilename[0] = 0;
 	szBackupKml[0] = 0;
+	szBackupDirectory[0] = 0;
 	ZeroMemory(&BackupChipset,sizeof(BackupChipset));
 	for (i = 0; i < ARRAYSIZEOF(psExtPortDataBackup); ++i)
 	{

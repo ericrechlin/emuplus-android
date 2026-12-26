@@ -31,12 +31,13 @@
 // the image cleanly, filling any skipped sectors with 0xFF, and crash recovery
 // reproduces the exact same extension from the journal.
 //
-// A record also has a mark of what its sector held before. When another disk or
-// an older copy has got the name of the image since, the journal does not fit: it
+// The journal also has what the written sectors held before, and a sum over the
+// whole image. When another disk or a copy that differs has got the name of the
+// image since, the journal does not fit, not even after a commit that stopped: it
 // is neither replayed nor removed, and the image is read-only while it is there.
 // ImgFileKeepJournal renames it out of the way, so that the image can be written.
 // Journals without marks (Emu71+ 1.20.5 and older) are replayed as they are, and
-// those programs can read a journal with marks.
+// those programs can read the new journals.
 
 enum
 {

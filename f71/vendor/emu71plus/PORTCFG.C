@@ -649,6 +649,11 @@ static BOOL ApplyPort(HWND hDlg,PPORTCFG psCfg)
 	case TYPE_HPIL:
 		// filename
 		bSucc = MapFile(psCfg->szFileName,NULL,&dwChipSize);
+		if (bSucc && !ModuleNameFits(psCfg->szFileName))
+		{
+			InfoMessage(szModuleName);
+			bSucc = FALSE;
+		}
 		if (psCfg->nType == TYPE_HPIL && psCfg->lpszAddrOut == NULL) bSucc = FALSE;
 		break;
 	default:
@@ -840,6 +845,34 @@ static LRESULT OnPortCfgDataLoad(HWND hDlg)
 	return 0;
 }
 
+#include "SAVEFILE.H"
+
+static BOOL SaveRamImage(LPCTSTR szBuffer,PPORTCFG psCfg)
+{
+	OUTPUTFILE out;
+	HANDLE hFile;
+	DWORD  dwPos,dwWritten;
+	BYTE   byData;
+	BOOL   bOk = TRUE;
+
+	SetCurrentDirectory(szEmuDirectory);
+	hFile = BeginOutput(&out,szBuffer);
+	SetCurrentDirectory(szCurrentDirectory);
+
+	// error, couldn't create a new file
+	if (hFile == INVALID_HANDLE_VALUE)
+	{
+		return FALSE;
+	}
+
+	for (dwPos = 0; bOk && dwPos < psCfg->dwSize; dwPos += 2)
+	{
+		byData = (psCfg->pbyData[dwPos+1] << 4) | psCfg->pbyData[dwPos];
+		bOk = WriteFile(hFile,&byData,sizeof(byData),&dwWritten,NULL) && dwWritten == sizeof(byData);
+	}
+	return FinishOutput(&out,hFile,bOk);
+}
+
 static LRESULT OnPortCfgDataSave(HWND hDlg)
 {
 	TCHAR szBuffer[MAX_PATH];
@@ -853,35 +886,13 @@ static LRESULT OnPortCfgDataSave(HWND hDlg)
 		// something selected
 		if ((nItem = (INT) SendMessage(hWnd,LB_GETCURSEL,0,0)) != LB_ERR)
 		{
-			HANDLE hFile;
-			DWORD  dwPos,dwWritten;
-			BYTE   byData;
-			BOOL   bOk = TRUE;
-
 			PPORTCFG psCfg = (PPORTCFG) SendMessage(hWnd,LB_GETITEMDATA,nItem,0);
 			_ASSERT(psCfg != NULL);			// item has data
 
 			// RAM with data
 			_ASSERT(psCfg->nType == TYPE_RAM && psCfg->pbyData != NULL);
 
-			SetCurrentDirectory(szEmuDirectory);
-			hFile = CreateFile(szBuffer,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,0,NULL);
-			SetCurrentDirectory(szCurrentDirectory);
-
-			// error, couldn't create a new file
-			if (hFile == INVALID_HANDLE_VALUE)
-			{
-				AbortMessage(_T("This file cannot be created."));
-				return 0;
-			}
-
-			for (dwPos = 0; bOk && dwPos < psCfg->dwSize; dwPos += 2)
-			{
-				byData = (psCfg->pbyData[dwPos+1] << 4) | psCfg->pbyData[dwPos];
-				bOk = WriteFile(hFile,&byData,sizeof(byData),&dwWritten,NULL) && dwWritten == sizeof(byData);
-			}
-			CloseHandle(hFile);
-			if (!bOk) AbortMessage(_T("Could not write into file !"));
+			if (!SaveRamImage(szBuffer,psCfg)) AbortMessage(_T("Could not save the RAM image."));
 		}
 	}
 	return 0;

@@ -9,7 +9,11 @@
 #include "pch.h"
 #include "Emu42.h"
 #include "io.h"
+#if defined _UNICODE
+#include "HPPASTE.H"
+#endif
 #include "rpl.h"
+#include "registers.h"
 
 BOOL bDetectClpObject = TRUE;				// try to detect clipboard object
 BOOL bLocaleDecimalPoint = FALSE;			// use decimal point character from calculator
@@ -570,6 +574,9 @@ static INT DoReal42(DWORD dwAddress,LPTSTR cp,INT nSize)
 			{
 				*c =  byNumber[i++];		// LSB
 				*c |= byNumber[i++] << 4;	// MSB
+			#if defined _UNICODE
+				*c = (TCHAR)HpCopyPoint(42,(BYTE)*c);
+			#endif
 			}
 			*c = 0;							// EOS
 
@@ -577,6 +584,8 @@ static INT DoReal42(DWORD dwAddress,LPTSTR cp,INT nSize)
 			_ASSERT(byNumber[12] == 0 && byNumber[13] == 1);
 
 			nLength = byNumber[14];			// no. of characters
+			if (nLength > 6) nLength = 6;
+			cp[nLength] = 0;
 		}
 	}
 	else									// BCD float
@@ -641,7 +650,7 @@ LRESULT OnStackCopy(VOID)					// copy data to clipboard
 		break;
 	case 'C': // HP21S (Monte Carlo)
 	case 'F': // HP20S (Erni)
-		dwAddress = F_X;					// x register object
+		dwAddress = RegistersXAddress(cCurrentRomType,wRomCrc,Npeek,F_X);					// x register object
 		dwObject = D_DOREAL;				// interpret object as real
 		break;
 	case 'D': // HP42S (Davinci)
@@ -654,7 +663,7 @@ LRESULT OnStackCopy(VOID)					// copy data to clipboard
 		dwObject = D_DOREAL;				// interpret object as real
 		break;
 	case 'I': // HP14B (Midas)
-		dwAddress = I_X;					// x register object
+		dwAddress = RegistersXAddress(cCurrentRomType,wRomCrc,Npeek,I_X);					// x register object
 		dwObject = D_DOREAL;				// interpret object as real
 		break;
 	case 'L': // HP32S (Leonardo)
@@ -726,34 +735,45 @@ LRESULT OnStackCopy(VOID)					// copy data to clipboard
 			GlobalUnlock(hClipObj);			// unlock memory
 		}
 
-		#if defined _UNICODE
-			uClipboardFormat = CF_UNICODETEXT;
-		#else
-			uClipboardFormat = CF_TEXT;
-		#endif
 		break;
 	case O_DOCSTR: // string
-		dwSize = (Read5(dwAddress) - 5) / 2; // length of string
+		dwSize = Read5(dwAddress);
+		if (dwSize < 5) goto error;
+		dwSize = (dwSize - 5) / 2;			// length of string
 
-		// memory allocation for clipboard data
-		if ((hClipObj = GlobalAlloc(GMEM_MOVEABLE,dwSize + 1)) == NULL)
+		// Publish calculator symbols directly, without a Windows code page.
+		if ((hClipObj = GlobalAlloc(GMEM_MOVEABLE,(dwSize + 1) * sizeof(TCHAR))) == NULL)
 			goto error;
 
-		if ((lpbyData = (LPBYTE) GlobalLock(hClipObj))) // lock memory
+		if ((lpbyData = (LPBYTE) GlobalLock(hClipObj)) == NULL)
 		{
-			// copy data into clipboard buffer
-			for (dwAddress += 5;dwSize-- > 0;dwAddress += 2,++lpbyData)
-				*lpbyData = Read2(dwAddress);
-			*lpbyData = 0;					// set EOS
-
-			GlobalUnlock(hClipObj);			// unlock memory
+			GlobalFree(hClipObj);
+			goto error;
 		}
-		uClipboardFormat = CF_TEXT;			// always text
+		{
+			LPTSTR text = (LPTSTR)lpbyData;
+			for (dwAddress += 5;dwSize-- > 0;dwAddress += 2)
+			{
+			#if defined _UNICODE
+				*text++ = (TCHAR)HpCopyPoint(28,Read2(dwAddress));
+			#else
+				*text++ = (TCHAR)Read2(dwAddress);
+			#endif
+			}
+			*text = 0;
+		}
+		GlobalUnlock(hClipObj);
 		break;
 	default:
 		MessageBeep(MB_OK);					// error beep
 		goto error;
 	}
+
+	#if defined _UNICODE
+		uClipboardFormat = CF_UNICODETEXT;
+	#else
+		uClipboardFormat = CF_TEXT;
+	#endif
 
 	if (OpenClipboard(hWnd))
 	{
@@ -776,6 +796,29 @@ error:
 //
 // ID_STACK_PASTE
 //
+#if defined _UNICODE
+// Only the resulting calculator bytes go into the string. In particular, a
+// surrogate pair yields one question mark, never two unrelated low bytes.
+static LPTSTR PasteText(LPCTSTR text,BOOL *detect)
+{
+	UINT model = cCurrentRomType == 'O' ? 28 : 42;
+	LPTSTR result = (LPTSTR) malloc(((SIZE_T)lstrlen(text) + 1) * sizeof(TCHAR));
+	LPTSTR dst = result;
+
+	if (!result) return NULL;
+	while (*text)
+	{
+		DWORD c = *text++;
+		if (c >= 0xD800 && c <= 0xDBFF && *text >= 0xDC00 && *text <= 0xDFFF) ++text;
+		// The codes for some HP-42S symbols double as spaces in Trim().
+		if (c > 255 && c != 0x2212) *detect = FALSE;
+		*dst++ = HpPasteByte(model,c);
+	}
+	*dst = 0;
+	return result;
+}
+#endif
+
 LRESULT OnStackPaste(VOID)					// paste data to stack
 {
 	#if defined _UNICODE
@@ -840,11 +883,20 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 				BYTE  byNumber[32];
 				DWORD dwAddress;
 
+				BOOL detect = bDetectClpObject;
+#if defined _UNICODE
+				LPTSTR converted = NULL;
+#endif
 				INT s = 0;					// no valid object
 
 				do
 				{
-					if (bDetectClpObject)	// autodetect clipboard object enabled
+#if defined _UNICODE
+					converted = PasteText(lpstrClipdata,&detect);
+					if (!converted) break;
+					lpstrClipdata = converted;
+#endif
+					if (detect)				// autodetect clipboard object enabled
 					{
 						CONST TCHAR cDecimalPoint = GetClpbrdDecimalPoint(lpstrClipdata);
 
@@ -972,6 +1024,9 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 							break;
 						}
 
+						// Only these two calculators have complex RPL objects.
+						if (cCurrentRomType != 'D' && cCurrentRomType != 'O') break;
+
 						// search for ';' as separator
 						cDec = (_tcschr(lpstrClipdata,_T(';')) != NULL)
 							 ? _T(',')							// decimal comma
@@ -1012,27 +1067,13 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 						|| cCurrentRomType == 'O')	// HP28S (Orlando)
 					{
 						DWORD dwSize = lstrlen(lpstrClipdata);
-						#if defined _UNICODE
-							// the string has the size of the converted text, which a composed
-							// character or a multibyte code page makes different from the source
-							DWORD dwChars = dwSize;
-							dwSize = WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
-															 lpstrClipdata, dwChars, NULL, 0, NULL, NULL);
-						#endif
 						if ((lpbyData = (LPBYTE) malloc(dwSize * 2)))
 						{
 							LPBYTE lpbySrc,lpbyDest;
 							DWORD  dwLoop;
 
-							#if defined _UNICODE
-								// copy data UNICODE -> ASCII
-								WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
-													lpstrClipdata, dwChars,
-													(LPSTR) lpbyData+dwSize, dwSize, NULL, NULL);
-							#else
-								// copy data
-								memcpy(lpbyData+dwSize,lpstrClipdata,dwSize);
-							#endif
+							for (dwLoop = 0; dwLoop < dwSize; ++dwLoop)
+								lpbyData[dwSize+dwLoop] = (BYTE)lpstrClipdata[dwLoop];
 
 							// unpack data
 							lpbySrc = lpbyData+dwSize;
@@ -1104,6 +1145,9 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 				}
 				while (FALSE);
 
+#if defined _UNICODE
+				free(converted);
+#endif
 				GlobalUnlock(hClipObj);
 			}
 		}

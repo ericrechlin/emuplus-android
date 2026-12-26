@@ -279,6 +279,7 @@ extern VOID    ResetDocument(VOID);
 extern BOOL    NewDocument(VOID);
 extern BOOL    OpenDocument(LPCTSTR szFilename);
 extern BOOL    WriteDocumentBytes(HANDLE file,LPCVOID data,DWORD size);
+extern BOOL bSessionEnding;
 extern BOOL    SaveDocument(VOID);
 extern BOOL    SaveDocumentAs(LPCTSTR szFilename);
 extern BOOL    SaveBackup(VOID);
@@ -369,6 +370,7 @@ extern INT     nMacroTimeout;
 extern BOOL    bMacroRealSpeed;
 extern DWORD   dwMacroMinDelay;
 extern VOID    KeyMacroRecord(BOOL bPress, UINT out, UINT in);
+#define WM_MACRO_FAILED (WM_APP + 50)
 extern LRESULT OnToolMacroNew(VOID);
 extern LRESULT OnToolMacroPlay(VOID);
 extern LRESULT OnToolMacroStop(VOID);

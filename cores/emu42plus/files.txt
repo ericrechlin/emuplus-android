@@ -1,7 +1,9 @@
 # vendored path (under third_party/emu42plus)\tpath in the upstream repository
 Emu42.c	EMU42.C
 Emu42.h	EMU42.H
+HPPASTE.H	HPPASTE.H
 Opcodes.h	OPCODES.H
+SAVEFILE.H	SAVEFILE.H
 VC6COMPAT.H	VC6COMPAT.H
 annunc.c	ANNUNC.C
 annunc.h	ANNUNC.H

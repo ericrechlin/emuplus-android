@@ -1,27 +1,9 @@
 diff --git a/files.c b/files.c
-index 6cdaeda..10c4b1e 100644
+index 2c2dc03..7c600dd 100644
 --- a/files.c
 +++ b/files.c
-@@ -1344,7 +1344,7 @@ static HANDLE OpenDocumentAgain(LPCTSTR szFilename)
- 	return NULL;
- }
- 
--#ifndef EMUPLUS_PORT_WEB
-+#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
- static BOOL IsSameFile(HANDLE hFile, LPCTSTR szFilename)
- {
- 	BY_HANDLE_FILE_INFORMATION one, other;
-@@ -1367,7 +1367,7 @@ static BOOL IsSameFile(HANDLE hFile, LPCTSTR szFilename)
- // again: then *phFile is NULL, and the next save opens it.
- static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
- {
--#ifndef EMUPLUS_PORT_WEB
-+#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
- 	TCHAR  szFull[MAX_PATH], szNew[MAX_PATH+8];
- 	LPTSTR pszName;
- 	HANDLE hNew;
-@@ -1408,20 +1408,24 @@ static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
- // relative one: keep the full one, the folder may change until then.
+@@ -1424,12 +1424,14 @@ static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
+ // Keep the full name for Save As when the handle was lost and the folder may change.
  static VOID KeepFullName(VOID)
  {
 +#ifndef EMUPLUS_PORT_ANDROID				// the name may be the address of a document, and no save closes the file
@@ -34,14 +16,13 @@ index 6cdaeda..10c4b1e 100644
 +#endif
  }
  
- BOOL SaveDocument(VOID)
- {
- 	bWriteSaid = FALSE;
-+#ifndef EMUPLUS_PORT_ANDROID				// the app saves to a copy and puts that in place itself
- 	// a save before may have left the file closed
+ BOOL bSessionEnding = FALSE;			// Windows has already committed to sign-out
+@@ -1444,7 +1446,7 @@ BOOL SaveDocument(VOID)
+ 		if (!bSessionEnding) AbortMessage(_T("The calculator file could not be kept open. Use Save As to avoid overwriting another save."));
+ 		return FALSE;
+ 	}
+-#else
++#elif defined(EMUPLUS_PORT_WEB)
  	if (hCurrentFile == NULL && szCurrentFilename[0])
  		hCurrentFile = OpenDocumentAgain(szCurrentFilename);
-+#endif
- 	if (hCurrentFile == NULL && !szCurrentFilename[0]) return FALSE;
- 	if (hCurrentFile != NULL && WriteDocumentFile(szCurrentFilename,&hCurrentFile))
- 	{
+ #endif

@@ -1,5 +1,6 @@
 package org.emulator.calculator;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Instrumentation;
@@ -200,5 +201,37 @@ public class RegistersTextTest {
         open("real32sii-adaptive.kml");
         press('2', 190, '3', 190, '5');
         awaitRegisters("X:  2 3/5", "registers-fraction");
+    }
+
+    private void sums(String model, int before, int after, boolean allSix) throws Exception {
+        open("real" + model + "-adaptive.kml");
+        String empty = ui(() -> RegistersText.lines(RegistersNative.text()));
+        press('7');
+        touch(0.872f, 0.436f);          // Σ+
+        SystemClock.sleep(1000);
+        String text = ui(() -> RegistersText.lines(RegistersNative.text()));
+        android.util.Log.i("TestResult", model + " before and after 7 Σ+\n" + empty + "\n" + text);
+        awaitRegisters("Sum y:  " + (allSix ? "0\\.?0*" : "not allocated"), model + "-sums");
+        assertTrue(empty, empty.contains("MEM:  " + before + " bytes free"));
+        assertTrue(text, text.contains("MEM:  " + after + " bytes free"));
+        String[] labels = {"n", "Sum x", "Sum y", "Sum x^2", "Sum y^2", "Sum xy"};
+        int[] sums = {1, 7, 0, 49, 0, 0};
+        for (int i = 0; i < labels.length; i++) {
+            String label = labels[i];
+            String start = "(?m)^" + Pattern.quote(label) + ":  ";
+            assertTrue(empty, Pattern.compile(start + "not allocated$").matcher(empty).find());
+            boolean stored = allSix || sums[i] != 0;
+            assertEquals(label, stored, ui(() -> RegistersNative.canWrite(false, label)).booleanValue());
+            String value = stored ? sums[i] + "(?:\\.0*)?" : "not allocated";
+            assertTrue(text, Pattern.compile(start + value + "$").matcher(text).find());
+        }
+    }
+
+    @Test public void sumsOfThe32S() throws Exception {
+        sums("32s", 390, 342, true);
+    }
+
+    @Test public void sumsOfThe32SII() throws Exception {
+        sums("32sii", 384, 360, false);
     }
 }

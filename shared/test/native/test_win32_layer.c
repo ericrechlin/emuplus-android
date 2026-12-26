@@ -103,6 +103,16 @@ static void test_mappings(void) {
 	assert(UnmapViewOfFile(view)); // No implicit save.
 	assert(CloseHandle(mapping));
 
+	// The HP-42S reader adjusts RAW links in a private copy of a local file.
+	mapping = CreateFileMapping(&file, NULL, PAGE_WRITECOPY, 0, 0, NULL);
+	assert(mapping);
+	BYTE *copy = MapViewOfFile(mapping, FILE_MAP_COPY, 0, 0, 0);
+	assert(copy && copy[0] == 'A');
+	copy[0] = 'X';
+	assert(UnmapViewOfFile(copy) && CloseHandle(mapping));
+	char original;
+	assert(pread(fd, &original, 1, 0) == 1 && original == 'A');
+
 	// Two independently backed ranges of a content URI, one to EOF.
 	HANDLE content = calloc(1, sizeof(*content));
 	assert(content);

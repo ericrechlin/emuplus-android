@@ -10,7 +10,13 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 
+import android.os.SystemClock;
+import android.view.accessibility.AccessibilityNodeInfo;
+
 import androidx.test.core.app.ActivityScenario;
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import com.google.android.material.navigation.NavigationView;
 import androidx.test.espresso.contrib.DrawerActions;
 import androidx.test.espresso.contrib.NavigationViewActions;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -71,11 +77,31 @@ public class DrivesTest {
         }
     }
 
+    // The running LCD keeps drawing. Look for the dialog directly without waiting for UI idle.
+    private static void chooseReceiveOnly() {
+        android.app.Instrumentation test = InstrumentationRegistry.getInstrumentation();
+        String label = test.getTargetContext().getString(R.string.doslink_receive_only);
+        long end = SystemClock.uptimeMillis() + 15000;
+        while (SystemClock.uptimeMillis() < end) {
+            AccessibilityNodeInfo window = test.getUiAutomation().getRootInActiveWindow();
+            if (window != null) {
+                for (AccessibilityNodeInfo item : window.findAccessibilityNodeInfosByText(label)) {
+                    if (label.equals(String.valueOf(item.getText())) && item.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        SystemClock.sleep(500);
+                        return;
+                    }
+                }
+            }
+            SystemClock.sleep(100);
+        }
+        org.junit.Assert.fail("Could not choose " + label);
+    }
+
     @Test public void receiveOnlyClearsInput() {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(a -> {
                 java.io.File input = new java.io.File(a.getFilesDir(), "input.dat");
-                java.io.File output = new java.io.File(a.getFilesDir(), "doslink/output.dat");
+                java.io.File output = new java.io.File(a.getFilesDir(), "doslink/chosen.dat");
                 output.getParentFile().mkdirs();
                 try (java.io.FileOutputStream out = new java.io.FileOutputStream(input)) {
                     out.write(65);
@@ -84,14 +110,15 @@ public class DrivesTest {
                 }
                 LargeScreen.doslinkSet(input.getPath(), output.getPath());
                 assertEquals(input.getPath(), LargeScreen.doslinkStatus()[0]);
+                NavigationView nav = a.findViewById(R.id.nav_view);
+                a.onNavigationItemSelected(nav.getMenu().findItem(R.id.nav_doslink));
             });
-            menu(R.id.nav_doslink);
-            tap("Receive only");
+            chooseReceiveOnly();
             assertEquals("", LargeScreen.doslinkStatus()[0]);
             scenario.recreate();
             scenario.onActivity(a -> {
                 assertEquals("", LargeScreen.doslinkStatus()[0]);
-                assertEquals(new java.io.File(a.getFilesDir(), "doslink/output.dat").getPath(), LargeScreen.doslinkStatus()[1]);
+                assertEquals(new java.io.File(a.getFilesDir(), "doslink/chosen.dat").getPath(), LargeScreen.doslinkStatus()[1]);
                 LargeScreen.doslinkSet("", "");
                 LargeScreen.save(a);
             });

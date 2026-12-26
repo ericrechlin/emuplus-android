@@ -590,7 +590,8 @@ LPVOID MapViewOfFile(HANDLE mapping, DWORD access, DWORD offsetHigh, DWORD offse
 		}
 	} else {
 		int prot = PROT_READ;
-		if (access & FILE_MAP_WRITE) prot |= PROT_WRITE;
+		// MAP_PRIVATE lets a RAW reader fix up links without changing the file.
+		if ((access & FILE_MAP_WRITE) || access == FILE_MAP_COPY) prot |= PROT_WRITE;
 		view->address = mmap64(NULL, view->length, prot, MAP_PRIVATE, file->fileDescriptor, view->offset);
 		if (view->address == MAP_FAILED) view->address = NULL;
 	}

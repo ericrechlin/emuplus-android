@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.net.Uri;
 import android.os.SystemClock;
+import android.view.accessibility.AccessibilityNodeInfo;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -122,17 +123,31 @@ public class ObjectTransferTest {
         assertArrayEquals(expected, read(target));
     }
 
+    // A running display can keep Espresso waiting for the activity while the dialog has focus.
+    private void answerWarning(String message, int button) {
+        String label = activity.getString(button);
+        long end = SystemClock.uptimeMillis() + 15000;
+        while (SystemClock.uptimeMillis() < end) {
+            AccessibilityNodeInfo window = test.getUiAutomation().getRootInActiveWindow();
+            if (window != null && !window.findAccessibilityNodeInfosByText(message).isEmpty()) {
+                for (AccessibilityNodeInfo node : window.findAccessibilityNodeInfosByText(label)) {
+                    if (node.isClickable() && label.equalsIgnoreCase(String.valueOf(node.getText()))
+                            && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        SystemClock.sleep(500);
+                        return;
+                    }
+                }
+            }
+            SystemClock.sleep(100);
+        }
+        fail("Missing warning or button " + message + " / " + label);
+    }
 
     @Test public void noLabelWarnsAboutUnknownFormat() throws Exception {
         String[] before = ui(NativeLib::getObjectsToSave);
         assertNotNull(before);
         load(new byte[]{0x11, 0, 0x40, (byte) 0xc0, 0, 13});
-        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(
-                org.hamcrest.Matchers.containsString("unrecognized")))
-                .check(androidx.test.espresso.assertion.ViewAssertions.matches(
-                        androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
-        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button2))
-                .perform(androidx.test.espresso.action.ViewActions.click());
+        answerWarning("unrecognized", android.R.string.no);
         assertArrayEquals(before, ui(NativeLib::getObjectsToSave));
     }
 
@@ -142,12 +157,10 @@ public class ObjectTransferTest {
         assertNotNull(before);
         assertFalse(Arrays.asList(before).contains("A"));
         load(raw);
-        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button2))
-                .perform(androidx.test.espresso.action.ViewActions.click());
+        answerWarning("native HP-42S", android.R.string.no);
         assertArrayEquals("declining left the catalogue alone", before, ui(NativeLib::getObjectsToSave));
         load(raw);
-        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button1))
-                .perform(androidx.test.espresso.action.ViewActions.click());
+        answerWarning("native HP-42S", android.R.string.yes);
         String[] after = ui(NativeLib::getObjectsToSave);
         assertTrue(Arrays.toString(after), Arrays.asList(after).contains("A"));
     }

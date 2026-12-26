@@ -395,17 +395,54 @@ public class OpenFileTest {
         ui(() -> note.invoke(activity, good));
         byte[] original = {1, 2, 3};
         String other = file("other", original);
-        // Both folders are too long in JNI's modified UTF-8. The second fits in ordinary UTF-8.
-        for (String part : new String[]{"abcdefgh", "\ud83d\ude00"}) {
-            String folder = new String(new char[700]).replace("\0", part);
-            String address = "content://" + LocalFileProvider.AUTHORITY + "/" + folder + "/"
-                    + android.net.Uri.parse(other).getLastPathSegment();
+        String root = "content://" + LocalFileProvider.AUTHORITY + "/";
+        String end = "/" + android.net.Uri.parse(other).getLastPathSegment();
+        String pairs = new String(new char[700]).replace("\0", "\ud83d\ude00");
+        // The native path buffer has 4096 bytes including the terminating zero.
+        for (String folder : new String[]{new String(new char[4096 - root.length() - end.length()]).replace('\0', 'x'),
+                new String(new char[700]).replace("\0", "abcdefgh"),
+                new String(new char[1400]).replace('\0', '\u20ac'), pairs + pairs}) {
+            String address = root + folder + end;
             assertArrayEquals("the provider accepts the address", original, content(address));
-            assertEquals("Save As must refuse the address", 0, (int) ui(() -> NativeLib.onFileSaveAs(address)));
+            int bytes = address.getBytes("UTF-8").length;
+            assertEquals("Save As must refuse " + bytes + " bytes", 0, (int) ui(() -> NativeLib.onFileSaveAs(address)));
             assertArrayEquals("nothing written to the other file", original, content(other));
             assertEquals("the current file is unchanged", good, NativeLib.getCurrentFilename());
         }
         typeAndSave("after refusing Save As", '4', good);
+
+        // Some runtimes encode a supplementary character in four bytes, others in six.
+        // At 700 characters, success is valid only if we can remember and reopen the address.
+        String address = root + pairs + end;
+        int saved = ui(() -> NativeLib.onFileSaveAs(address));
+        if (saved == 0) {
+            assertArrayEquals(original, content(other));
+            assertEquals(good, NativeLib.getCurrentFilename());
+        } else {
+            assertEquals(1, saved);
+            assertEquals(address, NativeLib.getCurrentFilename());
+            assertTrue(content(other).length > original.length);
+            String folder = ui(NativeLib::getEmuDirectory);
+            String face = ui(NativeLib::getCurrentKml);
+            for (boolean picker : new boolean[]{false, true}) {
+                press('5');
+                assertFalse("the two files must have different displays", typed.sameAs(settled()));
+                assertEquals(1, (int) ui(() -> NativeLib.onFileSaveAs(good)));
+                assertEquals(good, NativeLib.getCurrentFilename());
+                if (picker) {
+                    choose(address);  // The activity must find the faceplate folder from the file.
+                } else {
+                    assertEquals("reopen with the original faceplate folder", 1,
+                            (int) ui(() -> NativeLib.onFileOpen(address, folder)));
+                }
+                String how = picker ? "Open from the file picker" : "native Open";
+                assertSameCalculator(how, address);
+                assertEquals(how, face, ui(NativeLib::getCurrentKml));
+                android.util.Log.i("TestResult", how + " restored " + face);
+            }
+        }
+        android.util.Log.i("TestResult", "Save As with 700 supplementary characters " +
+                (saved == 0 ? "refused without writing" : "saved and reopened"));
     }
 
     /** Another app asks for a file with an address longer than any file has: the open calculator goes on and still saves. */

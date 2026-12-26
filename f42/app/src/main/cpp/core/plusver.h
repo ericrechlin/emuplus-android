@@ -1,10 +1,7 @@
 /* Emu42+ version, shared by the application and its resources:
    MAJOR.MINOR.BUILD.FACE, followed by -previewN while PREVIEW is not 0.
-   MAJOR.MINOR is the Emu42 release it builds on. BUILD counts the public
-   Emu42+ releases on that base, from 0, and starts again at 0 with a new
-   Emu42 release. FACE is 0 on Windows. PREVIEW numbers the previews and keeps
-   counting from one public release to the next; it is 0 for a public release.
-   For example, 1.33.1.0-preview1 precedes the public release 1.33.1.0. */
+   Emu42+ is based on Emu42 1.33. Its release numbers continue from there.
+   FACE is 0 on Windows. PREVIEW is 0 for a public release. */
 /* A new number here is also written into PLUS_RC_VERSION below, by hand: a build does not do it. */
 #define PLUS_MAJOR 1
 #define PLUS_MINOR 34

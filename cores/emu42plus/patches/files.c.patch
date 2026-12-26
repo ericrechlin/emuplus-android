@@ -1,8 +1,8 @@
 diff --git a/files.c b/files.c
-index 2c2dc03..7c600dd 100644
+index 90a6b13..cb31fbc 100644
 --- a/files.c
 +++ b/files.c
-@@ -1424,12 +1424,14 @@ static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
+@@ -1457,12 +1457,14 @@ static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
  // Keep the full name for Save As when the handle was lost and the folder may change.
  static VOID KeepFullName(VOID)
  {
@@ -17,7 +17,7 @@ index 2c2dc03..7c600dd 100644
  }
  
  BOOL bSessionEnding = FALSE;			// Windows has already committed to sign-out
-@@ -1444,7 +1446,7 @@ BOOL SaveDocument(VOID)
+@@ -1477,7 +1479,7 @@ BOOL SaveDocument(VOID)
  		if (!bSessionEnding) AbortMessage(_T("The calculator file could not be kept open. Use Save As to avoid overwriting another save."));
  		return FALSE;
  	}

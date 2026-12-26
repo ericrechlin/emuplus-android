@@ -163,8 +163,23 @@ static UINT GetRegistryInt(LPCTSTR lpszSection, LPCTSTR lpszEntry, INT nDefault)
 
 VOID ReadSettings(VOID)
 {
+	TCHAR szProgram[MAX_PATH];
+	LPCTSTR szDefault = szCurrentDirectory;
+	DWORD length = GetModuleFileName(NULL,szProgram,ARRAYSIZEOF(szProgram));
+
+	// Look for skins beside the program. Relative documents still use the caller's folder.
+	if (length && length < ARRAYSIZEOF(szProgram))
+	{
+		LPTSTR slash = _tcsrchr(szProgram,_T('\\'));
+		if (slash)
+		{
+			if (slash > szProgram && slash[-1] == _T(':')) ++slash;	// keep the drive root
+			*slash = 0;
+			szDefault = szProgram;
+		}
+	}
 	// Files
-	ReadString(_T("Files"),_T("Emu42Directory"),szCurrentDirectory,szEmuDirectory,ARRAYSIZEOF(szEmuDirectory));
+	ReadString(_T("Files"),_T("Emu42Directory"),szDefault,szEmuDirectory,ARRAYSIZEOF(szEmuDirectory));
 	bAutoSave          = ReadInt(_T("Files"),_T("AutoSave"),bAutoSave);
 	bAutoSaveOnExit    = ReadInt(_T("Files"),_T("AutoSaveOnExit"),bAutoSaveOnExit);
 	bSaveDefConfirm    = ReadInt(_T("Files"),_T("SaveDefaultConfirm"),bSaveDefConfirm);

@@ -1038,6 +1038,38 @@ BOOL NewDocument(VOID)
 	return bSucc;
 }
 
+// Earlier versions could save the CPU running past SHUTDN with its sleep
+// flag still set. Only 807 can sleep with the display on on the HP-28S.
+// Map both ROMs as the worker does. Never read I/O to check an opcode.
+static BOOL ResumeOldSleep(VOID)
+{
+	DWORD i, dwStart;
+	BYTE byOp[3];
+
+	if (!Chipset.Shutdn || !Chipset.pc || !(Chipset.IORam[DSPCTL] & DON)
+		|| cCurrentRomType != 'O' || !fnMap)
+		return TRUE;
+	fnMap(0x00,(WORD) ((1<<dwPageBits)-1));
+	for (i = 0; i < 3; ++i)
+	{
+		DWORD d = (Chipset.pc - 3 + i) & 0xFFFFF;
+		enum MMUMAP area = MapData(d);
+		if ((area != M_ROM && area != M_ROMS) || !RMap[d >> dwAddrBits]) return TRUE;
+		byOp[i] = RMap[d >> dwAddrBits][d & (dwAddrSize-1)];
+	}
+	if (byOp[0] == 8 && byOp[1] == 0 && byOp[2] == 7) return TRUE;
+
+	// Finish the interrupted operation before accepting input or saving.
+	Chipset.Shutdn = FALSE;
+	SwitchToState(SM_RUN);
+	dwStart = timeGetTime();
+	while (!Chipset.Shutdn && timeGetTime() - dwStart < 3000) Sleep(0);
+	SwitchToState(SM_INVALID);
+	if (Chipset.Shutdn) return TRUE;
+	AbortMessage(_T("The saved calculator did not finish its last operation."));
+	return FALSE;
+}
+
 static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 {
 	#define CHECKAREA(s,e) (offsetof(CHIPSET_M,e)-offsetof(CHIPSET_M,s)+sizeof(((CHIPSET_M *)NULL)->e))
@@ -1261,6 +1293,7 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 	ScanKeyboard(TRUE,FALSE);
 	ReloadButtons(Chipset.Keyboard_Row,ARRAYSIZEOF(Chipset.Keyboard_Row));
 
+	if (!ResumeOldSleep()) goto restore;
 	LoadBreakpointList(hFile);				// load debugger breakpoint list
 
 	lstrcpy(szCurrentFilename, szFilename);

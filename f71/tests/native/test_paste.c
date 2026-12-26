@@ -20,12 +20,13 @@ UINT nState = SM_RUN;
 DWORD dwWakeupDelay = 200;
 static DWORD now;
 static int presses;
-static BOOL wakes;
+static BOOL wakes, hidden;
+BYTE Read2(DWORD address) { return hidden && address == 0x2F479 ? 1 << 2 : 0; }
 DWORD GetTickCount(void) { return now; }
 void Sleep(int ms) { now += ms; }
 static void rest(BOOL asleep, BOOL cursor) {
     Chipset.Shutdn = asleep;
-    Chipset.dd[MASTER].IORam[DD1CTL & 0xFF] = cursor ? WKE : 0;
+    Chipset.dd[MASTER].IORam[DD1CTL & 0xFF] = cursor ? DON | WKE : 0;
 }
 void KeyboardEvent(BOOL press, UINT out, UINT in) {
     if (press) ++presses;
@@ -105,11 +106,17 @@ int main(void) {
     now = 0;
     Java_org_emulator_calculator_LargeScreen_paste(&env,NULL,(jstring)selected);
     if (messages != 2 || calls || presses != 1 || now > 4000) ++failures;
+    // WAIT rests between its steps with the display on and no cursor
+    rest(TRUE, TRUE);
+    hidden = TRUE;
+    Java_org_emulator_calculator_LargeScreen_paste(&env,NULL,(jstring)selected);
+    if (messages != 3 || calls || presses != 1) ++failures;
+    hidden = FALSE;
     expected = NULL;
     wakes = TRUE;
     rest(TRUE, FALSE);
     Java_org_emulator_calculator_LargeScreen_paste(&env,NULL,(jstring)selected);
-    if (messages != 2 || calls != 1 || presses != 2 || live) ++failures;
+    if (messages != 3 || calls != 1 || presses != 2 || live) ++failures;
     printf("Paste: %d calls, %d failures, %d allocations left\n",calls,failures,live);
     return calls!=1 || failures!=0;
 }

@@ -196,28 +196,47 @@ static void ReportPasteZero(const jchar *text, size_t n)
 	else InfoMessage("The text has a character that the HP-71B does not take (U+0000). Nothing was pasted.");
 }
 
-// OnStackPaste presses ON when the cursor does not blink, and then waits without a limit for the HP-71B to rest. Paste
-// comes from the thread of the user interface, which Android ends after five seconds: so it is called at a cursor only.
-static BOOL AtCursor(DWORD limit)
-{
-	DWORD start = GetTickCount();
-	while (!(Chipset.Shutdn && (Chipset.dd[MASTER].IORam[DD1CTL & 0xFF] & WKE)))
-	{
-		if (GetTickCount() - start >= limit) return FALSE;
-		Sleep(10);
-	}
-	return TRUE;
-}
+// OnStackPaste writes into the display whatever the HP-71B does, presses ON when it does not wait for a key, and then
+// waits for it without a limit. Paste comes from the thread of the user interface, and Android offers to end an app that
+// does not answer for five seconds. So OnStackPaste is called only when the cursor blinks in a line.
+#define DISPLAY_STATUS 0x2F475
+#define CURSOR_OFF     (1 << (6 - 4))
+#define KEY_WAIT       (1 << (10 - 8))
 
 static BOOL ReadyForPaste(VOID)
 {
+	DWORD start = GetTickCount(), rest = 0;
+	BOOL rests = FALSE, pressed = FALSE;
+
 	if (nState != SM_RUN) return FALSE;
-	if (AtCursor(1500)) return TRUE;
-	if (!Chipset.Shutdn) return FALSE;		// a command or a program is running: ON would break it off
-	KeyboardEvent(TRUE,0,0x8000);			// the HP-71B is off
-	Sleep(dwWakeupDelay);
-	KeyboardEvent(FALSE,0,0x8000);
-	return AtCursor(1500);
+	while (GetTickCount() - start < 1500)
+	{
+		if (!Chipset.Shutdn || Chipset.SoftInt || Chipset.bShutdnWake) rests = FALSE;
+		else if (!rests)
+		{
+			rests = TRUE;
+			rest = GetTickCount();
+		}
+		else if (GetTickCount() - rest >= 50)
+		{
+			BYTE control = Chipset.dd[MASTER].IORam[DD1CTL & 0xFF];
+			BOOL runs = (Chipset.ST[3] & 2) != 0;		// a program, also in WAIT
+
+			if ((control & DON) && (control & WKE) && !(Read2(DISPLAY_STATUS + 4) & CURSOR_OFF)) return TRUE;
+			// off, or a text stands until a key is pressed. ON would break a running command off
+			if (!pressed && !runs && (!(control & DON) || (!(control & WKE) && (Read2(DISPLAY_STATUS + 5) & KEY_WAIT))))
+			{
+				KeyboardEvent(TRUE,0,0x8000);
+				Sleep(dwWakeupDelay);
+				KeyboardEvent(FALSE,0,0x8000);
+				pressed = TRUE;
+				rests = FALSE;
+				start = GetTickCount();
+			}
+		}
+		Sleep(1);
+	}
+	return FALSE;
 }
 
 JNI(void,paste)(JNIEnv *env, jclass cls, jstring text)

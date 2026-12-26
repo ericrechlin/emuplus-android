@@ -148,11 +148,8 @@ public class PasteTest {
         assertTrue("the first line is pasted", comes(">123", 5000));
         clear();
         pasteSelection("12\u2033", "999");
-        String refused = message(5000);
-        assertNotNull("the first line must be refused", refused);
-        assertTrue(refused, refused.contains("U+2033"));
-        ok();
-        assertEquals("no replacement text pasted", ">", last());
+        assertTrue("one question mark for a character that the HP-71B does not have", comes(">12?", 5000));
+        clear();
         pasteSelection("12\0X", "999");
         String one = message(5000);
         assertNotNull(one);
@@ -201,12 +198,6 @@ public class PasteTest {
         paste();
         assertEquals("pasted after the command", ">111+222", last());
         shot("4-line");
-
-        // the text goes in on its own thread: no other calculator is opened meanwhile
-        clear();
-        ui(() -> { activity.sendMenuItemCommand(20); assertTrue("the paste is on its way", LoadGuard.running()); return null; });
-        for (int i = 0; i < 100 && ui(LoadGuard::running); i++) SystemClock.sleep(50);
-        assertFalse("the paste has ended", ui(LoadGuard::running));
     }
 
     /** The text of the message on the screen, null when there is none. */

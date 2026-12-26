@@ -2056,26 +2056,24 @@ static LRESULT OnTopics(VOID)
 	LPTSTR pszFile;
 
 	// the help file beside the program
-	GetModuleFileName(NULL,szName,MAX_PATH);
+	DWORD length = GetModuleFileName(NULL,szName,MAX_PATH);
+	if (!length || length >= MAX_PATH)
+	{
+		InfoMessage(_T("Could not locate the help file Emu48Plus.htm."));
+		return 0;
+	}
 	pszFile = _tcsrchr(szName,_T('\\'));
 	pszFile = (pszFile != NULL) ? pszFile + 1 : szName;
 	lstrcpy(pszFile,_T("Emu48Plus.htm"));
 	if (GetFileAttributes(szName) != 0xFFFFFFFF)
 	{
-		ShellExecute(hWnd,_T("open"),szName,NULL,NULL,SW_SHOWNORMAL);
+		if ((INT_PTR) ShellExecute(hWnd,_T("open"),szName,NULL,NULL,SW_SHOWNORMAL) <= 32)
+			InfoMessage(_T("Could not open Emu48Plus.htm. Try opening it in a web browser."));
 	}
-	// or the one of Emu48 in the folder of the faceplates
+	// Keep support for the original manual beside an older faceplate.
 	else if ((INT_PTR) ShellExecute(hWnd,_T("open"),_T("Emu48.htm"),NULL,szEmuDirectory,SW_SHOWNORMAL) <= 32)
 	{
-		lstrcpy(pszFile,_T("README.TXT"));
-		if (GetFileAttributes(szName) != 0xFFFFFFFF)
-		{
-			ShellExecute(hWnd,_T("open"),szName,NULL,NULL,SW_SHOWNORMAL);
-		}
-		else
-		{
-			InfoMessage(_T("The help file Emu48Plus.htm is missing."));
-		}
+		InfoMessage(_T("The help file Emu48Plus.htm is missing. Extract it from the Windows ZIP beside Emu48Plus.exe."));
 	}
 	return 0;
 }

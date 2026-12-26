@@ -1,5 +1,5 @@
 diff --git a/FILES.C b/FILES.C
-index c79e446..ad3a3f2 100644
+index bf20ea6..59e15d6 100644
 --- a/FILES.C
 +++ b/FILES.C
 @@ -678,10 +678,12 @@ BOOL MapRom(LPCTSTR szFilename)
@@ -15,7 +15,7 @@ index c79e446..ad3a3f2 100644
  	dwRomSize = GetFileSize(hRomFile, NULL);
  
  	// read the first 4 bytes
-@@ -1688,12 +1690,14 @@ static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
+@@ -1723,12 +1725,14 @@ static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
  // Keep the full name for Save As when the handle was lost and the folder may change.
  static VOID KeepFullName(VOID)
  {
@@ -30,7 +30,7 @@ index c79e446..ad3a3f2 100644
  }
  
  BOOL bSessionEnding = FALSE;			// Windows has already committed to sign-out
-@@ -1707,15 +1711,17 @@ BOOL SaveDocument(VOID)
+@@ -1742,15 +1746,17 @@ BOOL SaveDocument(VOID)
  		if (!bSessionEnding) AbortMessage(_T("The calculator file could not be kept open. Use Save As to avoid overwriting another save."));
  		return FALSE;
  	}
@@ -49,7 +49,7 @@ index c79e446..ad3a3f2 100644
  		KeepFullName();
  		return TRUE;
  	}
-@@ -1765,7 +1771,9 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
+@@ -1800,7 +1806,9 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
  	lstrcpy(szCurrentFilename, szFilename);	// save new file name
  	hCurrentFile = hFile;					// and the corresponding handle
  	KeepFullName();

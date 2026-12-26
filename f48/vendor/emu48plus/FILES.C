@@ -1262,6 +1262,40 @@ BOOL NewDocument(VOID)
 	return bSucc;
 }
 
+// Earlier versions could save the CPU running past SHUTDN with its sleep
+// flag still set. Only 807 can sleep with the display on on these models.
+// Read the instruction mapping without reading I/O or changing flash state.
+static BOOL ResumeOldSleep(VOID)
+{
+	DWORD i, dwStart;
+	BYTE byOp[3];
+
+	if (!Chipset.Shutdn || !Chipset.pc || !(Chipset.IORam[BITOFFSET] & DON)
+		|| !(cCurrentRomType == 'S' || cCurrentRomType == 'G' || cCurrentRomType == 'X'))
+		return TRUE;
+	// Leave a changed port 2 card to the calculator on its normal start.
+	if ((cCurrentRomType == 'S' || (cCurrentRomType == 'G' && !Is48G()))
+		&& Chipset.wPort2Crc != wPort2Crc)
+		return TRUE;
+	for (i = 0; i < 3; ++i)
+	{
+		DWORD d = (Chipset.pc - 3 + i) & 0xFFFFF;
+		if (!RMap[d >> 12] || MapData(d) == M_IO) return TRUE;
+		byOp[i] = RMap[d >> 12][d & 0xFFF];
+	}
+	if (byOp[0] == 8 && byOp[1] == 0 && byOp[2] == 7) return TRUE;
+
+	// Finish the interrupted operation before accepting input or saving.
+	Chipset.Shutdn = FALSE;
+	SwitchToState(SM_RUN);
+	dwStart = timeGetTime();
+	while (!Chipset.Shutdn && timeGetTime() - dwStart < 3000) Sleep(0);
+	SwitchToState(SM_INVALID);
+	if (Chipset.Shutdn) return TRUE;
+	AbortMessage(_T("The saved calculator did not finish its last operation."));
+	return FALSE;
+}
+
 static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 {
 	#define CHECKAREA(s,e) (offsetof(CHIPSET,e)-offsetof(CHIPSET,s)+sizeof(((CHIPSET *)NULL)->e))
@@ -1526,6 +1560,7 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 	Chipset.IR15X = 0;
 	ScanKeyboard(TRUE,FALSE);
 	ReloadButtons(Chipset.Keyboard_Row,ARRAYSIZEOF(Chipset.Keyboard_Row));
+	if (!ResumeOldSleep()) goto restore;
 
 	LoadBreakpointList(hFile);				// load debugger breakpoint list
 

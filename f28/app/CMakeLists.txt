@@ -121,6 +121,7 @@ add_library( # Sets the name of the library.
         ../../shared/cpp/android-face.c
         src/main/cpp/android-layer.c
         src/main/cpp/android-emu.c # Emu28.c rewrite
+        src/main/cpp/memory-28c.c
         src/main/cpp/emu-jni.c
 )
 
@@ -135,7 +136,7 @@ target_link_libraries( # Specifies the target library.
         OpenSLES
         log)
 
-target_link_options(native-f28 PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_options(native-f28 PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--wrap=SwitchToState,--wrap=WaitForSleepState") # memory-28c.c
 # The folder this is built in leaves no trace, not in the build ID either: shared/ is outside the app folder.
 get_filename_component(REPOSITORY_DIR ../.. ABSOLUTE)
 target_compile_options(native-f28 PRIVATE "-ffile-prefix-map=${REPOSITORY_DIR}=src" "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=app" "-ffile-prefix-map=${COMMON_DIR}=common"

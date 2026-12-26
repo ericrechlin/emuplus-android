@@ -168,11 +168,10 @@ HANDLE AndroidClipboardData(UINT format)
 
 // Java strings can contain U+0000. ClipboardText would stop there and
 // accept a command cut short. Count lines as it does, including the suffix.
-static void ReportPasteZero(const jchar *text, size_t n)
+static void PasteZero(const jchar *text, size_t n, char *message, size_t size)
 {
 	unsigned row = 1, bad = 0, lines = 0;
 	BOOL inLine = FALSE;
-	char message[160];
 	for (size_t i = 0; i < n; ++i)
 	{
 		jchar c = text[i];
@@ -188,12 +187,8 @@ static void ReportPasteZero(const jchar *text, size_t n)
 			inLine = TRUE;
 		}
 	}
-	if (lines > 1)
-	{
-		snprintf(message,sizeof(message),"Line %u of the text has a character that the HP-71B does not take (U+0000). Nothing was pasted.",bad);
-		InfoMessage(message);
-	}
-	else InfoMessage("The text has a character that the HP-71B does not take (U+0000). Nothing was pasted.");
+	if (lines > 1) snprintf(message,size,"Line %u of the text has a character that the HP-71B does not take (U+0000). Nothing was pasted.",bad);
+	else snprintf(message,size,"The text has a character that the HP-71B does not take (U+0000). Nothing was pasted.");
 }
 
 // OnStackPaste writes into the display whatever the HP-71B does, presses ON when it does not wait for a key, and then
@@ -239,25 +234,26 @@ static BOOL ReadyForPaste(VOID)
 	return FALSE;
 }
 
-JNI(void,paste)(JNIEnv *env, jclass cls, jstring text)
+// NULL, or why nothing was pasted: the message is shown by the app, which has the thread of the user interface
+JNI(jstring,paste)(JNIEnv *env, jclass cls, jstring text)
 {
 	const jchar *units;
 	size_t n, i;
-	char *copy;
+	char *copy, why[160] = "";
 
-	if (!bDocumentAvail || !text || pasteLine) return;
+	if (!bDocumentAvail || !text || pasteLine) return NULL;
 	n = (*env)->GetStringLength(env, text);
 	copy = (char *) GlobalAlloc(0, n + 1);
-	if (!copy) return;
+	if (!copy) return NULL;
 	units = (*env)->GetStringChars(env, text, NULL);
 	if (units)
 	{
 		// a character the HP-71B does not have is one question mark, as with the other calculators
 		for (i = 0; i < n; ++i) copy[i] = units[i] < 128 ? (char) units[i] : '?';
 		copy[n] = 0;
-		if (memchr(copy, 0, n)) ReportPasteZero(units, n);
+		if (memchr(copy, 0, n)) PasteZero(units, n, why, sizeof(why));
 		else if (!ReadyForPaste())
-			AppMessageBox(hWnd,"The calculator is busy: nothing was pasted. Paste again when the cursor blinks.",szTitle,MB_OK | MB_ICONINFORMATION);
+			strcpy(why,"The calculator is busy: nothing was pasted. Paste again when the cursor blinks.");
 		else
 		{
 			pasteLine = copy;
@@ -267,6 +263,7 @@ JNI(void,paste)(JNIEnv *env, jclass cls, jstring text)
 		(*env)->ReleaseStringChars(env, text, units);
 	}
 	GlobalFree((HGLOBAL) copy);
+	return why[0] ? (*env)->NewStringUTF(env, why) : NULL;
 }
 
 JNI(void,cancelLoad)(JNIEnv *env, jclass cls)

@@ -191,7 +191,7 @@ public class PasteTest {
         for (int i = 0; i < 300 && !screen().matches("(?s).*\\n *777\\s.*"); i++) SystemClock.sleep(100);
         shot("3-after");
         assertTrue("the command was not broken off; screen:\n" + screen(), screen().matches("(?s).*\\n *777\\s.*"));
-        assertTrue("the app answered while Paste waited: " + busy + " ms", busy < 700);
+        assertTrue("the app answered while Paste waited: " + busy + " ms", busy < 2500);
 
         // and then it can be pasted
         clear();

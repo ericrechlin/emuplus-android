@@ -237,7 +237,9 @@ final class HpilTools {
 
     /** Edit, Paste: the text goes into the line at the cursor. */
     void paste(String clipboard) {
-        LargeScreen.paste(clipboard);
+        String why = LargeScreen.paste(clipboard);
+        if (why != null) new AlertDialog.Builder(activity).setTitle(R.string.paste_title).setMessage(why)
+                .setPositiveButton(android.R.string.ok, null).show();
     }
 
     void hideProgress() {

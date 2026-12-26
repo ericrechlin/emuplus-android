@@ -33,17 +33,17 @@ void KeyboardEvent(BOOL press, UINT out, UINT in) {
     else if (wakes) rest(TRUE, TRUE);
 }
 
-int AppMessageBox(HWND parent, LPCTSTR text, LPCTSTR title, UINT type) {
+static jstring told(JNIEnv *env, const char *text) {
     ++messages;
     if (!expected || !strstr(text, expected)) ++failures;
-    return IDOK;
+    return (jstring)text;
 }
 
 static jsize length(JNIEnv *env, jstring text) { return count; }
 static const jchar *chars(JNIEnv *env, jstring text, jboolean *copy) { return (const jchar *)text; }
 static void release(JNIEnv *env, jstring text, const jchar *p) {}
 static const struct JNINativeInterface_ ops = {
-    .GetStringLength=length, .GetStringChars=chars, .ReleaseStringChars=release
+    .GetStringLength=length, .GetStringChars=chars, .ReleaseStringChars=release, .NewStringUTF=told
 };
 
 HGLOBAL GlobalAlloc(UINT flags, SIZE_T bytes) {
@@ -67,7 +67,7 @@ LRESULT OnStackPaste(void) {
     return 0;
 }
 
-extern void Java_org_emulator_calculator_LargeScreen_paste(JNIEnv *, jclass, jstring);
+extern jstring Java_org_emulator_calculator_LargeScreen_paste(JNIEnv *, jclass, jstring);
 
 int main(void) {
     JNIEnv env = &ops;

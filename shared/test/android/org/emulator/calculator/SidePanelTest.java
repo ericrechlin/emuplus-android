@@ -303,6 +303,25 @@ public class SidePanelTest {
         });
     }
 
+    @Test public void sharedGraphicPrintsOnWhitePaper() throws Exception {
+        PrinterSimulator printer = new PrinterSimulator();
+        printer.write('7');
+        android.graphics.Bitmap page = printer.getImage();
+        android.graphics.Bitmap crop = android.graphics.Bitmap.createBitmap(page.getWidth(), printer.getPaperHeight(),
+                android.graphics.Bitmap.Config.ARGB_8888);
+        new android.graphics.Canvas(crop).drawBitmap(page, 0, 0, null);
+        java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+        assertTrue(crop.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, png));
+        android.graphics.Bitmap decoded = android.graphics.BitmapFactory.decodeByteArray(png.toByteArray(), 0, png.size());
+        crop.eraseColor(android.graphics.Color.WHITE);
+        new android.graphics.Canvas(crop).drawBitmap(decoded, 0, 0, null);
+        int dots = 0;
+        for (int y = 0; y < crop.getHeight(); y++)
+            for (int x = 0; x < crop.getWidth(); x++)
+                if (crop.getPixel(x, y) == android.graphics.Color.BLACK) dots++;
+        assertTrue("black ink on white paper", dots > 0);
+    }
+
     @Test public void longPrintoutAndSplitter() throws Exception {
         open(printerFace());
         await("the panel", () -> tabs().startsWith("Printer"));

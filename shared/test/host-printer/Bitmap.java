@@ -21,6 +21,7 @@ public final class Bitmap {
     }
 
     public void setPixel(int x, int y, int color) {
+        if (color != 0xff000000) throw new AssertionError("Ink must be opaque black on white paper");
         if (x < 0 || x >= width || y < 0 || y >= height)
             throw new AssertionError("Printed outside paper at " + x + ", " + y);
         lastRow = Math.max(lastRow, y);

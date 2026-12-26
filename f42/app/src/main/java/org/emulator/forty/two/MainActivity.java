@@ -1026,6 +1026,44 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         startActivityForResult(intent, INTENT_OBJECT_LOAD);
     }
 
+    private void loadObject(Uri uri) {
+        if (NativeLib.getCurrentModel() != 'D') {
+            NativeLib.onObjectLoad(uri.toString());
+            return;
+        }
+        // Both passes must read exactly the bytes that prompted the question.
+        File raw = null;
+        try {
+            raw = File.createTempFile("program-", ".raw", getCacheDir());
+            try (InputStream in = getContentResolver().openInputStream(uri);
+                 OutputStream out = new FileOutputStream(raw)) {
+                if (in == null) throw new IOException("No input stream");
+                byte[] bytes = new byte[8192];
+                for (int n; (n = in.read(bytes)) != -1;) out.write(bytes, 0, n);
+            }
+            int result = NativeLib.onObjectLoad(raw.getPath());
+            if (result == 2 || result == 3) {
+                File copy = raw;
+                new AlertDialog.Builder(this)
+                        .setMessage(result == 3 ? R.string.f42_confirm_unknown : R.string.f42_confirm_raw)
+                        .setPositiveButton(android.R.string.yes, (dialog, which) -> {
+                            if (NativeLib.loadConfirmedRaw(copy.getPath()) != 1)
+                                showAlert(getString(R.string.f42_object_load_failed), true);
+                        })
+                        .setNegativeButton(android.R.string.no, null)
+                        .setOnDismissListener(dialog -> copy.delete())
+                        .show();
+                raw = null;     // the dialog owns it
+            } else if (result != 1) {
+                showAlert(getString(R.string.f42_object_load_failed), true);
+            }
+        } catch (IOException | SecurityException e) {
+            showAlert(getString(R.string.f42_object_load_failed), true);
+        } finally {
+            if (raw != null) raw.delete();
+        }
+    }
+
     private void OnObjectLoad() {
         if(settings.getBoolean("settings_objectloadwarning", false)) {
             DialogInterface.OnClickListener onClickListener = (dialog, which) -> {
@@ -1442,7 +1480,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     }
                     case INTENT_OBJECT_LOAD: {
                     	if(debug) Log.d(TAG, "onActivityResult INTENT_OBJECT_LOAD " + url);
-                        NativeLib.onObjectLoad(url);
+                        loadObject(uri);
                         break;
                     }
 	                case INTENT_PORT2LOAD: {

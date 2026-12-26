@@ -192,6 +192,8 @@ public class NativeLib {
     private static native void setSavedStateFilename(String filename);
     public static native int onFileClose();
     public static native int onObjectLoad(String filename);
+    /** HP-42S only, after the user approves a non-native program. */
+    public static native int loadConfirmedRaw(String filename);
 
     public static native String[] getObjectsToSave();
     public static native int onObjectSave(String filename, boolean[] objectsToSaveItemChecked);

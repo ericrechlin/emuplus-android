@@ -811,8 +811,26 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileClose(JNIEnv
     return FALSE;
 }
 
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectLoad(JNIEnv *env, jobject thisz, jstring filename) {
-    const char *filenameUTF8 = (*env)->GetStringUTFChars(env, filename , NULL) ;
+// Only the HP-42S program reader uses this message box. Its questions come before the
+// allocation. Leave the calculator untouched until the Android dialog has been answered.
+static _Thread_local BOOL rawConfirmed;
+static _Thread_local int rawQuestion;
+
+int AndroidRawMessageBox(HANDLE window, LPCTSTR text, LPCTSTR title, int flags)
+{
+    if (flags & MB_YESNO) {
+        // Unknown format asks whether to STOP, non-native RAW asks whether to CONTINUE.
+        BOOL stop = strstr(text, "stop loading?") != NULL;
+        if (!rawConfirmed) rawQuestion = stop ? 3 : 2;
+        return rawConfirmed != stop ? IDYES : IDNO;
+    }
+    return MessageBox(window, text, title, flags);
+}
+
+static jint LoadCalculatorObject(JNIEnv *env, jstring filename, BOOL confirmed) {
+    const char *filenameUTF8 = (*env)->GetStringUTFChars(env, filename, NULL);
+    jint result = FALSE;
+    if (!filenameUTF8) return FALSE;
 
     SuspendDebugger();						// suspend debugger
     bDbgAutoStateCtrl = FALSE;				// disable automatic debugger state control
@@ -841,49 +859,19 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectLoad(JNIEn
 
     _ASSERT(nState == SM_SLEEP);
 
-//    if (bLoadObjectWarning)
-//    {
-//        UINT uReply = YesNoCancelMessage(
-//                _T("Warning: Trying to load an object while the emulator is busy\n")
-//                _T("will certainly result in a memory lost. Before loading an object\n")
-//                _T("you should be sure that the calculator is in idle state.\n")
-//                _T("Do you want to see this warning next time you try to load an object?"),0);
-//        switch (uReply)
-//        {
-//            case IDYES:
-//                break;
-//            case IDNO:
-//                bLoadObjectWarning = FALSE;
-//                break;
-//            case IDCANCEL:
-//                SwitchToState(SM_RUN);
-//                goto cancel;
-//        }
-//    }
-    if (   cCurrentRomType == 'L'			// HP32S
-        || cCurrentRomType == 'N'			// HP32SII
-        || cCurrentRomType == 'D')			// HP42S
-    {
-//        if (!GetLoadObjectFilename(_T(RAW_FILTER),_T("RAW")))
-//        {
-//            SwitchToState(SM_RUN);
-//            goto cancel;
-//        }
-	    if (cCurrentRomType == 'D')
-		    GetUserCode42(filenameUTF8);
-        else
-		    GetUserCode32(filenameUTF8);
+    if (cCurrentRomType == 'D') {
+        rawConfirmed = confirmed;
+        rawQuestion = 0;
+        result = GetUserCode42(filenameUTF8);
+        rawConfirmed = FALSE;
+        if (rawQuestion) result = rawQuestion; // The reader can return TRUE after seeing a label even on cancel.
         SwitchToState(SM_RUN);
-    }
-    else									// HP28S
-    {
-//        if (!GetLoadObjectFilename(_T(HP_FILTER),_T("HP")))
-//        {
-//            SwitchToState(SM_RUN);
-//            goto cancel;
-//        }
-
-        if (!LoadObject(filenameUTF8))
+    } else if (cCurrentRomType == 'L' || cCurrentRomType == 'N') {
+        result = GetUserCode32(filenameUTF8);
+        SwitchToState(SM_RUN);
+    } else {
+        result = LoadObject(filenameUTF8);
+        if (!result)
         {
             SwitchToState(SM_RUN);
             goto cancel;
@@ -904,7 +892,16 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectLoad(JNIEn
 
     (*env)->ReleaseStringUTFChars(env, filename, filenameUTF8);
 
-    return TRUE;
+    return result;
+}
+
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectLoad(JNIEnv *env, jobject thisz, jstring filename) {
+    return LoadCalculatorObject(env, filename, FALSE);
+}
+
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_loadConfirmedRaw(JNIEnv *env, jclass cls, jstring filename) {
+    if (cCurrentRomType != 'D') return FALSE;
+    return LoadCalculatorObject(env, filename, TRUE);
 }
 
 JNIEXPORT jobjectArray JNICALL Java_org_emulator_calculator_NativeLib_getObjectsToSave(JNIEnv *env, jobject thisz) {

@@ -43,6 +43,7 @@ include_directories("${core}" "${CMAKE_CURRENT_BINARY_DIR}/include")
 add_compile_options(-DLODEPNG_NO_COMPILE_CRC)
 
 add_compile_options(-DEMUXX=42)
+set_source_files_properties(src/main/cpp/android-usrprg42.c PROPERTIES COMPILE_DEFINITIONS "MessageBox=AndroidRawMessageBox")
 
 # A function that takes more than 64 KB of the stack is an error: a thread has less than 1 MB of it.
 add_compile_options(-Wframe-larger-than=65536 -Werror=frame-larger-than)

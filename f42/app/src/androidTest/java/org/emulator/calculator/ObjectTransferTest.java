@@ -123,6 +123,35 @@ public class ObjectTransferTest {
     }
 
 
+    @Test public void noLabelWarnsAboutUnknownFormat() throws Exception {
+        String[] before = ui(NativeLib::getObjectsToSave);
+        assertNotNull(before);
+        load(new byte[]{0x11, 0, 0x40, (byte) 0xc0, 0, 13});
+        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(
+                org.hamcrest.Matchers.containsString("unrecognized")))
+                .check(androidx.test.espresso.assertion.ViewAssertions.matches(
+                        androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
+        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button2))
+                .perform(androidx.test.espresso.action.ViewActions.click());
+        assertArrayEquals(before, ui(NativeLib::getObjectsToSave));
+    }
+
+    @Test public void nonNativeProgramNeedsPermission() throws Exception {
+        byte[] raw = {(byte) 0xc0, 0, (byte) 0xf2, 0, 65, 0x11, 0x40, (byte) 0xc0, 0, 13};
+        String[] before = ui(NativeLib::getObjectsToSave);
+        assertNotNull(before);
+        assertFalse(Arrays.asList(before).contains("A"));
+        load(raw);
+        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button2))
+                .perform(androidx.test.espresso.action.ViewActions.click());
+        assertArrayEquals("declining left the catalogue alone", before, ui(NativeLib::getObjectsToSave));
+        load(raw);
+        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button1))
+                .perform(androidx.test.espresso.action.ViewActions.click());
+        String[] after = ui(NativeLib::getObjectsToSave);
+        assertTrue(Arrays.toString(after), Arrays.asList(after).contains("A"));
+    }
+
     private byte[] read(Uri uri) throws Exception {
         try (java.io.InputStream in = activity.getContentResolver().openInputStream(uri)) {
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();

@@ -108,14 +108,14 @@ public class SaveFailureTest {
 
                     assertEquals(1, NativeLib.onFileClose());
                     assertEquals(1, NativeLib.onFileOpen(target, NativeLib.getEmuDirectory()));
-                    assertEquals(target, NativeLib.getCurrentFilename());
+                    assertEquals("", NativeLib.getCurrentFilename());
                     settings.removeValue(SETTINGS_KEY);
                     settings.loadFromStateFile(activity, target);
                     assertEquals("provider baseline", settings.getString(SETTINGS_KEY, null));
 
                     arm(activity, target, "allow");
                     settings.putString(SETTINGS_KEY, "retry");
-                    assertEquals(1, NativeLib.onFileSave());
+                    assertEquals(1, NativeLib.onFileSaveAs(target));
                     assertFalse(StateFile.hasRecovery(activity, target));
                     settings.removeValue(SETTINGS_KEY);
                     settings.loadFromStateFile(activity, target);

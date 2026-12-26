@@ -84,10 +84,23 @@ final class StateFile {
         return recovery.getPath();
     }
 
+    /** After a successful recovery the private state belongs to an unnamed calculator. A later
+     * Open must be able to reach the provider's own version again. Never discard the only copy. */
+    static boolean takeRecovery(Context context, String name) {
+        if (!hasRecovery(context, name)) return false;
+        File recovery = recoveryFile(context, name);
+        if (recovery.renameTo(UnsavedState.file(context))) {
+            syncCommittedDirectory(recovery.getParentFile());
+        } else {
+            Log.w(TAG, "Could not move the recovery copy");
+        }
+        return true;
+    }
+
     static ParcelFileDescriptor openRead(Context context, String name) throws IOException {
         if (isProvider(name)) {
             File recovery = recoveryFile(context, name);
-            if (recovery.isFile()) {
+            if (recovery.length() > 0) {
                 return ParcelFileDescriptor.open(recovery, ParcelFileDescriptor.MODE_READ_ONLY);
             }
             return openProvider(context, name, "r");

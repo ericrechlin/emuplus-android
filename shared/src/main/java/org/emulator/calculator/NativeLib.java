@@ -83,17 +83,21 @@ public class NativeLib {
     public static native int getFaceOrientation();
     public static native int onFileNew(String kmlFilename, String kmlFolder);
     public static int onFileOpen(String filename, String kmlFolder) {
-        if (!Family.opensStateFromDescriptor()) {
-            opening = filename;
-            String copy = StateFile.recoveryPath(EmuApplication.getContext(), filename);
-            if (copy == null) return openStateByPath(filename, kmlFolder);
-            Log.w("NativeLib", "The last save was cut short: opening the private copy");
-            int result = openStateByPath(copy, kmlFolder);
-            if (result > 0) setStatePath(filename);
+        String copy = StateFile.recoveryPath(EmuApplication.getContext(), filename);
+        String source = copy == null ? filename : copy;
+        int result;
+        try {
+            if (Family.opensStateFromDescriptor()) {
+                try (ParcelFileDescriptor pfd = StateFile.openRead(EmuApplication.getContext(), source)) {
+                    result = openStateFromFd(source, kmlFolder, pfd.getFd());
+                }
+            } else {
+                opening = filename;
+                result = openStateByPath(source, kmlFolder);
+            }
+            // The provider may now hold another calculator under the same address.
+            if (result > 0 && copy != null) setStateFilename("");
             return result;
-        }
-        try (ParcelFileDescriptor pfd = StateFile.openRead(EmuApplication.getContext(), filename)) {
-            return openStateFromFd(filename, kmlFolder, pfd.getFd());
         } catch (SecurityException e) {
             return -2;
         } catch (IOException | RuntimeException e) {

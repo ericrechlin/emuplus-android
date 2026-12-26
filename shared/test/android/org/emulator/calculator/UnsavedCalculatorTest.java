@@ -221,6 +221,37 @@ public class UnsavedCalculatorTest {
         }
     }
 
+    @Test public void recoveryDoesNotReplaceAnotherCalculator() throws Exception {
+        String url = savedCalculator();
+        byte[] first = document(url);
+        Bitmap saved = lcd();
+        press('3', '4');
+        Bitmap typed = lcd();
+        provider("cut", url, 300);
+        assertEquals(0, (int) ui(NativeLib::onFileSave));
+        assertTrue(NativeLib.hasStateFileRecovery(url));
+        provider("whole", url, 0);
+        String other = url + "-other";
+        assertEquals(1, (int) ui(() -> NativeLib.onFileSaveAs(other)));
+        byte[] replacement = Family.is71() ? document(other) : first;
+        try (java.io.OutputStream out = activity.getContentResolver().openOutputStream(android.net.Uri.parse(url), "wt")) {
+            out.write(replacement);
+        }
+        java.lang.reflect.Method open = activity.getClass().getDeclaredMethod("onFileOpen", String.class, Intent.class, String.class);
+        open.setAccessible(true);
+        ui(() -> open.invoke(activity, url, null, null));
+        Bitmap expected = Family.is71() ? saved : typed;
+        await("the recovered calculator", () -> picture().sameAs(expected));
+        String name = ui(NativeLib::getCurrentFilename);
+        EmuApplication.getSettings().putBoolean("settings_autosave", true);
+        close();
+        org.junit.Assert.assertArrayEquals("autosave left the replacement alone", replacement, document(url));
+        assertEquals("Save As is needed", "", name);
+        launch(null);
+        awaitCalculator(otherFace());
+        await("the recovery survives a restart", () -> picture().sameAs(expected));
+    }
+
     private byte[] document(String url) throws Exception {
         try (java.io.InputStream in = instrumentation.getTargetContext().getContentResolver().openInputStream(android.net.Uri.parse(url))) {
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
@@ -268,13 +299,16 @@ public class UnsavedCalculatorTest {
         close();
         launch(null);
         awaitCalculator(otherFace());
-        assertEquals("it has its document", url, ui(NativeLib::getCurrentFilename));
+        assertEquals("the recovery has no writable link", "", ui(NativeLib::getCurrentFilename));
         // The Emu71+ keeps the state of the save before.
         Bitmap expected = Family.is71() ? saved : typed;
         await("the display is as it was saved", () -> picture().sameAs(expected));
 
         provider("whole", url, 0);
-        assertEquals("the document can be written again", 1, (int) ui(() -> NativeLib.onFileSave()));
+        assertEquals("the document can be written again", 1, (int) ui(() -> NativeLib.onFileSaveAs(url)));
+        java.lang.reflect.Method note = activity.getClass().getDeclaredMethod("saveLastDocument", String.class);
+        note.setAccessible(true);
+        ui(() -> note.invoke(activity, url));
         assertFalse("the copy is gone", NativeLib.hasStateFileRecovery(url));
         close();
         launch(null);
@@ -327,11 +361,11 @@ public class UnsavedCalculatorTest {
             close();
             launch(null);
             awaitCalculator(otherFace());
-            assertEquals("it has its document", url, ui(NativeLib::getCurrentFilename));
+            assertEquals("the recovery has no writable link", "", ui(NativeLib::getCurrentFilename));
             await("the display is as it was saved", () -> picture().sameAs(typed));
         }
         provider("whole", url, 0);
-        assertEquals("the next save", 1, (int) ui(() -> NativeLib.onFileSave()));
+        assertEquals("the next save", 1, (int) ui(() -> NativeLib.onFileSaveAs(url)));
         assertFalse("no copy is left", NativeLib.hasStateFileRecovery(url));
     }
 

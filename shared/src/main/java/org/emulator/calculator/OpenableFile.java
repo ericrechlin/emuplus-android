@@ -65,6 +65,10 @@ public final class OpenableFile {
         return copy(context).getAbsolutePath().equals(url);
     }
 
+    static void cancelCopy(Context context, String url) {
+        if (isCopy(context, url) && !copy(context).delete()) Log.w("OpenableFile", "Could not remove the unused copy");
+    }
+
     /** A file is open. If it was the copy: it is kept as a calculator that was never saved is, and the user is told. */
     public static void opened(Activity activity, String url) {
         if (!isCopy(activity, url)) return;

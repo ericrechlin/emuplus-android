@@ -272,7 +272,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         });
         AssetManager assetManager = getResources().getAssets();
         LoadGuard.abandon();
-        org.emulator.calculator.EngineOwner.claim(this);
+        org.emulator.calculator.EngineOwner.claim(this, previous);
         NativeLib.start(assetManager, this);
         android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
         NativeLib.setFaceResolution(metrics.widthPixels, metrics.heightPixels);
@@ -396,6 +396,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onNewIntent(Intent intent) {
+        previous.cancelOpen();
         super.onNewIntent(intent);
         if (LoadGuard.running()) {
             LoadGuard.afterwards(() -> onNewIntent(intent));
@@ -1998,10 +1999,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private final org.emulator.calculator.PreviousCalculator previous = new org.emulator.calculator.PreviousCalculator();
 
     private void onFileOpen(String url, Intent intent, String openWithKMLScriptFolder) {
+        previous.cancelOpen();
 
     	// Eventually, close the previous state file
 	    if (mainScreenView != null) mainScreenView.releaseHeldInput();
-	    previous.keep(this, url);
+        previous.beforeOpen(this, url, () -> openAfterBackup(url, intent, openWithKMLScriptFolder));
+    }
+
+    private void openAfterBackup(String url, Intent intent, String openWithKMLScriptFolder) {
 	    NativeLib.onFileClose();
 	    showCalculatorView(false);
 	    displayFilename("");

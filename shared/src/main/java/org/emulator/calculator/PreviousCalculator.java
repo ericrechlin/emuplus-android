@@ -14,6 +14,7 @@
 
 package org.emulator.calculator;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.util.Log;
 
@@ -26,19 +27,50 @@ import java.io.File;
 public final class PreviousCalculator {
     /** The state file of the kept calculator, "" for one that was never saved; null: nothing is kept. */
     private String name;
+    private AlertDialog warning;
+    private String pending;
 
     private static File file(Context context) {
         return new File(context.getNoBackupFilesDir(), "previous-" + Family.id() + ".state");
     }
 
-    /** Before the open calculator is closed for the file at this address. */
-    public void keep(Context context, String url) {
-        if (isKept(context, url)) return;
-        name = null;
-        if (!NativeLib.isDocumentAvailable()) return;
-        String current = NativeLib.getCurrentFilename();
-        if (NativeLib.keepState(file(context).getAbsolutePath())) name = current == null ? "" : current;
-        else Log.w("PreviousCalculator", "Could not keep the open calculator");
+    /** An answer to a previous Open cannot be used for another calculator or another file. */
+    public void cancelOpen() {
+        AlertDialog dialog = warning;
+        if (dialog == null) return;
+        warning = null;
+        OpenableFile.cancelCopy(dialog.getContext(), pending);
+        pending = null;
+        dialog.dismiss();
+    }
+
+    /** Do not close the calculator until we have a copy or the user has chosen to do without it. */
+    public void beforeOpen(Context context, String url, Runnable open) {
+        if (NativeLib.isDocumentAvailable()) {
+            name = null;
+            String current = NativeLib.getCurrentFilename();
+            if (!NativeLib.keepState(file(context).getAbsolutePath())) {
+                pending = url;
+                warning = new AlertDialog.Builder(context)
+                        .setMessage(R.string.message_current_not_kept)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.open_without_copy, (dialog, which) -> {
+                            if (dialog != warning) return;
+                            warning = null;
+                            pending = null;
+                            open.run();
+                        })
+                        .setOnDismissListener(dialog -> {
+                            if (dialog == warning) cancelOpen();
+                        })
+                        .show();
+                return;
+            }
+            name = current == null ? "" : current;
+        } else if (!isKept(context, url)) {
+            name = null;
+        }
+        open.run();
     }
 
     /** The address of the kept calculator, to be opened after this file failed; null if there is none. */
@@ -62,8 +94,8 @@ public final class PreviousCalculator {
         name = null;
         File file = file(context);
         // It may be the kept calculator itself that is open again, still without a file of its own.
-        if (file.exists()) UnsavedState.keep(context);
-        if (file.exists() && !file.delete()) Log.w("PreviousCalculator", "Could not remove the old copy");
+        if (file.isFile()) UnsavedState.keep(context);
+        if (file.isFile() && !file.delete()) Log.w("PreviousCalculator", "Could not remove the old copy");
     }
 
     private static boolean isKept(Context context, String url) {

@@ -14,23 +14,27 @@ import android.app.Activity;
  */
 public final class EngineOwner {
     private static Activity owner;
+    private static PreviousCalculator previous;
 
     private EngineOwner() {
     }
 
     /** Before NativeLib.start. The activity that had the engine has saved its calculator in onPause. */
-    public static void claim(Activity activity) {
-        if (owner != null) NativeLib.stop();
+    public static void claim(Activity activity, PreviousCalculator calculator) {
+        if (owner != null) release(owner);
         owner = activity;
+        previous = calculator;
     }
 
     public static boolean isOwner(Activity activity) {
         return owner == activity;
     }
 
-    /** In onDestroy: stops the engine, if it still belongs to this activity. */
+    /** A new owner can arrive before onDestroy. Cancel the old Open before reusing the engine or its files. */
     public static void release(Activity activity) {
         if (owner != activity) return;
+        previous.cancelOpen();
+        previous = null;
         owner = null;
         NativeLib.stop();
     }

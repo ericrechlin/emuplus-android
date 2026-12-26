@@ -385,6 +385,153 @@ public class OpenFileTest {
         typeAndSave("OK and a folder", '5', good);
     }
 
+    private void expectStorageWarning(String when, boolean expected) throws Exception {
+        String text = activity.getString(R.string.message_current_not_kept);
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        do {
+            android.view.accessibility.AccessibilityNodeInfo window = instrumentation.getUiAutomation().getRootInActiveWindow();
+            if (window != null && !window.findAccessibilityNodeInfosByText(text).isEmpty() == expected) return;
+            SystemClock.sleep(200);
+        } while (SystemClock.uptimeMillis() < deadline);
+        shot("warning-failed");
+        throw new AssertionError(when);
+    }
+
+    private void storageWarning(String when, int choice) throws Exception {
+        shot(when);
+        expectStorageWarning("explains how to keep the work", true);
+        button(choice);
+    }
+
+    @Test public void aSecondRequestCancelsTheFirstWarning() throws Exception {
+        startAndType();
+        EmuApplication.getSettings().putBoolean("settings_autosave", false);
+        String current = file("current", new byte[0]);
+        assertEquals(1, (int) ui(() -> NativeLib.onFileSaveAs(current)));
+        byte[] saved = content(current);
+        String other = file("first-request", saved);
+        press('4');
+        typed = settled();
+        java.io.File dir = activity.getNoBackupFilesDir();
+        java.io.File blocker = new java.io.File(dir, "previous-" + Family.id() + ".state");
+        java.io.File entry = new java.io.File(blocker, "occupied");
+        java.io.File copy = new java.io.File(dir, "read-only-" + Family.id() + ".state");
+        assertTrue(blocker.mkdir());
+        assertTrue(entry.createNewFile());
+        try {
+            provider("refuse-writing", other);
+            choose(other);
+            expectStorageWarning("warning before the new intent", true);
+            if (!Family.opensStateFromDescriptor()) assertTrue(copy.isFile());
+            java.lang.reflect.Method next = Activity.class.getDeclaredMethod("onNewIntent", Intent.class);
+            next.setAccessible(true);
+            ui(() -> next.invoke(activity, new Intent(Intent.ACTION_MAIN)));
+            SystemClock.sleep(1000);
+            shot("another-request");
+            expectStorageWarning("the warning from the first Open is gone", false);
+            assertFalse(copy.exists());
+            assertSameCalculator("second intent", current);
+            choose(other);
+            storageWarning("cancel-copy", android.R.string.cancel);
+            assertFalse(copy.exists());
+            assertSameCalculator("Cancel", current);
+            assertArrayEquals(saved, content(current));
+            assertArrayEquals(saved, content(other));
+            if (Family.is48()) {
+                // The next activity can take the engine before this one's onDestroy.
+                choose(other);
+                expectStorageWarning("warning before Home", true);
+                assertTrue(copy.isFile());
+                assertTrue(instrumentation.getUiAutomation().performGlobalAction(
+                        android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME));
+                await("the old activity has stopped", () -> androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+                        .getInstance().getLifecycleStageOf(activity) == androidx.test.runner.lifecycle.Stage.STOPPED);
+                ui(() -> { EngineOwner.release(activity); return null; });
+                assertFalse("release must cancel the pending copy before onDestroy", copy.exists());
+            }
+        } finally {
+            provider("whole", other);
+            entry.delete();
+            blocker.delete();
+        }
+    }
+
+    /** The private file for returning to the outgoing calculator cannot be written. */
+    @Test public void failedBackupKeepsTheCalculatorUnlessTheUserChoosesOtherwise() throws Exception {
+        startAndType();
+        Settings settings = EmuApplication.getSettings();
+        settings.putBoolean("settings_autosave", false);
+        boolean borders = settings.getBoolean("settings_lcd_pixel_borders", false);
+        boolean menu = settings.getBoolean("settings_hide_button_menu", false);
+        String other = file("other", new byte[0]);
+        assertEquals(1, (int) ui(() -> NativeLib.onFileSaveAs(other)));
+        Bitmap otherDisplay = typed;
+        press('4');
+        typed = settled();
+        assertFalse(typed.sameAs(otherDisplay));
+        String current = file("current", new byte[0]);
+        assertEquals(1, (int) ui(() -> NativeLib.onFileSaveAs(current)));
+        byte[] saved = content(current);
+        java.io.File blocker = new java.io.File(activity.getNoBackupFilesDir(), "previous-" + Family.id() + ".state");
+        assertTrue("nothing can replace this directory with a file", blocker.mkdir());
+        java.io.File entry = new java.io.File(blocker, "occupied");
+        assertTrue(entry.createNewFile());
+        try {
+            // A single change inside the file counts, even when the calculator has had no key.
+            settings.putBoolean("settings_lcd_pixel_borders", !borders);
+            choose(other);
+            assertEquals("keep the embedded setting", current, NativeLib.getCurrentFilename());
+            storageWarning("embedded-setting", android.R.string.cancel);
+            assertEquals(!borders, settings.getBoolean("settings_lcd_pixel_borders", false));
+            assertArrayEquals(saved, content(current));
+            settings.putBoolean("settings_lcd_pixel_borders", borders);
+
+            // Even with only an app preference changed, the clock can make the saved bytes differ.
+            settings.putBoolean("settings_hide_button_menu", !menu);
+            SystemClock.sleep(2500);
+            choose(other);
+            assertEquals(current, NativeLib.getCurrentFilename());
+            storageWarning("app-setting", R.string.open_without_copy);
+            typed = otherDisplay;
+            assertSameCalculator("unchanged", other);
+            assertTrue(entry.exists());
+            assertEquals(!menu, settings.getBoolean("settings_hide_button_menu", false));
+            assertArrayEquals(saved, content(current));
+
+            press('5');
+            typed = settled();
+            assertFalse(typed.sameAs(otherDisplay));
+            byte[] original = content(other);
+            choose(current);
+            assertEquals("Open must stop before Close", other, NativeLib.getCurrentFilename());
+            storageWarning("saved-edits", android.R.string.cancel);
+            assertSameCalculator("kept the edits", other);
+            assertArrayEquals(original, content(other));
+            assertArrayEquals(saved, content(current));
+
+            ui(() -> { NativeLib.setStateFilename(""); return null; });
+            choose(current);
+            assertEquals("Open must keep unnamed work too", "", NativeLib.getCurrentFilename());
+            storageWarning("unnamed-edits", android.R.string.cancel);
+            assertSameCalculator("unnamed", "");
+            press('6');
+            assertFalse("still running", typed.sameAs(settled()));
+            assertTrue(entry.exists());
+            assertArrayEquals(original, content(other));
+            assertArrayEquals(saved, content(current));
+        } finally {
+            settings.putBoolean("settings_hide_button_menu", menu);
+            entry.delete();
+            blocker.delete();
+        }
+        // With room again the same Open succeeds.
+        assertEquals(1, (int) ui(() -> NativeLib.onFileSaveAs(other)));
+        choose(current);
+        assertEquals(current, NativeLib.getCurrentFilename());
+        assertArrayEquals(saved, content(current));
+    }
+
+
     /** A provider can accept a name longer than the calculator can remember or open. */
     @Test public void saveAsRefusesAnAddressItCannotReopen() throws Exception {
         startAndType();

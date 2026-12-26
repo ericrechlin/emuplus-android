@@ -268,7 +268,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         AssetManager assetManager = getResources().getAssets();
         try { bundledSkins = new BundledSkins(this); }
         catch (IOException e) { throw new IllegalStateException("Cannot install calculator assets", e); }
-        org.emulator.calculator.EngineOwner.claim(this);
+        org.emulator.calculator.EngineOwner.claim(this, previous);
         NativeLib.start(assetManager, this, bundledSkins.directory.getAbsolutePath());
         android.content.IntentFilter packages = new android.content.IntentFilter(Intent.ACTION_PACKAGE_ADDED);
         packages.addAction(Intent.ACTION_PACKAGE_REMOVED);
@@ -374,6 +374,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onNewIntent(Intent intent) {
+        previous.cancelOpen();
         super.onNewIntent(intent);
         if (openFaceShortcut(intent, true)) return;
         // launchMode="singleTop": a second "Open with" (or a file sent here by the file router)
@@ -1737,6 +1738,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private final org.emulator.calculator.PreviousCalculator previous = new org.emulator.calculator.PreviousCalculator();
 
     private void onFileOpen(String url, Intent intent, String openWithKMLScriptFolder) {
+        previous.cancelOpen();
 
 	    // A file that may only be read is opened as a copy, one that cannot be read at all not at all:
 	    // the open calculator stays, and the user has been told.
@@ -1751,7 +1753,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	    }
 
     	// Eventually, close the previous state file
-	    previous.keep(this, url);
+        previous.beforeOpen(this, url, () -> openAfterBackup(url, intent, openWithKMLScriptFolder));
+    }
+
+    private void openAfterBackup(String url, Intent intent, String openWithKMLScriptFolder) {
 	    NativeLib.onFileClose();
 	    showCalculatorView(false);
 	    displayFilename("");

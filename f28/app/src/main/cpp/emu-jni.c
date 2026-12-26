@@ -700,36 +700,8 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *
     }
     return result;
 }
-// OpenDocument calls back on this thread before it repairs RAM or runs the calculator.
-struct StateOpen {
-    JNIEnv *env;
-    jclass type;
-    jstring path;
-    TCHAR folder[MAX_PATH];
-    BOOL refused;
-};
-static _Thread_local struct StateOpen *opening;
-
-// Only after SaveBackup has kept the outgoing calculator with its own directory.
-VOID AndroidOpenDirectory(VOID) {
-    if (opening) COPY_PATH(szEmuDirectory, opening->folder);
-}
-
-BOOL KeepSharedRamOriginal(VOID) {
-    if (!opening) return FALSE;
-    JNIEnv *env = opening->env;
-    jmethodID keep = (*env)->GetStaticMethodID(env, opening->type, "keepOriginal", "(Ljava/lang/String;)Z");
-    BOOL ok = keep && (*env)->CallStaticBooleanMethod(env, opening->type, keep, opening->path);
-    if ((*env)->ExceptionCheck(env)) {
-        (*env)->ExceptionClear(env);
-        ok = FALSE;
-    }
-    opening->refused = !ok;
-    return ok;
-}
-
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JNIEnv *env, jclass type, jstring stateFilename, jstring kmlFolder) {
-    struct StateOpen request = { env, type, stateFilename };
+    TCHAR nextDirectory[MAX_PATH];
     if ((*env)->GetStringUTFLength(env, stateFilename) >= sizeof(szBufferFilename)) return 0;
     const char *name = (*env)->GetStringUTFChars(env, stateFilename, NULL);
     if (!name) return 0;
@@ -738,9 +710,9 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JN
     if (kmlFolder) {
         const char *folder = (*env)->GetStringUTFChars(env, kmlFolder, NULL);
         if (!folder) return 0;
-        COPY_PATH(request.folder, folder);
+        COPY_PATH(nextDirectory, folder);
         (*env)->ReleaseStringUTFChars(env, kmlFolder, folder);
-    } else COPY_PATH(request.folder, bundledDirectory);
+    } else COPY_PATH(nextDirectory, bundledDirectory);
 
     UINT previous = SM_INVALID;
     if (bDocumentAvail) {
@@ -750,10 +722,8 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JN
     chooseCurrentKmlMode = kmlFolder ? ChooseKmlMode_FILE_OPEN_WITH_FOLDER : ChooseKmlMode_FILE_OPEN;
     kmlFileNotFound = FALSE;
     lastKMLFilename[0] = '\0';
-    struct StateOpen *outer = opening;
-    opening = &request;
+    COPY_PATH(szEmuDirectory, nextDirectory);
     BOOL result = OpenDocument(szBufferFilename);
-    opening = outer;
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
     mainViewResizeCallback(nBackgroundW, nBackgroundH);
     if (bDocumentAvail && pbyRom) SwitchToState(result ? SM_RUN : previous);
@@ -766,7 +736,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JN
         kmlFileNotFound = FALSE;
         result = -3;
     }
-    return request.refused ? -4 : result;
+    return result;
 }
 
 

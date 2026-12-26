@@ -22,7 +22,7 @@ project("org.emulator.calculator.EmuApplication")
 
 # The folder this is built in leaves no trace, not in the build ID either: shared/ is outside the app folder.
 get_filename_component(REPOSITORY_DIR ../.. ABSOLUTE)
-add_compile_options(-DNEW_WIN32_SOUND_ENGINE -DNP_FACE_EMBED -DEMUPLUS_PORT -DEMUPLUS_PORT_ANDROID -ffp-contract=off
+add_compile_options(-DNEW_WIN32_SOUND_ENGINE -DNP_FACE_EMBED -DEMUPLUS_PORT -DEMUPLUS_PORT_ANDROID -ffp-contract=off -fno-strict-aliasing
     "-ffile-prefix-map=${REPOSITORY_DIR}=src"
     "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=." "-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=.")
 # Windows sources use several spellings for the same header.

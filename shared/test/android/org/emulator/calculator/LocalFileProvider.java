@@ -34,7 +34,7 @@ import java.util.Map;
  * is cut short, and spoils the first one; 0 lets it take none at all and leaves it as it was; call("proxy", NAME) hands out
  * a descriptor without a real file behind it, as cloud storage does, that takes everything; call("read-only", NAME) takes the
  * right to write; call("refuse-writing", NAME) does the same as a provider that gave no permission for it; call("no-permission",
- * NAME) refuses everything, and call("broken", NAME) fails in another way; call("whole", NAME) ends this. call("exists", NAME) tells; to open a file that is not there makes it.
+ * NAME) refuses everything, and call("broken", NAME) fails in another way; call("whole", NAME) ends this even for an open proxy. call("exists", NAME) tells; to open a file that is not there makes it.
  *
  * The provider runs in the test app: file() with the context of the app that is tested is a file of another folder.
  */
@@ -84,13 +84,13 @@ public class LocalFileProvider extends ContentProvider {
         if (cut == null || mode.equals("r")) return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode));
         if (cut == 0) return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
         try {
-            return cutShort(new RandomAccessFile(file, "rw"), cut);
+            return cutShort(new RandomAccessFile(file, "rw"), name);
         } catch (IOException e) {
             throw new FileNotFoundException(e.toString());
         }
     }
 
-    private synchronized ParcelFileDescriptor cutShort(RandomAccessFile file, long bytes) throws IOException {
+    private synchronized ParcelFileDescriptor cutShort(RandomAccessFile file, String name) throws IOException {
         if (io == null) {
             HandlerThread thread = new HandlerThread("files");
             thread.start();
@@ -116,6 +116,9 @@ public class LocalFileProvider extends ContentProvider {
                     }
 
                     @Override public int onWrite(long offset, int size, byte[] data) throws ErrnoException {
+                        Long cut;
+                        synchronized (LocalFileProvider.this) { cut = cuts.get(name); }
+                        long bytes = cut == null ? Long.MAX_VALUE : cut;
                         try {
                             if (offset == 0 && bytes != Long.MAX_VALUE) data[0] ^= 0xff;      // surely no longer a calculator, whatever follows
                             file.seek(offset);

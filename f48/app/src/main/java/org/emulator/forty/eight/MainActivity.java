@@ -1986,14 +1986,16 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     // New, Open and Close must leave the current calculator intact if the core couldn't save it.
-    static boolean finishSave(int result, Runnable saved, @Nullable Runnable next) {
+    interface Saved { boolean run(); }
+
+    static boolean finishSave(int result, Saved saved, @Nullable Runnable next) {
         if (result != 1) return false;
-        saved.run();
-        if (next != null) next.run();
+        boolean complete = saved.run();
+        if (complete && next != null) next.run();
         return true;
     }
 
-    private void documentSaved(String url, @Nullable Intent saveAs) {
+    private boolean documentSaved(String url, @Nullable Intent saveAs) {
         FailedSave.saved(this);
         // The flash memory was written with the state. Loading its file again here would take the patch out of the ROM and reset the calculator.
         if (saveAs != null) {
@@ -2001,12 +2003,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             Utils.makeUriPersistable(this, saveAs, saveAs.getData());
             saveLastDocument(url);
         }
-        if (port2CardFailed()) return;
+        if (port2CardFailed()) return false;
         String flash = settings.getString("settings_flash_port2", null);
         if (flashSaved() && flash != null && !flash.isEmpty())
             showAlert(getString(R.string.f48_message_state_and_flash_saved, getFilenameFromURL(url), getFilenameFromURL(flash)));
         else
             showAlert(getString(R.string.message_state_saved, getFilenameFromURL(url)));
+        return true;
     }
 
     /** Says so when the card in Port 2 could not be written together with the calculator. */

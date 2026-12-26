@@ -11,6 +11,7 @@
 #endif
 #include "pch.h"
 #include "Emu28.h"
+#include "SAVEFILE.H"
 #include "ops.h"
 #include "io.h"								// I/O register definitions
 #include "stegano.h"
@@ -627,6 +628,39 @@ BOOL GetOpenFilename(VOID)
 	return TRUE;
 }
 
+// The dialog checked only the name it returned, before adding the suffix.
+static BOOL SaveName(LPOPENFILENAME ofn,LPCTSTR ext)
+{
+	LPTSTR name = ofn->lpstrFile;
+	if (ext && !ofn->nFileExtension)
+	{
+#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
+		TCHAR question[MAX_PATH+64];
+#endif
+		if ((UINT)(lstrlen(name) + 1 + lstrlen(ext)) >= ofn->nMaxFile)
+		{
+			AbortMessage(_T("The file name is too long to add the extension."));
+			return FALSE;
+		}
+		lstrcat(name,_T("."));
+		lstrcat(name,ext);
+#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
+		if (GetFileAttributes(name) != INVALID_FILE_ATTRIBUTES)
+		{
+			wsprintf(question,_T("%s already exists.\nReplace this file?"),name);
+			if (YesNoCancelMessage(question,MB_DEFBUTTON2) != IDYES) return FALSE;
+		}
+		else if (GetLastError() != ERROR_FILE_NOT_FOUND)
+		{
+			AbortMessage(_T("Could not check the file name."));
+			return FALSE;
+		}
+#endif
+	}
+	lstrcpy(szBufferFilename,name);
+	return TRUE;
+}
+
 BOOL GetSaveAsFilename(VOID)
 {
 	TCHAR szBuffer[ARRAYSIZEOF(szBufferFilename)];
@@ -657,22 +691,7 @@ BOOL GetSaveAsFilename(VOID)
 	ofn.Flags |= OFN_CREATEPROMPT|OFN_OVERWRITEPROMPT;
 	if (GetSaveFileName(&ofn) == FALSE) return FALSE;
 	_ASSERT(ARRAYSIZEOF(szBufferFilename) == ofn.nMaxFile);
-	lstrcpy(szBufferFilename, ofn.lpstrFile);
-	// given filename has no file extension
-	if (lpstrDefExt && ofn.nFileExtension == 0)
-	{
-		// actual name length
-		UINT nLength = lstrlen(szBufferFilename);
-
-		// destination buffer has room for the default extension
-		if (nLength + 1 + lstrlen(lpstrDefExt) < ARRAYSIZEOF(szBufferFilename))
-		{
-			// add default extension
-			szBufferFilename[nLength++] = _T('.');
-			lstrcpy(&szBufferFilename[nLength], lpstrDefExt);
-		}
-	}
-	return TRUE;
+	return SaveName(&ofn,lpstrDefExt);
 }
 
 BOOL GetLoadObjectFilename(LPCTSTR lpstrFilter,LPCTSTR lpstrDefExt)
@@ -709,21 +728,7 @@ BOOL GetSaveObjectFilename(LPCTSTR lpstrFilter,LPCTSTR lpstrDefExt)
 	ofn.Flags |= OFN_CREATEPROMPT|OFN_OVERWRITEPROMPT;
 	if (GetSaveFileName(&ofn) == FALSE) return FALSE;
 	_ASSERT(ARRAYSIZEOF(szBufferFilename) == ofn.nMaxFile);
-	lstrcpy(szBufferFilename, ofn.lpstrFile);
-	if (ofn.nFileExtension == 0)			// given filename has no extension
-	{
-		// actual name length
-		UINT nLength = lstrlen(szBufferFilename);
-
-		// destination buffer has room for the default extension
-		if (nLength + 1 + lstrlen(lpstrDefExt) < ARRAYSIZEOF(szBufferFilename))
-		{
-			// add default extension
-			szBufferFilename[nLength++] = _T('.');
-			lstrcpy(&szBufferFilename[nLength], lpstrDefExt);
-		}
-	}
-	return TRUE;
+	return SaveName(&ofn,lpstrDefExt);
 }
 
 
@@ -827,6 +832,7 @@ BOOL LoadObject(LPCTSTR szFilename)			// separated stack writing part
 
 BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
 {
+	OUTPUTFILE out;
 	HANDLE hFile;
 	UINT   uStkLvl;
 	DWORD  lBytesWritten;
@@ -847,7 +853,7 @@ BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
 		return FALSE;
 	}
 
-	hFile = CreateFile(szFilename, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+	hFile = BeginOutput(&out,szFilename);
 	if (hFile == INVALID_HANDLE_VALUE)
 	{
 		AbortMessage(_T("Cannot open file."));
@@ -865,7 +871,7 @@ BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
 		bOk = WriteFile(hFile, &byByte, sizeof(byByte), &lBytesWritten, NULL) && lBytesWritten == sizeof(byByte);
 		dwAddress += 2;
 	}
-	CloseHandle(hFile);
+	bOk = FinishOutput(&out,hFile,bOk);
 	if (!bOk) AbortMessage(_T("Could not write into file !"));
 	return bOk;
 }

@@ -101,8 +101,15 @@ static struct
 	LPBYTE pbyRamExt;
 } Held;
 
-static VOID HoldBackup(VOID)
+static BOOL bRecovering = FALSE;
+
+static BOOL HoldBackup(VOID)
 {
+	if (bRecovering)
+	{
+		AbortMessage(_T("Restore or discard the previous calculator in Edit, Backup before opening another one."));
+		return FALSE;
+	}
 	Held.bBackup = bBackup;
 	bBackup = FALSE;
 	CopyMemory(&Held.Chipset,&BackupChipset,sizeof(BackupChipset));
@@ -115,13 +122,18 @@ static VOID HoldBackup(VOID)
 	Held.pbyRamExt = pbyBackupRamExt;
 	pbyBackupRamExt = NULL;
 	HoldBackupBreakpointList();
-	return;
+	return TRUE;
 }
 
 static VOID ReturnBackup(BOOL bSucc)
 {
 	// the old calculator could not be brought back: the slot holds its only copy
-	if (!bSucc && bBackup) return;
+	if (!bSucc && bBackup)
+	{
+		bRecovering = Held.bBackup;
+		return;
+	}
+	bRecovering = FALSE;
 	ResetBackup();
 	bBackup = Held.bBackup;
 	CopyMemory(&BackupChipset,&Held.Chipset,sizeof(BackupChipset));
@@ -140,8 +152,7 @@ static BOOL NewDocumentInSlot(VOID)
 
 	// The selected script may be relative to a different directory.
 	lstrcpy(directory,szEmuDirectory);
-	if (!DisplayChooseKml(0,selected)) return FALSE;
-	if (hadDocument && !SaveBackupFrom(directory))
+	if (!DisplayChooseKml(0,selected) || (hadDocument && !SaveBackupFrom(directory)))
 	{
 		lstrcpy(szEmuDirectory,directory);
 		return FALSE;
@@ -186,7 +197,7 @@ BOOL NewDocument(VOID)
 {
 	BOOL bSucc;
 
-	HoldBackup();
+	if (!HoldBackup()) return FALSE;
 	bSucc = NewDocumentInSlot();
 	ReturnBackup(bSucc);
 	return bSucc;
@@ -220,6 +231,24 @@ static BOOL SkipBytes(HANDLE hFile, DWORD count)
 static BOOL IsModuleSize(DWORD size)
 {
 	return size == 0 || (size >= ADDR_SIZE && size <= _KB(128) && (size & (size - 1)) == 0);
+}
+
+// A shorter chipset can predate the module fields. In that case only a
+// breakpoint list may follow the declared memory. Otherwise a damaged size
+// could hide entire modules and the next save would discard them.
+static BOOL HasOnlyBreakpoints(HANDLE hFile)
+{
+	DWORD pos, end, high;
+	WORD count, size;
+
+	pos = SetFilePointer(hFile,0,NULL,FILE_CURRENT);
+	end = GetFileSize(hFile,&high);
+	if (end == 0xFFFFFFFF || high || pos > end) return FALSE;
+	if (pos == end) return TRUE;
+	return ReadBlock(hFile,&count,sizeof(count)) && count <= MAXBREAKPOINTS
+		&& ReadBlock(hFile,&size,sizeof(size)) && size == sizeof(BP_T)
+		&& end - pos == sizeof(count) + sizeof(size) + count * size
+		&& SetFilePointer(hFile,pos,NULL,FILE_BEGIN) == pos;
 }
 
 static BOOL ReadKmlName(HANDLE hFile)
@@ -322,23 +351,29 @@ static BOOL KeepOriginal(HANDLE hSource, LPCTSTR szFilename, LPTSTR szKept, BOOL
 	return FALSE;
 }
 
-// An HP-28C file that lost its first module: keep it as it is, then put it
-// right. Without the copy it opens as it is.
-static VOID RepairSharedExtRam(HANDLE hFile, LPCTSTR szFilename)
+// Keep the original before repairing module 1. Never leave a damaged file
+// open for autosave if the copy failed.
+static BOOL RepairSharedExtRam(HANDLE hFile, LPCTSTR szFilename)
 {
 	TCHAR szKept[MAX_PATH], szMessage[MAX_PATH + 256];
 	LPCTSTR p, szName;
 	BOOL  bNew;
 
-	if (!SharedExtRamLost() || !KeepOriginal(hFile,szFilename,szKept,&bNew))
-		return;
+	if (!SharedExtRamLost()) return TRUE;
+	if (!KeepOriginal(hFile,szFilename,szKept,&bNew))
+	{
+		AbortMessage(_T("The original file could not be kept before repairing its memory. ")
+			_T("Copy the file to a writable folder with enough free space and open the copy."));
+		return FALSE;
+	}
 	RestoreSharedExtRam();
-	if (!bNew) return;						// said when the copy was made
+	if (!bNew) return TRUE;						// said when the copy was made
 	for (p = szName = szKept; *p; ++p)
 		if (*p == _T('\\') || *p == _T('/')) szName = p + 1;
 	wsprintf(szMessage,_T("This file was saved by an earlier version with part of its memory ")
 		_T("in the wrong place. It has been put right. The original file was kept as %s."),szName);
 	InfoMessage(szMessage);
+	return TRUE;
 }
 #endif
 
@@ -421,6 +456,12 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 		if (IsDataPacked(pbyRamExt,EXTMEM)) goto read_err;
 	}
 
+	if (size < sizeof(Chipset) && !HasOnlyBreakpoints(hFile))
+	{
+		AbortMessage(_T("This file contains more data than its memory sizes account for. It cannot be opened."));
+		goto restore;
+	}
+
 	SetWindowLocation(hWnd,Chipset.nPosX,Chipset.nPosY);
 
 	while (TRUE)
@@ -438,6 +479,12 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 	}
 	if (Chipset.wRomCrc != wRomCrc)			// ROM changed
 	{
+		// Reset clears the module configuration needed to recognize the loss.
+		if (SharedExtRamLost())
+		{
+			AbortMessage(_T("To recover the HP-28C memory, open this file with the ROM it was saved with."));
+			goto restore;
+		}
 		CpuReset();
 		Chipset.Shutdn = FALSE;				// automatic restart
 	}
@@ -456,7 +503,7 @@ static BOOL OpenDocumentInSlot(LPCTSTR szFilename)
 
 	LoadBreakpointList(hFile);				// load debugger breakpoint list
 #if !defined SHAREDRAM_BY_PORT
-	RepairSharedExtRam(hFile,szFilename);	// after all reading, before any writing
+	if (!RepairSharedExtRam(hFile,szFilename)) goto restore;
 #endif
 
 	SetDocumentFile(hFile,szFilename);
@@ -477,7 +524,7 @@ BOOL OpenDocument(LPCTSTR szFilename)
 {
 	BOOL bSucc;
 
-	HoldBackup();
+	if (!HoldBackup()) return FALSE;
 	bSucc = OpenDocumentInSlot(szFilename);
 	ReturnBackup(bSucc);
 	return bSucc;
@@ -572,54 +619,47 @@ static BOOL IsSameFile(HANDLE hFile, LPCTSTR szFilename)
 	CloseHandle(h);
 	return bSame;
 }
+
+#include "SAVEFILE.H"
 #endif
 
 // The document is written beside its file and takes the file's place only when
 // it is complete: a save cut short (power, a killed program) leaves the old one.
 // *phFile is the open handle of the file, closed for the change and opened again.
 // With the new file in place the save has succeeded, also if it cannot be opened
-// again: then *phFile is NULL, and the next save opens it.
+// again. The next save then requires an explicit choice of file.
 static BOOL WriteDocumentFile(LPCTSTR szFilename, HANDLE *phFile)
 {
-#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
-	TCHAR  szFull[MAX_PATH], szNew[MAX_PATH+8];
+#if defined(EMUPLUS_PORT_WEB) || defined(EMUPLUS_PORT_ANDROID)
+	return WriteDocument(*phFile);
+#else
+	TCHAR  szFull[MAX_PATH], szNew[MAX_PATH];
 	LPTSTR pszName;
 	HANDLE hNew;
 	DWORD  dwLength;
 	BOOL   bSucc;
 
 	dwLength = GetFullPathName(szFilename,ARRAYSIZEOF(szFull),szFull,&pszName);
-	// a relative name may by now mean another file: then write the open one
-	if (dwLength != 0 && dwLength < ARRAYSIZEOF(szFull) && IsSameFile(*phFile,szFull))
+	if (!dwLength || dwLength >= ARRAYSIZEOF(szFull)) return FALSE;
+	if (*phFile && !IsSameFile(*phFile,szFull)) return FALSE;
+
+	hNew = CreateSibling(szFull,pszName,szNew);
+	if (hNew == INVALID_HANDLE_VALUE) return FALSE;
+	bSucc = WriteDocument(hNew) && FlushFileBuffers(hNew);
+	if (!CloseHandle(hNew)) bSucc = FALSE;
+	if (bSucc)
 	{
-		lstrcpy(szNew,szFull);
-		lstrcat(szNew,_T(".new"));
-		hNew = CreateFile(szNew, GENERIC_READ|GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-		if (hNew != INVALID_HANDLE_VALUE)
-		{
-			bSucc = WriteDocument(hNew) && FlushFileBuffers(hNew);
-			CloseHandle(hNew);
-			if (bSucc)
-			{
-				CloseHandle(*phFile);
-				bSucc = MoveFileEx(szNew,szFull,MOVEFILE_REPLACE_EXISTING);
-				*phFile = OpenDocumentAgain(szFull);
-				DeleteFile(szNew);		// still there if the file could not be replaced
-				if (bSucc) return TRUE;
-				// held by another program: write the file itself, as before
-				return *phFile != NULL && WriteDocument(*phFile);
-			}
-			DeleteFile(szNew);
-			return FALSE;
-		}
+		// A new Save As destination must still be free at the time of the move.
+		if (*phFile) CloseHandle(*phFile);
+		bSucc = MoveFileEx(szNew,szFull,*phFile ? MOVEFILE_REPLACE_EXISTING : 0);
+		if (*phFile || bSucc) *phFile = OpenDocumentAgain(szFull);
 	}
-	// a folder that takes no new file: write the file itself
+	if (!bSucc) DeleteFile(szNew);
+	return bSucc;
 #endif
-	return WriteDocument(*phFile);
 }
 
-// With the handle lost the document is opened again by its name, which may be a
-// relative one: keep the full one, the folder may change until then.
+// Keep the full name for Save As when the handle was lost and the folder may change.
 static VOID KeepFullName(VOID)
 {
 #ifndef EMUPLUS_PORT_ANDROID				// the name may be the address of a document, and no save closes the file
@@ -632,10 +672,18 @@ static VOID KeepFullName(VOID)
 #endif
 }
 
+BOOL bSessionEnding = FALSE;			// Windows has already committed to sign-out
+
 BOOL SaveDocument(VOID)
 {
-#ifndef EMUPLUS_PORT_ANDROID				// the app saves to a copy and puts that in place itself
-	// a save before may have left the file closed
+	// Without a lock the path may now hold somebody else's save.
+#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
+	if (!hCurrentFile && szCurrentFilename[0])
+	{
+		if (!bSessionEnding) AbortMessage(_T("The calculator file could not be kept open. Use Save As to avoid overwriting another save."));
+		return FALSE;
+	}
+#elif defined(EMUPLUS_PORT_WEB)
 	if (hCurrentFile == NULL && szCurrentFilename[0])
 		hCurrentFile = OpenDocumentAgain(szCurrentFilename);
 #endif
@@ -646,7 +694,7 @@ BOOL SaveDocument(VOID)
 		return TRUE;
 	}
 	KeepFullName();
-	AbortMessage(_T("Could not write into file !"));
+	if (!bSessionEnding) AbortMessage(_T("Could not save the calculator safely. Try Save As in another folder."));
 	return FALSE;
 }
 
@@ -654,7 +702,7 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
 {
 	HANDLE hFile;
 
-#ifndef EMUPLUS_PORT_WEB
+#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
 	// The open file denies other writers, including a second handle of our own.
 	if (hCurrentFile)
 	{
@@ -666,7 +714,12 @@ BOOL SaveDocumentAs(LPCTSTR szFilename)
 	}
 #endif
 
+#if defined(EMUPLUS_PORT_WEB) || defined(EMUPLUS_PORT_ANDROID)
 	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, 0, NULL);
+#else
+	hFile = CreateFile(szFilename, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	if (hFile == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND) hFile = NULL;
+#endif
 	if (hFile == INVALID_HANDLE_VALUE)
 	{
 		AbortMessage(_T("Could not open the file for writing."));
@@ -771,11 +824,17 @@ BOOL RestoreBackup(VOID)
 	RestoreBackupBreakpointList();			// restore the debugger breakpoint list
 	if (bDbgOpen) OnToolDebug();			// reopen the debugger
 	bDocumentAvail = TRUE;
+	if (bRecovering) ReturnBackup(TRUE);
 	return TRUE;
 }
 
 BOOL ResetBackup(VOID)
 {
+	if (bRecovering)
+	{
+		ReturnBackup(TRUE);				// discard the recovery copy only
+		return TRUE;
+	}
 	if (!bBackup) return FALSE;
 	szBackupFilename[0] = 0;
 	szBackupKml[0] = 0;

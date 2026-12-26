@@ -1,8 +1,8 @@
 diff --git a/Emu28.h b/Emu28.h
-index 353d629..0452357 100644
+index f848fcc..7f78b30 100644
 --- a/Emu28.h
 +++ b/Emu28.h
-@@ -266,6 +266,9 @@ extern VOID  StartTimers(enum CHIP eChip);
+@@ -267,6 +267,9 @@ extern VOID  StartTimers(enum CHIP eChip);
  extern VOID  StopTimers(enum CHIP eChip);
  extern DWORD ReadT(enum CHIP eChip);
  extern VOID  SetT(enum CHIP eChip, DWORD dwValue);
@@ -12,7 +12,7 @@ index 353d629..0452357 100644
  
  // MOps.c
  extern BOOL        SharedExtRamLost(VOID);
-@@ -295,6 +298,22 @@ extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
+@@ -296,6 +299,22 @@ extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
  extern VOID  KeyboardEvent(BOOL bPress, UINT out, UINT in);
  extern BOOL  PcKeyOrder(BYTE nId, BOOL bPress);
  extern VOID  KeyboardSettle(VOID);

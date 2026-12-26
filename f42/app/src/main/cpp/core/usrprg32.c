@@ -565,10 +565,8 @@ cancel:
 //
 // write user code program
 //
-#include "SAVEFILE.H"
 static BOOL PutUserCode(LPCTSTR szUCFile,HWND hWnd)
 {
-	OUTPUTFILE out;
 	HANDLE hFile;
 	LPBYTE pbyBuffer;
 	DWORD  dwPos,dwNibSize,dwBytesWritten;
@@ -582,7 +580,7 @@ static BOOL PutUserCode(LPCTSTR szUCFile,HWND hWnd)
 	if (nItems == 0) return FALSE;
 
 	// create file and write out buffer
-	hFile = BeginOutput(&out,szUCFile);
+	hFile = CreateFile(szUCFile,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
 	if (hFile == INVALID_HANDLE_VALUE)
 	{
 		AbortMessage(_T("Unable to create file."));
@@ -642,9 +640,11 @@ static BOOL PutUserCode(LPCTSTR szUCFile,HWND hWnd)
 			&& dwPos / 2 == dwBytesWritten;
 
 		free(pbyBuffer);
+
+		if (!bOK) AbortMessage(_T("Error writing to file."));
 	}
-	bOK = FinishOutput(&out,hFile,bOK);
-	if (!bOK) AbortMessage(_T("Could not save the complete program file."));
+
+	CloseHandle(hFile);
 	return bOK;
 }
 
@@ -690,8 +690,10 @@ static BOOL CALLBACK SelectProgram(HWND hDlg, UINT message, DWORD wParam, LONG l
 			if (SendMessage(hWnd,LB_GETSELCOUNT,0,0) > 0)
 			{
 				// get the user code data
-				if (!GetSaveObjectFilename(_T(RAW_FILTER),_T("RAW")) ||
-					!PutUserCode(szBufferFilename,hWnd)) return TRUE;
+				if (GetSaveObjectFilename(_T(RAW_FILTER),_T("RAW")))
+				{
+					PutUserCode(szBufferFilename,hWnd);
+				}
 			}
 			// fall into IDCANCEL to clean up reserved memory
 		case IDCANCEL:

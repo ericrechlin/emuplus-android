@@ -1,8 +1,8 @@
 diff --git a/SETTINGS.C b/SETTINGS.C
-index 5c7c0f1..44089b1 100644
+index 6d8c97b..c95db75 100644
 --- a/SETTINGS.C
 +++ b/SETTINGS.C
-@@ -292,26 +292,57 @@ VOID WriteLastDocument(LPCTSTR szFilename)
+@@ -277,26 +277,57 @@ VOID WriteLastDocument(LPCTSTR szFilename)
  	return;
  }
  

@@ -36,5 +36,3 @@ extern VOID    LoadBreakpointList(HANDLE hFile);
 extern BOOL    SaveBreakpointList(HANDLE hFile);
 extern VOID    CreateBackupBreakpointList(VOID);
 extern VOID    RestoreBackupBreakpointList(VOID);
-extern VOID    HoldBackupBreakpointList(VOID);
-extern VOID    ReturnBackupBreakpointList(VOID);

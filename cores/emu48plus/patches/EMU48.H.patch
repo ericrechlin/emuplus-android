@@ -1,8 +1,8 @@
 diff --git a/EMU48.H b/EMU48.H
-index 95e9d20..fe96276 100644
+index 4c98b9b..175d2e3 100644
 --- a/EMU48.H
 +++ b/EMU48.H
-@@ -367,6 +367,22 @@ extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
+@@ -365,6 +365,22 @@ extern VOID  ScanKeyboard(BOOL bActive, BOOL bReset);
  extern VOID  KeyboardEvent(BOOL bPress, UINT out, UINT in);
  extern BOOL  PcKeyOrder(BYTE nId, BOOL bPress);
  extern VOID  KeyboardSettle(VOID);

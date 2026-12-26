@@ -452,20 +452,22 @@ UINT SwitchToState(UINT nNewState)
 	case SM_RUN: // Run
 		switch (nNewState)
 		{
-		// SHUTDN may finish after the request, just before the CPU waits.
-		// Stop the instruction loop and wake the wait in either case.
 		case SM_INVALID: // -> Invalid
 			nNextState = SM_INVALID;
-			bInterrupt = TRUE;
-			SetEvent(hEventShutdn);
+			if (Chipset.Shutdn)
+				SetEvent(hEventShutdn);
+			else
+				bInterrupt = TRUE;
 			SuspendDebugger();				// suspend debugger
 			while (nState!=nNextState) Sleep(0);
 			break;
 		case SM_RETURN: // -> Return
 			nNextState = SM_INVALID;		// stop the worker before the debugger wakes it
 			DisableDebugger();				// disable debugger
-			bInterrupt = TRUE;
-			SetEvent(hEventShutdn);
+			if (Chipset.Shutdn)
+				SetEvent(hEventShutdn);
+			else
+				bInterrupt = TRUE;
 			while (nState!=nNextState) Sleep(0);
 			nNextState = SM_RETURN;
 			SetEvent(hEventShutdn);
@@ -539,7 +541,6 @@ UINT SwitchToState(UINT nNewState)
 
 UINT WINAPI WorkerThread(LPVOID pParam)
 {
-	BOOL bSetClock = FALSE;
 	LARGE_INTEGER lDummyInt;				// sample timer ticks
 	QueryPerformanceFrequency(&lDummyInt);	// init timer ticks
 	lDummyInt.QuadPart /= SAMPLE;			// calculate sample ticks
@@ -600,10 +601,7 @@ loop:
 			QueryPerformanceCounter(&lDummyInt);
 			dwSpeedRef = lDummyInt.LowPart;
 			SetT2Cycles();					// set device specific cpu cycles in interval
-			// A reset starts a new clock. A resumed instruction may be halfway
-			// through reading the clock and its CRC, even after opening a file.
-			bSetClock = Chipset.pc != 0;
-			if (!bSetClock) SetHP48Time();
+			SetHP48Time();					// update HP48 time & date
 			// start display counter/update engine
 			StartDisplay((BYTE)(((Chipset.IORam[LINECOUNT+1]<<4)|Chipset.IORam[LINECOUNT])&0x3F));
 			StartBatMeasure();				// start battery measurement
@@ -635,23 +633,9 @@ loop:
 		// enter SHUTDN handler only in RUN mode
 		if (Chipset.Shutdn && !(nDbgState == DBG_STEPINTO || nDbgState == DBG_STEPOVER))
 		{
-			if (bSetClock && nNextState == SM_RUN && !Chipset.SoftInt && !Chipset.bShutdnWake)
-			{
-				SetHP48Time();
-				bSetClock = FALSE;
-			}
-			if (!Chipset.SoftInt)
-			{
-				// A key can interrupt before the wait and leave the event set.
-				// The event alone must not restart a sleeping CPU.
-				do
-				{
-					WaitForSingleObject(hEventShutdn,INFINITE);
-				}
-				while (nNextState == SM_RUN && nDbgState == DBG_OFF
-					&& Chipset.Shutdn && !Chipset.bShutdnWake && !Chipset.SoftInt);
-			}
-			if (Chipset.SoftInt)
+			if (!Chipset.SoftInt)			// ignore SHUTDN on interrupt request
+				WaitForSingleObject(hEventShutdn,INFINITE);
+			else
 				Chipset.bShutdnWake = TRUE;	// waked by interrupt
 
 			if (Chipset.bShutdnWake)		// waked up by timer, keyboard or serial

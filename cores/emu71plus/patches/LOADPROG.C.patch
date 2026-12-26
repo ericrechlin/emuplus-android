@@ -1,59 +1,18 @@
 diff --git a/LOADPROG.C b/LOADPROG.C
-index 981e6c8..67e1eea 100644
+index 20e9690..12acb7d 100644
 --- a/LOADPROG.C
 +++ b/LOADPROG.C
-@@ -108,6 +108,22 @@ typedef struct
+@@ -108,6 +108,13 @@ typedef struct
  
  static BOOL bLoading = FALSE;				// a load is on its way: no second one
  static BOOL bCancelLoad = FALSE;			// Cancel in the dialog of a text: stop behind the line on its way
 +#ifdef EMUPLUS_PORT_ANDROID
-+// Paste looks at the characters as they are
-+#define GetClipboardData(f) AndroidClipboardData(f)
 +// the Cancel of the dialog of a text on its way (Java side): the line on its way still goes in
 +VOID AndroidLoadCancel(VOID)
 +{
 +	bCancelLoad = TRUE;
 +}
-+// the window and the engine go away: nothing more is waited for
-+static volatile BOOL bAbandonLoad = FALSE;
-+VOID AndroidLoadAbandon(BOOL bAbandon)
-+{
-+	bAbandonLoad = bAbandon;
-+	if (bAbandon) bCancelLoad = TRUE;
-+}
 +#endif
  static HWND hProgress = NULL;				// that dialog
- static CHAR szProgressName[32];			// the file its lines go into, or "The pasted text"
+ static CHAR szProgressName[HP71_NAME + 1];	// the file its lines go into
  static UINT nProgressLines = 0;				// how many it has
-@@ -240,6 +256,9 @@ static BOOL WaitIdle(VOID)
- 
- 	while (GetTickCount() - t < LOAD_TIMEOUT)
- 	{
-+#ifdef EMUPLUS_PORT_ANDROID
-+		if (bAbandonLoad) return FALSE;
-+#endif
- 		PumpProgress();
- 		if (Chipset.Shutdn && !Chipset.SoftInt && !Chipset.bShutdnWake)
- 		{
-@@ -1971,7 +1990,11 @@ static LPSTR ClipboardText(LPTSTR szBad)
- 	HANDLE hClip;
- 	LPSTR szText = NULL;
- 	LPCWSTR szWide, p;
-+#ifdef EMUPLUS_PORT_ANDROID
-+	TCHAR szChar[7];						// its text is narrow
-+#else
- 	TCHAR szChar[3];
-+#endif
- 	DWORD dwCode = 0;
- 	UINT n = 0, nRow = 1, nBadRow = 0, nLines = 0;
- 	BOOL bInLine = FALSE;
-@@ -2017,6 +2040,9 @@ static LPSTR ClipboardText(LPTSTR szBad)
- 			szText[n] = 0;
- 			if (nBadRow != 0)
- 			{
-+#ifdef EMUPLUS_PORT_ANDROID
-+				AndroidCharText(dwCode,szChar);
-+#endif
- 				if (nLines > 1)
- 					wsprintf(szBad,_T("Line %u of the text has a character that the HP-71B does not take: \"%s\" (U+%04X). Nothing was pasted."),
- 							 nBadRow,szChar,(UINT) dwCode);

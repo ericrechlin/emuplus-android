@@ -30,7 +30,6 @@ static DWORD wCnt = 0;						// a phone that stood still has many ticks to make u
 #else
 static WORD  wCnt = 0;						// cycle counter for timing
 #endif
-static BOOL  bRanOut = FALSE;				// a timer ran out while the cpu was awake
 #ifdef EMUPLUS_PORT_WEB_COOP
 #include "emu-web-timer.h"
 #endif
@@ -84,8 +83,6 @@ static VOID CatchUp(VOID)
 }
 #endif
 
-BOOL bClockLost = FALSE;					// a new calculator: its cold start clears the date
-
 VOID SetHPTime(VOID)						// set date and time
 {
 	SYSTEMTIME ts;
@@ -135,22 +132,6 @@ VOID SetHPTime(VOID)						// set date and time
 		}
 	}
 	return;
-}
-
-// a timer that ran out while the cpu was awake and still asks for service: its wake up
-// has been used up without a sleep to end; the caller holds csTLock
-BOOL TimerRanOut(VOID)
-{
-	BOOL bService = FALSE;
-	UINT i;
-
-	for (i = 0; bRanOut && i < ARRAYSIZEOF(Chipset.dd); ++i)
-	{
-		bService |= (Chipset.dd[i].IORam[(TIMER1 + 5) & 0xFF] & 0x8) != 0
-				 && (Chipset.dd[i].IORam[DD1CTL & 0xFF] & WKE) != 0;
-	}
-	bRanOut = FALSE;
-	return bService;
 }
 
 static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_PTR dw1, DWORD_PTR dw2)
@@ -205,32 +186,34 @@ static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_
 	_ASSERT((TIMER1 & 0xFF) == (TIMER2 & 0xFF));
 	_ASSERT((TIMER1 & 0xFF) == (TIMER3 & 0xFF));
 
-	// SetHPTime must see all six nibbles on the same side of a borrow.
-	EnterCriticalSection(&csTLock);
+	// update the 6 timer nibbles
 	for (uNib = 0, dwAddr = (TIMER1 & 0xFF); dwAddr < (DCONTR & 0xFF); ++dwAddr, uNib += 4)
 	{
 		// update all timer internally independent if they are mapped or not
 		for (i = 0; i < ARRAYSIZEOF(Chipset.dd); ++i)
 		{
-			_ASSERT(i < ARRAYSIZEOF(sState));
-			Chipset.dd[i].IORam[dwAddr] -= sState[i].byDecr;
-
-			// no underflow
-			if ((Chipset.dd[i].IORam[dwAddr]) <= 0x0F)
+			EnterCriticalSection(&csTLock);
 			{
-				sState[i].byDecr = 0;	// clear borrow
-			}
-			else
-			{
-				// adjust timer nibble
-				Chipset.dd[i].IORam[dwAddr] &= 0x0F;
-			}
+				_ASSERT(i < ARRAYSIZEOF(sState));
+				Chipset.dd[i].IORam[dwAddr] -= sState[i].byDecr;
 
-			// packed timer value
-			sState[i].dwTimerVal |= (Chipset.dd[i].IORam[dwAddr] << uNib);
+				// no underflow
+				if ((Chipset.dd[i].IORam[dwAddr]) <= 0x0F)
+				{
+					sState[i].byDecr = 0;	// clear borrow
+				}
+				else
+				{
+					// adjust timer nibble
+					Chipset.dd[i].IORam[dwAddr] &= 0x0F;
+				}
+
+				// packed timer value
+				sState[i].dwTimerVal |= (Chipset.dd[i].IORam[dwAddr] << uNib);
+			}
+			LeaveCriticalSection(&csTLock);
 		}
 	}
-	LeaveCriticalSection(&csTLock);
 
 	// check wakeup condition of each 1LF3 chip
 	for (bWke = FALSE, i = 0; i < ARRAYSIZEOF(Chipset.dd); ++i)
@@ -254,19 +237,14 @@ static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_
 #ifdef EMUPLUS_PORT_WEB
 
 #endif
-	EnterCriticalSection(&csTLock);			// not between the parts of a SHUTDN
-	{
-		ChangeBit(&Chipset.SREQ,0x01,bSReq); // update service request of timer
+	ChangeBit(&Chipset.SREQ,0x01,bSReq);	// update service request of timer
 
-		// cpu sleeping and T -> Wake Up
-		if (Chipset.Shutdn && bWke)
-		{
-			Chipset.bShutdnWake = TRUE;		// wake up from SHUTDN mode
-			SetEvent(hEventShutdn);			// wake up emulation thread
-		}
-		else if (bWke) bRanOut = TRUE;		// the next SHUTDN must not sleep over it
+	// cpu sleeping and T -> Wake Up
+	if (Chipset.Shutdn && bWke)
+	{
+		Chipset.bShutdnWake = TRUE;			// wake up from SHUTDN mode
+		SetEvent(hEventShutdn);				// wake up emulation thread
 	}
-	LeaveCriticalSection(&csTLock);
 
 	// calculate the delay for the next loop (timer frequency is 512Hz)
 #ifdef EMUPLUS_PORT_WEB_COOP

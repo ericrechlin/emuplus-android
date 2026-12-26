@@ -9,9 +9,6 @@
 #include "pch.h"
 #include "Emu48.h"
 #include "io.h"
-#if defined _UNICODE
-#include "HPPASTE.H"
-#endif
 
 #define fnRadix		51						// fraction mark
 #define fnApprox	105						// exact / approx. mode (HP49G)
@@ -359,28 +356,21 @@ static __inline INT SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,
 		cp++;
 
 	// only '.', '0' .. '9' are valid here
-	if (*cp != cDec && (*cp < _T('0') || *cp > _T('9')))
+	if (!((*cp == cDec) || (*cp >= _T('0')) || (*cp <= _T('9'))))
 		return 0;
 
 	nIp = 0;								// length of integer part
 	if (*cp != cDec)						// no decimal point
 	{
-		INT lastSeparator = 0;
-
-		// Check grouping here too. Complex components bypass decimal detection.
+		// count integer part
 		for (; (*cp >= _T('0') && *cp <= _T('9')) || *cp == cThousand; ++cp)
 		{
 			if (*cp != cThousand)			// not thousand separator
 			{
 				byNum[++nIp] = *cp - _T('0');
 			}
-			else
-			{
-				if (lastSeparator ? nIp - lastSeparator != 3 : nIp > 3) return 0;
-				lastSeparator = nIp;
-			}
 		}
-		if (!nIp || (lastSeparator && nIp - lastSeparator != 3)) return 0;
+		if (!nIp) return 0;
 	}
 
 	// only '.', 'E', 'e' or end are valid here
@@ -411,8 +401,18 @@ static __inline INT SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,
 			byNum[j] = byNum[j + i];
 	}
 
-	for (nMaxExp = 5, i = 1; i < nExpLen; ++i)
-		nMaxExp *= 10;
+	if (byNum[1] == 0)						// number is 0
+	{
+		ZeroMemory(pbyNum,nMantLen + nExpLen + 1);
+		return nMantLen + nExpLen + 1;
+	}
+
+	for (i = nIp + nDp; i < nMantLen;)		// fill rest of mantissa with 0
+		byNum[++i] = 0;
+
+	// must be 'E', 'e' or end
+	if (!(!*cp || (*cp == _T('E')) || (*cp == _T('e'))))
+		return 0;
 
 	lExp = 0;
 	if (*cp == _T('E') || *cp == _T('e'))
@@ -429,11 +429,7 @@ static __inline INT SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,
 		if (*cp < _T('0') || *cp > _T('9')) return 0;
 
 		while (*cp >= _T('0') && *cp <= _T('9'))
-		{
 			lExp = lExp * 10 + *cp++ - _T('0');
-			// Even the longest allowed mantissa cannot bring this back in range.
-			if (lExp >= nMaxExp + (LONG) ARRAYSIZEOF(byNum)) return 0;
-		}
 
 		if (i) lExp = -lExp;
 	}
@@ -441,20 +437,15 @@ static __inline INT SetBcd(LPCTSTR cp,INT nMantLen,INT nExpLen,CONST TCHAR cDec,
 	if (*cp != 0) return 0;
 
 	// adjust exponent value with exponent from normalized mantissa
-	if (byNum[1] != 0) lExp += nIp - 1;
+	lExp += nIp - 1;
+
+	// calculate max. posive exponent
+	for (nMaxExp = 5, i = 1; i < nExpLen; ++i)
+		nMaxExp *= 10;
 
 	// check range of exponent
 	if ((lExp < 0 && -lExp >= nMaxExp) || (lExp >= nMaxExp))
 		return 0;
-
-	if (byNum[1] == 0)						// validate the entire input even for zero
-	{
-		ZeroMemory(pbyNum,nMantLen + nExpLen + 1);
-		return nMantLen + nExpLen + 1;
-	}
-
-	for (i = nIp + nDp; i < nMantLen;)		// fill rest of mantissa with 0
-		byNum[++i] = 0;
 
 	if (lExp < 0) lExp += 2 * nMaxExp;		// adjust negative offset
 
@@ -722,46 +713,35 @@ LRESULT OnStackCopy(VOID)					// copy data from stack
 			GlobalUnlock(hClipObj);			// unlock memory
 		}
 
+		#if defined _UNICODE
+			uClipboardFormat = CF_UNICODETEXT;
+		#else
+			uClipboardFormat = CF_TEXT;
+		#endif
 		break;
 	case DOCSTR: // string
 		dwAddress += 5;						// address of string length
-		dwSize = Read5(dwAddress);
-		if (dwSize < 5) goto error;
-		dwSize = (dwSize - 5) / 2;			// length of string
+		dwSize = (Read5(dwAddress) - 5) / 2; // length of string
 
-		// Publish calculator symbols directly, without a Windows code page.
-		if ((hClipObj = GlobalAlloc(GMEM_MOVEABLE,(dwSize + 1) * sizeof(TCHAR))) == NULL)
+		// memory allocation for clipboard data
+		if ((hClipObj = GlobalAlloc(GMEM_MOVEABLE,dwSize + 1)) == NULL)
 			goto error;
 
-		if ((lpbyData = (LPBYTE) GlobalLock(hClipObj)) == NULL)
+		if ((lpbyData = (LPBYTE) GlobalLock(hClipObj))) // lock memory
 		{
-			GlobalFree(hClipObj);
-			goto error;
+			// copy data into clipboard buffer
+			for (dwAddress += 5;dwSize-- > 0;dwAddress += 2,++lpbyData)
+				*lpbyData = Read2(dwAddress);
+			*lpbyData = 0;					// set EOS
+
+			GlobalUnlock(hClipObj);			// unlock memory
 		}
-		{
-			LPTSTR text = (LPTSTR)lpbyData;
-			for (dwAddress += 5;dwSize-- > 0;dwAddress += 2)
-			{
-			#if defined _UNICODE
-				*text++ = (TCHAR)HpCopyPoint(48,Read2(dwAddress));
-			#else
-				*text++ = (TCHAR)Read2(dwAddress);
-			#endif
-			}
-			*text = 0;
-		}
-		GlobalUnlock(hClipObj);
+		uClipboardFormat = CF_TEXT;			// always text
 		break;
 	default:
 		MessageBeep(MB_OK);					// error beep
 		goto error;
 	}
-
-	#if defined _UNICODE
-		uClipboardFormat = CF_UNICODETEXT;
-	#else
-		uClipboardFormat = CF_TEXT;
-	#endif
 
 	if (OpenClipboard(hWnd))
 	{
@@ -785,29 +765,6 @@ error:
 //
 // ID_STACK_PASTE
 //
-#if defined _UNICODE
-// Only the resulting calculator bytes go into the string. In particular, a
-// surrogate pair yields one question mark, never two unrelated low bytes.
-static LPTSTR PasteText(LPCTSTR text,BOOL *detect)
-{
-	UINT model = 48;
-	LPTSTR result = (LPTSTR) malloc(((SIZE_T)lstrlen(text) + 1) * sizeof(TCHAR));
-	LPTSTR dst = result;
-
-	if (!result) return NULL;
-	while (*text)
-	{
-		DWORD c = *text++;
-		if (c >= 0xD800 && c <= 0xDBFF && *text >= 0xDC00 && *text <= 0xDFFF) ++text;
-		// The codes for some HP-42S symbols double as spaces in Trim().
-		if (c > 255 && c != 0x2212) *detect = FALSE;
-		*dst++ = HpPasteByte(model,c);
-	}
-	*dst = 0;
-	return result;
-}
-#endif
-
 LRESULT OnStackPaste(VOID)					// paste data to stack
 {
 	#if defined _UNICODE
@@ -819,7 +776,6 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 	HANDLE hClipObj;
 
 	BOOL bSuccess = FALSE;
-	BOOL bNoMemory = FALSE;
 
 	// check if clipboard format is available
 	if (!IsClipboardFormatAvailable(CF_TEXTFORMAT))
@@ -864,20 +820,11 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 				BYTE  byNumber[128];
 				DWORD dwAddress;
 
-				BOOL detect = bDetectClpObject;
-#if defined _UNICODE
-				LPTSTR converted = NULL;
-#endif
 				INT s = 0;					// no valid object
 
 				do
 				{
-#if defined _UNICODE
-					converted = PasteText(lpstrClipdata,&detect);
-					if (!converted) break;
-					lpstrClipdata = converted;
-#endif
-					if (detect)				// autodetect clipboard object enabled
+					if (bDetectClpObject)	// autodetect clipboard object enabled
 					{
 					// HP49G or HP49G+ in exact mode
 					if (   (cCurrentRomType == 'X' || cCurrentRomType == 'Q')
@@ -959,13 +906,27 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 					// any other format
 					{
 						DWORD dwSize = lstrlen(lpstrClipdata);
+						#if defined _UNICODE
+							// the string has the size of the converted text, which a composed
+							// character or a multibyte code page makes different from the source
+							DWORD dwChars = dwSize;
+							dwSize = WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
+															 lpstrClipdata, dwChars, NULL, 0, NULL, NULL);
+						#endif
 						if ((lpbyData = (LPBYTE) malloc(dwSize * 2)))
 						{
 							LPBYTE lpbySrc,lpbyDest;
 							DWORD  dwLoop;
 
-							for (dwLoop = 0; dwLoop < dwSize; ++dwLoop)
-								lpbyData[dwSize+dwLoop] = (BYTE)lpstrClipdata[dwLoop];
+							#if defined _UNICODE
+								// copy data UNICODE -> ASCII
+								WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK,
+													lpstrClipdata, dwChars,
+													(LPSTR) lpbyData+dwSize, dwSize, NULL, NULL);
+							#else
+								// copy data
+								memcpy(lpbyData+dwSize,lpstrClipdata,dwSize);
+							#endif
 
 							// unpack data
 							lpbySrc = lpbyData+dwSize;
@@ -997,10 +958,6 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 				}
 				while (FALSE);
 
-#if defined _UNICODE
-				free(converted);
-#endif
-				bNoMemory = !bSuccess;
 				GlobalUnlock(hClipObj);
 			}
 		}
@@ -1012,10 +969,7 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 	_ASSERT(nState == SM_RUN);
 
 	if (bSuccess == FALSE)					// data not copied
-	{
-		if (bNoMemory) AbortMessage(_T("There is not enough free memory to paste the object."));
 		goto cancel;
-	}
 
 	KeyboardEvent(TRUE,0,0x8000);
 	Sleep(dwWakeupDelay);

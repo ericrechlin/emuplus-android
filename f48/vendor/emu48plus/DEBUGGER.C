@@ -3530,24 +3530,6 @@ BOOL SaveBreakpointList(HANDLE hFile)
 //
 // create a copy of the breakpoint list
 //
-// The list of the user's backup is held aside while the slot serves New or Open.
-static WORD   wHeldBreakpointCount;
-static BP_T   sHeldBreakpoint[MAXBREAKPOINTS];
-
-VOID HoldBackupBreakpointList(VOID)
-{
-	wHeldBreakpointCount = wBackupBreakpointCount;
-	CopyMemory(sHeldBreakpoint,sBackupBreakpoint,sizeof(sHeldBreakpoint));
-	return;
-}
-
-VOID ReturnBackupBreakpointList(VOID)
-{
-	wBackupBreakpointCount = wHeldBreakpointCount;
-	CopyMemory(sBackupBreakpoint,sHeldBreakpoint,sizeof(sBackupBreakpoint));
-	return;
-}
-
 VOID CreateBackupBreakpointList(VOID)
 {
 	_ASSERT(sizeof(sBackupBreakpoint) == sizeof(sBreakpoint));
@@ -3624,7 +3606,7 @@ static BOOL OnBrowseSaveMem(HWND hDlg)
 	ofn.lpstrFile = szBuffer;
 	ofn.lpstrFile[0] = 0;
 	ofn.nMaxFile = ARRAYSIZEOF(szBuffer);
-	ofn.Flags = OFN_EXPLORER|OFN_HIDEREADONLY|OFN_PATHMUSTEXIST;
+	ofn.Flags = OFN_EXPLORER|OFN_HIDEREADONLY|OFN_CREATEPROMPT|OFN_OVERWRITEPROMPT;
 	if (GetSaveFileName(&ofn))
 	{
 		SetDlgItemText(hDlg,IDC_DEBUG_DATA_FILE,szBuffer);
@@ -3646,11 +3628,6 @@ static BOOL LoadMemData(LPCTSTR lpszFilename,DWORD dwStartAddr,UINT uBitMode)
 		return FALSE;
 
 	dwFileSize = GetFileSize(hFile, NULL);
-	if (dwFileSize == 0)					// realloc to 0 bytes would free the block twice
-	{
-		CloseHandle(hFile);
-		return FALSE;
-	}
 
 	if ((pbyData = (LPBYTE) malloc(dwFileSize)) != NULL)
 	{
@@ -3672,22 +3649,6 @@ static BOOL LoadMemData(LPCTSTR lpszFilename,DWORD dwStartAddr,UINT uBitMode)
 				bPacked = ((pbyData[dwIndex] & 0xF0) != 0);
 			}
 			uBitMode = bPacked ? 0 : 1;		// 0=8-bit, 1=4-bit
-		}
-
-		if (uBitMode == 1)					// 4-bit: a byte holds one nibble
-		{
-			DWORD dwIndex;
-
-			for (dwIndex = 0; dwIndex < dwFileSize; ++dwIndex)
-			{
-				// a larger value would spoil the memory and the saved document
-				if (pbyData[dwIndex] > 0x0F)
-				{
-					free(pbyData);
-					CloseHandle(hFile);
-					return FALSE;
-				}
-			}
 		}
 
 		if (uBitMode == 0)					// 0=8-bit
@@ -3743,43 +3704,23 @@ static BOOL LoadMemData(LPCTSTR lpszFilename,DWORD dwStartAddr,UINT uBitMode)
 //
 // write memory data to file
 //
-#include "SAVEFILE.H"
 static BOOL SaveMemData(LPCTSTR lpszFilename,DWORD dwStartAddr,DWORD dwEndAddr,UINT uBitMode)
 {
-	OUTPUTFILE out;
-	TCHAR question[MAX_PATH+64];
 	HANDLE hFile;
 	DWORD  dwAddr,dwSend,dwWritten;
 	BYTE   byData[2];
 	BOOL   bSucc = TRUE;
 
-	if (dwEndAddr > 0xFFFFF || dwStartAddr > dwEndAddr)
-	{
-		AbortMessage(_T("The start address must not exceed the end address."));
+	hFile = CreateFile(lpszFilename, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+	if (hFile == INVALID_HANDLE_VALUE)		// error, couldn't create a new file
 		return FALSE;
-	}
-	if (!uBitMode && !((dwEndAddr - dwStartAddr) & 1))
-	{
-		AbortMessage(_T("An 8-bit dump needs an even number of nibbles. Use 4-bit for an odd number."));
-		return FALSE;
-	}
-	if (GetFileAttributes(lpszFilename) != INVALID_FILE_ATTRIBUTES)
-	{
-		wsprintf(question,_T("%s already exists.\nReplace this file?"),lpszFilename);
-		if (YesNoCancelMessage(question,MB_DEFBUTTON2) != IDYES) return FALSE;
-	}
-	hFile = BeginOutput(&out,lpszFilename);
-	if (hFile == INVALID_HANDLE_VALUE)
-	{
-		AbortMessage(_T("Cannot create the memory dump."));
-		return FALSE;
-	}
 
 	for (dwAddr = dwStartAddr; bSucc && dwAddr <= dwEndAddr; dwAddr += 2)
 	{
 		_ASSERT(dwAddr <= 0xFFFFF);
-		dwSend = dwAddr == dwEndAddr ? 1 : 2;
-		Npeek(byData,dwAddr,dwSend);
+		Npeek(byData,dwAddr,2);				// read two nibble in map mode
+
+		dwSend = 2;							// send 2 nibble
 		if (uBitMode == 0)					// (0=8-bit, 1=4-bit)
 		{
 			byData[0] = byData[0]|(byData[1]<<4);
@@ -3789,8 +3730,8 @@ static BOOL SaveMemData(LPCTSTR lpszFilename,DWORD dwStartAddr,DWORD dwEndAddr,U
 		bSucc = WriteFile(hFile,&byData,dwSend,&dwWritten,NULL) && dwWritten == dwSend;
 	}
 
-	bSucc = FinishOutput(&out,hFile,bSucc);
-	if (!bSucc) AbortMessage(_T("Could not save the complete memory dump."));
+	// a file that is not complete does not count as saved
+	if (!CloseHandle(hFile)) bSucc = FALSE;
 	return bSucc;
 }
 

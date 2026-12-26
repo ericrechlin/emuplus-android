@@ -914,9 +914,7 @@ ScaleRatio FaceBitmapZoom(const FaceFrame *ff, int width, int cols, int rows, in
 		np_face_layout layout;
 		int cell = 0;
 
-		// Only the display is asked for: not the full layout, which paints every annunciator to measure it.
-		if (clientW >= NP_FACE_MIN_SIZE && artH >= NP_FACE_MIN_SIZE && artH <= NP_FACE_MAX_SIZE &&
-			np_face_resolve_preview(ff->face,clientW,artH,&layout))
+		if (np_face_resolve(ff->face,clientW,artH,&layout))
 		{
 			cell = BitmapCellWidth(layout.display.w,layout.display.h,cols,rows,inset);
 			if (!inset && layout.display.h / rows < TERMFONT_HEIGHT) cell = 0;

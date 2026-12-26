@@ -279,7 +279,6 @@ extern VOID    ResetDocument(VOID);
 extern BOOL    NewDocument(VOID);
 extern BOOL    OpenDocument(LPCTSTR szFilename);
 extern BOOL    WriteDocumentBytes(HANDLE file,LPCVOID data,DWORD size);
-extern BOOL bSessionEnding;
 extern BOOL    SaveDocument(VOID);
 extern BOOL    SaveDocumentAs(LPCTSTR szFilename);
 extern BOOL    SaveBackup(VOID);
@@ -370,7 +369,6 @@ extern INT     nMacroTimeout;
 extern BOOL    bMacroRealSpeed;
 extern DWORD   dwMacroMinDelay;
 extern VOID    KeyMacroRecord(BOOL bPress, UINT out, UINT in);
-#define WM_MACRO_FAILED (WM_APP + 50)
 extern LRESULT OnToolMacroNew(VOID);
 extern LRESULT OnToolMacroPlay(VOID);
 extern LRESULT OnToolMacroStop(VOID);
@@ -460,16 +458,10 @@ extern BOOL DLLDestroyWnd(VOID);
 #endif
 
 // Message Boxes
-// Windows would give a message with a null caption the title "Error".
-static __inline LPCTSTR MessageTitle(VOID)
-{
-	return szTitle ? szTitle : _T("Emu42+");
-}
-
-static __inline int InfoMessage(LPCTSTR szMessage)  {return MessageBox(hWnd, szMessage, MessageTitle(), MB_APPLMODAL|MB_OK|MB_ICONINFORMATION|MB_SETFOREGROUND);}
-static __inline int AbortMessage(LPCTSTR szMessage) {return MessageBox(hWnd, szMessage, MessageTitle(), MB_APPLMODAL|MB_OK|MB_ICONSTOP|MB_SETFOREGROUND);}
-static __inline int YesNoMessage(LPCTSTR szMessage) {return MessageBox(hWnd, szMessage, MessageTitle(), MB_APPLMODAL|MB_YESNO|MB_ICONEXCLAMATION|MB_SETFOREGROUND);}
-static __inline int YesNoCancelMessage(LPCTSTR szMessage,UINT uStyle) {return MessageBox(hWnd, szMessage, MessageTitle(), MB_APPLMODAL|MB_YESNOCANCEL|MB_ICONEXCLAMATION|MB_SETFOREGROUND|uStyle);}
+static __inline int InfoMessage(LPCTSTR szMessage)  {return MessageBox(hWnd, szMessage, szTitle, MB_APPLMODAL|MB_OK|MB_ICONINFORMATION|MB_SETFOREGROUND);}
+static __inline int AbortMessage(LPCTSTR szMessage) {return MessageBox(hWnd, szMessage, szTitle, MB_APPLMODAL|MB_OK|MB_ICONSTOP|MB_SETFOREGROUND);}
+static __inline int YesNoMessage(LPCTSTR szMessage) {return MessageBox(hWnd, szMessage, szTitle, MB_APPLMODAL|MB_YESNO|MB_ICONEXCLAMATION|MB_SETFOREGROUND);}
+static __inline int YesNoCancelMessage(LPCTSTR szMessage,UINT uStyle) {return MessageBox(hWnd, szMessage, szTitle, MB_APPLMODAL|MB_YESNOCANCEL|MB_ICONEXCLAMATION|MB_SETFOREGROUND|uStyle);}
 
 // Missing Win32 API calls
 static __inline LPTSTR DuplicateString(LPCTSTR szString)

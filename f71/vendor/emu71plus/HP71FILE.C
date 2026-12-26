@@ -347,14 +347,6 @@ static int ParseDump(const uint8_t *text,size_t size,HP71FILE *file,uint8_t **pn
 		while (++i < first + length && IsSpace(text[i])) { }
 		while (i < first + length && IsDigit(text[i])) stated = stated * 10 + (uint32_t) (text[i] - '0'), ++i;
 	}
-	else
-	{
-		while (i < first + length && !IsSpace(text[i])) ++i;	// the ID
-		while (i < first + length && IsSpace(text[i])) ++i;
-		while (i < first + length && IsDigit(text[i]) && stated < DUMP_MAX) stated = stated * 10 + (uint32_t) (text[i] - '0'), ++i;
-		while (i < first + length && IsSpace(text[i])) ++i;
-		if (i + 5 > first + length || memcmp(text + i,"bytes",5) != 0) stated = 0;
-	}
 
 	nib   = (uint8_t *) calloc(DUMP_MAX,1);
 	have  = (uint8_t *) calloc(DUMP_MAX / 16 + 1,1);
@@ -494,20 +486,6 @@ static int ParseDump(const uint8_t *text,size_t size,HP71FILE *file,uint8_t **pn
 	{
 		file->row = rows + 1;
 		goto bad;
-	}
-	if (!lexinput)
-	{
-		// The end can be missing: the header says at its nibble 20h how far the file goes
-		// from there, else the first line has the bytes of the body. The last five nibbles
-		// are never in the dumps of MAKELEX.
-		uint32_t chain = 0;
-
-		for (i = 0; i < 5; ++i) chain |= (uint32_t) nib[0x20 + i] << (4 * i);
-		if (chain != 0 ? n + 5 < 0x20 + chain : (n + 5 - HP71_HEADER + 1) / 2 < stated)
-		{
-			file->row = rows + 1;
-			goto bad;
-		}
 	}
 	free(have);
 	free(check);
@@ -846,8 +824,7 @@ int Hp71FileText(const uint8_t *text,size_t size,HP71FILE *file)
 		uint8_t c = i < size ? text[i] : '\n';
 
 		if (c == 0x1A && i + 1 < size) size = i, c = '\n';			// the end of a text file under MS-DOS, and of its last line
-		if (c == '\r') c = '\n';									// CR, LF or both end a line: an empty one is left out
-		if (c == '\f' || c == '\t') c = ' ';
+		if (c == '\r' || c == '\f' || c == '\t') c = ' ';
 		if (c != '\n')
 		{
 			if (c < 0x20) c = ' ';

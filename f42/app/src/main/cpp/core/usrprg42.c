@@ -767,17 +767,6 @@ BOOL GetUserCode42(LPCTSTR szUCFile)
 	{
 		nByteType = DecodeUCByte(nByteType,pbyBuffer[i]);
 
-		// is current byte a number (0-9 [10-19], '.' [1A], 'E' [1B], '+/-' [1C])?
-		bPrevNumberType = bNumberType;
-		bNumberType = (nByteType == SINGLE && pbyBuffer[i] >= 0x10 && pbyBuffer[i] <= 0x1C);
-		if (bPrevNumberType && !bNumberType) // not a number any more
-		{
-			// write general a "end of number marker",
-			// old markers are deleted by the packer
-			Write2(dwAddr,0x00);			// end of number marker
-			dwAddr += 2;					// go to next location
-		}
-
 		// fixup global chain as we go
 		switch (nByteType)
 		{
@@ -803,6 +792,17 @@ BOOL GetUserCode42(LPCTSTR szUCFile)
 		case TRIPLE3:
 			pbyBuffer[i] &= 0x7F;			// save label, delete part of offset
 			break;
+		}
+
+		// is current byte a number (0-9 [10-19], '.' [1A], 'E' [1B], '+/-' [1C])?
+		bPrevNumberType = bNumberType;
+		bNumberType = (nByteType == SINGLE && pbyBuffer[i] >= 0x10 && pbyBuffer[i] <= 0x1C);
+		if (bPrevNumberType && !bNumberType) // not a number any more
+		{
+			// write general a "end of number marker",
+			// old markers are deleted by the packer
+			Write2(dwAddr,0x00);			// end of number marker
+			dwAddr += 2;					// go to next location
 		}
 
 		// remove single zero byte (NULL command) -> packing
@@ -839,10 +839,8 @@ cancel:
 //
 // write user code program
 //
-#include "SAVEFILE.H"
 static BOOL PutUserCode(LPCTSTR szUCFile,HWND hWnd)
 {
-	OUTPUTFILE out;
 	HANDLE hUCFile;
 	LPBYTE pbyBuffer;
 	DWORD  dwBytesWritten;
@@ -857,7 +855,7 @@ static BOOL PutUserCode(LPCTSTR szUCFile,HWND hWnd)
 	if (nItems == 0) return FALSE;
 
 	// create file and write out buffer
-	hUCFile = BeginOutput(&out,szUCFile);
+	hUCFile = CreateFile(szUCFile,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
 	if (hUCFile == INVALID_HANDLE_VALUE)
 	{
 		AbortMessage(_T("Unable to create file."));
@@ -870,10 +868,10 @@ static BOOL PutUserCode(LPCTSTR szUCFile,HWND hWnd)
 		if (SendMessage(hWnd,LB_GETSEL,i,0) > 0)
 		{
 			CatLabel42 *pLbl = (CatLabel42*) SendMessage(hWnd,LB_GETITEMDATA,i,0);
-			DWORD end = pLbl->dwEndAddr+3*2;			// skip GLOBAL_END code for writing END
+			pLbl->dwEndAddr+=3*2;			// skip GLOBAL_END code for writing END
 
 			// allocate user code buffer
-			if ((pbyBuffer = (LPBYTE) malloc((end-pLbl->dwStartAddr)/2)) == NULL)
+			if ((pbyBuffer = (LPBYTE) malloc((pLbl->dwEndAddr-pLbl->dwStartAddr)/2)) == NULL)
 			{
 				bOK = FALSE;
 				goto error;
@@ -883,7 +881,7 @@ static BOOL PutUserCode(LPCTSTR szUCFile,HWND hWnd)
 
 			// copy program to buffer
 			nByteType = FIRST;
-			for (dwProgSize = 0;dwAddr < end; ++dwProgSize)
+			for (dwProgSize = 0;dwAddr < pLbl->dwEndAddr; ++dwProgSize)
 			{
 				pbyBuffer[dwProgSize] = Read2(dwAddr); // copy byte
 
@@ -898,16 +896,20 @@ static BOOL PutUserCode(LPCTSTR szUCFile,HWND hWnd)
 				dwAddr += 2;				// next byte
 			}
 
-			bOK = WriteFile(hUCFile,pbyBuffer,dwProgSize,&dwBytesWritten,NULL) && dwProgSize == dwBytesWritten;
+			WriteFile(hUCFile,pbyBuffer,dwProgSize,&dwBytesWritten,NULL);
 			free(pbyBuffer);
 
-			if (!bOK) break;
+			if (dwProgSize != dwBytesWritten)
+			{
+				AbortMessage(_T("Error writing to file."));
+				bOK = FALSE;
+				goto error;
+			}
 		}
 	}
 
 error:
-	bOK = FinishOutput(&out,hUCFile,bOK);
-	if (!bOK) AbortMessage(_T("Could not save the complete program file."));
+	CloseHandle(hUCFile);
 	return bOK;
 }
 
@@ -961,8 +963,10 @@ static BOOL CALLBACK SelectProgram(HWND hDlg, UINT message, DWORD wParam, LONG l
 			if (SendMessage(hWnd,LB_GETSELCOUNT,0,0) > 0)
 			{
 				// get the user code data
-				if (!GetSaveObjectFilename(_T(RAW_FILTER),_T("RAW")) ||
-					!PutUserCode(szBufferFilename,hWnd)) return TRUE;
+				if (GetSaveObjectFilename(_T(RAW_FILTER),_T("RAW")))
+				{
+					PutUserCode(szBufferFilename,hWnd);
+				}
 			}
 			// fall into IDCANCEL to clean up reserved memory
 		case IDCANCEL:

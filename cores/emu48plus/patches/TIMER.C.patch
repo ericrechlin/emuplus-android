@@ -1,5 +1,5 @@
 diff --git a/TIMER.C b/TIMER.C
-index e1eaa01..158b8d6 100644
+index cb77d44..e1938db 100644
 --- a/TIMER.C
 +++ b/TIMER.C
 @@ -39,6 +39,15 @@ static UINT uT2MaxTicks;					// max. timer2 ticks handled by one timer event
@@ -62,7 +62,7 @@ index e1eaa01..158b8d6 100644
  	}
  	else									// called without new refpoint, restart t2 with actual value
  	{
-@@ -331,6 +356,9 @@ VOID StartTimers(VOID)
+@@ -329,6 +354,9 @@ VOID StartTimers(VOID)
  		bAccurateTimer = (timeBeginPeriod(tc.wPeriodMin) == TIMERR_NOERROR);
  		// set timer1 with given period
  		VERIFY(uT1TimerId = timeSetEvent(T1_FREQ,0,&TimeProc,1,TIME_PERIODIC));
@@ -72,7 +72,7 @@ index e1eaa01..158b8d6 100644
  		RescheduleT2(TRUE);					// start timer2
  	}
  	return;
-@@ -382,6 +410,9 @@ VOID SetT2(DWORD dwValue)
+@@ -380,6 +408,9 @@ VOID SetT2(DWORD dwValue)
  		AbortT2();							// stop timer2
  	EnterCriticalSection(&csT2Lock);
  	{

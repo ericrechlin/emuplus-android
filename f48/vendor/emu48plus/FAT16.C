@@ -24,13 +24,13 @@
 
 #define SECTOR 512
 #define ENTRIES (SECTOR / 32)                  // directory entries a sector
+#define LAST_CLUSTER 0xFFEF                    // the last cluster number of a chain
 #define LAST_VOLUME_CLUSTERS 0xFFF4            // the clusters that make it FAT16
 #define FIRST_VOLUME_CLUSTERS 0xFF5            // and not FAT12
 #define ATTR_LFN 0x0F                          // the attribute byte of a long name entry
 #define ATTR_VOLID 0x08                        // and of a volume label
 #define DELETED 0xE5
-// a cluster of the volume mounted: a damaged card may name others
-#define CLUSTER_OF(w) ((w) >= 2 && (w) < fs.dwClusters + 2)
+#define CLUSTER_OF(w) ((w) >= 2 && (w) <= LAST_CLUSTER)
 
 typedef struct
 {
@@ -58,9 +58,6 @@ typedef struct
    WORD wDate;                                 // the modification date and time
    WORD wTime;
    BOOL bWrite;
-   BOOL bReplace;
-   BOOL bShort;
-   DWORD dwOldFirst;                           // stays allocated until the new entry is on disk
    BOOL bOpen;
 } FILE16;
 
@@ -235,7 +232,6 @@ static INT DirEntry(const FAT16POS *pPos, DWORD dwIndex, LPBYTE pbyBuf, DWORD *p
    else
    {
       DWORD dwEntries = fs.wSpc * ENTRIES;
-      DWORD dwMark = dwCluster, dwSteps = 0, dwPower = 1;
 
       while (dwIndex >= dwEntries)
       {
@@ -243,14 +239,6 @@ static INT DirEntry(const FAT16POS *pPos, DWORD dwIndex, LPBYTE pbyBuf, DWORD *p
             return -2;
          if (!CLUSTER_OF(dwCluster))
             return -1;
-         if (dwCluster == dwMark)              // the chain runs in a circle
-            return -2;
-         if (++dwSteps == dwPower)
-         {
-            dwMark = dwCluster;
-            dwPower *= 2;
-            dwSteps = 0;
-         }
          dwIndex -= dwEntries;
       }
       *pdwSector = LbaOf(dwCluster) + dwIndex / ENTRIES;
@@ -444,9 +432,6 @@ static BOOL SameName(const char *szA, const char *szB)
 // where the 13 characters of an entry of a long name lie
 static const BYTE byOffset[13] = {1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30};
 
-// A 255-character name can occupy twenty parts including the padding.
-#define LONG_NAME_SIZE (20 * 13 + 1)
-
 // the long name the entries before dwIndex hold for it, when they do: its
 // parts lie before the short entry, the first characters nearest to it
 static BOOL LongName(const FAT16POS *pPos, DWORD dwIndex, char *szName)
@@ -455,7 +440,7 @@ static BOOL LongName(const FAT16POS *pPos, DWORD dwIndex, char *szName)
    DWORD dwSector, dwPart;
    UINT k;
 
-   for (dwPart = 1; dwPart * 13 < LONG_NAME_SIZE; dwPart++)
+   for (dwPart = 1; dwPart * 13 < FAT16_NAME; dwPart++)
    {
       INT nOff;
 
@@ -482,16 +467,11 @@ static BOOL LongName(const FAT16POS *pPos, DWORD dwIndex, char *szName)
 
 static VOID FillEntry(const FAT16POS *pPos, DWORD dwIndex, const BYTE *pbyEntry, FAT16ENTRY *pEntry)
 {
-   char szLong[LONG_NAME_SIZE];
-   UINT n;
-
    pEntry->byAttr = pbyEntry[11];
    pEntry->dwCluster = RD16(pbyEntry + 26);
    pEntry->dwSize = RD32(pbyEntry + 28);
    NameOfEntry(pbyEntry, pEntry->szShort);
-   if (LongName(pPos, dwIndex, szLong) && (n = TextLen(szLong)) < sizeof(pEntry->szName))
-      CopyMemory(pEntry->szName, szLong, n + 1);
-   else
+   if (!LongName(pPos, dwIndex, pEntry->szName))
       NameOfEntry(pbyEntry, pEntry->szName);
 }
 
@@ -499,7 +479,7 @@ static VOID FillEntry(const FAT16POS *pPos, DWORD dwIndex, const BYTE *pbyEntry,
 static BOOL DirFind(const FAT16POS *pPos, const char *szName, FAT16POS *pAt, LPBYTE pbyEntry)
 {
    BYTE pby[SECTOR], pbyName[11];
-   char szLong[LONG_NAME_SIZE];
+   char szLong[FAT16_NAME];
    DWORD dwSector, dwIndex;
    INT nFit = Name83(szName, pbyName);
 
@@ -531,7 +511,6 @@ static BOOL DirFind(const FAT16POS *pPos, const char *szName, FAT16POS *pAt, LPB
 // of a full one; dwIndex the first of them
 static BOOL DirFreeRun(FAT16POS *pPos, DWORD *pdwIndex, UINT n)
 {
-   DWORD dwLeft;
    BYTE pby[SECTOR];
    DWORD dwSector, dwIndex, dwStart = 0, dwRun = 0, dwCluster, dwNew;
    INT nOff;
@@ -554,12 +533,9 @@ static BOOL DirFreeRun(FAT16POS *pPos, DWORD *pdwIndex, UINT n)
    if (nOff != -1 || !CLUSTER_OF(pPos->dwFirst))
       return FALSE;
    dwCluster = pPos->dwFirst;
-   for (dwLeft = fs.dwClusters; ; )
+   for (;;)
    {
       DWORD dwNext;
-
-      if (dwLeft-- == 0)
-         return FALSE;
 
       if (!FatGet(dwCluster, &dwNext))
          return FALSE;
@@ -844,7 +820,6 @@ int FatOpen(const char *szName, BOOL bWrite, WORD wDate, WORD wTime)
    // a file is found by the eleven bytes of its name or by its long name
    if (!fs.byMounted || file.bOpen || !LongNameOK(szName))
       return -1;
-   file.bReplace = file.bShort = FALSE;
    pos.dwFirst = fs.dwDir;
    pos.dwIndex = 0;
    if (DirFind(&pos, szName, &at, pby))
@@ -857,9 +832,9 @@ int FatOpen(const char *szName, BOOL bWrite, WORD wDate, WORD wTime)
          file.dwSize = RD32(pby + 28);
          goto opened;
       }
-      // Keep the old entry and chain usable until the last write succeeds.
-      file.bReplace = TRUE;
-      file.dwOldFirst = RD16(pby + 26);
+      // the old contents go
+      if (!FreeChain(RD16(pby + 26)))
+         return -1;
    }
    else
    {
@@ -882,7 +857,7 @@ int FatOpen(const char *szName, BOOL bWrite, WORD wDate, WORD wTime)
    WR16(pby + 18, wDate);
    WR16(pby + 26, 0);
    WR32(pby + 28, 0);
-   if (!file.bReplace && !DirWrite(&at, at.dwIndex, pby))
+   if (!DirWrite(&at, at.dwIndex, pby))
       return -1;
    file.dwFirst = 0;
    file.dwSize = 0;
@@ -986,7 +961,6 @@ int FatWrite(int nFile, const BYTE *pbyBuf, int nLength)
    }
    if (file.dwPos > file.dwSize)
       file.dwSize = file.dwPos;
-   if (nLength) file.bShort = TRUE;
    return (int) dwDone;
 }
 
@@ -1003,25 +977,13 @@ BOOL FatClose(int nFile)
    if (!file.bWrite)
       return TRUE;
    nOff = DirEntry(&file.pos, file.pos.dwIndex, pby, &dwSector);
-   if (nOff < 0 || (file.bReplace && file.bShort))
-   {
-      FreeChain(file.dwFirst);
+   if (nOff < 0)
       return FALSE;
-   }
    WR16(pby + nOff + 22, file.wTime);
    WR16(pby + nOff + 24, file.wDate);
    WR16(pby + nOff + 26, (WORD) file.dwFirst);
    WR32(pby + nOff + 28, file.dwSize);
-   if (!Xfer(dwSector, pby, TRUE))
-   {
-      // A reported error can follow an actual write. Reclaim the new chain
-      // only if the entry still points at the old one.
-      if (file.bReplace && Xfer(dwSector, pby, FALSE) &&
-          RD16(pby + nOff + 26) == file.dwOldFirst)
-         FreeChain(file.dwFirst);
-      return FALSE;
-   }
-   return !file.bReplace || FreeChain(file.dwOldFirst);
+   return Xfer(dwSector, pby, TRUE);
 }
 
 BOOL FatRemove(const char *szName)

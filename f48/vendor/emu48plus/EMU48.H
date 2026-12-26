@@ -280,7 +280,6 @@ typedef enum { PATCH_ERROR, PATCH_LOADED, PATCH_SKIPPED } PATCHRESULT;
 extern PATCHRESULT PatchRom(LPCTSTR szFilename);
 extern BOOL    CrcRom(WORD *pwChk);
 extern BOOL    MapRom(LPCTSTR szFilename);
-extern BOOL    WriteRomChanges(VOID);
 extern VOID    UnmapRom(VOID);
 // Model G shares one Saturn/ROM type. The KML class selects the 32 KB HP 48G.
 #define CLASS_48G 32
@@ -290,7 +289,6 @@ extern VOID    UnmapPort2(VOID);
 extern VOID    ResetDocument(VOID);
 extern BOOL    NewDocument(VOID);
 extern BOOL    OpenDocument(LPCTSTR szFilename);
-extern BOOL bSessionEnding;
 extern BOOL    SaveDocument(VOID);
 extern BOOL    SaveDocumentAs(LPCTSTR szFilename);
 extern BOOL    SaveBackup(VOID);
@@ -392,7 +390,6 @@ extern INT     nMacroTimeout;
 extern BOOL    bMacroRealSpeed;
 extern DWORD   dwMacroMinDelay;
 extern VOID    KeyMacroRecord(BOOL bPress, UINT out, UINT in);
-#define WM_MACRO_FAILED (WM_APP + 50)
 extern LRESULT OnToolMacroNew(VOID);
 extern LRESULT OnToolMacroPlay(VOID);
 extern LRESULT OnToolMacroStop(VOID);
@@ -488,16 +485,10 @@ extern BOOL DLLDestroyWnd(VOID);
 #endif
 
 // Message Boxes
-static __inline LPCTSTR MessageTitle(VOID)
-{
-	// Windows labels a message with a null caption "Error".
-	return szTitle ? szTitle : _T("Emu48+");
-}
-
-static __inline int InfoMessage(LPCTSTR szMessage)  {return AppMessageBox(hWnd, szMessage, MessageTitle(), MB_APPLMODAL|MB_OK|MB_ICONINFORMATION|MB_SETFOREGROUND);}
-static __inline int AbortMessage(LPCTSTR szMessage) {return AppMessageBox(hWnd, szMessage, MessageTitle(), MB_APPLMODAL|MB_OK|MB_ICONSTOP|MB_SETFOREGROUND);}
-static __inline int YesNoMessage(LPCTSTR szMessage) {return AppMessageBox(hWnd, szMessage, MessageTitle(), MB_APPLMODAL|MB_YESNO|MB_ICONEXCLAMATION|MB_SETFOREGROUND);}
-static __inline int YesNoCancelMessage(LPCTSTR szMessage,UINT uStyle) {return AppMessageBox(hWnd, szMessage, MessageTitle(), MB_APPLMODAL|MB_YESNOCANCEL|MB_ICONEXCLAMATION|MB_SETFOREGROUND|uStyle);}
+static __inline int InfoMessage(LPCTSTR szMessage)  {return AppMessageBox(hWnd, szMessage, szTitle, MB_APPLMODAL|MB_OK|MB_ICONINFORMATION|MB_SETFOREGROUND);}
+static __inline int AbortMessage(LPCTSTR szMessage) {return AppMessageBox(hWnd, szMessage, szTitle, MB_APPLMODAL|MB_OK|MB_ICONSTOP|MB_SETFOREGROUND);}
+static __inline int YesNoMessage(LPCTSTR szMessage) {return AppMessageBox(hWnd, szMessage, szTitle, MB_APPLMODAL|MB_YESNO|MB_ICONEXCLAMATION|MB_SETFOREGROUND);}
+static __inline int YesNoCancelMessage(LPCTSTR szMessage,UINT uStyle) {return AppMessageBox(hWnd, szMessage, szTitle, MB_APPLMODAL|MB_YESNOCANCEL|MB_ICONEXCLAMATION|MB_SETFOREGROUND|uStyle);}
 
 // Missing Win32 API calls
 static __inline LPTSTR DuplicateString(LPCTSTR szString)

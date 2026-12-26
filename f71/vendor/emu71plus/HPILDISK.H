@@ -17,8 +17,6 @@
 #include "LIF.H"
 
 #define HPIL_DISK_DRIVES	2					// HDRIVE1 and HDRIVE2
-#define HPIL_DISK_NEWS		1536				// room for a text of HpilDiskNews: two sentences with long names
-#define WM_DISK_NEWS		(WM_APP + 49)		// HPIL.C posts it when the drives are set up
 
 // Per-user defaults and HP-IL device table callbacks
 extern VOID HpilDiskSetDefaults(VOID);
@@ -39,10 +37,6 @@ extern BOOL HpilDiskGetStatus(UINT nDrive,BOOL *pbAttached,BOOL *pbReadOnly,DWOR
 extern BOOL HpilDiskHasFile(UINT nDrive,LPCTSTR szPath);
 extern BOOL HpilDiskHasMedium(UINT nDrive);
 extern DWORD HpilDiskDefaultSize(UINT nDrive);
-
-// What the user is to be told of a drive: TRUE once, with the text
-extern BOOL HpilDiskNews(UINT nDrive,LPTSTR szText,UINT nText);
-extern VOID HpilDiskShowNews(HWND hOwner);
 
 // Get the default path in the per-user data folder.
 extern BOOL HpilDiskDataPath(LPCTSTR szName,TCHAR szPath[MAX_PATH]);

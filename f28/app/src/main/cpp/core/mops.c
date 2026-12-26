@@ -142,6 +142,8 @@ static VOID MapEXT(enum NCEEXT s, WORD a, WORD b, DWORD *pdwRamOff)
 	DWORD  p, m;
 
 	_ASSERT(s >= 0 && s < ARRAYSIZEOF(EXT)); // valid table entry
+	if (*EXT[s].pbCfg == FALSE) return;		// chip isn't configured
+
 	a = (WORD)MAX(a,*EXT[s].pwBase & MAPMASK(*EXT[s].pdwSize));
 	b = (WORD)MIN(b,(*EXT[s].pwBase & MAPMASK(*EXT[s].pdwSize)) + MAPSIZE(*EXT[s].pdwSize));
 	m = *EXT[s].pdwSize - 1;				// external RAM address mask for mirroring
@@ -149,8 +151,6 @@ static VOID MapEXT(enum NCEEXT s, WORD a, WORD b, DWORD *pdwRamOff)
 
 	pBase = *EXT[s].ppNCE + *pdwRamOff;		// base of memory
 	*pdwRamOff += *EXT[s].pdwSize;			// offset for next RAM module
-	// a module keeps its place whether or not the one before it is configured
-	if (*EXT[s].pbCfg == FALSE) return;		// chip isn't configured
 
 	for (i=a; i<=b; ++i)
 	{
@@ -961,5 +961,3 @@ finish:
 	if (dwAnnunciator) UpdateAnnunciators(dwAnnunciator);
 	return;
 }
-
-#include "SHAREDRAM.H"

@@ -995,11 +995,6 @@ VOID o806(LPBYTE I) // C=ID
 
 VOID o807(LPBYTE I) // SHUTDN
 {
-	if (bClockLost)							// the cold start is over: date and time again
-	{
-		bClockLost = FALSE;
-		SetHPTime();
-	}
 //	w.cycles+=6;
 	w.cycles+=5;							// 1LK7
 
@@ -1024,19 +1019,9 @@ VOID o807(LPBYTE I) // SHUTDN
 	// connected to the out register, the rising edge trigger must be done manually.
 	if ((w.in & 0x7FFF) == 0)				// shut down
 	{
-		EnterCriticalSection(&csTLock);
-		{
-			w.SREQ = 0;						// no respond
-			w.Shutdn = TRUE;				// set mode before exit emulation loop
-			bInterrupt = TRUE;
-			if (TimerRanOut())				// a timer ran out since the last sleep
-			{
-				ChangeBit(&w.SREQ,0x01,TRUE); // service request of timer
-				w.bShutdnWake = TRUE;		// so this sleep ends at once
-				SetEvent(hEventShutdn);
-			}
-		}
-		LeaveCriticalSection(&csTLock);
+		w.Shutdn = TRUE;					// set mode before exit emulation loop
+		bInterrupt = TRUE;
+		w.SREQ = 0;							// no respond
 	}
 	w.pc+=3;
 	return;

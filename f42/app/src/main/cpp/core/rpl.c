@@ -15,8 +15,6 @@
 #pragma clang diagnostic ignored "-Wunneeded-internal-declaration"
 #endif
 
-#define MAXOBDEPTH	1024					// objects inside objects
-
 static DWORD RPL28_GarbageCol(VOID)			// RPL variables must be in system RAM
 {
 	CHIPSET_M OrgChipset;
@@ -75,9 +73,8 @@ static DWORD RPL28_SkipOb(DWORD d)
 	case O_SEMI: return d; // ;
 	case O_DOIDNT: // Global Name
 	case O_DOLAM:  // Local Name
-		Npeek(X,d+5,2);
-		l = 7 + Npack(X,2)*2;
-		break;
+		Npeek(X,d+5,2); n = 7 + Npack(X,2)*2;
+		return RPL28_SkipOb(d+n);
 	case O_DORRP: // RAMROMPAIR
 		d+=8;
 		n = Read5(d);
@@ -105,9 +102,7 @@ static DWORD RPL28_SkipOb(DWORD d)
 	return d+l;
 }
 
-static DWORD RPL28_ObjectSize(BYTE *o,DWORD s);
-
-static DWORD RPL28_ObjectSizeAt(BYTE *o,DWORD s)
+static DWORD RPL28_ObjectSize(BYTE *o,DWORD s)
 {
 	DWORD n, l = 0;
 
@@ -142,7 +137,11 @@ static DWORD RPL28_ObjectSizeAt(BYTE *o,DWORD s)
 	case O_DOIDNT: // Global Name
 	case O_DOLAM:  // Local Name
 		if (s < 5 + 2) return BAD_OB;
-		l = 7 + Npack(o+5,2) * 2;			// prolog, count and name
+		l = 7 + Npack(o+5,2) * 2;			// prolog + name length
+		if (l > s) return BAD_OB;			// prevent negative size argument
+		n = RPL28_ObjectSize(o+l,s-l);		// get new object
+		if (n == BAD_OB) return BAD_OB;		// buffer overflow
+		l += n;
 		break;
 	case O_DORRP: // RAMROMPAIR
 		if (s < 8 + 5) return BAD_OB;
@@ -175,19 +174,6 @@ static DWORD RPL28_ObjectSizeAt(BYTE *o,DWORD s)
 	default: l=5;
 	}
 	return (s >= l) ? l : BAD_OB;
-}
-
-static DWORD RPL28_ObjectSize(BYTE *o,DWORD s)
-{
-	static UINT uDepth = 0;
-	DWORD n;
-
-	// a made-up object can nest without end and use up the stack
-	if (uDepth >= MAXOBDEPTH) return BAD_OB;
-	++uDepth;
-	n = RPL28_ObjectSizeAt(o,s);
-	--uDepth;
-	return n;
 }
 
 static DWORD RPL42_SkipOb(DWORD d)
@@ -241,9 +227,7 @@ static DWORD RPL42_SkipOb(DWORD d)
 	return d+l;
 }
 
-static DWORD RPL42_ObjectSize(BYTE *o,DWORD s);
-
-static DWORD RPL42_ObjectSizeAt(BYTE *o,DWORD s)
+static DWORD RPL42_ObjectSize(BYTE *o,DWORD s)
 {
 	DWORD n, l = 0;
 
@@ -309,19 +293,6 @@ static DWORD RPL42_ObjectSizeAt(BYTE *o,DWORD s)
 	return (s >= l) ? l : BAD_OB;
 }
 
-static DWORD RPL42_ObjectSize(BYTE *o,DWORD s)
-{
-	static UINT uDepth = 0;
-	DWORD n;
-
-	// a made-up object can nest without end and use up the stack
-	if (uDepth >= MAXOBDEPTH) return BAD_OB;
-	++uDepth;
-	n = RPL42_ObjectSizeAt(o,s);
-	--uDepth;
-	return n;
-}
-
 DWORD RPL_SkipOb(DWORD d)
 {
 #if 0
@@ -339,9 +310,7 @@ DWORD RPL_SkipOb(DWORD d)
 	}
 }
 
-DWORD RPL_ObjectSize(BYTE *o,DWORD s);
-
-static DWORD RPL_ObjectSizeAt(BYTE *o,DWORD s)
+DWORD RPL_ObjectSize(BYTE *o,DWORD s)
 {
 #if 0
 	_ASSERT(   cCurrentRomType == 'D'		// HP42S (Davinci)
@@ -356,19 +325,6 @@ static DWORD RPL_ObjectSizeAt(BYTE *o,DWORD s)
 	{
 		return RPL28_ObjectSize(o,s);
 	}
-}
-
-DWORD RPL_ObjectSize(BYTE *o,DWORD s)
-{
-	static UINT uDepth = 0;
-	DWORD n;
-
-	// a made-up object can nest without end and use up the stack
-	if (uDepth >= MAXOBDEPTH) return BAD_OB;
-	++uDepth;
-	n = RPL_ObjectSizeAt(o,s);
-	--uDepth;
-	return n;
 }
 
 DWORD RPL_CreateTemp(DWORD l)
@@ -391,14 +347,13 @@ DWORD RPL_CreateTemp(DWORD l)
 	{
 		b = Read5(O_RSKTOP);				// tail address of rtn stack
 		c = Read5(O_DSKTOP);				// top of data stack
-		// RPL_Push also needs one five-nibble slot below DSKTOP.
-		if (b + l + 5 > c)
+		if ((b+l)>c)						// there's not enough memory to move DSKTOP
 		{
 			RPL28_GarbageCol();				// do a garbage collection
 			b = Read5(O_RSKTOP);			// reload tail address of rtn stack
 			c = Read5(O_DSKTOP);			// reload top of data stack
 		}
-		if (b + l + 5 > c) return 0;
+		if ((b+l)>c) return 0;				// check if there's now enough memory to move DSKTOP
 		a = Read5(O_TEMPTOP);				// tail address of top object
 	}
 	if (a > b) return 0;					// the memory pointers are damaged

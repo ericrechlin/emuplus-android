@@ -10,7 +10,6 @@
 #include "resource.h"
 #include "Emu28.h"
 #include "kml.h"
-#include "SAVEFILE.H"
 
 #define KEYMACROHEAD "Emu-KeyMacro"			// macro signature
 
@@ -30,7 +29,6 @@ DWORD dwMacroMinDelay = 0;					// minimum macro play key hold time in ms
 
 static DWORD  dwTimeRef;
 
-static OUTPUTFILE recording;
 static HANDLE hMacroFile = INVALID_HANDLE_VALUE;
 static HANDLE hEventPlay = NULL;
 static HANDLE hThreadEv = NULL;
@@ -98,16 +96,6 @@ static DWORD WINAPI EventThread(LPVOID pParam)
 	UNREFERENCED_PARAMETER(pParam);
 }
 
-static VOID RecordingFailed(VOID)
-{
-	// Finish processing the key before showing a dialog.
-#if defined(EMUPLUS_PORT_ANDROID) || defined(EMUPLUS_PORT_WEB)
-	AbortMessage(_T("The keyboard macro could not be saved. Recording has stopped."));
-#else
-	PostMessage(hWnd,WM_MACRO_FAILED,0,0);
-#endif
-}
-
 //
 // callback function for recording keys
 //
@@ -128,13 +116,8 @@ VOID KeyMacroRecord(BOOL bPress, UINT out, UINT in)
 		Data.dwKeyEvent = (Data.dwKeyEvent << 16) | (in & 0xFFFF);
 
 		// save key event in file
-		if (!WriteFile(hMacroFile,&Data,sizeof(Data),&dwWritten,NULL) || dwWritten != sizeof(Data))
-		{
-			nMacroState = MACRO_OFF;
-			FinishOutput(&recording,hMacroFile,FALSE);
-			hMacroFile = INVALID_HANDLE_VALUE;
-			RecordingFailed();
-		}
+		WriteFile(hMacroFile,&Data,sizeof(Data),&dwWritten,NULL);
+		_ASSERT(dwWritten == sizeof(Data));
 	}
 	return;
 }
@@ -161,23 +144,24 @@ LRESULT OnToolMacroNew(VOID)
 	ofn.Flags |= OFN_CREATEPROMPT|OFN_OVERWRITEPROMPT;
 	if (GetSaveFileName(&ofn) == FALSE) return 0;
 
-	hMacroFile = BeginOutput(&recording,szMacroFile);
-	if (hMacroFile == INVALID_HANDLE_VALUE)
-	{
-		AbortMessage(_T("Could not create the keyboard macro file."));
-		return 0;
-	}
+	// open file for writing
+	hMacroFile = CreateFile(szMacroFile,
+							GENERIC_READ|GENERIC_WRITE,
+							0,
+							NULL,
+							CREATE_ALWAYS,
+							FILE_ATTRIBUTE_NORMAL,
+							NULL);
+	if (hMacroFile == INVALID_HANDLE_VALUE) return 0;
+
+	// write header
+	WriteFile(hMacroFile,KEYMACROHEAD,sizeof(KEYMACROHEAD) - 1,&dwWritten,NULL);
+	_ASSERT(dwWritten == (DWORD) strlen(KEYMACROHEAD));
+
+	// write extension length
 	dwExtensionLength = 0;					// no extension
-	if (!WriteFile(hMacroFile,KEYMACROHEAD,sizeof(KEYMACROHEAD)-1,&dwWritten,NULL)
-		|| dwWritten != sizeof(KEYMACROHEAD)-1
-		|| !WriteFile(hMacroFile,&dwExtensionLength,sizeof(dwExtensionLength),&dwWritten,NULL)
-		|| dwWritten != sizeof(dwExtensionLength))
-	{
-		FinishOutput(&recording,hMacroFile,FALSE);
-		hMacroFile = INVALID_HANDLE_VALUE;
-		AbortMessage(_T("Could not write the keyboard macro header."));
-		return 0;
-	}
+	WriteFile(hMacroFile,&dwExtensionLength,sizeof(dwExtensionLength),&dwWritten,NULL);
+	_ASSERT(dwWritten == sizeof(dwExtensionLength));
 
 	nMacroState = MACRO_NEW;
 
@@ -271,16 +255,6 @@ LRESULT OnToolMacroPlay(VOID)
 //
 LRESULT OnToolMacroStop(VOID)
 {
-	if (nMacroState == MACRO_NEW)
-	{
-		BOOL ok;
-
-		nMacroState = MACRO_OFF;
-		ok = FinishOutput(&recording,hMacroFile,TRUE);
-		hMacroFile = INVALID_HANDLE_VALUE;
-		if (!ok) RecordingFailed();
-		return 0;
-	}
 	if (nMacroState != MACRO_OFF)
 	{
 		if (hEventPlay)						// playing keys

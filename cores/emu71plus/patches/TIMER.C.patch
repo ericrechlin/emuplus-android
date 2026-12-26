@@ -1,5 +1,5 @@
 diff --git a/TIMER.C b/TIMER.C
-index 7a01390..2da08e4 100644
+index cd6f47f..ef6e9a9 100644
 --- a/TIMER.C
 +++ b/TIMER.C
 @@ -25,7 +25,11 @@ static BOOL bAccurateTimer = FALSE;			// flag if accurate timer is used
@@ -11,10 +11,10 @@ index 7a01390..2da08e4 100644
 +#else
  static WORD  wCnt = 0;						// cycle counter for timing
 +#endif
- static BOOL  bRanOut = FALSE;				// a timer ran out while the cpu was awake
  #ifdef EMUPLUS_PORT_WEB_COOP
  #include "emu-web-timer.h"
-@@ -34,6 +38,51 @@ static BOOL  bRanOut = FALSE;				// a timer ran out while the cpu was awake
+ #endif
+@@ -33,6 +37,51 @@ static WORD  wCnt = 0;						// cycle counter for timing
  
  #endif
  static DWORD dwRefTime = 0;					// timestamp of 0 reference
@@ -64,9 +64,9 @@ index 7a01390..2da08e4 100644
 +}
 +#endif
  
- BOOL bClockLost = FALSE;					// a new calculator: its cold start clears the date
- 
-@@ -135,6 +184,9 @@ static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_
+ VOID SetHPTime(VOID)						// set date and time
+ {
+@@ -116,6 +165,9 @@ static void CALLBACK TimeProc(UINT uEventId, UINT uMsg, DWORD_PTR dwUser, DWORD_
  	if (!Chipset.Shutdn || !WebTimerStep(TRUE,&bSReq,&bWke))
  		goto reschedule;
  #else
@@ -76,7 +76,7 @@ index 7a01390..2da08e4 100644
  	bSReq = FALSE;							// no service request
  
  	// initialize decrement register belonging to the 1LF3 chips
-@@ -229,6 +281,13 @@ reschedule:
+@@ -207,6 +259,13 @@ reschedule:
  	}
  	else
  	{

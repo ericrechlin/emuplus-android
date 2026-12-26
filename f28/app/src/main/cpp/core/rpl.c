@@ -52,8 +52,6 @@
 
 #define GARBAGECOL	0x0497D		// =GARBAGECOL
 
-#define MAXOBDEPTH	1024					// objects inside objects
-
 static DWORD RPL_GarbageCol(VOID)			// RPL variables must be in system RAM
 {
 	CHIPSET OrgChipset;
@@ -122,9 +120,8 @@ DWORD RPL_SkipOb(DWORD d)
 	case SEMI: return d; // ;
 	case DOIDNT: // Global Name
 	case DOLAM:  // Local Name
-		Npeek(X,d+5,2);
-		l = 7 + Npack(X,2)*2;
-		break;
+		Npeek(X,d+5,2); n = 7 + Npack(X,2)*2;
+		return RPL_SkipOb(d+n);
 	case DORRP: // Directory
 		d+=8;
 		n = Read5(d);
@@ -152,9 +149,7 @@ DWORD RPL_SkipOb(DWORD d)
 	return d+l;
 }
 
-DWORD RPL_ObjectSize(BYTE *o,DWORD s);
-
-static DWORD RPL_ObjectSizeAt(BYTE *o,DWORD s)
+DWORD RPL_ObjectSize(BYTE *o,DWORD s)
 {
 	DWORD n, l = 0;
 
@@ -187,7 +182,11 @@ static DWORD RPL_ObjectSizeAt(BYTE *o,DWORD s)
 	case DOIDNT: // Global Name
 	case DOLAM:  // Local Name
 		if (s < 5 + 2) return BAD_OB;
-		l = 7 + Npack(o+5,2) * 2;			// prolog, count and name
+		l = 7 + Npack(o+5,2) * 2;			// prolog + name length
+		if (l > s) return BAD_OB;			// prevent negative size argument
+		n = RPL_ObjectSize(o+l,s-l);		// get new object
+		if (n == BAD_OB) return BAD_OB;		// buffer overflow
+		l += n;
 		break;
 	case DORRP: // RAMROMPAIR
 		if (s < 8 + 5) return BAD_OB;
@@ -222,19 +221,6 @@ static DWORD RPL_ObjectSizeAt(BYTE *o,DWORD s)
 	return (s >= l) ? l : BAD_OB;
 }
 
-DWORD RPL_ObjectSize(BYTE *o,DWORD s)
-{
-	static UINT uDepth = 0;
-	DWORD n;
-
-	// a made-up object can nest without end and use up the stack
-	if (uDepth >= MAXOBDEPTH) return BAD_OB;
-	++uDepth;
-	n = RPL_ObjectSizeAt(o,s);
-	--uDepth;
-	return n;
-}
-
 DWORD RPL_CreateTemp(DWORD l)
 {
 	DWORD a, b, c;
@@ -243,15 +229,14 @@ DWORD RPL_CreateTemp(DWORD l)
 	l += 6;									// memory for link field (5) + marker (1) and end
 	b = Read5(RSKTOP);						// tail address of rtn stack
 	c = Read5(DSKTOP);						// top of data stack
-	// RPL_Push also needs one five-nibble slot below DSKTOP.
-	if (b + l + 5 > c)
+	if ((b+l)>c)							// there's not enough memory to move DSKTOP
 	{
 		RPL_GarbageCol();					// do a garbage collection
 		b = Read5(RSKTOP);					// reload tail address of rtn stack
 		c = Read5(DSKTOP);					// reload top of data stack
 	}
 	a = Read5(TEMPTOP);						// tail address of top object
-	if (a > b || b + l + 5 > c) return 0;
+	if (a > b || (b+l)>c) return 0;			// check if now there's enough memory to move DSKTOP
 	// An empty return stack has no nibbles to move.
 	p = NULL;
 	if (a < b && (p = (LPBYTE) malloc(b-a)) == NULL) return 0;

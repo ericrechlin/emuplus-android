@@ -398,20 +398,22 @@ UINT SwitchToState(UINT nNewState)
 	case SM_RUN: // Run
 		switch (nNewState)
 		{
-		// SHUTDN may finish after the request, just before the CPU waits.
-		// Stop the instruction loop and wake the wait in either case.
 		case SM_INVALID: // -> Invalid
 			nNextState = SM_INVALID;
-			bInterrupt = TRUE;
-			SetEvent(hEventShutdn);
+			if (Chipset.Shutdn)
+				SetEvent(hEventShutdn);
+			else
+				bInterrupt = TRUE;
 			SuspendDebugger();				// suspend debugger
 			while (nState!=nNextState) Sleep(0);
 			break;
 		case SM_RETURN: // -> Return
 			nNextState = SM_INVALID;		// stop the worker before the debugger wakes it
 			DisableDebugger();				// disable debugger
-			bInterrupt = TRUE;
-			SetEvent(hEventShutdn);
+			if (Chipset.Shutdn)
+				SetEvent(hEventShutdn);
+			else
+				bInterrupt = TRUE;
 			while (nState!=nNextState) Sleep(0);
 			nNextState = SM_RETURN;
 			SetEvent(hEventShutdn);
@@ -433,9 +435,9 @@ UINT SwitchToState(UINT nNewState)
 		switch (nNewState)
 		{
 		case SM_RUN: // -> Run
+			nNextState = SM_RUN;
 			// don't enter opcode loop on interrupt request
 			bInterrupt = Chipset.Shutdn || Chipset.SoftInt;
-			nNextState = SM_RUN;
 			ResumeDebugger();
 			SetEvent(hEventShutdn);
 			while (nState!=nNextState) Sleep(0);
@@ -457,9 +459,9 @@ UINT SwitchToState(UINT nNewState)
 		switch (nNewState)
 		{
 		case SM_RUN: // -> Run
+			nNextState = SM_RUN;
 			// don't enter opcode loop on interrupt request
 			bInterrupt = (nDbgState == DBG_OFF) && (Chipset.Shutdn || Chipset.SoftInt);
-			nNextState = SM_RUN;
 			ResumeDebugger();
 			SetEvent(hEventShutdn);			// leave sleep state
 			break;
@@ -485,7 +487,6 @@ UINT SwitchToState(UINT nNewState)
 
 UINT WINAPI WorkerThread(LPVOID pParam)
 {
-	BOOL bSetClock = FALSE;
 	LARGE_INTEGER lDummyInt;				// sample timer ticks
 	QueryPerformanceFrequency(&lDummyInt);	// init timer ticks
 	lDummyInt.QuadPart /= SAMPLE;			// calculate sample ticks
@@ -517,15 +518,7 @@ loop:
 			dwOldCyc = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
 			QueryPerformanceCounter(&lDummyInt);
 			dwSpeedRef = lDummyInt.LowPart;
-			bSetClock = TRUE;
-			// The timer may have expired while the worker was stopping.
-			// A negative counter has no new sign edge to wake it on resume.
-			if (Chipset.Shutdn && (Chipset.dd[SLAVE2].IORam[DD2CTL & 0xFF] & WKE)
-				&& (Chipset.dd[SLAVE2].IORam[(TIMER2 + 5) & 0xFF] & 8))
-			{
-				Chipset.SREQ |= 1;
-				Chipset.bShutdnWake = TRUE;
-			}
+			SetHPTime();					// update time & date
 			StartDisplay();					// start display update engine
 			StartTimers();
 		}
@@ -568,22 +561,7 @@ loop:
 		// enter SHUTDN handler only in RUN mode
 		if (Chipset.Shutdn && !(nDbgState == DBG_STEPINTO || nDbgState == DBG_STEPOVER))
 		{
-			// WAIT can enable master wake too. Keep its deadline in NXTIRQ
-			// until the command prompt (cursor on, no program) or power off.
-			if (bSetClock)
-			{
-				BYTE byCtl = Chipset.dd[MASTER].IORam[DD1CTL & 0xFF];
-
-				EnterCriticalSection(&csTLock);
-				if (!Chipset.SoftInt && !Chipset.bShutdnWake && !ProgramRuns()
-					&& (!(byCtl & DON) || AtLine()))
-				{
-					SetHPTime();
-					bSetClock = FALSE;
-				}
-				LeaveCriticalSection(&csTLock);
-			}
-			if (!Chipset.SoftInt && !Chipset.bShutdnWake) // a wake may already be pending
+			if (!Chipset.SoftInt)			// ignore SHUTDN on interrupt request
 				WaitForSingleObject(hEventShutdn,INFINITE);
 			else
 				Chipset.bShutdnWake = TRUE;	// waked by interrupt
@@ -596,10 +574,6 @@ loop:
 				dwOldCyc = (DWORD) (Chipset.cycles & 0xFFFFFFFF);
 				QueryPerformanceCounter(&lDummyInt);
 				dwSpeedRef = lDummyInt.LowPart;
-			}
-			else if (Chipset.Shutdn && nDbgState == DBG_OFF)
-			{
-				bInterrupt = TRUE;			// event without a wake up, the cpu still sleeps
 			}
 		}
 		if (Chipset.SoftInt)

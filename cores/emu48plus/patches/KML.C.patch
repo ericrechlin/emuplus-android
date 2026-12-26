@@ -1,8 +1,8 @@
 diff --git a/KML.C b/KML.C
-index 4b664f2..ed81f6c 100644
+index 0740c65..c48d82a 100644
 --- a/KML.C
 +++ b/KML.C
-@@ -1889,6 +1889,10 @@ static BOOL bPcScript = FALSE;		// a PC key's script is running
+@@ -1839,6 +1839,10 @@ static BOOL bPcScript = FALSE;		// a PC key's script is running
  static BOOL bSettled = FALSE;		// and the calculator has caught up with the keys before
  static UINT uDryPress = 0;
  
@@ -13,7 +13,7 @@ index 4b664f2..ed81f6c 100644
  static KmlLine* RunLine(KmlLine* pLine)
  {
  	BYTE byVal;
-@@ -1939,10 +1943,15 @@ static KmlLine* RunLine(KmlLine* pLine)
+@@ -1889,10 +1893,15 @@ static KmlLine* RunLine(KmlLine* pLine)
  	case TOK_IFFLAG:
  		return If(pLine,(nKMLFlags>>(pLine->nParam[0]&0x1F))&1);
  	case TOK_IFMEM:
@@ -29,17 +29,7 @@ index 4b664f2..ed81f6c 100644
  		}
  		Npeek(&byVal,(DWORD) pLine->nParam[0],1);
  		return If(pLine,(byVal & pLine->nParam[1]) == pLine->nParam[2]);
-@@ -2012,6 +2021,9 @@ VOID KillKML(VOID)
- 		SwitchToState(SM_RETURN);
- 		DestroyWindow(hWnd);
- 	}
-+#ifdef EMUPLUS_PORT_ANDROID
-+	ResetAnnunciators();					// first: a timer may still draw one that went off
-+#endif
- 	ScaleKmlStop();							// resizable window: forget the skin of this script
- 	FaceFree();								// and the face of this script
- 	ResetAnnunciators();						// and that none of its annunciators is shown
-@@ -2395,7 +2407,11 @@ static VOID PressButton(UINT nId)
+@@ -2338,7 +2347,11 @@ static VOID PressButton(UINT nId)
  		DrawButton(nId);
  		if (pButton[nId].nIn)
  		{
@@ -51,7 +41,7 @@ index 4b664f2..ed81f6c 100644
  		}
  		else
  		{
-@@ -2421,7 +2437,11 @@ static VOID ReleaseButton(UINT nId)
+@@ -2360,7 +2373,11 @@ static VOID ReleaseButton(UINT nId)
  		DrawButton(nId);
  		if (pButton[nId].nIn)
  		{
@@ -63,7 +53,7 @@ index 4b664f2..ed81f6c 100644
  		}
  		else
  		{
-@@ -2826,7 +2846,39 @@ VOID KmlRunRelease(BYTE nId)
+@@ -2761,7 +2778,39 @@ VOID KmlRunRelease(BYTE nId)
  	if (pVKey[nId]) RunKeyScript(nId,FALSE);
  }
  

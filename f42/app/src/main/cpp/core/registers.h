@@ -17,9 +17,6 @@ typedef VOID (*REGPEEK)(BYTE *pbyDest,DWORD dwAddress,UINT nCount);
 // has the fingerprint wCrc. Returns the length of the text, 0 if it does not fit in nSize.
 extern INT RegistersFormat(BYTE cType,WORD wCrc,REGPEEK pPeek,LPTSTR cp,INT nSize);
 
-// Copy the X displayed by the register window while an algebraic operation is pending.
-extern DWORD RegistersXAddress(BYTE cType,WORD wCrc,REGPEEK pPeek,DWORD fallback);
-
 // whether this calculator has the window at all (not the HP-28S)
 extern BOOL RegistersShown(BYTE cType);
 

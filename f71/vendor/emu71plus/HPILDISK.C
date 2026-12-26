@@ -30,9 +30,6 @@
 #include "IMGFILE.H"
 #include "HPILDRIVE.H"
 #include "HPILDISK.H"
-#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
-#include "SAVEFILE.H"
-#endif
 
 typedef struct
 {
@@ -62,9 +59,6 @@ typedef struct
 	TCHAR           szDisplayPath[MAX_PATH];// path as saved in settings (relative or full)
 	TCHAR           szFullPath[MAX_PATH];
 	TCHAR           szJournalPath[MAX_PATH + 16];
-	TCHAR           szNews[HPIL_DISK_NEWS];	// what the user is to be told, until HpilDiskNews takes it
-	TCHAR           szRefused[MAX_PATH];	// the image the user was told of that is not opened
-	TCHAR           szForeign[MAX_PATH];	// the image the user was told of that has another one's journal
 } DISKSLOT;
 
 static CONST char * CONST aszDriveIds[HPIL_DISK_DRIVES] = { "HDRIVE1", "HDRIVE2" };
@@ -322,35 +316,13 @@ static int MediaWrite(HPILDRIVE_MEDIA *media,uint32_t sector,const uint8_t buf[L
 	return HPIL_DRIVE_PROTECTED;
 }
 
-static VOID SetNews(DISKSLOT *pSlot,LPCSTR szBefore,LPCTSTR szFull,LPCSTR szAfter,LPCSTR szWhy,LPCSTR szEnd);
-
-// Another disk's journal that lay beside the image has been renamed, to
-// .journal.old and from the second one on with the number n: both names are told
-static VOID TellKept(DISKSLOT *pSlot,LPCTSTR szFull,int n)
-{
-	LPCTSTR szName = szFull;
-	LPCTSTR p;
-	TCHAR szKept[MAX_PATH + 24];
-
-	for (p = szFull; *p != 0; ++p)
-		if (*p == _T('\\') || *p == _T('/')) szName = p + 1;
-	lstrcpyn(szKept,szName,MAX_PATH);
-	lstrcat(szKept,_T(".journal.old"));
-	if (n > 1) wsprintf(szKept + lstrlen(szKept),_T("%d"),n);
-	SetNews(pSlot,"The .journal file beside disk image ",szFull," belongs to another disk or to an older or newer copy. ",
-			"It was not used and is kept as ","");
-	lstrcpyn(pSlot->szNews + lstrlen(pSlot->szNews),szKept,ARRAYSIZEOF(pSlot->szNews) - lstrlen(pSlot->szNews));
-	lstrcpyn(pSlot->szNews + lstrlen(pSlot->szNews),_T("."),ARRAYSIZEOF(pSlot->szNews) - lstrlen(pSlot->szNews));
-	return;
-}
-
 static int MediaFormat(HPILDRIVE_MEDIA *media)
 {
 	DISKSLOT *pSlot = (DISKSLOT *) media;
 	uint32_t target, initSectors;
 	int rc;
 
-	if (!pSlot->sMedia.writable) return HPIL_DRIVE_PROTECTED;	// also with another disk's journal beside it
+	if (!pSlot->sMedia.writable) return HPIL_DRIVE_PROTECTED;
 	target = ClampSectors(pSlot->dwDefaultSectors,LIF_SECTORS_640K);
 	initSectors = (target < 128u) ? target : 128u;
 
@@ -361,16 +333,6 @@ static int MediaFormat(HPILDRIVE_MEDIA *media)
 
 		pSlot->pImg = ImgFileOpen(&ImgFileWin32,pSlot->szFullPath,pSlot->szJournalPath,IMGFILE_CREATE,&err);
 		if (pSlot->pImg == NULL) return HPIL_DRIVE_PROTECTED;
-		if (ImgFileForeign(pSlot->pImg))
-		{
-			int n = ImgFileKeepJournal(pSlot->pImg);
-
-			if (n != 0)
-			{
-				TellKept(pSlot,pSlot->szFullPath,n);
-				PostMessage(hWnd,WM_DISK_NEWS,0,0);
-			}
-		}
 	}
 	rc = ImgFileFormat(pSlot->pImg,initSectors,target);
 	if (rc != IMGFILE_OK)
@@ -431,138 +393,7 @@ static VOID DetachLocked(UINT nDrive)
 	return;
 }
 
-// The HP-71B writes the directory first and the data after it. An image that was
-// left between the two names a file that ends past the end of the image. When that
-// is its only fault, the image can be written, and the file fits on the disk, then
-// the missing sectors are added blank, as sectors never written read: the other
-// files can be used again. Nothing else on the image changes, and an image that is
-// refused is not changed at all. The name of the file goes to szCut; pnCut gets the
-// number of such files, or 0 when more is wrong than that.
-static int CheckImage(IMGFILE *pImg,LIFINFO *pInfo,char szCut[11],UINT *pnCut)
-{
-	uint8_t byBlank[LIF_SECTOR];
-	LIFINFO sFull;
-	LIFFILE sFile;
-	uint8_t *pbyFull;
-	uint32_t dwSectors, dwNeeded, i;
-	UINT nCut = 0;
-	int rc, n;
-
-	szCut[0] = 0;
-	*pnCut = 0;
-	dwSectors = ImgFileSectors(pImg);
-	rc = LifCheck(ImgFileData(pImg),dwSectors,pInfo);
-	if (rc != LIF_BAD_DIRECTORY || pInfo->fault != LIF_FAULT_BEYOND) return rc;
-	dwNeeded = pInfo->needed;
-	if (dwNeeded <= dwSectors || dwNeeded > pInfo->mediumSectors) return rc;
-
-	// first on a copy
-	pbyFull = (uint8_t *) malloc((size_t) pInfo->mediumSectors * LIF_SECTOR);
-	if (pbyFull == NULL) return rc;
-	memcpy(pbyFull,ImgFileData(pImg),(size_t) dwSectors * LIF_SECTOR);
-	memset(pbyFull + (size_t) dwSectors * LIF_SECTOR,0xFF,(size_t) (pInfo->mediumSectors - dwSectors) * LIF_SECTOR);
-	if (LifCheck(pbyFull,pInfo->mediumSectors,&sFull) == LIF_OK)
-	{
-		for (i = 0; LifEntry(pbyFull,&sFull,i,&sFile) && sFile.type != 0xFFFF; ++i)
-		{
-			if (sFile.type != 0 && sFile.start + sFile.blocks > dwSectors) ++nCut;
-		}
-	}
-	free(pbyFull);
-	*pnCut = nCut;
-	if (nCut != 1 || ImgFileReadOnly(pImg)) return rc;
-
-	memset(byBlank,0xFF,sizeof(byBlank));
-	ImgFileSetMaxSectors(pImg,dwNeeded);
-	if (ImgFileWrite(pImg,dwNeeded - 1,byBlank) != IMGFILE_OK) return rc;
-	ImgFileCommit(pImg);					// if it fails, the journal has it
-	strcpy(szCut,pInfo->errorName);
-	for (n = (int) strlen(szCut); n > 0 && szCut[n - 1] == ' '; --n) szCut[n - 1] = 0;
-	return LifCheck(ImgFileData(pImg),ImgFileSectors(pImg),pInfo);
-}
-
-// Why an image is refused, in plain words
-static LPCSTR RefusedWhy(int imgErr,int lifRc,CONST LIFINFO *pInfo,UINT nCut)
-{
-	switch (imgErr)
-	{
-	case IMGFILE_OK:		break;
-	case IMGFILE_EDENIED:	return "another program is using it, or it cannot be read";
-	case IMGFILE_ESIZE:		return "its size is not that of a disk image";
-	case IMGFILE_ENOMEM:	return "there is not enough memory";
-	default:				return "it could not be read completely";
-	}
-	switch (lifRc)
-	{
-	case LIF_NOT_LIF:		return "it does not hold an HP-71B disk";
-	case LIF_BAD_SIZE:		return "its size is not that of a disk image";
-	case LIF_BAD_HEADER:	return "the description of the disk at its beginning is damaged";
-	}
-	switch (pInfo->fault)
-	{
-	case LIF_FAULT_NO_END:		return "the end of its directory is missing";
-	case LIF_FAULT_IN_DIRECTORY:return "a file on it is in the place of the directory";
-	case LIF_FAULT_OVERLAP:		return "two files on it use the same place";
-	case LIF_FAULT_ZERO_LEN:	return "a file on it has no length";
-	case LIF_FAULT_BAD_NAME:	return "a file on it has a damaged name";
-	case LIF_FAULT_BEYOND:
-		if (pInfo->needed > pInfo->mediumSectors) return "a file on it is longer than the disk";
-		if (nCut == 1) return "a file on it is incomplete, and the disk image cannot be written";
-		if (nCut > 1) return "more than one file on it is incomplete";
-		return "a file on it is incomplete, and its directory is damaged";
-	}
-	return "its directory is damaged";
-}
-
-// Keeps a sentence for the user: szBefore, the file name of the image, szAfter, szWhy, szEnd.
-// What is not yet taken stays, and the sentence comes after it
-static VOID SetNews(DISKSLOT *pSlot,LPCSTR szBefore,LPCTSTR szFull,LPCSTR szAfter,LPCSTR szWhy,LPCSTR szEnd)
-{
-	LPCTSTR szName = szFull;
-	LPCTSTR p;
-	UINT n;
-
-	for (p = szFull; *p != 0; ++p)
-		if (*p == _T('\\') || *p == _T('/')) szName = p + 1;
-	n = (UINT) lstrlen(pSlot->szNews);
-	if (n != 0)
-	{
-		FormatAnsiError(pSlot->szNews + n,ARRAYSIZEOF(pSlot->szNews) - n,"\n\n");
-		n = (UINT) lstrlen(pSlot->szNews);
-	}
-	FormatAnsiError(pSlot->szNews + n,ARRAYSIZEOF(pSlot->szNews) - n,szBefore);
-	n = (UINT) lstrlen(pSlot->szNews);
-	lstrcpyn(pSlot->szNews + n,szName,(INT) (ARRAYSIZEOF(pSlot->szNews) - n));
-	n = (UINT) lstrlen(pSlot->szNews);
-	FormatAnsiError(pSlot->szNews + n,ARRAYSIZEOF(pSlot->szNews) - n,szAfter);
-	n = (UINT) lstrlen(pSlot->szNews);
-	FormatAnsiError(pSlot->szNews + n,ARRAYSIZEOF(pSlot->szNews) - n,szWhy);
-	n = (UINT) lstrlen(pSlot->szNews);
-	FormatAnsiError(pSlot->szNews + n,ARRAYSIZEOF(pSlot->szNews) - n,szEnd);
-	return;
-}
-
-// What the user is to be told of a drive, once: TRUE with the text. HpilDiskInit
-// and HpilDiskAttach only keep it, as they run while a calculator is being opened;
-// the program asks for it when its window can show a message.
-BOOL HpilDiskNews(UINT nDrive,LPTSTR szText,UINT nText)
-{
-	BOOL bNews;
-
-	if (nDrive >= HPIL_DISK_DRIVES || szText == NULL || nText == 0) return FALSE;
-	DiskOnce();
-	EnterCriticalSection(&csDisk);
-	{
-		bNews = aSlots[nDrive].szNews[0] != 0;
-		lstrcpyn(szText,aSlots[nDrive].szNews,(INT) nText);
-		aSlots[nDrive].szNews[0] = 0;
-	}
-	LeaveCriticalSection(&csDisk);
-	return bNews;
-}
-
-// pszWhy: gets the reason in plain words when the image is refused
-static BOOL AttachInternal(UINT nDrive,LPCTSTR szPath,BOOL bReadOnly,DWORD dwDefaultSectors,BOOL bPersist,LPTSTR szErr,UINT nErr,LPCSTR *pszWhy)
+static BOOL AttachInternal(UINT nDrive,LPCTSTR szPath,BOOL bReadOnly,DWORD dwDefaultSectors,BOOL bPersist,LPTSTR szErr,UINT nErr)
 {
 	TCHAR szFull[MAX_PATH];
 	TCHAR szJournal[MAX_PATH + 16];
@@ -574,12 +405,7 @@ static BOOL AttachInternal(UINT nDrive,LPCTSTR szPath,BOOL bReadOnly,DWORD dwDef
 	int lifRc;
 	BOOL bEffectiveRO = bReadOnly;
 	BOOL bNoFile;
-	char szCut[11];
-	UINT nCut = 0;
-	int nKept = 0;							// another disk's journal was renamed to this number
 
-	szCut[0] = 0;
-	*pszWhy = "there is not enough memory";
 	if (szErr != NULL && nErr > 0) szErr[0] = 0;
 	if (nDrive >= HPIL_DISK_DRIVES || szPath == NULL || szPath[0] == 0)
 	{
@@ -599,7 +425,6 @@ static BOOL AttachInternal(UINT nDrive,LPCTSTR szPath,BOOL bReadOnly,DWORD dwDef
 		if (aSlots[other].bAttached && lstrcmpi(aSlots[other].szFullPath,szFull) == 0)
 		{
 			LeaveCriticalSection(&csDisk);
-			*pszWhy = "it is already in the other drive";
 			FormatAnsiError(szErr,nErr,"That image file is already attached to the other drive.");
 			return FALSE;
 		}
@@ -619,7 +444,6 @@ static BOOL AttachInternal(UINT nDrive,LPCTSTR szPath,BOOL bReadOnly,DWORD dwDef
 
 		if (dwError != ERROR_FILE_NOT_FOUND && dwError != ERROR_PATH_NOT_FOUND)
 		{
-			*pszWhy = RefusedWhy(IMGFILE_EDENIED,LIF_OK,NULL,0);
 			FormatAnsiError(szErr,nErr,ImgFileError(IMGFILE_EDENIED));
 			return FALSE;
 		}
@@ -641,7 +465,6 @@ static BOOL AttachInternal(UINT nDrive,LPCTSTR szPath,BOOL bReadOnly,DWORD dwDef
 	}
 	if (pImg == NULL && !bNoFile)
 	{
-		*pszWhy = RefusedWhy(imgErr,LIF_OK,NULL,0);
 		FormatAnsiError(szErr,nErr,ImgFileError(imgErr));
 		return FALSE;
 	}
@@ -653,14 +476,7 @@ static BOOL AttachInternal(UINT nDrive,LPCTSTR szPath,BOOL bReadOnly,DWORD dwDef
 	else
 	{
 		// Validate the LIF header and directory before exposing the image to the HP-71B
-		lifRc = CheckImage(pImg,&sInfo,szCut,&nCut);
-		// One file cut off is made good only on an image that can be written, and
-		// another disk's journal beside it must not stand in the way of that
-		if (lifRc == LIF_BAD_DIRECTORY && nCut == 1 && !bEffectiveRO && ImgFileForeign(pImg))
-		{
-			nKept = ImgFileKeepJournal(pImg);
-			if (nKept != 0) lifRc = CheckImage(pImg,&sInfo,szCut,&nCut);
-		}
+		lifRc = LifCheck(ImgFileData(pImg),ImgFileSectors(pImg),&sInfo);
 		if (lifRc == LIF_OK)
 		{
 			dwCapacity = sInfo.mediumSectors;
@@ -689,7 +505,6 @@ static BOOL AttachInternal(UINT nDrive,LPCTSTR szPath,BOOL bReadOnly,DWORD dwDef
 				sprintf(szDetail,"%s.",LifErrorText(lifRc,sInfo.fault));
 			}
 			ImgFileClose(pImg);
-			*pszWhy = RefusedWhy(IMGFILE_OK,lifRc,&sInfo,nCut);
 			FormatAnsiError(szErr,nErr,szDetail);
 			return FALSE;
 		}
@@ -720,28 +535,9 @@ static BOOL AttachInternal(UINT nDrive,LPCTSTR szPath,BOOL bReadOnly,DWORD dwDef
 		ShortenToEmuDir(szFull,pSlot->szDisplayPath);
 		lstrcpyn(pSlot->szFullPath,szFull,ARRAYSIZEOF(pSlot->szFullPath));
 		lstrcpyn(pSlot->szJournalPath,szJournal,ARRAYSIZEOF(pSlot->szJournalPath));
-		pSlot->szNews[0] = 0;				// what was to be told of the image that was here
-		if (pImg != NULL && !bEffectiveRO && ImgFileForeign(pImg)) nKept = ImgFileKeepJournal(pImg);
-		if (nKept != 0) TellKept(pSlot,szFull,nKept);
-		// with the journal of another disk still beside it, the image can only be read
-		SetSlotMedia(pSlot,dwCapacity,pImg != NULL,!bEffectiveRO && (pImg == NULL || !ImgFileForeign(pImg)));
+		SetSlotMedia(pSlot,dwCapacity,pImg != NULL,!bEffectiveRO);
 		HpilDriveSetMedia(pSlot->pDrive,&pSlot->sMedia);
 		InterlockedExchange(&pSlot->bAttached,TRUE);
-		pSlot->szRefused[0] = 0;
-		if (szCut[0] != 0)
-		{
-			char szFile[32];
-
-			sprintf(szFile,"%s on disk image ",szCut);
-			SetNews(pSlot,szFile,szFull," was not completely written. ","The missing part is blank; ","the other files are unchanged.");
-		}
-		if (pImg == NULL || !ImgFileForeign(pImg)) pSlot->szForeign[0] = 0;
-		else if (bPersist || lstrcmpi(pSlot->szForeign,szFull) != 0)
-		{
-			lstrcpyn(pSlot->szForeign,szFull,ARRAYSIZEOF(pSlot->szForeign));
-			SetNews(pSlot,"The .journal file beside disk image ",szFull," belongs to another disk or to an older or newer copy. ",
-					"It was not used and is kept. ","The disk can only be read. To write to it, first move the .journal file to another folder.");
-		}
 		if (bPersist) SaveDriveSettings(nDrive);
 	}
 	LeaveCriticalSection(&csDisk);
@@ -750,26 +546,18 @@ static BOOL AttachInternal(UINT nDrive,LPCTSTR szPath,BOOL bReadOnly,DWORD dwDef
 
 BOOL HpilDiskAttach(UINT nDrive,LPCTSTR szPath,BOOL bReadOnly,DWORD dwDefaultSectors,LPTSTR szErr,UINT nErr)
 {
-	LPCSTR szWhy;
-
-	return AttachInternal(nDrive,szPath,bReadOnly,dwDefaultSectors,TRUE,szErr,nErr,&szWhy);
+	return AttachInternal(nDrive,szPath,bReadOnly,dwDefaultSectors,TRUE,szErr,nErr);
 }
 
 BOOL HpilDiskCreate(UINT nDrive,LPCTSTR szPath,DWORD dwSectors,LPCSTR szLabel,BOOL bBlank,LPTSTR szErr,UINT nErr)
 {
 	TCHAR szFull[MAX_PATH];
-#if defined(EMUPLUS_PORT_WEB) || defined(EMUPLUS_PORT_ANDROID)
 	TCHAR szTmp[MAX_PATH + 16];
-	UINT attempt;
-#else
-	OUTPUTFILE out;
-#endif
 	TCHAR szJournal[MAX_PATH + 16];
 	uint32_t dirSectors, physSectors;
 	uint8_t *buf;
 	uint8_t date[6];
 	HANDLE hFile;
-	LPCSTR szWhy;
 	DWORD dwWritten = 0, dwTotal;
 	BOOL bOk = FALSE;
 
@@ -787,6 +575,8 @@ BOOL HpilDiskCreate(UINT nDrive,LPCTSTR szPath,DWORD dwSectors,LPCSTR szLabel,BO
 
 	DiskOnce();
 	HpilDiskFullPath(szPath,szFull);
+	lstrcpyn(szTmp,szFull,MAX_PATH);
+	lstrcat(szTmp,_T(".tmp"));
 	MakeJournalPath(szFull,szJournal);
 
 	// Detach first if overwriting the image currently attached to this drive
@@ -839,37 +629,30 @@ BOOL HpilDiskCreate(UINT nDrive,LPCTSTR szPath,DWORD dwSectors,LPCSTR szLabel,BO
 
 	// Atomic create: write temp file, flush, replace target, clean stale journal
 	dwTotal = physSectors * LIF_SECTOR;
-#if defined(EMUPLUS_PORT_WEB) || defined(EMUPLUS_PORT_ANDROID)
-	for (attempt = 0; attempt < 100; ++attempt)
-	{
-		wsprintf(szTmp,_T("%s.tmp%02u"),szFull,attempt);
-		hFile = CreateFile(szTmp,GENERIC_WRITE,0,NULL,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,NULL);
-		if (hFile != INVALID_HANDLE_VALUE) break;
-	}
+	hFile = CreateFile(szTmp,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
 	if (hFile != INVALID_HANDLE_VALUE)
 	{
-		bOk = WriteFile(hFile,buf,dwTotal,&dwWritten,NULL) && dwWritten == dwTotal && FlushFileBuffers(hFile);
-		if (!CloseHandle(hFile)) bOk = FALSE;
-		if (bOk) bOk = MoveFileEx(szTmp,szFull,MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
-		if (!bOk) DeleteFile(szTmp);
+		if (WriteFile(hFile,buf,dwTotal,&dwWritten,NULL) && dwWritten == dwTotal && FlushFileBuffers(hFile))
+			bOk = TRUE;
+		CloseHandle(hFile);
 	}
-#else
-	hFile = BeginOutput(&out,szFull);
-	if (hFile != INVALID_HANDLE_VALUE)
-	{
-		bOk = WriteFile(hFile,buf,dwTotal,&dwWritten,NULL) && dwWritten == dwTotal;
-		bOk = FinishOutput(&out,hFile,bOk);
-	}
-#endif
 	free(buf);
+
 	if (!bOk)
 	{
+		DeleteFile(szTmp);
+		FormatAnsiError(szErr,nErr,"Could not write the new image file.");
+		return FALSE;
+	}
+	if (!MoveFileEx(szTmp,szFull,MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+	{
+		DeleteFile(szTmp);
 		FormatAnsiError(szErr,nErr,"Could not save the new image file.");
 		return FALSE;
 	}
 	DeleteFile(szJournal);
 
-	return AttachInternal(nDrive,szFull,FALSE,dwSectors,TRUE,szErr,nErr,&szWhy);
+	return AttachInternal(nDrive,szFull,FALSE,dwSectors,TRUE,szErr,nErr);
 }
 
 VOID HpilDiskDetach(UINT nDrive)
@@ -1016,22 +799,8 @@ VOID HpilDiskInit(VOID)
 		if (szPath[0] != 0)
 		{
 			TCHAR szErr[256];
-			LPCSTR szWhy;
-
-			if (!AttachInternal(i,szPath,bRO,dwSectors,FALSE,szErr,ARRAYSIZEOF(szErr),&szWhy))
+			if (!AttachInternal(i,szPath,bRO,dwSectors,FALSE,szErr,ARRAYSIZEOF(szErr)))
 			{
-				TCHAR szFull[MAX_PATH];
-
-				// told once while the program runs, not with each calculator that is opened
-				HpilDiskFullPath(szPath,szFull);
-				EnterCriticalSection(&csDisk);
-				if (lstrcmpi(aSlots[i].szRefused,szFull) != 0)
-				{
-					lstrcpyn(aSlots[i].szRefused,szFull,ARRAYSIZEOF(aSlots[i].szRefused));
-					aSlots[i].szNews[0] = 0;
-					SetNews(&aSlots[i],"Disk image ",szFull," could not be opened: ",szWhy,". The file is kept as it is.");
-				}
-				LeaveCriticalSection(&csDisk);
 				if (bFromEnv)
 				{
 					OutputDebugString(_T("HPILDISK: "));
@@ -1166,18 +935,6 @@ static BOOL BrowseForFile(HWND hDlg,BOOL bSave,LPCTSTR szFilter,LPCTSTR szDefExt
 	return bSave ? GetSaveFileName(&ofn) : GetOpenFileName(&ofn);
 }
 
-// Shows what there is to tell of the drives
-VOID HpilDiskShowNews(HWND hOwner)
-{
-	TCHAR szText[HPIL_DISK_NEWS];
-	UINT i;
-
-	for (i = 0; i < HPIL_DISK_DRIVES; ++i)
-		if (HpilDiskNews(i,szText,ARRAYSIZEOF(szText)))
-			AppMessageBox(hOwner,szText,_T("HP-IL Drives"),MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
-	return;
-}
-
 static IMGFILE *pImgOf(UINT nDrive)
 {
 	IMGFILE *pImg;
@@ -1262,7 +1019,6 @@ static VOID OnDriveAttachClick(HWND hDlg,UINT nDrive)
 		AppMessageBox(hDlg,szErr,_T("HP-IL Drives"),MB_OK | MB_ICONEXCLAMATION);
 	}
 	RefreshDriveRow(hDlg,nDrive);
-	HpilDiskShowNews(hDlg);
 	return;
 }
 
@@ -1305,7 +1061,6 @@ static VOID OnDriveReadOnlyClick(HWND hDlg,UINT nDrive)
 			AppMessageBox(hDlg,szErr,_T("HP-IL Drives"),MB_OK | MB_ICONEXCLAMATION);
 		}
 		RefreshDriveRow(hDlg,nDrive);
-		HpilDiskShowNews(hDlg);
 	}
 	return;
 }

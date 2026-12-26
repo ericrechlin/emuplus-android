@@ -1,8 +1,8 @@
 diff --git a/kml.c b/kml.c
-index e10abd6..e26b67a 100644
+index 73f32b8..0d01804 100644
 --- a/kml.c
 +++ b/kml.c
-@@ -1880,6 +1880,10 @@ static BOOL bPcScript = FALSE;		// a PC key's script is running
+@@ -1830,6 +1830,10 @@ static BOOL bPcScript = FALSE;		// a PC key's script is running
  static BOOL bSettled = FALSE;		// and the calculator has caught up with the keys before
  static UINT uDryPress = 0;
  
@@ -13,7 +13,7 @@ index e10abd6..e26b67a 100644
  static KmlLine* RunLine(KmlLine* pLine)
  {
  	BYTE byVal;
-@@ -1930,10 +1934,15 @@ static KmlLine* RunLine(KmlLine* pLine)
+@@ -1880,10 +1884,15 @@ static KmlLine* RunLine(KmlLine* pLine)
  	case TOK_IFFLAG:
  		return If(pLine,(nKMLFlags>>(pLine->nParam[0]&0x1F))&1);
  	case TOK_IFMEM:
@@ -29,7 +29,7 @@ index e10abd6..e26b67a 100644
  		}
  		Npeek(&byVal,(DWORD) pLine->nParam[0],1);
  		return If(pLine,(byVal & pLine->nParam[1]) == pLine->nParam[2]);
-@@ -2420,7 +2429,11 @@ static VOID PressButton(UINT nId)
+@@ -2363,7 +2372,11 @@ static VOID PressButton(UINT nId)
  		DrawButton(nId);
  		if (pButton[nId].nIn)
  		{
@@ -41,7 +41,7 @@ index e10abd6..e26b67a 100644
  		}
  		else
  		{
-@@ -2446,7 +2459,11 @@ static VOID ReleaseButton(UINT nId)
+@@ -2385,7 +2398,11 @@ static VOID ReleaseButton(UINT nId)
  		DrawButton(nId);
  		if (pButton[nId].nIn)
  		{
@@ -53,7 +53,7 @@ index e10abd6..e26b67a 100644
  		}
  		else
  		{
-@@ -2861,7 +2878,39 @@ VOID KmlRunRelease(BYTE nId)
+@@ -2796,7 +2813,39 @@ VOID KmlRunRelease(BYTE nId)
  	if (pVKey[nId]) RunKeyScript(nId,FALSE);
  }
  

@@ -567,25 +567,6 @@ static INT RegLine(CONST MODEL *pm,LPTSTR cp,INT nSize,INT nPos,LPCTSTR szLabel,
 	return Line(cp,nSize,nPos,_T(":  "),n ? cNum : _T("-"));
 }
 
-// The HP-32S and 32SII share their RAM between programs, variables and
-// statistics. The offset after the program pointer is the first free nibble.
-static INT FreeMemory(CONST VARS *pv,LPTSTR cp,INT nSize,INT nPos)
-{
-	BYTE by[3];
-	UINT end,available;
-	TCHAR value[20];
-	INT n;
-
-	pPeek(by,pv->dwPtr + 3,3);
-	end = by[0] | (by[1] << 4) | (by[2] << 8);
-	if (end < (pv == &v32s ? 0xF4U : 0x100U) || end > 0x400) return Line(cp,nSize,nPos,_T("MEM:  "),_T("-"));
-	available = 0x400 - end;
-	n = PutNum(value,ARRAYSIZEOF(value),0,available / 2);
-	if (available & 1) n = Put(value,ARRAYSIZEOF(value),n,_T(".5"));
-	Put(value,ARRAYSIZEOF(value),n,_T(" bytes free"));
-	return Line(cp,nSize,nPos,_T("MEM:  "),value);
-}
-
 static INT Variables(CONST VARS *pv,LPTSTR cp,INT nSize,INT nPos)
 {
 	DWORD dwAddress = pv->dwStart;
@@ -630,10 +611,9 @@ static INT Variables(CONST VARS *pv,LPTSTR cp,INT nSize,INT nPos)
 		else
 		{
 			nPos = Put(cp,nSize,nPos,szLabel);
-			nPos = Line(cp,nSize,nPos,_T(":  "),_T("not allocated"));
+			nPos = Line(cp,nSize,nPos,_T(":  "),_T("0"));
 		}
 	}
-	if (nPos >= 0 && pv->dwPtr) nPos = FreeMemory(pv,cp,nSize,nPos);
 	return nPos;
 }
 
@@ -1163,16 +1143,6 @@ static CONST MODEL *Model(BYTE cType,WORD wCrc)
 	for (i = 0; i < (INT) ARRAYSIZEOF(aModel); ++i)
 		if (aModel[i].cType == cType && aModel[i].wCrc == wCrc) return &aModel[i];
 	return NULL;
-}
-
-DWORD RegistersXAddress(BYTE cType,WORD wCrc,REGPEEK pPeekFn,DWORD fallback)
-{
-	CONST MODEL *pm = Model(cType,wCrc);
-	PENDING pending;
-
-	pPeek = pPeekFn;
-	if (pm && pm->pChain && ReadChain(pm->pChain,&pending)) return pending.dwX;
-	return fallback;
 }
 
 BOOL RegistersCanWrite(BYTE cType,WORD wCrc,REGPEEK pPeekFn,BOOL bStack,LPCTSTR szLabel)

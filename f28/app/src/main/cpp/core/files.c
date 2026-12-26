@@ -11,7 +11,6 @@
 #endif
 #include "pch.h"
 #include "Emu28.h"
-#include "SAVEFILE.H"
 #include "ops.h"
 #include "io.h"								// I/O register definitions
 #include "stegano.h"
@@ -562,16 +561,9 @@ BOOL MapRomBmp(HBITMAP hBmp)
 		}
 		else
 		{
-			bBitmapROM = FALSE;
-		}
-		// the memory map needs the same sizes of it as of a ROM file
-		if (dwRomSize < ADDR_SIZE || (dwRomSize & (dwRomSize - 1)) != 0)
-			bBitmapROM = FALSE;
-		if (!bBitmapROM)
-		{
 			free(pbyRom);
 			pbyRom = NULL;
-			dwRomSize = 0;
+			bBitmapROM = FALSE;
 		}
 	}
 	return bBitmapROM;
@@ -628,39 +620,6 @@ BOOL GetOpenFilename(VOID)
 	return TRUE;
 }
 
-// The dialog checked only the name it returned, before adding the suffix.
-static BOOL SaveName(LPOPENFILENAME ofn,LPCTSTR ext)
-{
-	LPTSTR name = ofn->lpstrFile;
-	if (ext && !ofn->nFileExtension)
-	{
-#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
-		TCHAR question[MAX_PATH+64];
-#endif
-		if ((UINT)(lstrlen(name) + 1 + lstrlen(ext)) >= ofn->nMaxFile)
-		{
-			AbortMessage(_T("The file name is too long to add the extension."));
-			return FALSE;
-		}
-		lstrcat(name,_T("."));
-		lstrcat(name,ext);
-#if !defined(EMUPLUS_PORT_WEB) && !defined(EMUPLUS_PORT_ANDROID)
-		if (GetFileAttributes(name) != INVALID_FILE_ATTRIBUTES)
-		{
-			wsprintf(question,_T("%s already exists.\nReplace this file?"),name);
-			if (YesNoCancelMessage(question,MB_DEFBUTTON2) != IDYES) return FALSE;
-		}
-		else if (GetLastError() != ERROR_FILE_NOT_FOUND)
-		{
-			AbortMessage(_T("Could not check the file name."));
-			return FALSE;
-		}
-#endif
-	}
-	lstrcpy(szBufferFilename,name);
-	return TRUE;
-}
-
 BOOL GetSaveAsFilename(VOID)
 {
 	TCHAR szBuffer[ARRAYSIZEOF(szBufferFilename)];
@@ -691,7 +650,22 @@ BOOL GetSaveAsFilename(VOID)
 	ofn.Flags |= OFN_CREATEPROMPT|OFN_OVERWRITEPROMPT;
 	if (GetSaveFileName(&ofn) == FALSE) return FALSE;
 	_ASSERT(ARRAYSIZEOF(szBufferFilename) == ofn.nMaxFile);
-	return SaveName(&ofn,lpstrDefExt);
+	lstrcpy(szBufferFilename, ofn.lpstrFile);
+	// given filename has no file extension
+	if (lpstrDefExt && ofn.nFileExtension == 0)
+	{
+		// actual name length
+		UINT nLength = lstrlen(szBufferFilename);
+
+		// destination buffer has room for the default extension
+		if (nLength + 1 + lstrlen(lpstrDefExt) < ARRAYSIZEOF(szBufferFilename))
+		{
+			// add default extension
+			szBufferFilename[nLength++] = _T('.');
+			lstrcpy(&szBufferFilename[nLength], lpstrDefExt);
+		}
+	}
+	return TRUE;
 }
 
 BOOL GetLoadObjectFilename(LPCTSTR lpstrFilter,LPCTSTR lpstrDefExt)
@@ -728,7 +702,21 @@ BOOL GetSaveObjectFilename(LPCTSTR lpstrFilter,LPCTSTR lpstrDefExt)
 	ofn.Flags |= OFN_CREATEPROMPT|OFN_OVERWRITEPROMPT;
 	if (GetSaveFileName(&ofn) == FALSE) return FALSE;
 	_ASSERT(ARRAYSIZEOF(szBufferFilename) == ofn.nMaxFile);
-	return SaveName(&ofn,lpstrDefExt);
+	lstrcpy(szBufferFilename, ofn.lpstrFile);
+	if (ofn.nFileExtension == 0)			// given filename has no extension
+	{
+		// actual name length
+		UINT nLength = lstrlen(szBufferFilename);
+
+		// destination buffer has room for the default extension
+		if (nLength + 1 + lstrlen(lpstrDefExt) < ARRAYSIZEOF(szBufferFilename))
+		{
+			// add default extension
+			szBufferFilename[nLength++] = _T('.');
+			lstrcpy(&szBufferFilename[nLength], lpstrDefExt);
+		}
+	}
+	return TRUE;
 }
 
 
@@ -832,7 +820,6 @@ BOOL LoadObject(LPCTSTR szFilename)			// separated stack writing part
 
 BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
 {
-	OUTPUTFILE out;
 	HANDLE hFile;
 	UINT   uStkLvl;
 	DWORD  lBytesWritten;
@@ -853,7 +840,7 @@ BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
 		return FALSE;
 	}
 
-	hFile = BeginOutput(&out,szFilename);
+	hFile = CreateFile(szFilename, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)
 	{
 		AbortMessage(_T("Cannot open file."));
@@ -871,7 +858,7 @@ BOOL SaveObject(LPCTSTR szFilename)			// separated stack reading part
 		bOk = WriteFile(hFile, &byByte, sizeof(byByte), &lBytesWritten, NULL) && lBytesWritten == sizeof(byByte);
 		dwAddress += 2;
 	}
-	bOk = FinishOutput(&out,hFile,bOk);
+	CloseHandle(hFile);
 	if (!bOk) AbortMessage(_T("Could not write into file !"));
 	return bOk;
 }
@@ -1009,12 +996,7 @@ static HPALETTE CreateBIPalette(__unaligned BITMAPINFOHEADER CONST *lpbi)
 
 static HBITMAP DecodeBmp(LPBMPFILE pBmp,BOOL bPalette)
 {
-	DWORD dwFileSize,dwData;
-	struct
-	{
-		BITMAPINFOHEADER bmiHeader;
-		RGBQUAD          bmiColors[256];
-	} bmi;								// a copy: the file is mapped read only
+	DWORD dwFileSize;
 
 	HBITMAP hBitmap = NULL;
 
@@ -1025,51 +1007,38 @@ static HBITMAP DecodeBmp(LPBMPFILE pBmp,BOOL bPalette)
 	// size of bitmap header information & check for bitmap
 	dwFileSize = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER);
 	if (   pBmp->dwFileSize < dwFileSize	// minimum size to read data from BITMAPFILEHEADER + BITMAPINFOHEADER
-		|| pBmfh->bfType != 0x4D42			// "BM"
-		// other headers have width and height elsewhere
-		|| pBmi->bmiHeader.biSize != sizeof(BITMAPINFOHEADER))
+		|| pBmfh->bfType != 0x4D42)			// "BM"
 		return NULL;
 
 	// size with color table
 	if (pBmi->bmiHeader.biCompression == BI_BITFIELDS)
 	{
-		if (pBmi->bmiHeader.biClrUsed != 0) return NULL;
 		dwFileSize += 3 * sizeof(DWORD);
 	}
 	else
 	{
-		if ((DWORD) DibNumColors(&pBmi->bmiHeader) > ARRAYSIZEOF(bmi.bmiColors)) return NULL;
 		dwFileSize += DibNumColors(&pBmi->bmiHeader) * sizeof(RGBQUAD);
 	}
-	if (dwFileSize != pBmfh->bfOffBits || pBmp->dwFileSize < dwFileSize) return NULL;
+	if (dwFileSize != pBmfh->bfOffBits) return NULL;
 
-	// size with bitmap data: of uncompressed data it follows from width and
-	// height, which are limited so that the product cannot wrap
-	if (pBmi->bmiHeader.biCompression != BI_RGB && pBmi->bmiHeader.biCompression != BI_BITFIELDS)
+	// size with bitmap data
+	if (pBmi->bmiHeader.biCompression != BI_RGB)
 	{
-		dwData = pBmi->bmiHeader.biSizeImage;
+		dwFileSize += pBmi->bmiHeader.biSizeImage;
 	}
 	else
 	{
-		if (   pBmi->bmiHeader.biWidth <= 0 || pBmi->bmiHeader.biWidth > 0x7FFF
-			|| pBmi->bmiHeader.biHeight < -0x7FFF || pBmi->bmiHeader.biHeight > 0x7FFF
-			|| pBmi->bmiHeader.biBitCount > 32)
-			return NULL;
-		dwData = WIDTHBYTES(pBmi->bmiHeader.biWidth * pBmi->bmiHeader.biBitCount)
-				 * labs(pBmi->bmiHeader.biHeight);
+		dwFileSize += WIDTHBYTES(pBmi->bmiHeader.biWidth * pBmi->bmiHeader.biBitCount)
+					* labs(pBmi->bmiHeader.biHeight);
 	}
-	if (dwData > pBmp->dwFileSize - dwFileSize) return NULL;
-
-	// the file may name another data size than its width and height need
-	CopyMemory(&bmi,pBmi,dwFileSize - sizeof(BITMAPFILEHEADER));
-	bmi.bmiHeader.biSizeImage = dwData;
+	if (pBmp->dwFileSize < dwFileSize) return NULL;
 
 	VERIFY(hBitmap = CreateDIBitmap(
 		hWindowDC,
-		&bmi.bmiHeader,
+		&pBmi->bmiHeader,
 		CBM_INIT,
 		pBmp->pbyFile + pBmfh->bfOffBits,
-		(LPBITMAPINFO) &bmi, DIB_RGB_COLORS));
+		pBmi, DIB_RGB_COLORS));
 	if (hBitmap == NULL) return NULL;
 
 	if (bPalette && hPalette == NULL)
@@ -1363,7 +1332,7 @@ static HBITMAP DecodeGif(LPBMPFILE pBmp,DWORD *pdwTransparentColor,BOOL bPalette
 						if (bEndCodeSeen) continue;
 
 						nBitsAvailable = 8;
-						while (nBitsAvailable != 0 && !bEndCodeSeen)
+						while (nBitsAvailable != 0)
 						{
 							INT nBitsCopied = (nBitsNeeded < nBitsAvailable)
 											? nBitsNeeded

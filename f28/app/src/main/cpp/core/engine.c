@@ -402,20 +402,22 @@ UINT SwitchToState(UINT nNewState)
 	case SM_RUN: // Run
 		switch (nNewState)
 		{
-		// SHUTDN may finish after the request, just before the CPU waits.
-		// Stop the instruction loop and wake the wait in either case.
 		case SM_INVALID: // -> Invalid
 			nNextState = SM_INVALID;
-			bInterrupt = TRUE;
-			SetEvent(hEventShutdn);
+			if (Chipset.Shutdn)
+				SetEvent(hEventShutdn);
+			else
+				bInterrupt = TRUE;
 			SuspendDebugger();				// suspend debugger
 			while (nState!=nNextState) Sleep(0);
 			break;
 		case SM_RETURN: // -> Return
 			nNextState = SM_INVALID;		// stop the worker before the debugger wakes it
 			DisableDebugger();				// disable debugger
-			bInterrupt = TRUE;
-			SetEvent(hEventShutdn);
+			if (Chipset.Shutdn)
+				SetEvent(hEventShutdn);
+			else
+				bInterrupt = TRUE;
 			while (nState!=nNextState) Sleep(0);
 			nNextState = SM_RETURN;
 			SetEvent(hEventShutdn);
@@ -549,18 +551,9 @@ loop:
 		// enter SHUTDN handler only in RUN mode
 		if (Chipset.Shutdn && !(nDbgState == DBG_STEPINTO || nDbgState == DBG_STEPOVER))
 		{
-			if (!Chipset.SoftInt)
-			{
-				// A key can interrupt before the wait and leave the event set.
-				// The event alone must not restart a sleeping CPU.
-				do
-				{
-					WaitForSingleObject(hEventShutdn,INFINITE);
-				}
-				while (nNextState == SM_RUN && nDbgState == DBG_OFF
-					&& Chipset.Shutdn && !Chipset.bShutdnWake && !Chipset.SoftInt);
-			}
-			if (Chipset.SoftInt)
+			if (!Chipset.SoftInt)			// ignore SHUTDN on interrupt request
+				WaitForSingleObject(hEventShutdn,INFINITE);
+			else
 				Chipset.bShutdnWake = TRUE;	// waked by interrupt
 
 			if (Chipset.bShutdnWake)		// waked up by timer, keyboard or serial

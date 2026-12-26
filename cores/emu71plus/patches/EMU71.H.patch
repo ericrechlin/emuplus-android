@@ -1,8 +1,8 @@
 diff --git a/EMU71.H b/EMU71.H
-index a561e99..ebe4e91 100644
+index 87b179d..39151b3 100644
 --- a/EMU71.H
 +++ b/EMU71.H
-@@ -262,9 +262,14 @@ extern VOID      ResetPortData(PPORTDATA *ppsData);
+@@ -260,8 +260,13 @@ extern VOID      ResetPortData(PPORTDATA *ppsData);
  extern VOID      ResetDocument(VOID);
  extern BOOL      EnsureTerminalHpil(VOID);
  extern BOOL      NewDocument(VOID);
@@ -11,7 +11,6 @@ index a561e99..ebe4e91 100644
 +extern BOOL      SaveDocumentToHandle(HANDLE hFile);
 +#else
  extern BOOL      OpenDocument(LPCTSTR szFilename);
- extern BOOL bSessionEnding;
  extern BOOL      SaveDocument(VOID);
 +#endif
  extern BOOL      SaveDocumentAs(LPCTSTR szFilename);

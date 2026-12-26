@@ -774,6 +774,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JN
 static BOOL copyWaits;                          // the calculator stands still until its state is in place
 static UINT stateBeforeCopy;
 static BOOL flashOnlyInMemory;                  // the user's Flash ROM file is only for reading, and port 2 is not what is in it
+extern BOOL WriteRomChanges(VOID);              // patch/files_ex.c
 static BOOL flashNotWritten;                    // the last state in its place was saved without its flash memory
 
 static BOOL flashChanged() {

@@ -67,3 +67,30 @@ int TryPort2(LPCTSTR path, BOOL writable, BOOL ask, DWORD cycles, BOOL *interrup
     }
     return result;
 }
+
+// Android can end the app at any time, and then nothing closes the ROM file. The core writes the user's
+// flash memory only there (UnmapRom), so the app writes the changed pages with each saved calculator.
+// The ROM in memory stays as it is. A page that could not be written stays marked for the next time.
+BOOL WriteRomChanges(VOID) {
+    BYTE page[ROMPAGESIZE];
+    BOOL ok = TRUE;
+    if (!hRomFile || !pbyRomDirtyPage) return TRUE;     // no ROM, or its file is only for reading
+    for (DWORD i = 0; i < dwRomDirtyPageSize; ++i) {
+        DWORD position = i * ROMPAGESIZE, size = ROMPAGESIZE, written = 0;
+        if (!pbyRomDirtyPage[i]) continue;
+        memcpy(page, pbyRom + position, sizeof(page));
+        // the patches of the script are not part of the ROM file
+        for (TREENODE *p = nodePatch; p; p = p->next)
+            if (p->bPatch && p->dwAddress / ROMPAGESIZE == i) page[p->dwAddress % ROMPAGESIZE] = p->byROM;
+        if (bRomPacked) {
+            size /= 2;
+            position /= 2;
+            for (DWORD j = 0; j < size; ++j) page[j] = page[2 * j] | page[2 * j + 1] << 4;
+        }
+        if (SetFilePointer(hRomFile, position, NULL, FILE_BEGIN) == position
+                && WriteFile(hRomFile, page, size, &written, NULL) && written == size)
+            pbyRomDirtyPage[i] = FALSE;
+        else ok = FALSE;
+    }
+    return ok;
+}

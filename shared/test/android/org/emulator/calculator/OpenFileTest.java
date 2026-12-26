@@ -524,6 +524,29 @@ public class OpenFileTest {
         startAgain(when, good);
     }
 
+    @Test public void loadWarningAsksAboutNextTime() throws Exception {
+        org.junit.Assume.assumeFalse(Family.is71());
+        startAndType();
+        Settings settings = EmuApplication.getSettings();
+        String key = "settings_objectloadwarning";
+        boolean previous = settings.getBoolean(key, false);
+        try {
+            settings.putBoolean(key, true);
+            java.lang.reflect.Method load = activity.getClass().getDeclaredMethod("OnObjectLoad");
+            load.setAccessible(true);
+            for (int reply : new int[]{android.R.string.yes, android.R.string.no, 0}) {
+                sent.clear();
+                ui(() -> load.invoke(activity));
+                if (reply != 0) button(reply);
+                assertEquals("the picker opened", 1, sent.size());
+                assertEquals(Intent.ACTION_OPEN_DOCUMENT, sent.get(0).getAction());
+                assertEquals("show next time", reply == android.R.string.yes, settings.getBoolean(key, true));
+            }
+        } finally {
+            settings.putBoolean(key, previous);
+        }
+    }
+
     private void button(int text) throws Exception {
         assertTrue("a question with " + activity.getString(text), button(text, 10000));
     }

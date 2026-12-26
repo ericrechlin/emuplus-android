@@ -70,7 +70,7 @@ other_family() {
         f28) echo ' stackAndRegistersShowTheCalculator editModeWritesAValueIntoTheIdleCalculator stackAndRegistersShowAllRegistersOfALargeSize panelShowsWhatTheCalculatorHas ' ;;
         f42) echo ' ' ;;
         f48) echo ' stackAndRegistersShowTheCalculator editModeWritesAValueIntoTheIdleCalculator stackAndRegistersShowAllRegistersOfALargeSize panelShowsWhatTheCalculatorHas theFirstKeysOfANewCalculatorArrive ' ;;
-        f71) echo ' stackAndRegistersShowTheCalculator editModeWritesAValueIntoTheIdleCalculator stackAndRegistersShowAllRegistersOfALargeSize theSidePanelIsClearOfTheCamera thePrinterScreenIsClearOfTheCamera ' ;;
+        f71) echo ' loadWarningAsksAboutNextTime stackAndRegistersShowTheCalculator editModeWritesAValueIntoTheIdleCalculator stackAndRegistersShowAllRegistersOfALargeSize theSidePanelIsClearOfTheCamera thePrinterScreenIsClearOfTheCamera ' ;;
     esac
 }
 

@@ -1005,9 +1005,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private void OnObjectLoad() {
         if(settings.getBoolean("settings_objectloadwarning", false)) {
             DialogInterface.OnClickListener onClickListener = (dialog, which) -> {
-                if (which == DialogInterface.BUTTON_POSITIVE) {
-                    openDocument();
-                }
+                if (which == DialogInterface.BUTTON_NEGATIVE)
+                    settings.putBoolean("settings_objectloadwarning", false);
+                openDocument();
             };
             new AlertDialog.Builder(this)
                     .setMessage(getString(R.string.message_object_load))

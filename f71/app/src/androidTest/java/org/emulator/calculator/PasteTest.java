@@ -153,6 +153,17 @@ public class PasteTest {
         assertTrue(refused, refused.contains("U+2033"));
         ok();
         assertEquals("no replacement text pasted", ">", last());
+        pasteSelection("12\0X", "999");
+        String one = message(5000);
+        assertNotNull(one);
+        assertTrue(one, one.startsWith("The text has") && one.contains("U+0000"));
+        ok();
+        pasteSelection("10 A=1\n20 B=2\0X", "999");
+        String two = message(5000);
+        assertNotNull(two);
+        assertTrue(two, two.startsWith("Line 2 of the text") && two.contains("U+0000"));
+        ok();
+        assertEquals("no partial input", ">", last());
     }
 
     @Test public void aRunningCommandGoesOnAndAtTheCursorTheTextIsThere() throws Exception {

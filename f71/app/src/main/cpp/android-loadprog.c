@@ -20,6 +20,7 @@
 #include <errno.h>
 #include <jni.h>
 #include <pthread.h>
+#include <string.h>
 #include <sys/stat.h>
 
 #include "pch.h"
@@ -169,6 +170,36 @@ HANDLE AndroidClipboardData(UINT format)
 	return format == CF_TEXT ? (HANDLE) pasteLine : NULL;
 }
 
+// Java strings can contain U+0000. ClipboardText would stop there and
+// accept a command cut short. Count lines as it does, including the suffix.
+static void ReportPasteZero(const WCHAR *text, size_t n)
+{
+	unsigned row = 1, bad = 0, lines = 0;
+	BOOL inLine = FALSE;
+	char message[160];
+	for (size_t i = 0; i < n; ++i)
+	{
+		WCHAR c = text[i];
+		if (!c && !bad) bad = row;
+		if (c == '\r' || c == '\n')
+		{
+			if (c != '\n' || !i || text[i - 1] != '\r') ++row;
+			inLine = FALSE;
+		}
+		else if (!inLine && c != ' ' && c != '\t' && c != 0xA0 && (i || c != 0xFEFF))
+		{
+			++lines;
+			inLine = TRUE;
+		}
+	}
+	if (lines > 1)
+	{
+		snprintf(message,sizeof(message),"Line %u of the text has a character that the HP-71B does not take (U+0000). Nothing was pasted.",bad);
+		InfoMessage(message);
+	}
+	else InfoMessage("The text has a character that the HP-71B does not take (U+0000). Nothing was pasted.");
+}
+
 JNI(void,paste)(JNIEnv *env, jclass cls, jstring text)
 {
 	const jchar *units;
@@ -193,7 +224,8 @@ JNI(void,paste)(JNIEnv *env, jclass cls, jstring text)
 		}
 		pasteWide[n] = pasteLine[n] = 0;
 		(*env)->ReleaseStringChars(env, text, units);
-		OnEditPaste();
+		if (memchr(pasteLine, 0, n)) ReportPasteZero(copy, n);
+		else OnEditPaste();
 		pasteLine = NULL;
 		pasteWide = NULL;
 	}

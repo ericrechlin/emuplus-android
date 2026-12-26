@@ -280,6 +280,42 @@ public class OpenFileTest {
         assertSameCalculator("the backup after New", "");
     }
 
+    /** Restore from A while B is open. Neither name belongs to the restored calculator. */
+    @Test public void restoringAnotherFilesBackupPreservesBothFiles() throws Exception {
+        startAndType();
+        Settings settings = EmuApplication.getSettings();
+        settings.putBoolean("settings_autosave", true);
+        String a = file("first", new byte[0]), b = file("second", new byte[0]);
+        assertEquals("Save As A", 1, (int) ui(() -> NativeLib.onFileSaveAs(a)));
+        ui(() -> { NativeLib.onBackupSave(); return null; });
+        press('1', '1', '1');
+        assertFalse("typing after the backup", typed.sameAs(settled()));
+        assertEquals("Save A", 1, (int) ui(NativeLib::onFileSave));
+        assertEquals("Save As B", 1, (int) ui(() -> NativeLib.onFileSaveAs(b)));
+        java.lang.reflect.Method note = activity.getClass().getDeclaredMethod("saveLastDocument", String.class);
+        java.lang.reflect.Method display = activity.getClass().getDeclaredMethod("displayFilename", String.class);
+        java.lang.reflect.Method restore = activity.getClass().getDeclaredMethod("OnBackupRestore");
+        note.setAccessible(true);
+        display.setAccessible(true);
+        restore.setAccessible(true);
+        ui(() -> { display.invoke(activity, b); return note.invoke(activity, b); });
+        byte[] first = content(a), second = content(b);
+        assertEquals("B is selected", b, settings.getString("lastDocument", ""));
+        ui(() -> restore.invoke(activity));
+        await("the backup is on screen", () -> picture().sameAs(typed));
+        press('2', '2', '2');
+        Bitmap changed = settled();
+        assertFalse("typing after Restore", typed.sameAs(changed));
+        typed = changed;
+        String name = NativeLib.getCurrentFilename(), last = settings.getString("lastDocument", "");
+        close(); // includes the pause save
+        assertArrayEquals("Restore must not overwrite A", first, content(instrumentation.getTargetContext(), a));
+        assertArrayEquals("Restore must not overwrite B", second, content(instrumentation.getTargetContext(), b));
+        assertEquals("the restored calculator needs Save As", "", name);
+        assertEquals("the next start must not open B", "", last);
+        startAgain("after the backup and more typing", "");
+    }
+
     /** After a file that did not open, the calculator still saves to its own file: with Save, and when the app is left. */
     @Test public void afterADamagedFileTheCalculatorStillSavesToItsFile() throws Exception {
         startAndType();

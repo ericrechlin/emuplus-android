@@ -201,6 +201,17 @@ public class NativeLib {
     public static native int onViewScript(String kmlFilename, String kmlFolder);
     public static native void onBackupSave();
     public static native void onBackupRestore();
+
+    /** Return true if the backup belonged to a different file and now needs Save As. */
+    public static synchronized boolean restoreBackup() {
+        String previous = getCurrentFilename();
+        onBackupRestore();
+        if (!isDocumentAvailable() || previous.equals(getCurrentFilename())) return false;
+        setStateFilename("");
+        // Do not discard the previous private copy until the restored calculator is safely written.
+        EmuApplication.getSettings().putString("lastDocument", "");
+        return true;
+    }
     public static native void onBackupDelete();
 
     public static native void onToolMacroNew(String filename);

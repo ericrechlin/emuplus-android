@@ -1238,7 +1238,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
     private void OnBackupRestore() {
         if (mainScreenView != null) mainScreenView.releaseHeldInput();
-        NativeLib.onBackupRestore();
+        if (NativeLib.restoreBackup()) {
+            displayFilename("");
+            UnsavedState.keep(this);
+        }
         updateNavigationDrawerItems();
     }
     private void OnBackupDelete() {

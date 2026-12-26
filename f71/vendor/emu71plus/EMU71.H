@@ -340,6 +340,8 @@ extern LRESULT OnToolMacroSettings(VOID);
 
 // Stack.c
 extern BOOL    GetSystemFlag(INT nFlag);
+extern BOOL    ProgramRuns(VOID);
+extern BOOL    SleepAtLine(VOID);
 extern LRESULT OnStackCopy(VOID);
 extern LRESULT OnStackPaste(VOID);
 

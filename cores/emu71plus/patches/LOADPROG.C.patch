@@ -1,8 +1,8 @@
 diff --git a/LOADPROG.C b/LOADPROG.C
-index 6293ac4..3040c94 100644
+index 1273846..23ba1e9 100644
 --- a/LOADPROG.C
 +++ b/LOADPROG.C
-@@ -109,6 +109,22 @@ typedef struct
+@@ -107,6 +107,22 @@ typedef struct
  
  static BOOL bLoading = FALSE;				// a load is on its way: no second one
  static BOOL bCancelLoad = FALSE;			// Cancel in the dialog of a text: stop behind the line on its way
@@ -25,7 +25,7 @@ index 6293ac4..3040c94 100644
  static HWND hProgress = NULL;				// that dialog
  static CHAR szProgressName[32];			// the file its lines go into, or "The pasted text"
  static UINT nProgressLines = 0;				// how many it has
-@@ -241,6 +257,9 @@ static BOOL WaitIdle(VOID)
+@@ -239,6 +255,9 @@ static BOOL WaitIdle(VOID)
  
  	while (GetTickCount() - t < LOAD_TIMEOUT)
  	{
@@ -35,7 +35,7 @@ index 6293ac4..3040c94 100644
  		PumpProgress();
  		if (Chipset.Shutdn && !Chipset.SoftInt && !Chipset.bShutdnWake)
  		{
-@@ -1990,7 +2009,11 @@ static LPSTR ClipboardText(LPTSTR szBad)
+@@ -1970,7 +1989,11 @@ static LPSTR ClipboardText(LPTSTR szBad)
  	HANDLE hClip;
  	LPSTR szText = NULL;
  	LPCWSTR szWide, p;
@@ -47,7 +47,7 @@ index 6293ac4..3040c94 100644
  	DWORD dwCode = 0;
  	UINT n = 0, nRow = 1, nBadRow = 0, nLines = 0;
  	BOOL bInLine = FALSE;
-@@ -2036,6 +2059,9 @@ static LPSTR ClipboardText(LPTSTR szBad)
+@@ -2016,6 +2039,9 @@ static LPSTR ClipboardText(LPTSTR szBad)
  			szText[n] = 0;
  			if (nBadRow != 0)
  			{

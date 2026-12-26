@@ -56,8 +56,6 @@
 static const BYTE aCreatf[16] = { 0xA,0xC,0x3,0x1,0x0,0x8,0xA,0xC,0xB,0xB,0x4,0x6,0x4,0xA,0x0,0xA };
 static const BYTE aLexbf[10]  = { 0xA,0xF,0x2,0x1,0x0,0xC,0xD,0x1,0x2,0x0 };
 
-#define ROW_ON			0					// the keys of the calculator: their row (out) and column (in)
-#define COL_ON			0x8000				// ON: the ATTN key, when the calculator is off
 #define ROW_ATTN		0					// ATTN: the ON line and the first column of the first row
 #define COL_ATTN		0x8001
 #define ROW_ENDLINE		1
@@ -272,21 +270,12 @@ static BOOL WaitIdle(VOID)
 	return FALSE;
 }
 
-// The calculator comes to rest in SHUTDN and the thread of the CPU waits in
-// SM_SLEEP: from here its memory is read and written. FALSE when it does not.
-// A calculator that is off is switched on first, as the Paste command does it.
+// A command may rest in SHUTDN. Stop only at a line with the cursor,
+// before reading or writing the files of the calculator.
 static BOOL CpuSleep(VOID)
 {
 	if (nState == SM_SLEEP) return TRUE;
-	if (nState != SM_RUN) return FALSE;
-	if (!(Chipset.dd[MASTER].IORam[DD1CTL & 0xFF] & WKE))
-	{
-		KeyboardEvent(TRUE,ROW_ON,COL_ON);
-		Sleep(dwWakeupDelay);
-		KeyboardEvent(FALSE,ROW_ON,COL_ON);
-		if (!(Chipset.dd[MASTER].IORam[DD1CTL & 0xFF] & WKE)) return FALSE;
-	}
-	return WaitIdle();
+	return nState == SM_RUN && SleepAtLine();
 }
 
 // The thread of the CPU runs again
@@ -321,13 +310,6 @@ static VOID CommandLine(LPSTR szText,UINT nText)
 	for (; i > 0 && szText[i - 1] == ' '; --i) { }
 	szText[i] = 0;
 	return;
-}
-
-// A program of the calculator executes: it runs, or it waits in an INPUT, a
-// WAIT, or a PAUSE. That is PgmRun, the status bit 13 of the operating system
-static BOOL ProgramRuns(VOID)
-{
-	return (Chipset.ST[3] & 0x2) != 0;
 }
 
 // The files of the chain in the main memory, from the first one to the end
@@ -499,7 +481,7 @@ static BOOL Ask(LPCSTR szQuestion)
 	TextFromAnsi(szQuestion,szText,ARRAYSIZEOF(szText));
 	bYes = AppMessageBox(hWnd,szText,szTitle,MB_APPLMODAL|MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION|MB_SETFOREGROUND) == IDYES;
 #endif
-	if (bAsleep) (VOID) CpuSleep();
+	if (bAsleep && !CpuSleep()) return FALSE;
 	return bYes;
 }
 
@@ -1987,8 +1969,6 @@ LRESULT OnFileExportLif(VOID)
 // the calculator is back at its command line. Empty lines are left out. What
 // cannot go in is told.
 
-#define PASTE_REST		1500				// ms to come to rest before anything is typed
-
 static const CHAR szPasteBusy[] = "The calculator is busy: nothing was pasted. Paste again when the cursor blinks.";
 
 static VOID PasteTell(LPCSTR szText)
@@ -2092,37 +2072,6 @@ static BOOL NextLine(LPCSTR *ps,LPCSTR *pszLine,size_t *pn)
 	if (*p == '\n') ++p;
 	*ps = p;
 	return TRUE;
-}
-
-// The calculator is on and rests with the cursor in a line; SM_SLEEP then.
-// An off calculator is switched on, as Paste always did
-static BOOL PasteRest(VOID)
-{
-	DWORD t = GetTickCount(), rest = 0;
-
-	if (!(Chipset.dd[MASTER].IORam[DD1CTL & 0xFF] & WKE))
-	{
-		KeyboardEvent(TRUE,ROW_ON,COL_ON);
-		Sleep(dwWakeupDelay);
-		KeyboardEvent(FALSE,ROW_ON,COL_ON);
-	}
-	while (GetTickCount() - t < PASTE_REST)
-	{
-		if (Chipset.Shutdn && !Chipset.SoftInt && !Chipset.bShutdnWake)
-		{
-			if (rest == 0) rest = GetTickCount();
-			else if (GetTickCount() - rest >= 50)
-			{
-				if (WaitForSleepState()) return FALSE;
-				if ((Chipset.dd[MASTER].IORam[DD1CTL & 0xFF] & DON) && !(Read2(A_DSPSTA + 4) & CurOff)) return TRUE;
-				CpuRun();
-				rest = 0;
-			}
-		}
-		else rest = 0;
-		Sleep(1);
-	}
-	return FALSE;
 }
 
 // One line at the cursor, as OnStackPaste() writes a text: what stands behind
@@ -2253,7 +2202,7 @@ LRESULT OnEditPaste(VOID)
 		SuspendDebugger();						// suspend debugger
 		bDbgAutoStateCtrl = FALSE;				// disable automatic debugger state control
 
-		if (nState != SM_RUN || !PasteRest())
+		if (nState != SM_RUN || !SleepAtLine())
 			strcpy(szWhy,szPasteBusy);
 		else if (nLines == 1)
 		{

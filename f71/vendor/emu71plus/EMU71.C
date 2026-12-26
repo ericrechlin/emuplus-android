@@ -1316,29 +1316,24 @@ static LRESULT OnTopics(VOID)
 	LPTSTR pszFile;
 
 	// the help file beside the program
-	GetModuleFileName(NULL,szName,MAX_PATH);
+	DWORD length = GetModuleFileName(NULL,szName,MAX_PATH);
+	if (!length || length >= MAX_PATH)
+	{
+		InfoMessage(_T("Could not locate the help file Emu71Plus.htm."));
+		return 0;
+	}
 	pszFile = _tcsrchr(szName,_T('\\'));
 	pszFile = (pszFile != NULL) ? pszFile + 1 : szName;
 	lstrcpy(pszFile,_T("Emu71Plus.htm"));
 	if (GetFileAttributes(szName) != 0xFFFFFFFF)
 	{
-		ShellExecute(hWnd,_T("open"),szName,NULL,NULL,SW_SHOWNORMAL);
+		if ((INT_PTR) ShellExecute(hWnd,_T("open"),szName,NULL,NULL,SW_SHOWNORMAL) <= 32)
+			InfoMessage(_T("Could not open Emu71Plus.htm. Try opening it in a web browser."));
 	}
-	// or the one of Emu71 in the folder of the faceplates
+	// Keep support for the original manual beside an older faceplate.
 	else if ((INT_PTR) ShellExecute(hWnd,_T("open"),_T("Emu71.htm"),NULL,szEmuDirectory,SW_SHOWNORMAL) <= 32)
 	{
-		lstrcpy(pszFile,_T("README.md"));
-		if (GetFileAttributes(szName) != 0xFFFFFFFF)
-		{
-			TCHAR szQuoted[MAX_PATH+40];
-
-			wsprintf(szQuoted,_T("\"%s\""),szName);
-			ShellExecute(hWnd,_T("open"),_T("notepad.exe"),szQuoted,NULL,SW_SHOWNORMAL);
-		}
-		else
-		{
-			InfoMessage(_T("The help file Emu71Plus.htm is missing."));
-		}
+		InfoMessage(_T("The help file Emu71Plus.htm is missing. Extract it from the Windows ZIP beside Emu71Plus.exe."));
 	}
 	return 0;
 }

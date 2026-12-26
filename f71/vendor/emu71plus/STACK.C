@@ -158,6 +158,13 @@ error:
 	return 0;
 }
 
+// A program of the calculator executes: it runs, or it waits in an INPUT, a
+// WAIT, or a PAUSE. That is PgmRun, the status bit 13 of the operating system
+BOOL ProgramRuns(VOID)
+{
+	return (Chipset.ST[3] & 0x2) != 0;
+}
+
 // The calculator is on, and the cursor blinks in a line
 static BOOL AtLine(VOID)
 {
@@ -191,7 +198,8 @@ static BOOL WaitForLine(VOID)
 				BYTE byCtl = Chipset.dd[MASTER].IORam[DD1CTL & 0xFF];
 
 				if (AtLine()) return TRUE;
-				if (!bKey && (!(byCtl & DON) || (!(byCtl & WKE) && (Read2(DSPSTA+5) & KeyWait))))
+				// DISP can leave KeyWait set while a program continues in WAIT.
+				if (!bKey && !ProgramRuns() && (!(byCtl & DON) || (!(byCtl & WKE) && (Read2(DSPSTA+5) & KeyWait))))
 				{
 					KeyboardEvent(TRUE,0,0x8000);
 					Sleep(dwWakeupDelay);
@@ -205,6 +213,17 @@ static BOOL WaitForLine(VOID)
 		else bRest = FALSE;
 		Sleep(1);
 	}
+	return FALSE;
+}
+
+// Stop the CPU at a line with the cursor for Paste, Load Program or Export LIF.
+// A key or an alarm may have started a command while the CPU was stopping.
+BOOL SleepAtLine(VOID)
+{
+	if (!WaitForLine() || WaitForSleepState()) return FALSE;
+	if (AtLine()) return TRUE;
+	SwitchToState(SM_RUN);
+	while (nState != nNextState) Sleep(0);
 	return FALSE;
 }
 
@@ -234,21 +253,13 @@ LRESULT OnStackPaste(VOID)					// paste data to stack
 	bDbgAutoStateCtrl = FALSE;				// disable automatic debugger state control
 
 	_ASSERT(nState == SM_RUN);				// emulator must be in RUN state
-	if (!WaitForLine() || WaitForSleepState()) // wait for the line with the cursor then sleep state
+	if (!SleepAtLine())
 	{
 		InfoMessage(_T("The calculator is busy: nothing was pasted. Paste again when the cursor blinks."));
 		goto cancel;
 	}
 
 	_ASSERT(nState == SM_SLEEP);
-
-	if (!AtLine())							// a key or an alarm started a command in between
-	{
-		SwitchToState(SM_RUN);
-		while (nState!=nNextState) Sleep(0);
-		InfoMessage(_T("The calculator is busy: nothing was pasted. Paste again when the cursor blinks."));
-		goto cancel;
-	}
 
 	if (OpenClipboard(hWnd))
 	{

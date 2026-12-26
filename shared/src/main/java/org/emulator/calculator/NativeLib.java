@@ -103,6 +103,8 @@ public class NativeLib {
     }
 
     private static String opening;
+    // Check the actual address in JNI modified UTF-8 before writing even a staged copy.
+    private static native boolean canSaveStateAs(String filename);
 
     /** Called by Emu28+ while it opens a state whose memory it is about to put right. False: nothing is changed. */
     private static boolean keepOriginal(String path) {
@@ -116,7 +118,7 @@ public class NativeLib {
     /** Saves the calculator with its settings. */
     public static synchronized int onFileSaveAs(String filename) {
         if (filename == null || filename.isEmpty()) return 0;
-        if (Family.opensStateFromDescriptor() ? !canSaveStateAs(filename) : !isDocumentAvailable()) return 0;
+        if (!canSaveStateAs(filename)) return 0;
         byte[] tail = EmuApplication.getSettings().stateFileTail();
         if (tail == null) {
             if (Family.opensStateFromDescriptor()) return 0;
@@ -184,7 +186,6 @@ public class NativeLib {
     private static native int openStateFromFd(String filename, String kmlFolder, int fd);
     static native boolean writeStateToFd(int fd);
     static native boolean isStateFdReadWrite(int fd);
-    private static native boolean canSaveStateAs(String filename);
     private static native void setSavedStateFilename(String filename);
     public static native int onFileClose();
     public static native int onObjectLoad(String filename);

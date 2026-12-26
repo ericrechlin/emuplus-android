@@ -808,6 +808,10 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy
     return result ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_canSaveStateAs(JNIEnv *env, jobject thisz, jstring name) {
+    return bDocumentAvail && (*env)->GetStringUTFLength(env, name) < (jsize)sizeof(szCurrentFilename);
+}
+
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setStatePath(JNIEnv *env, jobject thisz, jstring filename) {
     szCurrentFilename[0] = 0;
     if ((*env)->GetStringUTFLength(env, filename) >= (jsize)sizeof(szCurrentFilename)) return;

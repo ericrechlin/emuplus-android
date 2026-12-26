@@ -349,6 +349,29 @@ public class OpenFileTest {
         typeAndSave("OK and a folder", '5', good);
     }
 
+    /** A provider can accept a name longer than the calculator can remember or open. */
+    @Test public void saveAsRefusesAnAddressItCannotReopen() throws Exception {
+        startAndType();
+        String good = file("current", new byte[0]);
+        assertEquals("Save As", 1, (int) ui(() -> NativeLib.onFileSaveAs(good)));
+        java.lang.reflect.Method note = activity.getClass().getDeclaredMethod("saveLastDocument", String.class);
+        note.setAccessible(true);
+        ui(() -> note.invoke(activity, good));
+        byte[] original = {1, 2, 3};
+        String other = file("other", original);
+        // Both folders are too long in JNI's modified UTF-8. The second fits in ordinary UTF-8.
+        for (String part : new String[]{"abcdefgh", "\ud83d\ude00"}) {
+            String folder = new String(new char[700]).replace("\0", part);
+            String address = "content://" + LocalFileProvider.AUTHORITY + "/" + folder + "/"
+                    + android.net.Uri.parse(other).getLastPathSegment();
+            assertArrayEquals("the provider accepts the address", original, content(address));
+            assertEquals("Save As must refuse the address", 0, (int) ui(() -> NativeLib.onFileSaveAs(address)));
+            assertArrayEquals("nothing written to the other file", original, content(other));
+            assertEquals("the current file is unchanged", good, NativeLib.getCurrentFilename());
+        }
+        typeAndSave("after refusing Save As", '4', good);
+    }
+
     /** Another app asks for a file with an address longer than any file has: the open calculator goes on and still saves. */
     @Test public void anAddressThatIsTooLongChangesNothing() throws Exception {
         startAndType();

@@ -143,6 +143,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private String kmlFolderURL = "";
 
 	private boolean saveWhenLaunchingActivity = true;
+    private final org.emulator.calculator.PendingSaveAs pendingSaveAs = new org.emulator.calculator.PendingSaveAs();
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        pendingSaveAs.save(state);
+    }
 
     private int selectedRAMSize = -1;
     private boolean[] objectsToSaveItemChecked = null;
@@ -182,6 +188,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (pendingSaveAs.restore(savedInstanceState)) saveWhenLaunchingActivity = false;
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -301,9 +308,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             if (isDestroyed() || isFinishing()) return;
             FailedSave.beforeOpening(this);
             openInitialDocument(restored);
+            initialDocumentOpened = true;
             FailedSave.afterOpening(this);
         });
     }
+
+    private boolean initialDocumentOpened;
 
     private void openInitialDocument(boolean restored) {
         String documentToOpenUrl = settings.getString("lastDocument", "");
@@ -525,7 +535,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onPause() {
-        FailedSave.keepUnsaved(this);
+        if (!pendingSaveAs.pending()) FailedSave.keepUnsaved(this);
         org.emulator.calculator.DebuggerFragment.dismissIfShowing(getSupportFragmentManager());
     	// Following the Activity lifecycle (https://developer.android.com/reference/android/app/Activity),
 	    // the data must be saved in the onPause() event instead of onStop() simply because the onStop
@@ -913,6 +923,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         ensureDocumentSaved(null, false, true);
     }
     private void OnFileSaveAs() {
+        if (!pendingSaveAs.begin(this)) {
+            documentSave.finishSaveAs(false);
+            return;
+        }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
@@ -991,9 +1005,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private void OnObjectLoad() {
         if(settings.getBoolean("settings_objectloadwarning", false)) {
             DialogInterface.OnClickListener onClickListener = (dialog, which) -> {
-                if (which == DialogInterface.BUTTON_POSITIVE) {
-                    openDocument();
-                }
+                if (which == DialogInterface.BUTTON_NEGATIVE)
+                    settings.putBoolean("settings_objectloadwarning", false);
+                openDocument();
             };
             new AlertDialog.Builder(this)
                     .setMessage(getString(R.string.message_object_load))
@@ -1395,6 +1409,19 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        if (requestCode == INTENT_GETSAVEFILENAME && !initialDocumentOpened) {
+            // The first open is posted to this view. Follow it when Android delivers the result at startup.
+            findViewById(R.id.main_screen_container).post(() -> {
+                if (!isDestroyed() && !isFinishing()) onActivityResult(requestCode, resultCode, data);
+            });
+            return;
+        }
+        if (requestCode == INTENT_GETSAVEFILENAME && !pendingSaveAs.finish(this)) {
+            saveWhenLaunchingActivity = true;
+            documentSave.finishSaveAs(false);
+            super.onActivityResult(requestCode, resultCode, data);
+            return;
+        }
         // A continuation can start another picker and suppress autosave again.
         saveWhenLaunchingActivity = true;
         if (requestCode == INTENT_GETSAVEFILENAME) {
@@ -1843,7 +1870,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             String name = previous.nameOf(this, url);
             if (!name.equals(url)) NativeLib.setStateFilename(name);
             displayFilename(name);
-            if (!name.isEmpty()) saveLastDocument(name);
+            if (UnsavedState.isFile(this, url) && pendingSaveAs.pending()) {
+                String original = pendingSaveAs.reopened();
+                NativeLib.setStateFilename(original);
+                displayFilename(original);
+            } else if (!name.isEmpty()) saveLastDocument(name);
             previous.discard(this);
             org.emulator.calculator.OpenableFile.opened(this, url);
             org.emulator.calculator.KeptOriginal.tell(this, INTENT_SAVE_ORIGINAL);

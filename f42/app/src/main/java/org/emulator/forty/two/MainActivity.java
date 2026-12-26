@@ -172,6 +172,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	private boolean kmlFolderChange = true;
 
 	private boolean saveWhenLaunchingActivity = true;
+    private final org.emulator.calculator.PendingSaveAs pendingSaveAs = new org.emulator.calculator.PendingSaveAs();
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        pendingSaveAs.save(state);
+        programExport.save(state);
+    }
 
     private int selectedRAMSize = -1;
     private boolean[] objectsToSaveItemChecked = null;
@@ -196,6 +203,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (pendingSaveAs.restore(savedInstanceState)) saveWhenLaunchingActivity = false;
+        programExport.restore(this, savedInstanceState);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -538,7 +547,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onPause() {
-        FailedSave.keepUnsaved(this);
+        if (!pendingSaveAs.pending()) FailedSave.keepUnsaved(this);
         org.emulator.calculator.DebuggerFragment.dismissIfShowing(getSupportFragmentManager());
     	// Following the Activity lifecycle (https://developer.android.com/reference/android/app/Activity),
 	    // the data must be saved in the onPause() event instead of onStop() simply because the onStop
@@ -909,6 +918,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         ensureDocumentSaved(null, false, true);
     }
     private void OnFileSaveAs() {
+        if (!pendingSaveAs.begin(this)) {
+            fileSaveAsCallback = null;
+            return;
+        }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
@@ -1013,12 +1026,50 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         startActivityForResult(intent, INTENT_OBJECT_LOAD);
     }
 
+    private void loadObject(Uri uri) {
+        if (NativeLib.getCurrentModel() != 'D') {
+            NativeLib.onObjectLoad(uri.toString());
+            return;
+        }
+        // Both passes must read exactly the bytes that prompted the question.
+        File raw = null;
+        try {
+            raw = File.createTempFile("program-", ".raw", getCacheDir());
+            try (InputStream in = getContentResolver().openInputStream(uri);
+                 OutputStream out = new FileOutputStream(raw)) {
+                if (in == null) throw new IOException("No input stream");
+                byte[] bytes = new byte[8192];
+                for (int n; (n = in.read(bytes)) != -1;) out.write(bytes, 0, n);
+            }
+            int result = NativeLib.onObjectLoad(raw.getPath());
+            if (result == 2 || result == 3) {
+                File copy = raw;
+                new AlertDialog.Builder(this)
+                        .setMessage(result == 3 ? R.string.f42_confirm_unknown : R.string.f42_confirm_raw)
+                        .setPositiveButton(android.R.string.yes, (dialog, which) -> {
+                            if (NativeLib.loadConfirmedRaw(copy.getPath()) != 1)
+                                showAlert(getString(R.string.f42_object_load_failed), true);
+                        })
+                        .setNegativeButton(android.R.string.no, null)
+                        .setOnDismissListener(dialog -> copy.delete())
+                        .show();
+                raw = null;     // the dialog owns it
+            } else if (result != 1) {
+                showAlert(getString(R.string.f42_object_load_failed), true);
+            }
+        } catch (IOException | SecurityException e) {
+            showAlert(getString(R.string.f42_object_load_failed), true);
+        } finally {
+            if (raw != null) raw.delete();
+        }
+    }
+
     private void OnObjectLoad() {
         if(settings.getBoolean("settings_objectloadwarning", false)) {
             DialogInterface.OnClickListener onClickListener = (dialog, which) -> {
-                if (which == DialogInterface.BUTTON_POSITIVE) {
-                    openDocument();
-                }
+                if (which == DialogInterface.BUTTON_NEGATIVE)
+                    settings.putBoolean("settings_objectloadwarning", false);
+                openDocument();
             };
             new AlertDialog.Builder(this)
                     .setMessage(getString(R.string.message_object_load))
@@ -1028,7 +1079,15 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         } else
             openDocument();
     }
+    private final org.emulator.calculator.PendingExport programExport = new org.emulator.calculator.PendingExport();
+
     private void SaveObject() {
+        boolean[] selected = objectsToSaveItemChecked;
+        objectsToSaveItemChecked = null;
+        if (!programExport.prepare(this, path -> NativeLib.onObjectSave(path, selected) != 0)) {
+            showAlert(getString(R.string.f42_object_save_failed), true);
+            return;
+        }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
@@ -1392,10 +1451,16 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        if (requestCode == INTENT_GETSAVEFILENAME && !pendingSaveAs.finish(this)) {
+            saveWhenLaunchingActivity = true;
+            fileSaveAsCallback = null;
+            super.onActivityResult(requestCode, resultCode, data);
+            return;
+        }
         saveWhenLaunchingActivity = true;
         Runnable afterSaveAs = fileSaveAsCallback;
-        boolean[] selectedPrograms = objectsToSaveItemChecked;
-        if (requestCode == INTENT_OBJECT_SAVE) objectsToSaveItemChecked = null;
+        if (requestCode == INTENT_OBJECT_SAVE && !programExport.finish(this, resultCode, data))
+            showAlert(getString(R.string.f42_object_save_failed), true);
         if (requestCode == INTENT_GETSAVEFILENAME) fileSaveAsCallback = null;
         if(resultCode == Activity.RESULT_OK && data != null) {
             Uri uri = data.getData();
@@ -1418,12 +1483,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     }
                     case INTENT_OBJECT_LOAD: {
                     	if(debug) Log.d(TAG, "onActivityResult INTENT_OBJECT_LOAD " + url);
-                        NativeLib.onObjectLoad(url);
-                        break;
-                    }
-                    case INTENT_OBJECT_SAVE: {
-                    	if(debug) Log.d(TAG, "onActivityResult INTENT_OBJECT_SAVE " + url);
-                        NativeLib.onObjectSave(url, selectedPrograms);
+                        loadObject(uri);
                         break;
                     }
 	                case INTENT_PORT2LOAD: {
@@ -1849,7 +1909,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             String name = previous.nameOf(this, url);
             if (!name.equals(url)) NativeLib.setStateFilename(name);
             displayFilename(name);
-            if (!name.isEmpty()) saveLastDocument(name);
+            if (UnsavedState.isFile(this, url) && pendingSaveAs.pending()) {
+                String original = pendingSaveAs.reopened();
+                NativeLib.setStateFilename(original);
+                displayFilename(original);
+            } else if (!name.isEmpty()) saveLastDocument(name);
             previous.discard(this);
             org.emulator.calculator.OpenableFile.opened(this, url);
 	        showKMLLog();

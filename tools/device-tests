@@ -70,7 +70,7 @@ other_family() {
         f28) echo ' stackAndRegistersShowTheCalculator editModeWritesAValueIntoTheIdleCalculator stackAndRegistersShowAllRegistersOfALargeSize panelShowsWhatTheCalculatorHas ' ;;
         f42) echo ' ' ;;
         f48) echo ' stackAndRegistersShowTheCalculator editModeWritesAValueIntoTheIdleCalculator stackAndRegistersShowAllRegistersOfALargeSize panelShowsWhatTheCalculatorHas theFirstKeysOfANewCalculatorArrive ' ;;
-        f71) echo ' stackAndRegistersShowTheCalculator editModeWritesAValueIntoTheIdleCalculator stackAndRegistersShowAllRegistersOfALargeSize theSidePanelIsClearOfTheCamera thePrinterScreenIsClearOfTheCamera ' ;;
+        f71) echo ' loadWarningAsksAboutNextTime stackAndRegistersShowTheCalculator editModeWritesAValueIntoTheIdleCalculator stackAndRegistersShowAllRegistersOfALargeSize theSidePanelIsClearOfTheCamera thePrinterScreenIsClearOfTheCamera ' ;;
     esac
 }
 
@@ -199,6 +199,7 @@ for F in ${families//,/ }; do
         run reset-memory -e class org.emulator.calculator.ResetMemoryTest
         run kept-original -e class org.emulator.calculator.KeptOriginalTest
     fi
+    if [ $F = f42 ]; then run object-transfer -e class org.emulator.calculator.ObjectTransferTest; fi
     if [ $F = f42 ]; then run registers-text -e class org.emulator.calculator.RegistersTextTest; fi
     if [ $F = f48 ]; then run port2card -e class org.emulator.calculator.Port2CardTest; fi
     if [ $F = f48 ]; then       # in parts, for the time limit of one; every method of the class is in one of them

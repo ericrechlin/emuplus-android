@@ -92,6 +92,69 @@ public class Port2CardTest {
 
     }
 
+    @Test public void failedCardWriteStopsCloseUntilRetry() throws Exception {
+        launch(true);
+        String name = "card-" + System.nanoTime() + ".bin", card = "content://" + LocalFileProvider.AUTHORITY + "/" + name;
+        byte[] original = new byte[65536];
+        original[1234] = 7;
+        original[65535] = 9;
+        try (java.io.OutputStream out = activity.getContentResolver().openOutputStream(android.net.Uri.parse(card))) {
+            out.write(original);
+        }
+        android.os.Bundle bytes = new android.os.Bundle();
+        bytes.putLong("bytes", 100);
+        instrumentation.getTargetContext().getContentResolver().call(android.net.Uri.parse(card), "cut", name, bytes);
+        settings(true, card);
+        assertTrue(NativeLib.getPort2Plugged() && NativeLib.getPort2Writable());
+        java.lang.reflect.Method save = activity.getClass().getDeclaredMethod("saveDocument", Intent.class, Runnable.class);
+        save.setAccessible(true);
+        Intent target = new Intent().setData(android.net.Uri.parse(card + ".e48"));
+        Runnable close = () -> NativeLib.onFileClose();
+        for (boolean retry : new boolean[]{false, true}) {
+            java.util.concurrent.FutureTask<Object> task = new java.util.concurrent.FutureTask<>(
+                    () -> save.invoke(activity, retry ? null : target, close));
+            instrumentation.runOnMainSync(task);
+            task.get();
+            if (!retry) {
+                assertTrue("the state was saved", read(target.getDataString()).length > 1000);
+                assertTrue("the card write failed", differences(original, read(card)) != 0);
+                assertTrue("the calculator and live card are still open", NativeLib.isDocumentAvailable() && NativeLib.getPort2Plugged());
+                instrumentation.getTargetContext().getContentResolver().call(android.net.Uri.parse(card), "whole", name, bytes);
+            }
+        }
+        assertTrue("retry closed the calculator", !NativeLib.isDocumentAvailable());
+        org.junit.Assert.assertArrayEquals("retry restored the card", original, read(card));
+    }
+
+    @Test public void failedCardWriteStopsSaveAsBeforeThePicker() throws Exception {
+        launch(true);
+        String name = "card-" + System.nanoTime() + ".bin", card = "content://" + LocalFileProvider.AUTHORITY + "/" + name;
+        makeCard(card);
+        android.os.Bundle bytes = new android.os.Bundle();
+        bytes.putLong("bytes", 100);
+        activity.getContentResolver().call(android.net.Uri.parse(card), "cut", name, bytes);
+        settings(true, card);
+        assertTrue(NativeLib.getPort2Plugged() && NativeLib.getPort2Writable());
+        java.lang.reflect.Method save = activity.getClass().getDeclaredMethod("OnFileSaveAs");
+        save.setAccessible(true);
+        android.content.IntentFilter filter = new android.content.IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+        filter.addCategory(Intent.CATEGORY_OPENABLE);
+        filter.addDataType("*/*");
+        Instrumentation.ActivityMonitor picker = instrumentation.addMonitor(filter, null, true);
+        try {
+            for (int attempts = 0; attempts < 2; attempts++) {
+                java.util.concurrent.FutureTask<Object> task = new java.util.concurrent.FutureTask<>(() -> save.invoke(activity));
+                instrumentation.runOnMainSync(task);
+                task.get();
+                assertEquals("only retry may leave for the picker", attempts, picker.getHits());
+                assertTrue(NativeLib.isDocumentAvailable() && NativeLib.getPort2Plugged());
+                activity.getContentResolver().call(android.net.Uri.parse(card), "whole", name, bytes);
+            }
+        } finally {
+            instrumentation.removeMonitor(picker);
+        }
+    }
+
     @Test public void cardIsSeen() throws Exception {
         launch(true);
         File card = LocalFileProvider.file(instrumentation.getTargetContext(), "card-" + System.nanoTime() + ".bin");

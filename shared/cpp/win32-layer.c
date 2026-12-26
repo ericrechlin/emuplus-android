@@ -1131,6 +1131,12 @@ int selItemDataIndex[MAX_ITEMDATA];
 int selItemDataCount = 0;
 TCHAR labels[MAX_LABEL_SIZE];
 
+void ResetProgramList(void) {
+	itemDataCount = 0;
+	labelsLength = 0;
+	labels[0] = 0;
+}
+
 LRESULT SendMessage(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam) {
 	//TODO
 	if (currentDialogBoxMode == DialogBoxMode_GET_USRPRG32
@@ -3351,17 +3357,13 @@ DialogBoxParam(HINSTANCE hInstance, LPCTSTR lpTemplateName, HWND hWndParent, DLG
 	} else if (lpTemplateName == MAKEINTRESOURCE(IDD_USERCODE)) {
 		if (currentDialogBoxMode == DialogBoxMode_GET_USRPRG32
 		    || currentDialogBoxMode == DialogBoxMode_GET_USRPRG42) {
-			itemDataCount = 0;
+			ResetProgramList();
 			selItemDataCount = 0;
-			labelsLength = 0;
-			labels[0] = 0;
 			lpDialogFunc(NULL, WM_INITDIALOG, 0, 0);    // LB_ADDSTRING collects the labels
 			lpDialogFunc(NULL, WM_COMMAND, IDCANCEL, 0);
 		} else if (currentDialogBoxMode == DialogBoxMode_SET_USRPRG32
 		           || currentDialogBoxMode == DialogBoxMode_SET_USRPRG42) {
-			itemDataCount = 0;
-			labelsLength = 0;
-			labels[0] = 0;
+			ResetProgramList();
 			lpDialogFunc(NULL, WM_INITDIALOG, 0, 0);
 			lpDialogFunc(NULL, WM_COMMAND, IDOK, 0);
 		}

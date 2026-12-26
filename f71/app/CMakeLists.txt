@@ -102,7 +102,7 @@ add_library( # Sets the name of the library.
         ${core}/stack.c
         ${core}/symbfile.c
         ${core}/tcpip.c #NEW
-        ${core}/hpildisk.c # internal HP-IL drives
+        src/main/cpp/android-disk.c # HPILDISK.C and a snapshot of the mounted image
         ${core}/lif.c
         ${core}/imgfile.c
         ${core}/terminal.c

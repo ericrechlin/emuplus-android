@@ -424,7 +424,7 @@ public class PrinterSimulator {
             if ((byData & 0x1) == 0x1)			// bit set?
             {
                 //m_pbyPrt[nPos] |= nMask;		// set bit in bitmap
-                mBitmap.setPixel(m_nCurCol, m_nCurRow + i, 0x00000000);
+                mBitmap.setPixel(m_nCurCol, m_nCurRow + i, 0xff000000);
             }
             byData >>= 1;						// next data bit
         }

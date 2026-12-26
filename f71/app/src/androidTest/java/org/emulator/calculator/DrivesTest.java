@@ -37,6 +37,67 @@ public class DrivesTest {
         return "1".equals(status[0]) ? status[2] : "";
     }
 
+    @Test public void exportIncludesLiveSectors() throws Exception {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            java.io.File dir = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext().getFilesDir();
+            java.io.File disk = new java.io.File(dir, "live-" + System.nanoTime() + ".dat");
+            android.net.Uri target = android.net.Uri.parse("content://" + LocalFileProvider.AUTHORITY + "/" + disk.getName());
+            scenario.onActivity(activity -> {
+                try {
+                    org.junit.Assert.assertNull(LargeScreen.createDrive(2, disk.getPath(), 2560, "LIVE"));
+                    // The mounted image has sectors not in the backing file, as after a failed journal commit.
+                    byte[] live = java.nio.file.Files.readAllBytes(disk.toPath());
+                    try (java.io.RandomAccessFile base = new java.io.RandomAccessFile(disk, "rw")) {
+                        base.setLength(256);
+                    }
+                    java.lang.reflect.Method answer = MainActivity.class.getDeclaredMethod("onActivityResult",
+                            int.class, int.class, android.content.Intent.class);
+                    answer.setAccessible(true);
+                    answer.invoke(activity, 25, android.app.Activity.RESULT_OK, new android.content.Intent().setData(target));
+                    try (java.io.InputStream in = activity.getContentResolver().openInputStream(target)) {
+                        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                        byte[] buf = new byte[4096];
+                        for (int n; (n = in.read(buf)) > 0;) out.write(buf, 0, n);
+                        org.junit.Assert.assertArrayEquals("export must contain every mounted sector", live, out.toByteArray());
+                    }
+                } catch (Exception e) {
+                    throw new AssertionError(e);
+                } finally {
+                    LargeScreen.detachDrive(2);
+                    org.junit.Assert.assertNull("a detached disk cannot be exported", LargeScreen.driveImage(2));
+                    disk.delete();
+                }
+            });
+        }
+    }
+
+    @Test public void receiveOnlyClearsInput() {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(a -> {
+                java.io.File input = new java.io.File(a.getFilesDir(), "input.dat");
+                java.io.File output = new java.io.File(a.getFilesDir(), "doslink/output.dat");
+                output.getParentFile().mkdirs();
+                try (java.io.FileOutputStream out = new java.io.FileOutputStream(input)) {
+                    out.write(65);
+                } catch (java.io.IOException e) {
+                    throw new AssertionError(e);
+                }
+                LargeScreen.doslinkSet(input.getPath(), output.getPath());
+                assertEquals(input.getPath(), LargeScreen.doslinkStatus()[0]);
+            });
+            menu(R.id.nav_doslink);
+            tap("Receive only");
+            assertEquals("", LargeScreen.doslinkStatus()[0]);
+            scenario.recreate();
+            scenario.onActivity(a -> {
+                assertEquals("", LargeScreen.doslinkStatus()[0]);
+                assertEquals(new java.io.File(a.getFilesDir(), "doslink/output.dat").getPath(), LargeScreen.doslinkStatus()[1]);
+                LargeScreen.doslinkSet("", "");
+                LargeScreen.save(a);
+            });
+        }
+    }
+
     @Test public void anEjectedImageCanBeAttachedAgain() {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             menu(R.id.nav_hpil_drives);

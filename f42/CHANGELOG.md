@@ -5,7 +5,7 @@
 - **HP-10B.** Leaving the app as the calculator turns off no longer freezes a save. The display no longer briefly goes blank while you type.
 - **HP-20S.** You can type A through F on a connected keyboard in hexadecimal mode.
 - **HP-28S.** Type a double quote on the phone’s keyboard or a connected keyboard to start a string, even with calculator Shift on. For the Photo faceplate, install **Emu+ Photo Faceplates 1.1**.
-- **HP-22S, HP-32S and HP 32SII.** On Adaptive faceplates, the G and RAD indicators have separate positions, and flag 1 matches the other flags.
+- **HP-22S, HP-32S and HP 32SII.** On Adaptive faceplates, flag 1 matches the weight and spacing of the other flags.
 - **HP-42S.** If a RAW file has no global label or appears to be in a non-native format, Emu+ asks whether to try loading it.
 
 See also [changes shared by the Android emulators](../shared/CHANGELOG.md).

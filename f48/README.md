@@ -14,7 +14,7 @@ The launcher artwork uses the default Adaptive face. Display settings control wh
 
 On an HP 48SX or 48GX, open **Settings → Memory Cards HP48** to choose a Port 2 card. Changing cards clears the stack. If the card is merged with calculator memory, save your work before making a change. If Emu+ reports a failed write, try again before closing the calculator. If another app changed the card file, save your copy under another name.
 
-On an HP 49G, 49g+ or 50g, open **Tool → Manage Flash ROM (HP49)...** to create a Flash ROM file or choose **Load Flash ROM file...** to use an existing one. Keep the file with the calculator state. A backup excludes Flash ROM, so restoring it leaves Port 2 unchanged. After you first store an object in Port 2, reopening the calculator or changing the faceplate may restart it once. This clears the stack but keeps variables.
+On an HP 49G, 49g+ or 50g, open **Tool → Manage Flash ROM (HP49)...** to create a Flash ROM file or choose **Load Flash ROM file...** to use an existing one. Keep the file with the calculator state. A backup excludes Flash ROM, so restoring it leaves Port 2 unchanged. After you first store an object in Port 2, reopening the calculator may restart it once. This clears the stack but keeps variables.
 
 If the Flash ROM file can’t be written, choose **Save as File…**. When you save a recovered copy separately, open the matching calculator and load the new Flash ROM file. If there’s no space for a private copy, unsaved changes to Port 2 can be lost.
 

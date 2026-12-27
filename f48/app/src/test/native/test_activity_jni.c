@@ -72,6 +72,11 @@ int TryPort2(LPCTSTR path, BOOL writable, BOOL ask, DWORD cycles, BOOL *interrup
     return -1; // a replacement that cannot be opened
 }
 void draw(void) {}
+BOOL CrcRom(WORD *crc) {
+    assert(romHeld && pbyRom);
+    *crc = *pbyRom;
+    return TRUE;
+}
 void CpuReset(void) { assert(0); }
 void ResetDocument(void) { ++resets; }
 void SetWindowTitle(LPCTSTR title) {}
@@ -81,6 +86,7 @@ LPSTR lstrcpyn(LPSTR dest, LPCSTR source, int n) {
 }
 
 BOOL InitKML(LPCTSTR script, BOOL noLog) {
+    if (romHeld) wRomCrc = *pbyRom;
     strcpy(szKmlLog, script);
     if (!strcmp(script, "new.kml")) return TRUE;
     return !strcmp(script, "old.kml") && !strcmp(szEmuDirectory, "old/")
@@ -144,6 +150,17 @@ static void changeFace(void) {
     result = Java_org_emulator_calculator_NativeLib_onViewScript(
         &env, NULL, (jstring)"missing.kml", (jstring)"new/");
     assert(result < 0 && !strcmp(szCurrentKml, "new.kml") && resets == 0);
+
+    // The first switch after a Port 2 edit must not call CpuReset.
+    BYTE flash = 34;
+    Chipset.wRomCrc = 12;
+    pbyRom = &flash;
+    externalFlash = TRUE;
+    result = Java_org_emulator_calculator_NativeLib_onViewScript(
+        &env, NULL, (jstring)"new.kml", (jstring)"new/");
+    assert(result > 0 && Chipset.wRomCrc == 34 && !romHeld);
+    externalFlash = FALSE;
+    pbyRom = NULL;
 
     strcpy(szCurrentKml, "unavailable.kml");
     result = Java_org_emulator_calculator_NativeLib_onViewScript(

@@ -814,9 +814,8 @@ public class FlashRomTest {
                 SystemClock.sleep(3000);
             }
             isThere(recalled, RECALL);
+            assertFalse("changing the faceplate keeps the stack, even the first time", reset);
         }
-        // the first change may, once after the first object in port 2, as opening it does
-        assertFalse("another faceplate does not restart it again", reset);
         assertEquals("a faceplate that cannot be read: the one before stays", -1,
                 (int) ui(() -> NativeLib.onViewScript("not-there.kml", NativeLib.getEmuDirectory())));
         SystemClock.sleep(3000);

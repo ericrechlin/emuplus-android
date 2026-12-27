@@ -13,11 +13,12 @@ INCLUDES := -include $(COMMON)/test/native/host-stubs/host-prelude.h -I$(COMMON)
 	-I$(COMMON)/cpp/win32 -I$(COMMON)/cpp -I$(ROOT)/app/src/main/cpp/win32 -I$(OUT)/core -I$(CORE) -I$(ROOT)/app/src/main/cpp
 
 .PHONY: check
-check: $(OUT)/test_timer_late $(OUT)/test_line_seen $(OUT)/test_keys_taken $(OUT)/test_face_picture $(OUT)/test_paste
+check: $(OUT)/test_timer_late $(OUT)/test_line_seen $(OUT)/test_keys_taken $(OUT)/test_face_picture $(OUT)/test_paste $(OUT)/test_load_wait
 	$(OUT)/test_timer_late
 	$(OUT)/test_line_seen
 	$(OUT)/test_keys_taken
 	$(OUT)/test_paste
+	$(OUT)/test_load_wait
 	$(OUT)/test_face_picture $(wildcard $(ROOT)/app/src/main/assets/calculators/*adaptive*.face)
 
 # The picture of the Adaptive faceplates, with the core's facewin.c and the renderer; optimized, it draws whole faces.
@@ -48,3 +49,9 @@ $(OUT)/test_timer_late: test_timer_late.c $(wildcard $(CORE)/*.C $(CORE)/*.H)
 $(OUT)/test_paste: test_paste.c $(ROOT)/app/src/main/cpp/android-loadprog.c $(ROOT)/app/src/main/cpp/paste-text.h | $(OUT)/test_timer_late
 	$(CC) -std=gnu11 -w $(CFLAGS) $(SAN) -DEMUXX=71 -DNDEBUG $(TIMERDEFS) $(INCLUDES) -ffunction-sections -fdata-sections \
 		test_paste.c $(ROOT)/app/src/main/cpp/android-loadprog.c -Wl,--gc-sections -o $@
+
+# loadprog.c of the core with the keys and the waits of the app, for a calculator of the test's own
+$(OUT)/test_load_wait: test_load_wait.c $(ROOT)/app/src/main/cpp/android-paste.c $(ROOT)/app/src/main/cpp/keys-taken.h $(CORE)/LOADPROG.C | $(OUT)/test_timer_late
+	cp $(CORE)/LOADPROG.C $(OUT)/core/loadprog.c
+	$(CC) -std=gnu11 -w $(CFLAGS) $(SAN) -DEMUXX=71 -DNDEBUG $(TIMERDEFS) $(INCLUDES) -I$(OUT) -ffunction-sections -fdata-sections \
+		test_load_wait.c -Wl,--gc-sections -o $@

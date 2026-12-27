@@ -618,14 +618,10 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_calculatorStar
     return bNewStarting ? JNI_TRUE : JNI_FALSE;
 }
 // Has the ROM taken the keyboard as it is now? The rule is in keys-taken.h.
-extern BOOL bKeyDownLast;
-extern DWORD dwKeyDownEntries;
+extern BOOL KeyboardTaken(VOID);
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_keyboardTaken(JNIEnv *env, jobject thisz) {
     if (AndroidReloadBusy() || nState != SM_RUN || !bDocumentAvail || !KeyscnRom()) return JNI_TRUE;
-    KeysScan scan = { Chipset.IR15X != 0, bKeyDownLast, dwKeyscnEntries != dwKeyDownEntries, KeyscnBusy(), Chipset.pc };
-    BYTE saved[KEYS_TAKEN_COLUMNS];
-    for (UINT col = 0; col < KEYS_TAKEN_COLUMNS; ++col) Npeek(&saved[col], 0x2f46f - col, 1);
-    return KeysTaken(&scan, Chipset.Keyboard_Row, saved) ? JNI_TRUE : JNI_FALSE;
+    return KeyboardTaken() ? JNI_TRUE : JNI_FALSE;
 }
 // Is the ROM on its way to take the keyboard? It is then in the wait for a steady keyboard before KEYSCN (from
 // 00CF7) or in KEYSCN itself (to 010FE), which on a slow device can last long.

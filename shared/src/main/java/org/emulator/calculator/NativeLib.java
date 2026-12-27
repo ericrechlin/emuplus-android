@@ -345,6 +345,8 @@ public class NativeLib {
     public static native int getScreenWidthNative();
 	public static native int getScreenHeightNative();
 	public static native int getLCDBackgroundColor();
+    static native boolean renderLcdGrid(Bitmap output, int width, int height, int[] dots,
+                                        int cols, int rows, int faceColor);
     /** Emu42+: pixel borders on a digit-cell LCD: the lines between the dots show the face. */
     public static native void setLcdGaps(boolean on);
 

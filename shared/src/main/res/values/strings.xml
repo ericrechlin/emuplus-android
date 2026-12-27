@@ -191,7 +191,7 @@
 	<string name="settings_lcd_overlapping_mode_item_2">Manual (Zoom or pan)</string>
     <string name="settings_lcd_overlapping_mode_summary">Select the overlapping LCD mode. A pan or pinch gesture will change the mode to manual.</string>
     <string name="settings_lcd_overlapping_mode_title">Overlapping LCD mode</string>
-	<string name="settings_lcd_pixel_borders_summary">Experimental feature which shows a more realistic pixel. Note: Due to the difference in screen resolution between Android and the calculator, the pixels are not necessarily uniform in size.</string>
+	<string name="settings_lcd_pixel_borders_summary">Show fine gaps between the dots of the LCD as you zoom.</string>
 	<string name="settings_lcd_pixel_borders_title">Show the LCD pixel borders</string>
     <string name="settings_macro_manual_speed_title">Manual Replay Speed</string>
     <string name="settings_macro_real_speed_title">Use Real Replay Speed</string>

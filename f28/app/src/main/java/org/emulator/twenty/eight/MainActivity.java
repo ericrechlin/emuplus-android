@@ -2198,7 +2198,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		        updateFromPreferences("settings_lcd_pixel_borders", true);
 		        break;
 	        case 203: // Custom: CUSTOM_PIXEL_BORDER_TOGGLE
-		        boolean usePixelBorders = settings.getBoolean("settings_lcd_pixel_borders", false);
+		        boolean usePixelBorders = settings.showLcdPixelBorders();
 				settings.putBoolean("settings_lcd_pixel_borders", !usePixelBorders);
 		        updateFromPreferences("settings_lcd_pixel_borders", true);
 		        break;
@@ -2368,7 +2368,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     lcdOverlappingView.setOverlappingLCDMode(overlappingLCDMode);
                     break;
 	            case "settings_lcd_pixel_borders":
-					boolean usePixelBorders = settings.getBoolean("settings_lcd_pixel_borders", false);
+					boolean usePixelBorders = settings.showLcdPixelBorders();
 		            mainScreenView.setUsePixelBorders(usePixelBorders);
 		            lcdOverlappingView.setUsePixelBorders(usePixelBorders);
 		            break;

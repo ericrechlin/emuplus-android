@@ -465,7 +465,7 @@ public class OpenFileTest {
         startAndType();
         Settings settings = EmuApplication.getSettings();
         settings.putBoolean("settings_autosave", false);
-        boolean borders = settings.getBoolean("settings_lcd_pixel_borders", false);
+        boolean borders = settings.showLcdPixelBorders();
         boolean menu = settings.getBoolean("settings_hide_button_menu", false);
         String other = file("other", new byte[0]);
         assertEquals(1, (int) ui(() -> NativeLib.onFileSaveAs(other)));
@@ -486,7 +486,7 @@ public class OpenFileTest {
             choose(other);
             assertEquals("keep the embedded setting", current, NativeLib.getCurrentFilename());
             storageWarning("embedded-setting", android.R.string.cancel);
-            assertEquals(!borders, settings.getBoolean("settings_lcd_pixel_borders", false));
+            assertEquals(!borders, settings.showLcdPixelBorders());
             assertArrayEquals(saved, content(current));
             settings.putBoolean("settings_lcd_pixel_borders", borders);
 

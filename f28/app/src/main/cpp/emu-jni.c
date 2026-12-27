@@ -701,6 +701,16 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *
     }
     return result;
 }
+extern BOOL MemoryWasLost(VOID);        // memory-28c.c
+
+static BOOL keepOriginal(JNIEnv *env, jclass type, jstring path) {
+    jmethodID keep = (*env)->GetStaticMethodID(env, type, "keepOriginal", "(Ljava/lang/String;)Z");
+    BOOL ok = keep && (*env)->CallStaticBooleanMethod(env, type, keep, path);
+    if (!(*env)->ExceptionCheck(env)) return ok;
+    (*env)->ExceptionClear(env);
+    return FALSE;
+}
+
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JNIEnv *env, jclass type, jstring stateFilename, jstring kmlFolder) {
     TCHAR nextDirectory[MAX_PATH];
     if ((*env)->GetStringUTFLength(env, stateFilename) >= sizeof(szBufferFilename)) return 0;
@@ -726,6 +736,11 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JN
     COPY_PATH(szEmuDirectory, nextDirectory);
     BOOL result = OpenDocument(szBufferFilename);
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
+    // The next save would write over the only file with the lost memory.
+    if (result && MemoryWasLost() && !keepOriginal(env, type, stateFilename)) {
+        ResetDocument();
+        result = -4;
+    }
     mainViewResizeCallback(nBackgroundW, nBackgroundH);
     if (bDocumentAvail && pbyRom) SwitchToState(result ? SM_RUN : previous);
     draw();

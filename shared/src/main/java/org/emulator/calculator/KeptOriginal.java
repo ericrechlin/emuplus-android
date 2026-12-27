@@ -18,11 +18,13 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
+import android.util.Base64;
 import android.util.Log;
 
 import java.io.BufferedInputStream;
@@ -35,8 +37,9 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * HP-28C: the state file as it was, before memory that an earlier version left in the wrong place is put right. The
- * copy is made while the file is being opened, before the calculator runs; without it nothing is changed. It stays in
+ * HP-28C: the state file as it was, when an earlier version left part of the memory in the wrong place. This version
+ * cannot put that right, and its next save would write over the file. The
+ * copy is made while the file is being opened, before the calculator runs; without it the file is not opened. It stays in
  * the app under a name of its own, and the message offers to save it as a file.
  */
 public final class KeptOriginal {
@@ -45,7 +48,19 @@ public final class KeptOriginal {
     private static AlertDialog box;
     private static Activity boxOwner;
 
+    private static boolean keptNow;             // an original, in this run of the app
+
     private KeptOriginal() {}
+
+    private static SharedPreferences saves(Context context) {
+        return context.getSharedPreferences("originals", Context.MODE_PRIVATE);
+    }
+
+    /** What the app wrote itself after an original was kept is none, even when it still looks like one. */
+    static void savedHere(Context context, String name, byte[] content) {
+        if (content != null && (keptNow || saves(context).contains(name)))
+            saves(context).edit().putString(name, Base64.encodeToString(content, Base64.NO_WRAP)).apply();
+    }
 
     static File directory(Context context) {
         return new File(context.getFilesDir(), "originals");
@@ -63,6 +78,11 @@ public final class KeptOriginal {
      * @return whether the original is there now, by this call or an earlier one
      */
     static boolean keep(Context context, String path, String name) {
+        try (InputStream in = open(context, path)) {
+            if (Base64.encodeToString(StateFile.digest(in), Base64.NO_WRAP).equals(saves(context).getString(name, null))) return true;
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "Could not read the file", e);
+        }
         File directory = directory(context), staged = new File(directory, ".new");
         File notice = new File(directory, ".notice");
         try {
@@ -87,6 +107,7 @@ public final class KeptOriginal {
                     answered(context);
                     throw new IOException("Could not name the copy");
                 }
+                keptNow = true;
                 return true;
             }
         } catch (IOException | RuntimeException e) {

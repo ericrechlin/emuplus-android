@@ -34,3 +34,18 @@ BOOL __wrap_WaitForSleepState(VOID) {
     if (!busy) KeepModules();
     return busy;
 }
+
+// Emu+ 1.0 did not do that. A file it saved then has the second module empty although the calculator uses it, and what
+// belongs there in the first one as well. This only recognizes such a file: the app keeps a copy of it as it is.
+BOOL MemoryWasLost(VOID) {
+    DWORD size = 0x10000, end = 0;      // a module of 32 KB in nibbles
+    if (Chipset.type != 'P' || !pbyRamExt || !Chipset.RamCfigS || Chipset.RamBaseS != 0x13C
+            || !Chipset.Ext1Cfig || Chipset.Ext1Base != 0x140 || Chipset.Ext1Size != size
+            || !Chipset.Ext2Cfig || Chipset.Ext2Base != 0x180 || Chipset.Ext2Size != size) return FALSE;
+    for (int i = 5; i-- > 0;) end = end << 4 | (Chipset.RamS[0x5F + i] & 0xF);     // the end of the used memory, at #4F05F
+    if (end <= 0x50000 || end > 0x60000) return FALSE;
+    for (DWORD i = 0; i < size; ++i) if (pbyRamExt[size + i]) return FALSE;
+    end -= 0x50000;
+    for (DWORD i = end < 4 ? 0 : end - 4; i < end; ++i) if (pbyRamExt[i]) return TRUE;
+    return FALSE;
+}

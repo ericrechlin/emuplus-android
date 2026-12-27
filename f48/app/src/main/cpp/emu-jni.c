@@ -130,16 +130,7 @@ void mainViewUpdateCallback() {
 }
 
 void mainViewResizeCallback(int x, int y) {
-    mainViewCallback(CALLBACK_TYPE_WINDOW_RESIZE, x, y);
-
-    JNIEnv * jniEnv;
-    int ret = (*java_machine)->GetEnv(java_machine, (void **) &jniEnv, JNI_VERSION_1_6);
-    if(jniEnv) {
-        ret = AndroidBitmap_getInfo(jniEnv, bitmapMainScreen, &androidBitmapInfo);
-        if (ret < 0) {
-            LOGE("AndroidBitmap_getInfo() failed ! error=%d", ret);
-        }
-    }
+    mainViewCallback(CALLBACK_TYPE_WINDOW_RESIZE, x, y);	// a new bitmap comes with AndroidChangeBitmap()
 }
 
 // Must be called in the main thread

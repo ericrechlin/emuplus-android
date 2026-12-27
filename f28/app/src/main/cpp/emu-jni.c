@@ -23,6 +23,7 @@
 #include "core/io.h"
 #include "core/kml.h"
 #include "win32-layer.h"
+#include "calculator-pause.h"
 
 extern AAssetManager * assetManager;
 static jobject mainActivity = NULL;
@@ -748,10 +749,10 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy
     if (!utf8) return JNI_FALSE;
     strcpy(path, utf8);
     (*env)->ReleaseStringUTFChars(env, filename, utf8);
-    UINT previous = SwitchToState(SM_INVALID);
+    UINT previous = PauseCalculator();
     BOOL result = SaveDocumentAs(path);
     szCurrentFilename[0] = 0;
-    SwitchToState(previous);
+    ResumeCalculator(previous);
     return result ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -1166,9 +1167,9 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onViewScript(JNIEn
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupSave(JNIEnv *env, jobject thisz) {
     UINT nOldState;
     if (pbyRom == NULL) return;
-    nOldState = SwitchToState(SM_INVALID);
+    nOldState = PauseCalculator();
     SaveBackup();
-    SwitchToState(nOldState);
+    ResumeCalculator(nOldState);
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupRestore(JNIEnv *env, jobject thisz) {
@@ -1296,7 +1297,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getFaceOrientation
 // A faceplate with both layouts: show the one asked for (View > Rotate Calculator, the phone's orientation)
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_orientFace(JNIEnv *env, jclass cls, jboolean landscape) {
     if (!bDocumentAvail || !FaceAlternateSize(NULL,NULL) || ((nBackgroundW > nBackgroundH) == !!landscape)) return;
-    UINT previous = SwitchToState(SM_INVALID);
+    UINT previous = PauseCalculator();
     FaceFrame *frame = NULL;
     EnterCriticalSection(&csGDILock);
     BOOL changed = FaceSwitchOrientation(&frame);
@@ -1305,7 +1306,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_orientFace(JNIEnv 
         mainViewResizeCallback(nBackgroundW,nBackgroundH);
         draw();
     }
-    SwitchToState(previous);
+    ResumeCalculator(previous);
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_commEvent(JNIEnv *env, jclass clazz, jint commId, jint eventMask) {

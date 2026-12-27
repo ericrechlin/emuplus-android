@@ -148,6 +148,14 @@ for F in ${families//,/ }; do
     run start-request -e class org.emulator.calculator.StartRequestTest
     run face-icon -e class org.emulator.calculator.FaceIconTest
     run open-file -e class org.emulator.calculator.OpenFileTest
+    if [ "$F" != f71 ]; then
+        run save-pastes -e class org.emulator.calculator.SaveInUseTest#pastes
+        run save-keys -e class org.emulator.calculator.SaveInUseTest#keysAndSaves
+    fi
+    if [ "$F" = f48 ]; then
+        run save-pastes-48sx -e class org.emulator.calculator.SaveInUseTest#pastesOnThe48sx
+        run save-clock -e class org.emulator.calculator.SaveInUseTest#theClockIsRead
+    fi
     if [ "$F" != f71 ]; then run paste-symbols -e class org.emulator.calculator.StackPasteTest#pasteSymbols; fi
     if [ "$F" = f28 ] || [ "$F" = f42 ]; then
         run quote-28 -e class org.emulator.calculator.StackPasteTest#typeStringOn28

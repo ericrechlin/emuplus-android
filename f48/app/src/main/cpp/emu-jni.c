@@ -24,6 +24,7 @@
 #include "core/io.h"
 #include "core/kml.h"
 #include "win32-layer.h"
+#include "calculator-pause.h"
 
 extern AAssetManager * assetManager;
 static jobject mainActivity = NULL;
@@ -757,7 +758,10 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JN
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
     mainViewResizeCallback(nBackgroundW, nBackgroundH);
     if(result) {
-        if (pbyRom) SwitchToState(SM_RUN);
+        if (pbyRom) {
+            CalculatorOpened();
+            SwitchToState(SM_RUN);
+        }
     }
     draw();
     if(securityExceptionOccured) {
@@ -792,11 +796,41 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy
     const char *utf8 = (*env)->GetStringUTFChars(env, filename, NULL);
     if (!utf8) return JNI_FALSE;
     strcpy(path, utf8);
+// The flash memory stays while a faceplate is changed or a backup restored: the core would let go of it with the old
+// faceplate, also when the new one cannot be read. The new one finds it there and does not load its own.
+static BOOL romHeld;
+VOID __real_UnmapRom(VOID);
+VOID __wrap_UnmapRom(VOID) {
+    if (!romHeld) __real_UnmapRom();
+}
+
+static BOOL flashOnlyInMemory(BOOL tryToWrite) {
+    if (!pbyRom || !externalFlash || !bFlashRomArray) return FALSE;
+    // no table of changes: the file is only for reading
+    if (!pbyRomDirtyPage) return RomContent() != flashFileContent;
+    if (tryToWrite && flashChanged()) {
+        UINT previous = PauseCalculator();
+        WriteRomChanges();
+        ResumeCalculator(previous);
+    }
+    return flashChanged();
+}
+
+static VOID giveUpFlash(VOID) {
+    ForgetRomChanges();
+    flashFileContent = RomContent();
+}
+
+// New, Open, Close and another Flash ROM file let go of the flash memory. The app asks the user before; this is the last
+// lock on the only copy of port 2, for a way it has forgotten.
+static BOOL flashMustStay(VOID) {
+    if (!bDocumentAvail || !flashOnlyInMemory(TRUE)) return FALSE;
+    LOGE("Refused: port 2 is only in memory");
+    return TRUE;
+}
+
     (*env)->ReleaseStringUTFChars(env, filename, utf8);
-    UINT previous = SwitchToState(SM_INVALID);
-    WORD crc;
-    flashNotWritten = FALSE;
-    flashOnlyInMemory = pbyRom && externalFlash && !pbyRomDirtyPage && bFlashRomArray && CrcRom(&crc) && crc != wRomCrc;
+    UINT previous = PauseCalculator();
     BOOL result = SaveDocumentAs(path);
     // A card that could only be opened for reading was never changed.
     bPort2Written = !pbyPort2 || !bPort2Writeable || SaveMapViewToFile(pbyPort2);
@@ -805,7 +839,7 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy
     // what is in that file must be what this state was saved with.
     copyWaits = result && flashChanged();
     stateBeforeCopy = previous;
-    if (!copyWaits) SwitchToState(previous);
+    if (!copyWaits) ResumeCalculator(previous);
     return result ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -820,7 +854,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_endStateCopy(JNIEn
         LOGE("The changes of the flash memory could not be written, the next save tries again");
     }
     copyWaits = FALSE;
-    SwitchToState(stateBeforeCopy);
+    ResumeCalculator(stateBeforeCopy);
 }
 
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_takePort2CardFailure(JNIEnv *env, jobject thisz) {
@@ -829,8 +863,22 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_takePort2CardF
     return failed ? JNI_TRUE : JNI_FALSE;
 }
 
-JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_isFlashNotWritten(JNIEnv *env, jclass type) {
-    return flashNotWritten ? JNI_TRUE : JNI_FALSE;
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_isFlashOnlyInMemory(JNIEnv *env, jclass type, jboolean tryToWrite) {
+    return flashOnlyInMemory(tryToWrite) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_giveUpFlashChanges(JNIEnv *env, jclass type) {
+    giveUpFlash();
+}
+
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeFlashCopy(JNIEnv *env, jclass type, jstring filename) {
+    const char *path = (*env)->GetStringUTFChars(env, filename, NULL);
+    if (!path) return JNI_FALSE;
+    UINT previous = PauseCalculator();
+    BOOL result = WriteRomCopy(path);
+    ResumeCalculator(previous);
+    (*env)->ReleaseStringUTFChars(env, filename, path);
+    return result ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_canSaveStateAs(JNIEnv *env, jobject thisz, jstring name) {
@@ -1175,9 +1223,9 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onViewScript(JNIEn
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupSave(JNIEnv *env, jobject thisz) {
     UINT nOldState;
     if (pbyRom == NULL) return;
-    nOldState = SwitchToState(SM_INVALID);
+    nOldState = PauseCalculator();
     SaveBackup();
-    SwitchToState(nOldState);
+    ResumeCalculator(nOldState);
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupRestore(JNIEnv *env, jobject thisz) {

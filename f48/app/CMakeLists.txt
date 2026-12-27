@@ -120,6 +120,7 @@ add_library( # Sets the name of the library.
         ../vendor/sha256/sha256.c src/main/cpp/rom-hash.c
         ../../shared/cpp/win32-layer.c
         ../../shared/cpp/picture-swap.c
+        ../../shared/cpp/calculator-pause.c
         ../../shared/cpp/win32-socket.c
         ../../shared/cpp/win32-string.c
         ../../shared/cpp/bmp-rle.c
@@ -143,3 +144,4 @@ target_link_libraries( # Specifies the target library.
 target_include_directories(native-f48 PRIVATE src/main/cpp ../../shared/cpp)
 # Android 15+ devices may use 16 KB pages (checked by common/tools/check-16k-pages).
 target_link_options(native-f48 PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_options(native-f48 PRIVATE "-Wl,--wrap=WaitForSingleObject,--wrap=SetHP48Time,--wrap=WaitForSleepState") # calculator-pause.c

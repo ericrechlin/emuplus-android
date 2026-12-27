@@ -114,6 +114,7 @@ add_library( # Sets the name of the library.
         src/main/cpp/plus-platform.c
         ../../shared/cpp/win32-layer.c
         ../../shared/cpp/picture-swap.c
+        ../../shared/cpp/calculator-pause.c
         ../../shared/cpp/win32-socket.c
         ../../shared/cpp/win32-string.c
         ../../shared/cpp/bmp-rle.c
@@ -137,6 +138,7 @@ target_link_libraries( # Specifies the target library.
         log)
 
 target_link_options(native-f28 PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--wrap=SwitchToState,--wrap=WaitForSleepState") # memory-28c.c
+target_link_options(native-f28 PRIVATE "-Wl,--wrap=WaitForSingleObject,--wrap=SetHPTime") # calculator-pause.c
 # The folder this is built in leaves no trace, not in the build ID either: shared/ is outside the app folder.
 get_filename_component(REPOSITORY_DIR ../.. ABSOLUTE)
 target_compile_options(native-f28 PRIVATE "-ffile-prefix-map=${REPOSITORY_DIR}=src" "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=app" "-ffile-prefix-map=${COMMON_DIR}=common"

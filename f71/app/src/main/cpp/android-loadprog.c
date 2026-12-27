@@ -198,7 +198,24 @@ static void PasteZero(const jchar *text, size_t n, char *message, size_t size)
 #define CURSOR_OFF     (1 << (6 - 4))
 #define KEY_WAIT       (1 << (10 - 8))
 
-static BOOL ReadyForPaste(VOID)
+// The calculator is on, and waits in its command line or in an INPUT
+BOOL CursorBlinks(VOID)
+{
+	BYTE control = Chipset.dd[MASTER].IORam[DD1CTL & 0xFF];
+
+	return (control & DON) && (control & WKE) && !(*IRAM(DISPLAY_STATUS + 4) & CURSOR_OFF);
+}
+
+// ON would break something off: a program or a WAIT, with the display on. Load Program presses ON for a calculator that is off,
+// and cannot tell the two apart
+BOOL OnWouldBreak(VOID)
+{
+	BYTE control = Chipset.dd[MASTER].IORam[DD1CTL & 0xFF];
+
+	return (control & DON) && !(control & WKE) && ((Chipset.ST[3] & 2) || !(*IRAM(DISPLAY_STATUS + 5) & KEY_WAIT));
+}
+
+BOOL ReadyForPaste(VOID)
 {
 	DWORD start = GetTickCount(), rest = 0;
 	BOOL rests = FALSE, pressed = FALSE;
@@ -217,7 +234,7 @@ static BOOL ReadyForPaste(VOID)
 			BYTE control = Chipset.dd[MASTER].IORam[DD1CTL & 0xFF];
 			BOOL runs = (Chipset.ST[3] & 2) != 0;		// a program, also in WAIT
 
-			if ((control & DON) && (control & WKE) && !(Read2(DISPLAY_STATUS + 4) & CURSOR_OFF)) return TRUE;
+			if (CursorBlinks()) return TRUE;
 			// off, or a text stands until a key is pressed. ON would break a running command off
 			if (!pressed && !runs && (!(control & DON) || (!(control & WKE) && (Read2(DISPLAY_STATUS + 5) & KEY_WAIT))))
 			{

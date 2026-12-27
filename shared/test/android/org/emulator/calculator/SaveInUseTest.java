@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+package org.emulator.calculator;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
+import android.os.SystemClock;
+import android.util.Log;
+
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import org.junit.After;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.io.DataInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.util.Random;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+
+/** The calculator is saved again and again while it works: nothing on its stack is lost, and it does not stop. Not for the HP-71B (PasteTest). */
+@RunWith(AndroidJUnit4.class)
+public class SaveInUseTest {
+    private static final String TAG = "TestResult";
+    private final Instrumentation test = InstrumentationRegistry.getInstrumentation();
+    private final Random random = new Random(1);
+    private Activity activity;
+    private File saved;
+    private int asleep, working;
+
+    private <T> T ui(Callable<T> work) throws Exception {
+        FutureTask<T> task = new FutureTask<>(work);
+        test.runOnMainSync(task);
+        return task.get();
+    }
+
+    @After public void close() throws Exception {
+        if (activity == null) return;
+        ui(() -> { activity.finish(); return null; });
+        for (int i = 0; i < 150 && !activity.isDestroyed(); i++) SystemClock.sleep(100);
+        assertTrue(activity.isDestroyed());
+        UnsavedState.discard(test.getTargetContext());
+        EmuApplication.getSettings().putString("lastDocument", "");
+        assertTrue(saved == null || !saved.exists() || saved.delete());
+    }
+
+    private void open(String model) throws Exception {
+        UnsavedState.discard(test.getTargetContext());
+        String family = Family.is28() ? "twenty.eight" : Family.is42() ? "forty.two" : "forty.eight";
+        activity = test.startActivitySync(new Intent("org.emuplus.action.NEW_FACE").putExtra("script", "real" + model + "-adaptive.kml")
+                .setClassName(test.getTargetContext().getPackageName(), "org.emulator." + family + ".MainActivity")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        for (int i = 0; i < 300 && !ui(NativeLib::isDocumentAvailable); i++) SystemClock.sleep(100);
+        SystemClock.sleep(4000);
+        if (Family.is48()) TypedKeys.press(activity, 150, 1500, 117);   // "Try To Recover Memory?": NO
+        saved = new File(activity.getFilesDir(), "in-use.state");
+    }
+
+    private void save() throws Exception {
+        assertTrue("saved", ui(() -> NativeLib.keepState(saved.getAbsolutePath())));
+        if (!Family.is48()) return;
+        byte[] head = new byte[8192];
+        try (DataInputStream in = new DataInputStream(new FileInputStream(saved))) {
+            in.readFully(head);
+        }
+        java.nio.ByteBuffer state = java.nio.ByteBuffer.wrap(head).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        if (state.getInt(24 + state.getInt(16) + 240) == 0) working++; else asleep++;     // Shutdn of the CHIPSET
+    }
+
+    private void paste(String text) throws Exception {
+        ui(() -> {
+            activity.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("", text));
+            NativeLib.onStackPaste();
+            return null;
+        });
+    }
+
+    private String copy() throws Exception {
+        ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+        return ui(() -> {
+            clipboard.setPrimaryClip(ClipData.newPlainText("", "no copy"));
+            NativeLib.onStackCopy();
+            return clipboard.getPrimaryClip().getItemAt(0).getText().toString().trim();
+        });
+    }
+
+    private void drop() throws Exception {
+        if (Family.is48()) {
+            TypedKeys.press(activity, 130, 900, 8);
+            return;
+        }
+        android.graphics.Bitmap face = ui(() -> TypedKeys.view(activity).getBitmap());
+        TypedKeys.touch(activity, 1336 * face.getWidth() / 1552, 810 * face.getHeight() / 1288, 130, 900);
+    }
+
+    /** A paste, a save at some moment of it, and the next paste: all of them are on the stack. */
+    private void pastes(String model) throws Exception {
+        open(model);
+        for (int round = 0; round < 5; round++) {
+            for (int i = 1; i <= 12; i++) {
+                paste(String.valueOf(100 * round + i));
+                SystemClock.sleep(random.nextInt(60));
+                save();
+            }
+            SystemClock.sleep(1000);
+            for (int i = 12; i > 0; i--) {
+                String level = copy();
+                for (int again = 0; again < 3 && level.equals(String.valueOf(100 * round + i + 1)); again++) {   // a slow computer: the last drop was not seen
+                    drop();
+                    level = copy();
+                }
+                assertEquals("round " + round, String.valueOf(100 * round + i), level);
+                drop();
+            }
+        }
+        Log.i(TAG, model + ": 60 pastes with a save after each; saved asleep " + asleep + ", working " + working);
+    }
+
+    @Test public void pastes() throws Exception { pastes(Family.is28() ? "28c" : Family.is42() ? "28s" : "48gx"); }
+    @Test public void pastesOnThe48sx() throws Exception { pastes("48sx"); }
+
+    /** A program that reads the clock all the time. A clock that is set while the ROM reads it makes the calculator start anew. */
+    @Test public void theClockIsRead() throws Exception {
+        open("48gx");
+        for (String level : new String[]{"1", "2", "3"}) TypedKeys.press(activity, 130, 450, level.charAt(0), 13);
+        android.graphics.Bitmap face = ui(() -> TypedKeys.view(activity).getBitmap());
+        TypedKeys.touch(activity, 144 * face.getWidth() / 1045, 1850 * face.getHeight() / 2326, 150, 550);     // alpha, twice
+        TypedKeys.press(activity, 130, 480, 109, 118, 118);
+        for (char c : "DO TICKS DROP UNTIL KEY END DROP ".toCharArray()) TypedKeys.press(activity, 100, 330, c);
+        TypedKeys.press(activity, 130, 520, 118, '5', '7', '9', 13);
+        SystemClock.sleep(1000);
+        TypedKeys.press(activity, 120, 900, 'O');               // EVAL
+        asleep = working = 0;
+        for (int i = 0; i < 200; i++) {
+            save();
+            SystemClock.sleep(5 + random.nextInt(17));
+        }
+        Log.i(TAG, "200 saves in a loop that reads the clock; asleep " + asleep + ", working " + working);
+        assertTrue("the program ran", working > 100);
+        TypedKeys.press(activity, 100, 3000, '8');              // ends the loop
+        String[] levels = new String[4];
+        for (int i = 0; i < 4; i++) {
+            levels[i] = copy();
+            drop();
+        }
+        assertArrayEquals(new String[]{"579", "3", "2", "1"}, levels);
+    }
+
+    /** The calculator goes to sleep after each key. A save at that very moment must not wait for a key that nobody presses. */
+    @Test public void keysAndSaves() throws Exception {
+        open(Family.is28() ? "28c" : Family.is42() ? "10b" : "48gx");
+        long longest = 0;
+        for (int i = 0; i < 400; i++) {
+            TypedKeys.press(activity, 20 + random.nextInt(30), random.nextInt(60), '1' + i % 9);
+            long start = SystemClock.uptimeMillis();
+            save();
+            longest = Math.max(longest, SystemClock.uptimeMillis() - start);
+        }
+        Log.i(TAG, "400 keys with a save after each, the longest took " + longest + " ms");
+        assertTrue("a save took " + longest + " ms", longest < 5000);
+    }
+}

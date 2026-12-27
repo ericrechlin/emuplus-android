@@ -6,6 +6,7 @@
 // what the module had: every address reads the same before and after the pause.
 #include "pch.h"
 #include "Emu28.h"
+#include "calculator-pause.h"
 
 UINT __real_SwitchToState(UINT state);
 BOOL __real_WaitForSleepState(VOID);
@@ -29,7 +30,7 @@ UINT __wrap_SwitchToState(UINT state) {
 }
 
 BOOL __wrap_WaitForSleepState(VOID) {
-    BOOL busy = __real_WaitForSleepState();
+    BOOL busy = CalculatorWorks() || __real_WaitForSleepState();
     if (!busy) KeepModules();
     return busy;
 }

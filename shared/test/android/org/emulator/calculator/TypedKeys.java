@@ -60,6 +60,7 @@ final class TypedKeys {
         if (windowsKey >= 'A' && windowsKey <= 'Z') return KeyEvent.KEYCODE_A + windowsKey - 'A';
         if (windowsKey >= 112 && windowsKey <= 123) return KeyEvent.KEYCODE_F1 + windowsKey - 112;
         switch (windowsKey) {
+            case 8: return KeyEvent.KEYCODE_DEL;
             case 9: return KeyEvent.KEYCODE_TAB;
             case 13: return KeyEvent.KEYCODE_ENTER;
             case 32: return KeyEvent.KEYCODE_SPACE;

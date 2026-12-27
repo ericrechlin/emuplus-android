@@ -35,12 +35,15 @@ instrument output and its logcat there, and `summary.tsv` has one line per scena
 | Toolbars clear of the system bars | yes | yes | | yes |
 | Model list (the first start and New are one screen: 27 calculators, no versions) | yes | | | |
 | Gesture traces | short pass | short pass | all 193 | all 193 |
+| Saves while the calculator works: after a Paste, after each key and, on the HP 48GX, while a program reads the clock | yes | yes | yes | |
+| Paste of symbols, numbers and text that is not a number | yes | yes | yes | |
 | Frames, dark | yes | yes | yes | yes |
 | Frames, light | | | | yes |
 | Typing, face switch | yes | yes | yes | yes |
 | Rotate, lifecycle | | | yes | yes |
 | Port 2 card file | | | yes | |
-| The 71's own device tests (modules, LIF, HP-IL, ports, save failures, zoom, insets) | | | | yes |
+| Port 2 of the HP 49 and 50g when the Flash ROM file cannot be written: closed, another faceplate, another file, a backup, the app ended | | | yes | |
+| The 71's own device tests (modules, LIF, HP-IL, ports, Paste, saves during a WAIT, save failures, zoom, insets) | | | | yes |
 
 The short pass of the traces is the groups `sloppy-tap-10`, `sloppy-tap-30`, `double-press-15`,
 `two-thumbs-quick`, `two-thumbs-hold`, `near-miss-15`, `zoom`, `drawer`, `pan` and `overlay`: the

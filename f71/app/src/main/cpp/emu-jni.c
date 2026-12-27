@@ -27,6 +27,7 @@
 #include "hpil.h"
 #include "ops.h"
 #include "win32-layer.h"
+#include "calculator-pause.h"
 #include "android-portcfg.h"
 #include "lif71.h"
 #include "keys-taken.h"
@@ -783,7 +784,10 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateFromFd(JN
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
     mainViewResizeCallback(nBackgroundW, nBackgroundH);
     if(result) {
-        if (pbyRom) SwitchToState(SM_RUN);
+        if (pbyRom) {
+            CalculatorOpened();
+            SwitchToState(SM_RUN);
+        }
     }
     draw();
     if(securityExceptionOccured) {
@@ -806,9 +810,9 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateToFd
 
     struct _HANDLE file = { .handleType = HANDLE_TYPE_FILE, .fileDescriptor = fd };
     // Port Configuration can already have paused the CPU and dismounted its ports.
-    UINT previous = SwitchToState(SM_INVALID);
+    UINT previous = PauseCalculator();
     BOOL result = SaveDocumentToHandle(&file);
-    SwitchToState(previous);
+    ResumeCalculator(previous);
     return result ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -1035,9 +1039,9 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onViewScript(JNIEn
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupSave(JNIEnv *env, jobject thisz) {
     UINT nOldState;
     if (pbyRom == NULL) return;
-    nOldState = SwitchToState(SM_INVALID);
+    nOldState = PauseCalculator();
     SaveBackup();
-    SwitchToState(nOldState);
+    ResumeCalculator(nOldState);
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupRestore(JNIEnv *env, jobject thisz) {
@@ -1764,7 +1768,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_orientFace(
         JNIEnv *env, jclass cls, jboolean landscape) {
     int w, h;
     if (!pbyRom || !FaceAlternateSize(&w, &h) || (w > h) != !!landscape) return;
-    UINT previous = SwitchToState(SM_INVALID);
+    UINT previous = PauseCalculator();
     FaceFrame *frame = NULL;
     EnterCriticalSection(&csGDILock);
     BOOL changed = FaceSwitchOrientation(&frame);
@@ -1773,7 +1777,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_orientFace(
         mainViewResizeCallback(nBackgroundW, nBackgroundH);
         draw();
     }
-    SwitchToState(previous);
+    ResumeCalculator(previous);
 }
 
 extern void SetFaceResolution(int width, int height);

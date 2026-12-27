@@ -23,6 +23,7 @@
 #include "core/io.h"
 #include "core/kml.h"
 #include "win32-layer.h"
+#include "calculator-pause.h"
 #include "core/face.h"
 
 extern AAssetManager * assetManager;
@@ -739,10 +740,10 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy
     if (!utf8) return JNI_FALSE;
     strcpy(path, utf8);
     (*env)->ReleaseStringUTFChars(env, filename, utf8);
-    UINT previous = SwitchToState(SM_INVALID);
+    UINT previous = PauseCalculator();
     BOOL result = SaveDocumentAs(path);
     szCurrentFilename[0] = 0;
-    SwitchToState(previous);
+    ResumeCalculator(previous);
     return result ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -1073,9 +1074,9 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onViewScript(JNIEn
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupSave(JNIEnv *env, jobject thisz) {
     UINT nOldState;
     if (pbyRom == NULL) return;
-    nOldState = SwitchToState(SM_INVALID);
+    nOldState = PauseCalculator();
     SaveBackup();
-    SwitchToState(nOldState);
+    ResumeCalculator(nOldState);
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupRestore(JNIEnv *env, jobject thisz) {

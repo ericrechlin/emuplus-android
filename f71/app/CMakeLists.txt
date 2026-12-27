@@ -111,6 +111,7 @@ add_library( # Sets the name of the library.
 
         ../../shared/cpp/win32-layer.c
         ../../shared/cpp/picture-swap.c
+        ../../shared/cpp/calculator-pause.c
         src/main/cpp/plus-platform.c
         src/main/cpp/win32-extras.c # Win32 pieces for HP-IL drives and the program loader
         ../../shared/cpp/win32-socket.c # winsock shim over POSIX (host-testable)
@@ -153,3 +154,4 @@ target_link_libraries( # Specifies the target library.
 target_include_directories(native-f71 PRIVATE src/main/cpp)
 # Android 15+ devices may use 16 KB pages (checked by common/tools/check-16k-pages).
 target_link_options(native-f71 PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_options(native-f71 PRIVATE "-Wl,--wrap=WaitForSingleObject,--wrap=SetHPTime,--wrap=WaitForSleepState") # calculator-pause.c

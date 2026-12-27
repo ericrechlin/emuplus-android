@@ -340,3 +340,52 @@ public class PasteTest {
         clear();
     }
 }
+    private void saveDuring(String command, String end, int seconds) throws Exception {
+        java.io.File saved = new java.io.File(activity.getCacheDir(), "wait.e71");
+        line(command);
+        type("\n");
+        long start = SystemClock.uptimeMillis();
+        int saves = 0;
+        boolean ended = false;
+        while (!ended && SystemClock.uptimeMillis() - start < 60000) {
+            // the calculator is left alone for the last part: a save must not hide that it stands still
+            if (SystemClock.uptimeMillis() - start < (seconds - 1) * 1000L) {
+                assertTrue("saved", ui(() -> NativeLib.keepState(saved.getPath())));
+                saves++;
+            }
+            SystemClock.sleep(170);
+            ended = screen().matches("(?s).*\\n *" + end + "\\s.*");
+        }
+        long took = SystemClock.uptimeMillis() - start;
+        assertTrue(saved.delete());
+        android.util.Log.i("TestResult", "71B " + command + ": " + took + " ms with " + saves + " saves");
+        assertTrue(command + " ended; screen:\n" + screen(), ended);
+        assertTrue(command + " took " + took + " ms", took > (seconds - 1) * 1000L);
+        clear();
+    }
+
+    /** The end of a WAIT is a time of the calculator's clock: a save in between leaves both alone. */
+    @Test public void aWaitEndsThoughTheCalculatorIsSaved() throws Exception {
+        open();
+        saveDuring("WAIT 6 @ DISP 735", "735", 6);
+        newProgram();
+        line("10 FOR I=1 TO 12 @ WAIT .5 @ NEXT I @ DISP 731");
+        type("\n");
+        SystemClock.sleep(1500);
+        saveDuring("RUN", "731", 6);
+    }
+
+    /** Android makes the screen anew, as after a change of the language: the calculator is closed and opened again. */
+    @Test public void aWaitEndsThoughTheCalculatorIsOpenedAgain() throws Exception {
+        open();
+        line("WAIT 9 @ DISP 736");
+        type("\n");
+        SystemClock.sleep(1500);
+        Instrumentation.ActivityMonitor started = instrumentation.addMonitor(MainActivity.class.getName(), null, false);
+        ui(() -> { activity.recreate(); return null; });
+        activity = (MainActivity) instrumentation.waitForMonitorWithTimeout(started, 60000);
+        assertNotNull("the app is open again", activity);
+        for (int i = 0; i < 400 && !screen().matches("(?s).*\\n *736\\s.*"); i++) SystemClock.sleep(100);
+        assertTrue("the command ended; screen:\n" + screen(), screen().matches("(?s).*\\n *736\\s.*"));
+    }
+

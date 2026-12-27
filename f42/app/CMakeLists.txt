@@ -125,6 +125,7 @@ add_library( # Sets the name of the library.
 
         ../../shared/cpp/win32-layer.c
         ../../shared/cpp/picture-swap.c
+        ../../shared/cpp/calculator-pause.c
         ../../shared/cpp/win32-socket.c
         ../../shared/cpp/win32-string.c
         ../../shared/cpp/bmp-rle.c
@@ -158,3 +159,4 @@ target_link_libraries( # Specifies the target library.
 target_link_options(native-f42 PRIVATE "-Wl,--wrap=SetMainBitmap")
 # Android 15+ devices may use 16 KB pages: align every LOAD segment to 16 KB.
 target_link_options(native-f42 PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_options(native-f42 PRIVATE "-Wl,--wrap=WaitForSingleObject,--wrap=SetHPTime,--wrap=WaitForSleepState") # calculator-pause.c

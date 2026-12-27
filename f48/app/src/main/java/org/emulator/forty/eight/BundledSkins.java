@@ -100,6 +100,43 @@ final class BundledSkins {
         }
     }
 
+    /** Only previously extracted copies of a script still supplied by a trusted package.
+     * A saved calculator uses the current catalog for these folders. Never walk a custom folder. */
+    static void removeOld(File root, List<MainActivity.KMLScriptItem> items) {
+        File[] installed = root.listFiles();
+        if (installed == null) return;
+        Set<String> current = new HashSet<>();
+        for (MainActivity.KMLScriptItem item : items) current.add(new File(item.folder).getName());
+        for (File dir : installed) {
+            if (current.contains(dir.getName()) || !dir.getName().matches("[a-f0-9]{20}")) continue;
+            try {
+                if (!new File(root.getCanonicalFile(), dir.getName()).equals(dir.getCanonicalFile())) continue;
+                File[] files = dir.listFiles();
+                if (files == null || files.length == 0) continue;
+                Set<String> names = new HashSet<>();
+                for (File file : files) {
+                    if (file.isFile() && file.canRead()) names.add(file.getName());
+                }
+                if (names.size() != files.length) continue;
+                for (MainActivity.KMLScriptItem item : items) {
+                    if (!names.contains(item.filename)) continue;
+                    Set<String> expected = new HashSet<>(Arrays.asList(item.dependencies));
+                    expected.add(item.rom);
+                    if (!names.equals(expected)) continue;
+                    // A partial deletion must never look like a complete installation after a downgrade.
+                    File retired = new File(root, "retired-" + dir.getName());
+                    if (!retired.exists() && dir.renameTo(retired)) {
+                        for (String name : names) new File(retired, name).delete();
+                        retired.delete();
+                    }
+                    break;
+                }
+            } catch (IOException ignored) {
+                // If we cannot identify a folder, leave it alone.
+            }
+        }
+    }
+
     static void prepare(Context app, MainActivity.KMLScriptItem item) throws IOException {
         if (item.dependencies == null) return; // Custom Storage Access Framework folder.
         Context pack = item.photo ? photo(app) : app;

@@ -5,6 +5,29 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SkinRecoveryTest {
+    @org.junit.Rule public org.junit.rules.TemporaryFolder files = new org.junit.rules.TemporaryFolder();
+
+    @Test public void onlyRetiredBundledFacesAreRemoved() throws Exception {
+        java.io.File old = files.newFolder("00000000000000000001");
+        java.io.File current = files.newFolder("00000000000000000002");
+        java.io.File unknown = files.newFolder("00000000000000000003");
+        java.io.File custom = files.newFolder("mine");
+        java.io.File nested = files.newFolder("00000000000000000004");
+        for (java.io.File folder : Arrays.asList(old, current, unknown, custom, nested)) {
+            assertTrue(new java.io.File(folder, "real50g-adaptive.kml").createNewFile());
+            assertTrue(new java.io.File(folder, "rom.49g").createNewFile());
+        }
+        assertTrue(new java.io.File(unknown, "saved.e49").createNewFile());
+        assertTrue(new java.io.File(nested, "folder").mkdir());
+        var skin = skin("real50g-adaptive.kml", current.getPath(), "Q");
+        skin.rom = "rom.49g";
+        skin.dependencies = new String[]{skin.filename};
+        BundledSkins.removeOld(files.getRoot(), Arrays.asList(skin));
+        assertFalse(old.exists());
+        for (java.io.File folder : Arrays.asList(current, unknown, custom, nested))
+            assertTrue(new java.io.File(folder, "rom.49g").exists());
+    }
+
     private static MainActivity.KMLScriptItem skin(String name, String folder, String model) {
         MainActivity.KMLScriptItem item = new MainActivity.KMLScriptItem();
         item.filename = name;

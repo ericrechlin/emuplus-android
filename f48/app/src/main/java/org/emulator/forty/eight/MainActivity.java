@@ -947,6 +947,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             try {
                 BundledSkins.list(this, this, false, kmlScripts);
                 BundledSkins.list(this, BundledSkins.photo(this), true, kmlScripts);
+                if (!NativeLib.isDocumentAvailable()) BundledSkins.removeOld(new File(BundledSkins.root(this)), kmlScripts);
             } catch (IOException e) {
                 showAlert(e.getMessage());
             }

@@ -276,8 +276,10 @@ public class OpenFileTest {
         assertSameCalculator("the backup after a file that does not open", "");
 
         String script = ui(NativeLib::getCurrentKml);
-        ui(() -> { NativeLib.onFileClose(); return null; });     // as New... does
-        assertTrue("a new calculator", ui(() -> NativeLib.onFileNew(script, null)) != 0);
+        // as New... does; the HP 48 faceplates have a folder of their own
+        String folder = EmuApplication.getSettings().getString("settings_kml_folder_embedded", null);
+        ui(() -> { NativeLib.onFileClose(); return null; });
+        assertTrue("a new calculator", ui(() -> NativeLib.onFileNew(script, Family.is48() ? folder : null)) != 0);
         SystemClock.sleep(3000);
         assertFalse("VOID: the new calculator looks like the backup", settled().sameAs(backup));
         ui(() -> { NativeLib.onBackupRestore(); return null; });

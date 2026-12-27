@@ -75,6 +75,19 @@ public final class PreviousCalculator {
         open.run();
     }
 
+    /**
+     * A new activity in the running app could not open the last file: the calculator in the engine comes back.
+     * The start has cleared the name of its faceplate, without which the copy could not be opened.
+     */
+    public void showAgain(Context context, String url, androidx.core.util.Consumer<String> open) {
+        if (!NativeLib.isDocumentAvailable()) return;
+        EngineOwner.nameFaceplateAgain();
+        beforeOpen(context, url, () -> {
+            String kept = afterFailureOf(context, url);
+            if (kept != null) open.accept(kept);
+        });
+    }
+
     /** The address of the kept calculator, to be opened after this file failed; null if there is none. */
     public String afterFailureOf(Context context, String url) {
         return name == null || isKept(context, url) ? null : file(context).getAbsolutePath();

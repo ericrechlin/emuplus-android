@@ -15,6 +15,7 @@ import android.app.Activity;
 public final class EngineOwner {
     private static Activity owner;
     private static PreviousCalculator previous;
+    private static String script, folder;       // of the engine that was stopped last
 
     private EngineOwner() {
     }
@@ -30,6 +31,13 @@ public final class EngineOwner {
         return owner == activity;
     }
 
+    /** The calculator stays in the engine when it stops, but the next start clears the name of its faceplate. */
+    static void nameFaceplateAgain() {
+        if (script == null) return;
+        if (Family.is42()) NativeLib.setKmlLocation(script, folder);
+        else NativeLib.setCurrentKml(script);
+    }
+
     static Activity owner() {
         return owner;
     }
@@ -40,6 +48,8 @@ public final class EngineOwner {
         previous.cancelOpen();
         previous = null;
         owner = null;
+        script = NativeLib.getCurrentKml();
+        folder = NativeLib.getEmuDirectory();
         NativeLib.stop();
     }
 }

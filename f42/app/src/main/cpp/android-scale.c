@@ -130,10 +130,10 @@ static void drawCell(int x, int y, int dx, int dy, const BYTE *dots, const Scale
     int right = min(surface.w, (x + lcd->cellCols * dx + 255) / 256);
     int bottom = min(surface.h, (y + lcd->cellRows * dy + 255) / 256);
     for (int j = max(0, y / 256); j < bottom; ++j) {
-        LcdSpan v = lcdSpan(j*256 - y, 256, dy, lcd->cellRows, 0);
+        LcdSpan v = lcdSpan(j*256 - y, 256, dy, lcd->cellRows, 0, cellGaps);
         const BYTE *row = dots + v.dot * lcd->stride;
         for (int i = max(0, x / 256); i < right; ++i) {
-            LcdSpan h = lcdSpan(i*256 - x, 256, dx, lcd->cellCols, 1);
+            LcdSpan h = lcdSpan(i*256 - x, 256, dx, lcd->cellCols, 1, cellGaps);
             const BYTE *p = row + h.dot;
             int a = h.first * p[0] + (h.second ? h.second * p[1] : 0);
             int b = 0;

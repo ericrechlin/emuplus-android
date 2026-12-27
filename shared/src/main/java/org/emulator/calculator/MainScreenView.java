@@ -834,17 +834,18 @@ public class MainScreenView extends PanAndScaleView {
 //			}
 //		}
 
-        boolean gridOn = usePixelBorders && !largeScreen();
-        if (gridOn || (fillBounds && !stretchLcdPixels)) {
+        boolean matrix = !largeScreen();
+        if (matrix || (fillBounds && !stretchLcdPixels)) {
             if (!updateLcdBounds()) return;
             if (srcBitmapCopy.isEmpty() || srcBitmapCopy.left < 0 || srcBitmapCopy.top < 0
                     || srcBitmapCopy.right > picture.getWidth()
                     || srcBitmapCopy.bottom > picture.getHeight()) return;
             // Fill Screen keeps the LCD in proportion: its window gets the LCD's own background
             lcdLetterbox.draw(canvas, picture, srcBitmapCopy, lcdBounds, viewScaleFactorX, viewScaleFactorY);
-            if (gridOn) {
+            if (matrix) {
                 if (grid == null) grid = new LcdGrid();
-                if (grid.draw(canvas, picture, srcBitmapCopy, lcdBounds, viewScaleFactorX, viewScaleFactorY)) return;
+                if (grid.draw(canvas, picture, srcBitmapCopy, lcdBounds, viewScaleFactorX, viewScaleFactorY,
+                        usePixelBorders)) return;
             }
             if (fillBounds && !stretchLcdPixels) canvas.drawBitmap(picture, srcBitmapCopy, lcdBounds, paintFullCalc);
         }
@@ -978,7 +979,6 @@ public class MainScreenView extends PanAndScaleView {
 
 	public void setUsePixelBorders(boolean usePixelBorders) {
 		this.usePixelBorders = usePixelBorders;
-        if (!usePixelBorders) grid = null;
 		if (Family.is42()) NativeLib.setLcdGaps(usePixelBorders);
 		postInvalidate();
 	}

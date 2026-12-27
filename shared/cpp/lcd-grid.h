@@ -11,9 +11,9 @@ typedef struct {
 // At a pitch of at least one pixel at most two dots touch a pixel.
 // The weights are in 256ths of a pixel. The rest is the unlit glass.
 // A matrix uses units of 1/cols and 1/rows, a digit uses 1/256.
-static inline LcdSpan lcdSpan(int pos, int unit, int pitch, int count, int across) {
+static inline LcdSpan lcdSpan(int pos, int unit, int pitch, int count, int across, int gaps) {
     int scale = across ? 406 : 620;
-    int ink = pitch <= unit ? scale : (across ? 376 : 586);
+    int ink = !gaps || pitch <= unit ? scale : (across ? 376 : 586);
     int dot = pos <= 0 ? 0 : pos / pitch;
     if (dot >= count || pos <= -unit) return (LcdSpan){0, 0, 0};
     int offset = (pos - dot * pitch) * scale;

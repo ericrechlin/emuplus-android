@@ -26,17 +26,20 @@ instrument output and its logcat there, and `summary.tsv` has one line per scena
 | About and Change KML Script items of the side menu, and the key vibration default (30 ms) | yes | yes | yes | yes |
 | Close and reopen at once | yes | yes | yes | yes |
 | A calculator never saved to a file is still there after the app is closed | yes | yes | yes | yes |
+| A file that another app changed, or that cannot be read, is not written over; a calculator that cannot be opened is set aside | yes | yes | yes | yes |
+| The storage is full when the app is left: told on return and at the next start | yes | yes | yes | yes |
+| A damaged HP-28C file of version 1.0: the original is kept first | yes | | | |
 | New, a home-screen shortcut and the printer screen: what a start asks for is done once, also when Android creates the screen again | yes | yes | yes | yes |
 | Virtual Keyboard leaves the calculator in view, on a phone held upright and turned to either side | yes | yes | yes | yes |
 | A calculator whose faceplate is not installed opens with another one of the same calculator | | | yes | |
 | Stack and Registers: a complex number of the HP-42S and a fraction of the HP 32SII, typed on the calculator | | yes | | |
 | Side panel and animated printer (printing, paper, zoom with two fingers in portrait and landscape, splitter, the setting, the side it is on, the calculator's background in light and dark) | yes | yes | yes | |
 | A file of another calculator, a wrong file and a damaged file | yes | yes | yes | yes |
+| Saves while the calculator works: after a Paste, after each key and, on the HP 48GX, while a program reads the clock | yes | yes | yes | |
+| Paste of symbols, numbers and text that is not a number | yes | yes | yes | |
 | Toolbars clear of the system bars | yes | yes | | yes |
 | Model list (the first start and New are one screen: 27 calculators, no versions) | yes | | | |
 | Gesture traces | short pass | short pass | all 193 | all 193 |
-| Saves while the calculator works: after a Paste, after each key and, on the HP 48GX, while a program reads the clock | yes | yes | yes | |
-| Paste of symbols, numbers and text that is not a number | yes | yes | yes | |
 | Frames, dark | yes | yes | yes | yes |
 | Frames, light | | | | yes |
 | Typing, face switch | yes | yes | yes | yes |

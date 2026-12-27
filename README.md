@@ -21,6 +21,8 @@ Before using **Load Object...**, wait until the calculator is idle. By default, 
 
 **Paste Stack** recognizes calculator symbols such as →, π, ≤ and the minus sign. An unsupported character becomes one question mark. For example, pasting 12″ gives the text 12? on an HP 48GX. On calculators that accept only numbers, a paste like this leaves the registers alone.
 
+On the HP-71B, **Paste** writes at the blinking cursor. It enters several lines, a program for example, one by one into an empty command line. If a line cannot go in, a message says which one.
+
 ## Printing
 
 When sharing a printout as a picture, the printed dots now stay visible on a white background.

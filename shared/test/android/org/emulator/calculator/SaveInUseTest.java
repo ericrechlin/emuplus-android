@@ -37,6 +37,8 @@ public class SaveInUseTest {
     private File saved;
     private int asleep, working, refused;
     private boolean waitForStart = true;
+    private volatile boolean loops;
+    private volatile int spin;
 
     private <T> T ui(Callable<T> work) throws Exception {
         FutureTask<T> task = new FutureTask<>(work);
@@ -45,6 +47,7 @@ public class SaveInUseTest {
     }
 
     @After public void close() throws Exception {
+        loops = false;
         if (activity == null) return;
         ui(() -> { activity.finish(); return null; });
         for (int i = 0; i < 150 && !activity.isDestroyed(); i++) SystemClock.sleep(100);
@@ -182,8 +185,15 @@ public class SaveInUseTest {
         }
     }
 
+    /** Other work for every processor of the phone, from now to the end of the test. */
+    private void busy() {
+        loops = true;
+        for (int i = Runtime.getRuntime().availableProcessors() + 2; i > 0; i--) new Thread(() -> { while (loops) spin++; }).start();
+    }
+
     /** With other work on all processors of the phone: a paste arrives, or the user is told. */
     @Test public void pastesOnABusyPhone() throws Exception {
+        busy();
         open(model());
         assertTrue("the calculator has started", rests());
         if (Family.is48()) {        // the key of open() can have come too early
@@ -199,6 +209,7 @@ public class SaveInUseTest {
 
     /** At once after the start, when the display can still be blank. */
     @Test public void pasteWhileItStarts() throws Exception {
+        busy();
         waitForStart = false;
         open(model());
         boolean made = arrives("77");

@@ -1207,7 +1207,11 @@ static LPCTSTR IconCaption(int flags) {
 }
 #endif
 
+// of this thread: how often a caller has reported a failure by a beep and by a message
+__thread unsigned int beepsAndMessages[2];
+
 int MessageBox(HANDLE h, LPCTSTR szMessage, LPCTSTR title, int flags) {
+	++beepsAndMessages[1];
 #if COMMON_ANDROID_DIALOGS
 	if (title == NULL || title[0] == 0 || title == szTitle || (szTitle != NULL && strcmp(title, szTitle) == 0))
 		title = IconCaption(flags);
@@ -2945,7 +2949,8 @@ BOOL EndPaint(HWND hWnd, CONST PAINTSTRUCT *lpPaint) {
 // Window
 
 BOOL WINAPI MessageBeep(UINT uType) {
-	//TODO System beep
+	// not heard on Android: the caller tells the user, see pasteStack()
+	++beepsAndMessages[0];
 	return 1;
 }
 
@@ -2953,8 +2958,10 @@ BOOL WINAPI OpenClipboard(HWND hWndNewOwner) {
 	return TRUE;
 }
 
+__thread void (*AndroidClipboardClosed)(void);
+
 BOOL WINAPI CloseClipboard(VOID) {
-	//TODO
+	if (AndroidClipboardClosed) AndroidClipboardClosed();
 	return 0;
 }
 

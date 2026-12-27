@@ -40,8 +40,30 @@ void clipboardCopyText(const TCHAR *text)
 // global memory functions use ordinary pointers, including for GlobalLock.
 static __thread TCHAR *stackSelection;
 
+// The engine rejects an object without a word, but each one it takes makes the stack one level deeper.
+// Both ends of its work with the clipboard are seen here, while the processor stands still.
+extern __thread void (*AndroidClipboardClosed)(void);
+extern __thread unsigned int beepsAndMessages[2];
+static __thread UINT depthBefore;
+static __thread BOOL stackGrew;
+
+static BOOL hasRplStack(void)
+{
+#if EMUXX == 42
+    return cCurrentRomType == 'O';          // the others have registers, and that engine beeps
+#else
+    return TRUE;
+#endif
+}
+
+static void stackPasteEnds(void)
+{
+    stackGrew = hasRplStack() && RPL_Depth() == depthBefore + 1;
+}
+
 HANDLE AndroidClipboardData(UINT format)
 {
+    if (nState == SM_SLEEP && hasRplStack()) depthBefore = RPL_Depth();
     return format == CF_TEXT ? (HANDLE) stackSelection : NULL;
 }
 
@@ -51,9 +73,11 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_isResting(JNIE
     return nState != SM_RUN || Chipset.Shutdn || nDbgState != 0 /* DBG_OFF */;
 }
 
-static void pasteStack(JNIEnv *env, jstring value)
+// 1: pasted; 0: the engine could not take it; -1: it has told the user itself that it is busy
+static jint pasteStack(JNIEnv *env, jstring value)
 {
-    if (!value || stackSelection) return;
+    if (!value || stackSelection) return 0;
+    unsigned int beeps = beepsAndMessages[0], messages = beepsAndMessages[1];
     jsize n = (*env)->GetStringLength(env, value);
     TCHAR *text = malloc((size_t) n + 1);
     const jchar *units = text ? (*env)->GetStringChars(env, value, NULL) : NULL;
@@ -75,9 +99,14 @@ static void pasteStack(JNIEnv *env, jstring value)
         (*env)->ReleaseStringChars(env, value, units);
         stackSelection = text;
         if (symbol || !ReadsAsNumber(text)) bDetectClpObject = FALSE;
+        stackGrew = FALSE;
+        AndroidClipboardClosed = stackPasteEnds;
         OnStackPaste();
+        AndroidClipboardClosed = NULL;
         bDetectClpObject = detect;
         stackSelection = NULL;
     }
     free(text);
+    if (beepsAndMessages[1] != messages) return -1;
+    return units && (hasRplStack() ? stackGrew : beepsAndMessages[0] == beeps);
 }

@@ -49,10 +49,14 @@ public final class StackPaste {
         while (!waiting.isEmpty()) {
             Paste paste = waiting.peek();
             if (!paste.calculator.equals(OpenCalculator.token()) || SystemClock.uptimeMillis() > paste.until) {
-                refuse();
+                waiting.remove();
+                refuse(R.string.message_not_pasted);
             } else if (NativeLib.isResting()) {
                 waiting.remove();
-                NativeLib.pasteStack(paste.text);
+                int made = NativeLib.pasteStack(paste.text);
+                // as while a new HP 48 asks "Try To Recover Memory?", when it has no stack yet, or without free memory
+                if (made == 0) refuse(R.string.message_paste_failed);
+                else if (made < 0) refused++;
             } else {
                 main.postDelayed(StackPaste::next, STEP);
                 return;
@@ -60,17 +64,16 @@ public final class StackPaste {
         }
     }
 
-    private static void refuse() {
-        waiting.remove();
+    private static void refuse(int why) {
         refused++;
-        Log.i("StackPaste", "Not pasted, the calculator is busy");
-        Utils.showAlert(activity, activity.getString(R.string.message_not_pasted), true);
+        Log.i("StackPaste", activity.getString(why));
+        Utils.showAlert(activity, activity.getString(why), true);
     }
 
     /** In onPause, before the calculator is saved: a paste that comes later would not be in the file. */
     public static void cancel() {
         main.removeCallbacksAndMessages(null);
-        while (!waiting.isEmpty()) refuse();
+        while (waiting.poll() != null) refuse(R.string.message_not_pasted);
         activity = null;
     }
 

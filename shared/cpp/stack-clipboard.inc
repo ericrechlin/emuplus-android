@@ -45,16 +45,15 @@ HANDLE AndroidClipboardData(UINT format)
     return format == CF_TEXT ? (HANDLE) stackSelection : NULL;
 }
 
-static void pasteStack(JNIEnv *env)
+// A paste can be made: the processor rests, or the engine handles the state itself, as with an open debugger.
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_isResting(JNIEnv *env, jobject thisz)
 {
-    if (!mainActivity || stackSelection) return;
-    jclass activity = (*env)->GetObjectClass(env, mainActivity);
-    if (!activity) return;
-    jmethodID paste = (*env)->GetMethodID(env, activity, "clipboardPasteText", "()Ljava/lang/String;");
-    (*env)->DeleteLocalRef(env, activity);
-    if (!paste) return;
-    jstring value = (*env)->CallObjectMethod(env, mainActivity, paste);
-    if (!value) return;
+    return nState != SM_RUN || Chipset.Shutdn || nDbgState != 0 /* DBG_OFF */;
+}
+
+static void pasteStack(JNIEnv *env, jstring value)
+{
+    if (!value || stackSelection) return;
     jsize n = (*env)->GetStringLength(env, value);
     TCHAR *text = malloc((size_t) n + 1);
     const jchar *units = text ? (*env)->GetStringChars(env, value, NULL) : NULL;
@@ -81,5 +80,4 @@ static void pasteStack(JNIEnv *env)
         stackSelection = NULL;
     }
     free(text);
-    (*env)->DeleteLocalRef(env, value);
 }

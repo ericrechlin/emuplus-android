@@ -64,11 +64,14 @@ public class StackPasteTest {
 
     private String paste(String text) throws Exception {
         ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+        java.lang.reflect.Method paste = activity.getClass().getDeclaredMethod("OnStackPaste");
+        paste.setAccessible(true);
         ui(() -> {
             clipboard.setPrimaryClip(ClipData.newPlainText("", text));
-            NativeLib.onStackPaste();
+            paste.invoke(activity);
             return null;
         });
+        for (int i = 0; i < 600 && ui(StackPaste::isWaiting); i++) SystemClock.sleep(20);
         SystemClock.sleep(500);
         String level = copy();
         // the message of a paste that was refused is on this picture

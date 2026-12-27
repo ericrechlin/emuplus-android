@@ -36,6 +36,7 @@ public class SaveInUseTest {
     private Activity activity;
     private File saved;
     private int asleep, working, refused;
+    private boolean waitForStart = true;
 
     private <T> T ui(Callable<T> work) throws Exception {
         FutureTask<T> task = new FutureTask<>(work);
@@ -60,9 +61,10 @@ public class SaveInUseTest {
                 .setClassName(test.getTargetContext().getPackageName(), "org.emulator." + family + ".MainActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
         for (int i = 0; i < 300 && !ui(NativeLib::isDocumentAvailable); i++) SystemClock.sleep(100);
+        saved = new File(activity.getFilesDir(), "in-use.state");
+        if (!waitForStart) return;
         SystemClock.sleep(4000);
         if (Family.is48()) TypedKeys.press(activity, 150, 1500, 117);   // "Try To Recover Memory?": NO
-        saved = new File(activity.getFilesDir(), "in-use.state");
     }
 
     private void save() throws Exception {
@@ -78,10 +80,10 @@ public class SaveInUseTest {
 
     private void paste(String text) throws Exception {
         ui(() -> {
-            activity.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("", text));
-            NativeLib.onStackPaste();
+            StackPaste.paste(activity, text);
             return null;
         });
+        for (int i = 0; i < 600 && ui(StackPaste::isWaiting); i++) SystemClock.sleep(20);
     }
 
     private String copyOnce() throws Exception {
@@ -138,6 +140,72 @@ public class SaveInUseTest {
             }
         }
         Log.i(TAG, model + ": 60 pastes with a save after each; saved asleep " + asleep + ", working " + working);
+    }
+
+    /** The calculator has rested for a second; false: not within two minutes. */
+    private boolean rests() throws Exception {
+        long end = SystemClock.uptimeMillis() + 120000, since = 0;
+        while (SystemClock.uptimeMillis() < end) {
+            if (!ui(NativeLib::isResting)) since = 0;
+            else if (since == 0) since = SystemClock.uptimeMillis();
+            else if (SystemClock.uptimeMillis() - since > 1000) return true;
+            SystemClock.sleep(50);
+        }
+        return false;
+    }
+
+    private static String model() { return Family.is28() ? "28c" : Family.is42() ? "28s" : "48gx"; }
+
+    /** Is it on the stack, or was the user told that it is not? */
+    private boolean arrives(String text) throws Exception {
+        int before = ui(StackPaste::refused);
+        long start = SystemClock.uptimeMillis();
+        paste(text);
+        boolean told = ui(StackPaste::refused) != before;
+        Log.i(TAG, "paste " + text + (told ? " refused with the message" : " made") + " after " + (SystemClock.uptimeMillis() - start) + " ms");
+        assertTrue("no paste waits on", !ui(StackPaste::isWaiting));
+        return !told;
+    }
+
+    private void onTheStack(java.util.List<String> expected) throws Exception {
+        for (int i = expected.size() - 1; i >= -1; i--) {
+            String wanted = i < 0 ? "no copy" : expected.get(i), above = i + 1 < expected.size() ? expected.get(i + 1) : null, level = null;
+            // a slow phone: the last drop was not seen, or not yet
+            for (int again = 0; again < 6; again++) {
+                assertTrue("the calculator rests", rests());
+                level = copyOnce();
+                if (!level.equals(above) || level.equals(wanted)) break;
+                drop();
+            }
+            assertEquals("of " + expected, wanted, level);
+            if (i >= 0) drop();
+        }
+    }
+
+    /** With other work on all processors of the phone: a paste arrives, or the user is told. */
+    @Test public void pastesOnABusyPhone() throws Exception {
+        open(model());
+        assertTrue("the calculator has started", rests());
+        if (Family.is48()) {        // the key of open() can have come too early
+            TypedKeys.press(activity, 150, 1500, 117);
+            assertTrue("the question is answered", rests());
+        }
+        java.util.List<String> made = new java.util.ArrayList<>();
+        for (int i = 1; i <= 12; i++) if (arrives(String.valueOf(i))) made.add(String.valueOf(i));
+        TestDisplay.save(activity, "busy-phone", test.getUiAutomation().takeScreenshot());
+        onTheStack(made);
+        assertTrue("most pastes arrive: " + made, made.size() >= 10);
+    }
+
+    /** At once after the start, when the display can still be blank. */
+    @Test public void pasteWhileItStarts() throws Exception {
+        waitForStart = false;
+        open(model());
+        boolean made = arrives("77");
+        TestDisplay.save(activity, "starting", test.getUiAutomation().takeScreenshot());
+        assertTrue("the calculator has started", rests());
+        TestDisplay.save(activity, "started", test.getUiAutomation().takeScreenshot());
+        onTheStack(made ? java.util.Collections.singletonList("77") : java.util.Collections.emptyList());
     }
 
     @Test public void pastes() throws Exception { pastes(Family.is28() ? "28c" : Family.is42() ? "28s" : "48gx"); }

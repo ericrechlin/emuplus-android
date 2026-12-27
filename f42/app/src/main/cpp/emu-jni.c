@@ -1001,8 +1001,8 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onStackCopy(JNIEnv
     OnStackCopy();
 }
 
-JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onStackPaste(JNIEnv *env, jobject thisz) {
-    pasteStack(env);
+JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_pasteStack(JNIEnv *env, jobject thisz, jstring text) {
+    pasteStack(env, text);
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onViewReset(JNIEnv *env, jobject thisz) {

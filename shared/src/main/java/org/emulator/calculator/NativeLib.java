@@ -310,7 +310,9 @@ public class NativeLib {
 	public static native void onViewCopy(Bitmap bitmapScreen);
 	public static native void onStackCopyVisible();
     public static native void onStackCopy();
-    public static native void onStackPaste();
+    /** Emu28+, 42+, 48+: can the engine take a paste now? See StackPaste. */
+    static native boolean isResting();
+    static native void pasteStack(String text);
     public static native void onViewReset();
     /** 1 if applied, -1 if the previous face is still active, 0 if the document was lost. */
     public static native int onViewScript(String kmlFilename, String kmlFolder);

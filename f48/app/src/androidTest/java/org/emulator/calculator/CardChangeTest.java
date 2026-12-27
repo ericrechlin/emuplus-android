@@ -352,8 +352,7 @@ public class CardChangeTest {
 
     private void execute(String commands) throws Exception {
         ui(() -> {
-            activity.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("", commands));
-            NativeLib.onStackPaste();
+            StackPaste.paste(activity, commands);
             return null;
         });
         SystemClock.sleep(1000);

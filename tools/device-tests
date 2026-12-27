@@ -99,6 +99,15 @@ attempt() {
     fi
 }
 
+# busy NAME CLASS-ARGS... : run, with other work on every processor of the phone
+busy() {
+    $A shell 'n=$(nproc); for i in $(seq $((n + 2))); do timeout 900 sh -c "while :; do :; done" & done; wait' >/dev/null 2>&1 &
+    local work=$!
+    run "$@"
+    $A shell 'pkill -f "while :; do :; done"' >/dev/null 2>&1
+    kill $work 2>/dev/null; wait $work 2>/dev/null
+}
+
 # run NAME CLASS-ARGS... : the scenario, with one retry for a launch timeout only
 run() {
     local name=$1 pattern; shift
@@ -153,6 +162,8 @@ for F in ${families//,/ }; do
     if [ "$F" != f71 ]; then
         run save-pastes -e class org.emulator.calculator.SaveInUseTest#pastes
         run save-keys -e class org.emulator.calculator.SaveInUseTest#keysAndSaves
+        busy paste-busy -e class org.emulator.calculator.SaveInUseTest#pastesOnABusyPhone
+        busy paste-starting -e class org.emulator.calculator.SaveInUseTest#pasteWhileItStarts
     fi
     if [ "$F" = f48 ]; then
         run save-pastes-48sx -e class org.emulator.calculator.SaveInUseTest#pastesOnThe48sx

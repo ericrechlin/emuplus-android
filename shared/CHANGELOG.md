@@ -28,6 +28,7 @@
 - **Load Object...** explains that loading an object while the calculator is busy can cause data loss. **No** opens the file picker and turns off future warnings.
 - **Paste Stack** recognizes calculator symbols and the minus sign. It checks digit grouping and exponents before treating text as a number. In 1.0, `12″` and `1,2,3` could both enter 123. Each unsupported character becomes one question mark on calculators that accept text. On the HP 32SII, pasting `12″` leaves the registers unchanged.
 - The HP-28C, HP-28S and HP 48, 49 and 50 series recognize complex numbers such as `(1.5, -2)` and `(−1,5;2,5)`. Saving or leaving the app during a paste could cause the next paste to clear the stack. Emu+ now gives the calculator time to finish.
+- On a slow phone, **Paste Stack** waits up to 10 seconds for a busy calculator. If it is still busy, Emu+ tells you that nothing was pasted.
 
 See the notes for [Emu28+](../f28/CHANGELOG.md), [Emu42+](../f42/CHANGELOG.md), [Emu48+](../f48/CHANGELOG.md) and [Emu71+](../f71/CHANGELOG.md) for individual models.
 

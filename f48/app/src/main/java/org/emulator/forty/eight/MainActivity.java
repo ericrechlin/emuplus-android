@@ -699,6 +699,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onPause() {
+        org.emulator.calculator.StackPaste.cancel();
         leaving = true;
         if (!pendingSaveAs.pending()) FailedSave.keepUnsaved(this);
         org.emulator.calculator.DebuggerFragment.dismissIfShowing(getSupportFragmentManager());
@@ -1369,7 +1370,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         NativeLib.onStackCopy();
     }
     private void OnStackPaste() {
-        NativeLib.onStackPaste();
+        if (NativeLib.isDocumentAvailable()) org.emulator.calculator.StackPaste.paste(this, clipboardPasteText());
     }
     private void OnViewReset() {
         DialogInterface.OnClickListener onClickListener = org.emulator.calculator.OpenCalculator.only(this, (dialog, which) -> {

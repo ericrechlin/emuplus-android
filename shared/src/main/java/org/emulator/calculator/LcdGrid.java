@@ -19,6 +19,12 @@ final class LcdGrid {
         nearest.setFilterBitmap(false);
     }
 
+    // Canvas translates by pan and then scales. Keep the final copy one-to-one
+    // on device pixels, or a fractional edge can drop a column of the LCD.
+    static float snap(float edge, float scale, float pan) {
+        return scale > 0 ? (Math.round(edge * scale + pan) - pan) / scale : edge;
+    }
+
     boolean draw(Canvas canvas, Bitmap source, Rect lcd, RectF target, float scaleX, float scaleY,
                  boolean gaps) {
         if (!NativeLib.isDocumentAvailable()) return false;

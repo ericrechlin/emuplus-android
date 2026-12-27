@@ -1,4 +1,4 @@
-EMU42+ FOR ANDROID
+Emu42+ for Android
 
 Emu42+ emulates the HP Pioneer calculators: the HP 10B, 14B, 17B, 17BII,
 19BII, 20S, 21S, 22S, 27S, 28S, 32S, 32SII and 42S. Every built-in model includes its ROM, so each calculator works

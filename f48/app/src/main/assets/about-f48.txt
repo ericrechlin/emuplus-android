@@ -1,4 +1,4 @@
-EMU48+ FOR ANDROID
+Emu48+ for Android
 
 Emu48+ emulates the HP 38G, 39G, 39g+, 39gs, 40G, 40gs, 48gII, 48GX, 48SX,
 49G, 49g+, and 50g. It runs the Emu48+ 1.68.1 core, the same Saturn emulator

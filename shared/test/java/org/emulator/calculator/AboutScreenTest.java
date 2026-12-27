@@ -52,7 +52,7 @@ public class AboutScreenTest {
         for (String[] calculator : AboutText.CALCULATORS) {
             File file = new File("../" + calculator[0] + "/app/src/main/assets/" + AboutText.creditsAsset(calculator[0]));
             String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
-            assertTrue(file.getPath(), text.contains(calculator[1]));
+            assertTrue(file.getPath(), text.lines().findFirst().orElse("").equals(calculator[1] + " for Android"));
         }
         assertEquals("about-f48.txt", AboutText.creditsAsset("f48"));
     }

@@ -18,6 +18,7 @@
 - Emu+ remembers a faceplate change even before you first save the calculator to a file. **Add to Home Screen** creates a sharper shortcut icon. Add the shortcut again to update an older icon.
 - **Emu+ Photo Faceplates 1.0** still works. Version 1.1 updates the HP-28 and HP-20S keyboard mappings and corrects the HP-27S picture.
 - Printouts shared with **Share Graphic** have a white background so the dots stay visible.
+- The four calculator names in **About** use the same capitalization.
 
 ### Emu28+, Emu42+ and Emu48+
 

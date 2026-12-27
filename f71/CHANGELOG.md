@@ -4,6 +4,7 @@
 
 ### Pasting and loading programs
 
+- If a pasted command leaves a result on the display instead of the prompt, Emu+ shows that result and stops before the next line.
 - **Paste Stack** uses the text you selected, even if another app changes the clipboard. It checks for unsupported characters before typing. A single line goes at the blinking cursor. For multiple lines, start at an empty prompt. Emu+ enters each line separately with END LINE and tells you where it stopped if a line fails.
 - **Paste Stack** and **Load Program…** wait for the calculator to be ready. This avoids interrupting commands such as `COPY` and `WAIT`. On a busy device, Emu+ gives the calculator time to register END LINE and ATTN before releasing each key.
 - Before loading a program or pasting multiple lines, Emu+ tries to keep a copy of the calculator. If it can’t, it asks whether to continue. If Android closes the app during entry, Emu+ can reopen the copy and explain what happened. With **Automatically Save Files** off, Emu+ uses private storage and leaves your state file alone.

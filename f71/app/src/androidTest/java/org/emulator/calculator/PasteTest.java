@@ -459,8 +459,9 @@ public class PasteTest {
 
         // a command with output between the lines: the output stands there without the prompt, so it stops and says so
         clear();
+        // DISP reserves a space for the sign of a positive number. The message quotes the display.
         told = pasteText("DISP 5\r\n10 A=1\r\n");
-        assertEquals("Pasting stopped at line 1 of the text: the HP-71B shows \"5\". The lines after it were not typed.", told);
+        assertEquals("Pasting stopped at line 1 of the text: the HP-71B shows \" 5\". The lines after it were not typed.", told);
         assertFalse("line 10 was not typed; screen:\n" + screen(), screen().endsWith("10 A=1"));
 
         // one line, with and without its end: the END LINE is the user's

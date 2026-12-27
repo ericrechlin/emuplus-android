@@ -85,13 +85,14 @@ public final class PreviousCalculator {
                     .setPositiveButton(android.R.string.ok, null).show();
             return "";
         }
-        if (UnsavedState.isFile(context, url) || OpenableFile.isCopy(context, url)) return "";
+        if (UnsavedState.isFile(context, url) || OpenableFile.isCopy(context, url) || KeptCalculator.isAside(context, url)) return "";
         return name != null && isKept(context, url) ? name : url;
     }
 
     /** A calculator is open again. */
     public void discard(Context context) {
         name = null;
+        KeptCalculator.opened(context);
         File file = file(context);
         // It may be the kept calculator itself that is open again, still without a file of its own.
         if (file.isFile()) UnsavedState.keep(context);

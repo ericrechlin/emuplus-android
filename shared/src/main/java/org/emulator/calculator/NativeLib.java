@@ -15,6 +15,7 @@
 package org.emulator.calculator;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.res.AssetManager;
 import android.graphics.Bitmap;
 import android.os.ParcelFileDescriptor;
@@ -90,6 +91,7 @@ public class NativeLib {
         String copy = StateFile.recoveryPath(EmuApplication.getContext(), filename);
         String source = copy == null ? filename : copy;
         int result;
+        byte[] read = copy == null ? StateFile.digest(EmuApplication.getContext(), filename) : null;
         try {
             if (Family.opensStateFromDescriptor()) {
                 try (ParcelFileDescriptor pfd = StateFile.openRead(EmuApplication.getContext(), source)) {
@@ -99,6 +101,8 @@ public class NativeLib {
                 opening = filename;
                 result = openStateByPath(source, kmlFolder);
             }
+            if (UnsavedState.isFile(EmuApplication.getContext(), filename)) UnsavedState.known(result > 0);
+            if (result > 0 && copy == null) StateFile.isOpen(EmuApplication.getContext(), filename, read);
             // The provider may now hold another calculator under the same address.
             if (result > 0 && copy != null) setStateFilename("");
             return result;
@@ -114,13 +118,27 @@ public class NativeLib {
     // Check the actual address in JNI modified UTF-8 before writing even a staged copy.
     private static native boolean canSaveStateAs(String filename);
 
-    /** Called by Emu28+ while it opens a state whose memory it is about to put right. False: nothing is changed. */
+    /** Called by Emu28+ while it opens a state with lost memory, before the calculator runs. False: it is not opened. */
     private static boolean keepOriginal(String path) {
         return KeptOriginal.keep(EmuApplication.getContext(), path, opening);
     }
 
+    /** The file was changed by another app, or that cannot be told. It stays as it is, and the calculator goes on without a file; the user is told. */
+    public static final int FILE_CHANGED = 2;
+
+    /** 1: saved, 0: not saved, or FILE_CHANGED. */
     public static synchronized int onFileSave() {
-        return onFileSaveAs(getCurrentFilename());
+        Context context = EmuApplication.getContext();
+        String name = getCurrentFilename();
+        int change = name == null || name.isEmpty() ? StateFile.UNCHANGED : StateFile.compare(context, name);
+        if (change == StateFile.UNCHANGED) return onFileSaveAs(name);
+        setStateFilename("");
+        if (!keepState(UnsavedState.file(context).getAbsolutePath())) {
+            setStateFilename(name);
+            return 0;
+        }
+        KeptCalculator.fileChanged(context, name, change == StateFile.UNKNOWN);
+        return FILE_CHANGED;
     }
 
     /** Saves the calculator with its settings. */
@@ -187,8 +205,16 @@ public class NativeLib {
     /** Only Emu48+. */
     private static native void endStateCopy(boolean inPlace);
 
-    /** Only Emu48+: the calculator was saved, but what is in port 2 could not be written into the user's Flash ROM file. */
-    public static native boolean isFlashNotWritten();
+    /**
+     * Only Emu48+: the flash memory is not what the user's Flash ROM file holds. The file must not be let go then, by
+     * another faceplate, another Flash ROM file or Close.
+     * @param tryToWrite first writes what is missing; without it a change that was never tried counts as well
+     */
+    public static native boolean isFlashOnlyInMemory(boolean tryToWrite);
+    /** Only Emu48+: before the file is let go although it does not have everything. */
+    public static native void giveUpFlashChanges();
+    /** Only Emu48+: all of the flash memory, as a new Flash ROM file. */
+    public static native boolean writeFlashCopy(String path);
     private static native void setStatePath(String filename);
     // Emu71+: the file is handed over as a descriptor.
     private static native int openStateFromFd(String filename, String kmlFolder, int fd);

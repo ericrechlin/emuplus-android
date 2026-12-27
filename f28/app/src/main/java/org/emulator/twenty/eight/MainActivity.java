@@ -104,7 +104,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
+public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener, org.emulator.calculator.KeptCalculator.Screen {
 
     private static final String TAG = "MainActivity";
 	private final boolean debug = false;
@@ -405,9 +405,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         return super.dispatchTouchEvent(event);
     }
 
+    @Override public void saveCalculatorAs() { OnFileSaveAs(); }
+    @Override public void openCalculator(String url) { ensureDocumentSaved(() -> onFileOpen(url, null, null)); }
+    @Override public void calculatorHasNoFile() { displayFilename(""); }
+
     @Override
     protected void onResume() {
         super.onResume();
+        getWindow().getDecorView().post(() -> org.emulator.calculator.KeptCalculator.tell(this));
         FailedSave.onReturn(this);
         FaceShortcuts.refreshLabels(this);
         updateFromPreferences("settings_hide_button_menu", true);    // another calculator may have changed it
@@ -549,7 +554,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		    if (NativeLib.isDocumentAvailable() && settings.getBoolean("settings_autosave", true)) {
 			    String currentFilename = NativeLib.getCurrentFilename();
 			    if (currentFilename != null && !currentFilename.isEmpty()) {
-				    if (NativeLib.onFileSave() == 1) FailedSave.saved(this);
+				    // or kept without a file, when that was changed by another app
+				    if (NativeLib.onFileSave() != 0) FailedSave.saved(this);
 				    else FailedSave.whileLeaving(this);
 			    }
 		    }
@@ -1410,6 +1416,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        if (org.emulator.calculator.KeptCalculator.onActivityResult(this, requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data);
+            return;
+        }
         if (requestCode == INTENT_GETSAVEFILENAME && !initialDocumentOpened) {
             // The first open is posted to this view. Follow it when Android delivers the result at startup.
             findViewById(R.id.main_screen_container).post(() -> {
@@ -1951,6 +1961,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     private boolean finishSave(int result, String url) {
+        if (result == NativeLib.FILE_CHANGED) {
+            FailedSave.saved(this);
+            return false;
+        }
         if (result != 1) {
             showAlert(getString(R.string.f28_message_state_save_failed), true);
             return false;

@@ -22,6 +22,7 @@ public final class PendingSaveAs {
         }
         original = NativeLib.getCurrentFilename();
         if (original == null) original = "";
+        StateFile.note(activity).commit();
         ready = true;
         return true;
     }

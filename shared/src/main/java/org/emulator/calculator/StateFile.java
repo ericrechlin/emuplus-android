@@ -1,12 +1,14 @@
 package org.emulator.calculator;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
 import android.system.StructStat;
+import android.util.Base64;
 import android.util.Log;
 
 import java.io.BufferedInputStream;
@@ -32,7 +34,117 @@ final class StateFile {
     private static final String TAG = "StateFile";
     private static final int BUFFER_SIZE = 64 * 1024;
 
+    // The state file the calculator was last read from or written to, and its content then. Also on the disk: during
+    // Save As the calculator can come back in a new run of the app, from a private copy, and still belong to its file.
+    private static String knownName;
+    private static byte[] knownContent;
+    private static byte[] cutContent;           // what a save of our own that was cut short has left there, else null
+
+    static final int UNCHANGED = 0, CHANGED = 1, UNKNOWN = 2;
+    private static final byte[] NOT_READ = new byte[0];
+
     private StateFile() {}
+
+    private static boolean isPrivate(Context context, String name) {
+        return name.startsWith(context.getNoBackupFilesDir().getPath());
+    }
+
+    private static MessageDigest sha() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** NOT_READ, or null when there is nothing in it. */
+    static byte[] digest(Context context, String name) {
+        if (isPrivate(context, name)) return null;
+        try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(isProvider(name) ? openProvider(context, name, "r")
+                : ParcelFileDescriptor.open(localFile(name), ParcelFileDescriptor.MODE_READ_ONLY))) {
+            return digest(in);
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "Could not read the file", e);
+            return NOT_READ;
+        }
+    }
+
+    static byte[] digest(InputStream in) throws IOException {
+        MessageDigest sha = sha();
+        byte[] buffer = new byte[BUFFER_SIZE];
+        long length = 0;
+        for (int n; (n = in.read(buffer)) > 0; length += n) sha.update(buffer, 0, n);
+        return length == 0 ? null : sha.digest();
+    }
+
+    /** A private copy that is opened leaves the note alone: the calculator keeps the name it had. */
+    static void isOpen(Context context, String name, byte[] content) {
+        if (isPrivate(context, name)) return;
+        knownName = name;
+        knownContent = content == NOT_READ ? null : content;
+        cutContent = null;
+        note(context).apply();
+    }
+
+    private static SharedPreferences notes(Context context) {
+        return context.getSharedPreferences("state-content-" + Family.id(), Context.MODE_PRIVATE);
+    }
+
+    static SharedPreferences.Editor note(Context context) {
+        return notes(context).edit().putString("name", knownName).putString("content", text(knownContent)).putString("cut", text(cutContent));
+    }
+
+    private static String text(byte[] content) {
+        return content == null ? null : Base64.encodeToString(content, Base64.NO_WRAP);
+    }
+
+    private static byte[] bytes(String text) {
+        return text == null ? null : Base64.decode(text, Base64.NO_WRAP);
+    }
+
+    private static void readNote(Context context) {
+        if (knownName != null) return;
+        SharedPreferences notes = notes(context);
+        knownName = notes.getString("name", null);
+        knownContent = bytes(notes.getString("content", null));
+        cutContent = bytes(notes.getString("cut", null));
+    }
+
+    /** The file now has a part of the new content, or the earlier one again. */
+    private static void wasCutShort(Context context, String name) {
+        if (!name.equals(knownName)) return;
+        byte[] now = digest(context, name);
+        cutContent = now == NOT_READ ? null : now;
+        note(context).apply();
+    }
+
+    /**
+     * Has another app changed the file since? Its content says so; the time of a provider does not. After a save of our own
+     * that was cut short it may also be what that has left. A file is noted when it is read, so one without a note is not taken for unchanged.
+     */
+    static int compare(Context context, String name) {
+        readNote(context);
+        byte[] now = digest(context, name);
+        if (now == null) return UNCHANGED;          // nothing in it to lose
+        if (now == NOT_READ || knownContent == null || !name.equals(knownName)) return UNKNOWN;
+        return MessageDigest.isEqual(now, knownContent) || cutContent != null && MessageDigest.isEqual(now, cutContent)
+                ? UNCHANGED : CHANGED;
+    }
+
+    /** The private copy may only go when everything is in the document. */
+    private static void verify(Context context, String name, FileDescriptor fd, byte[] content) throws IOException {
+        byte[] written;
+        try {
+            Os.lseek(fd, 0, OsConstants.SEEK_SET);
+            MessageDigest sha = sha();
+            byte[] buffer = new byte[BUFFER_SIZE];
+            for (int n; (n = Os.read(fd, buffer, 0, buffer.length)) > 0; ) sha.update(buffer, 0, n);
+            written = sha.digest();
+        } catch (ErrnoException e) {
+            written = digest(context, name);        // a provider whose file for writing cannot be read
+        }
+        if (!MessageDigest.isEqual(written, content)) throw new IOException("The document is not as it was written");
+    }
 
     private static boolean isProvider(String name) {
         return "content".equals(Uri.parse(name).getScheme());
@@ -46,12 +158,7 @@ final class StateFile {
     }
 
     private static File recoveryFile(Context context, String name) {
-        byte[] key;
-        try {
-            key = MessageDigest.getInstance("SHA-256").digest(name.getBytes(StandardCharsets.UTF_8));
-        } catch (NoSuchAlgorithmException e) {
-            throw new AssertionError(e);
-        }
+        byte[] key = sha().digest(name.getBytes(StandardCharsets.UTF_8));
         StringBuilder filename = new StringBuilder("emu" + Family.id().substring(1) + "-recovery-");
         for (byte value : key) {
             filename.append(Character.forDigit((value & 0xff) >>> 4, 16));
@@ -89,7 +196,8 @@ final class StateFile {
     static boolean takeRecovery(Context context, String name) {
         if (!hasRecovery(context, name)) return false;
         File recovery = recoveryFile(context, name);
-        if (recovery.renameTo(UnsavedState.file(context))) {
+        if (UnsavedState.makeRoom(context) && recovery.renameTo(UnsavedState.file(context))) {
+            UnsavedState.known(true);
             syncCommittedDirectory(recovery.getParentFile());
         } else {
             Log.w(TAG, "Could not move the recovery copy");
@@ -117,6 +225,8 @@ final class StateFile {
 
     static boolean save(Context context, String name, byte[] settingsTail) {
         File staged = null;
+        boolean unsaved = UnsavedState.isFile(context, name);
+        if (unsaved && !UnsavedState.makeRoom(context)) return false;
         try {
             boolean provider = isProvider(name);
             File target = provider ? null : localFile(name).getCanonicalFile();
@@ -136,10 +246,14 @@ final class StateFile {
                 writeFully(fd, settingsTail, settingsTail.length);
                 Os.fsync(fd);
             }
+            byte[] content;
+            try (InputStream in = new FileInputStream(staged)) {
+                content = digest(in);
+            }
             if (provider && !Family.opensStateFromDescriptor()) {
-                saveWithCopy(context, name, staged);
+                saveWithCopy(context, name, staged, content);
             } else if (provider) {
-                saveToProvider(context, name, staged);
+                saveToProvider(context, name, staged, content);
             } else {
                 if (target.exists()) {
                     StructStat original = Os.stat(target.getPath());
@@ -152,9 +266,13 @@ final class StateFile {
                 syncCommittedDirectory(directory);
                 NativeLib.stateIsInPlace();
             }
+            if (unsaved) UnsavedState.known(true);
+            isOpen(context, name, content);
+            if (Family.is28()) KeptOriginal.savedHere(context, name, content);
             return true;
         } catch (IOException | ErrnoException | RuntimeException e) {
             Log.w(TAG, "Could not save calculator state", e);
+            wasCutShort(context, name);
             return false;
         } finally {
             if (staged != null) staged.delete();
@@ -162,7 +280,7 @@ final class StateFile {
     }
 
     /** Emu28+, 42+, 48+: the new state is safe in the private copy before the first byte of the document changes. */
-    private static void saveWithCopy(Context context, String name, File staged)
+    private static void saveWithCopy(Context context, String name, File staged, byte[] content)
             throws IOException, ErrnoException {
         File recovery = recoveryFile(context, name);
         try (ParcelFileDescriptor pfd = openProvider(context, name, "rw")) {
@@ -177,6 +295,7 @@ final class StateFile {
                 NativeLib.stateIsInPlace();      // from here on the next start opens this state, whatever happens to the document
             }
             replaceContents(fd, recovery);
+            verify(context, name, fd, content);
             pfd.checkError();
         }
         // After a failure the copy stays: the document may be half written.
@@ -184,7 +303,7 @@ final class StateFile {
         syncCommittedDirectory(recovery.getParentFile());
     }
 
-    private static void saveToProvider(Context context, String name, File staged)
+    private static void saveToProvider(Context context, String name, File staged, byte[] content)
             throws IOException, ErrnoException {
         File recovery = recoveryFile(context, name);
         boolean replacementStarted = false;
@@ -201,6 +320,7 @@ final class StateFile {
                 // Keep the previous bytes through a failed write, close, or process exit.
                 replacementStarted = true;
                 replaceContents(fd, staged);
+                verify(context, name, fd, content);
                 pfd.checkError();
             }
             Os.remove(recovery.getPath());

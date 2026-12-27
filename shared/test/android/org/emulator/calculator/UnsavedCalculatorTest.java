@@ -46,6 +46,8 @@ public class UnsavedCalculatorTest {
     @After public void finish() throws Exception {
         close();
         UnsavedState.discard(instrumentation.getTargetContext());
+        for (java.io.File file : instrumentation.getTargetContext().getNoBackupFilesDir().listFiles())
+            if (file.getName().startsWith("aside-")) file.delete();
         // the next test must not look for this one's file
         EmuApplication.getSettings().putString("lastDocument", "");
     }
@@ -429,5 +431,321 @@ public class UnsavedCalculatorTest {
         assertEquals("the calculator has its document still", url, ui(NativeLib::getCurrentFilename));
         provider("whole", url, 0);
         assertEquals("the next save", 1, (int) ui(() -> NativeLib.onFileSave()));
+    }
+
+    // ---- what the app keeps of its own accord, and tells
+
+    private android.app.AlertDialog kept() throws Exception {
+        java.lang.reflect.Field box = Class.forName("org.emulator.calculator.KeptCalculator").getDeclaredField("box");
+        box.setAccessible(true);
+        return ui(() -> {
+            android.app.AlertDialog dialog = (android.app.AlertDialog) box.get(null);
+            return dialog != null && dialog.isShowing() ? dialog : null;
+        });
+    }
+
+    private void awaitKept(String what) throws Exception {
+        for (int i = 0; i < 100 && kept() == null; i++) SystemClock.sleep(100);
+        org.junit.Assert.assertNotNull(what, kept());
+        SystemClock.sleep(500);
+        TestDisplay.save(activity, "kept-" + what.replace(' ', '-'), instrumentation.getUiAutomation().takeScreenshot());
+    }
+
+    private void answerKept(int button) throws Exception {
+        android.app.AlertDialog dialog = kept();
+        ui(() -> dialog.getButton(button).performClick());
+        SystemClock.sleep(1500);
+    }
+
+    private void leave() throws Exception {
+        ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
+    }
+
+    private void comeBack() throws Exception {
+        ui(() -> { instrumentation.callActivityOnResume(activity); return null; });
+        SystemClock.sleep(1500);
+    }
+
+    private void replace(String url, byte[] content) throws Exception {
+        try (java.io.OutputStream out = instrumentation.getTargetContext().getContentResolver().openOutputStream(android.net.Uri.parse(url), "wt")) {
+            out.write(content);
+        }
+        org.junit.Assert.assertArrayEquals("VOID: the document was not replaced", content, document(url));
+    }
+
+    private void open(String url) throws Exception {
+        java.lang.reflect.Method open = activity.getClass().getDeclaredMethod("onFileOpen", String.class, Intent.class, String.class);
+        open.setAccessible(true);
+        ui(() -> open.invoke(activity, url, null, null));
+        SystemClock.sleep(3000);
+    }
+
+    /** A cloud folder brings an older version of the file while the app is in the background. */
+    @Test public void aFileChangedOutsideIsNotWrittenOver() throws Exception {
+        String url = savedCalculator();
+        byte[] first = document(url);
+        Bitmap saved = lcd();
+        press('3');
+        EmuApplication.getSettings().putBoolean("settings_autosave", true);
+        leave();
+        assertFalse("VOID: leaving did not save", java.util.Arrays.equals(first, document(url)));
+        comeBack();
+        replace(url, document(url));            // the same content once more, with a new time
+        press('4');
+        Bitmap typed = lcd();
+        leave();
+        comeBack();
+        assertEquals("the same content is no change", url, ui(NativeLib::getCurrentFilename));
+
+        leave();
+        replace(url, first);
+        comeBack();
+        press('5');
+        Bitmap last = lcd();
+        assertFalse("VOID: nothing was typed", last.sameAs(typed));
+        leave();
+        org.junit.Assert.assertArrayEquals("what the other app wrote is still there", first, document(url));
+        comeBack();
+        awaitKept("file changed");
+        assertEquals("the calculator has no file now", "", ui(NativeLib::getCurrentFilename));
+        answerKept(android.content.DialogInterface.BUTTON_NEGATIVE);
+        for (int i = 0; i < 2; i++) {
+            leave();
+            comeBack();
+            org.junit.Assert.assertNull("told once", kept());
+        }
+        close();
+        org.junit.Assert.assertArrayEquals("still there", first, document(url));
+        launch(null);
+        awaitCalculator(otherFace());
+        await("the calculator that was open is kept", () -> picture().sameAs(last));
+        org.junit.Assert.assertNull("told once", kept());
+        open(url);
+        await("the changed file opens", () -> picture().sameAs(saved));
+        assertEquals(url, ui(NativeLib::getCurrentFilename));
+        press('6');
+        leave();
+        assertFalse("and is saved to again", java.util.Arrays.equals(first, document(url)));
+        comeBack();
+        org.junit.Assert.assertNull("nothing to tell", kept());
+    }
+
+    /** A save is cut short, and then another app puts another calculator there: Home must not write over that one. */
+    @Test public void aFileChangedAfterACutSaveIsNotWrittenOver() throws Exception {
+        String url = savedCalculator();
+        byte[] first = document(url);
+        press('3', '4');
+        assertEquals("VOID: a second document", 1, (int) ui(NativeLib::onFileSave));
+        byte[] foreign = first;                         // valid, and neither what is there now nor what the cut save leaves
+        assertFalse(java.util.Arrays.equals(foreign, document(url)));
+        EmuApplication.getSettings().putBoolean("settings_autosave", true);
+        press('5');
+        provider("cut", url, 300);
+        assertEquals("VOID: the save was not cut", 0, (int) ui(NativeLib::onFileSave));
+        assertTrue("VOID: no copy of it", NativeLib.hasStateFileRecovery(url));
+        provider("whole", url, 0);
+        replace(url, foreign);
+        press('6');
+        Bitmap last = lcd();
+        leave();
+        org.junit.Assert.assertArrayEquals("what the other app wrote is still there", foreign, document(url));
+        assertTrue("and so is the copy of the cut save", NativeLib.hasStateFileRecovery(url));
+        comeBack();
+        awaitKept("file changed after a cut save");
+        answerKept(android.content.DialogInterface.BUTTON_NEGATIVE);
+        close();
+        launch(null);
+        awaitCalculator(otherFace());
+        await("the calculator that was open is kept", () -> picture().sameAs(last));
+        org.junit.Assert.assertArrayEquals("still there", foreign, document(url));
+    }
+
+    /** As in a new run of the app. */
+    private void newRun() throws Exception {
+        for (String name : new String[]{"knownName", "knownContent", "cutContent"}) try {
+            java.lang.reflect.Field field = StateFile.class.getDeclaredField(name);
+            field.setAccessible(true);
+            field.set(null, null);
+        } catch (NoSuchFieldException e) {
+            android.util.Log.i("TestResult", "a version without " + name);
+        }
+    }
+
+    /** Android ends the app while the window of Save As is open, and another app changes the file in that time. */
+    @Test public void aFileChangedDuringSaveAsIsNotWrittenOver() throws Exception {
+        for (boolean changed : new boolean[]{false, true}) {
+            String url = savedCalculator();
+            byte[] first = document(url);
+            press('3');
+            assertEquals(1, (int) ui(NativeLib::onFileSave));
+            press('4');
+            Bitmap last = lcd();
+            android.content.IntentFilter filter = new android.content.IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+            filter.addCategory(Intent.CATEGORY_OPENABLE);
+            filter.addDataType("*/*");
+            Instrumentation.ActivityMonitor window = instrumentation.addMonitor(filter, null, true);
+            java.lang.reflect.Method start = activity.getClass().getDeclaredMethod("OnFileSaveAs");
+            start.setAccessible(true);
+            ui(() -> start.invoke(activity));
+            instrumentation.removeMonitor(window);
+            Activity old = activity;
+            Instrumentation.ActivityMonitor monitor = instrumentation.addMonitor(old.getClass().getName(), null, false);
+            ui(() -> { newRun(); old.recreate(); return null; });
+            activity = monitor.waitForActivityWithTimeout(30000);
+            instrumentation.removeMonitor(monitor);
+            assertTrue("VOID: the activity was not replaced", activity != null && activity != old);
+            awaitCalculator(otherFace());
+            if (changed) replace(url, first);
+            byte[] there = document(url);
+            java.lang.reflect.Method result = activity.getClass().getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class);
+            result.setAccessible(true);
+            int request = activity.getClass().getField("INTENT_GETSAVEFILENAME").getInt(null);
+            ui(() -> result.invoke(activity, request, Activity.RESULT_CANCELED, null));
+            assertEquals("VOID: Cancel did not keep the name", url, ui(NativeLib::getCurrentFilename));
+            EmuApplication.getSettings().putBoolean("settings_autosave", true);
+            leave();
+            assertEquals("the file is " + (changed ? "" : "not ") + "as the other app left it", changed, java.util.Arrays.equals(there, document(url)));
+            comeBack();
+            if (changed) {
+                awaitKept("changed during Save As");
+                answerKept(android.content.DialogInterface.BUTTON_NEGATIVE);
+            } else org.junit.Assert.assertNull("nothing to tell", kept());
+            close();
+            launch(null);
+            awaitCalculator(otherFace());
+            await("the calculator is kept", () -> picture().sameAs(last));
+            close();
+            UnsavedState.discard(instrumentation.getTargetContext());
+        }
+    }
+
+    /** A file saved by 1.0 has no note: it is taken when the file is opened. */
+    @Test public void aFileWithoutANoteOpensAndIsSavedAsAlways() throws Exception {
+        String url = savedCalculator();
+        close();
+        byte[] first = document(url);
+        newRun();
+        instrumentation.getTargetContext().getSharedPreferences("state-content-" + Family.id(), android.content.Context.MODE_PRIVATE).edit().clear().commit();
+        launch(null);
+        awaitCalculator(otherFace());
+        assertEquals(url, ui(NativeLib::getCurrentFilename));
+        press('3');
+        EmuApplication.getSettings().putBoolean("settings_autosave", true);
+        leave();
+        assertFalse("it is saved", java.util.Arrays.equals(first, document(url)));
+        assertEquals(url, ui(NativeLib::getCurrentFilename));
+        comeBack();
+        org.junit.Assert.assertNull("nothing to tell", kept());
+    }
+
+    /** After a cut save alone the next one simply writes the whole. */
+    @Test public void theNextSaveAfterACutOneIsWhole() throws Exception {
+        String url = savedCalculator();
+        press('3');
+        provider("cut", url, 300);
+        assertEquals("VOID: the save was not cut", 0, (int) ui(NativeLib::onFileSave));
+        provider("whole", url, 0);
+        assertEquals(1, (int) ui(NativeLib::onFileSave));
+        assertEquals(url, ui(NativeLib::getCurrentFilename));
+        assertFalse("the copy is gone", NativeLib.hasStateFileRecovery(url));
+        SystemClock.sleep(1000);
+        org.junit.Assert.assertNull("nothing to tell", kept());
+    }
+
+    /** What cannot be read may have been changed. */
+    @Test public void aFileThatCannotBeReadIsNotWrittenOver() throws Exception {
+        String url = savedCalculator();
+        byte[] first = document(url);
+        press('3');
+        Bitmap typed = lcd();
+        provider("write-only", url, 0);
+        EmuApplication.getSettings().putBoolean("settings_autosave", true);
+        leave();
+        comeBack();
+        provider("whole", url, 0);
+        org.junit.Assert.assertArrayEquals("not written to", first, document(url));
+        awaitKept("file unreadable");
+        answerKept(android.content.DialogInterface.BUTTON_NEGATIVE);
+        leave();
+        comeBack();
+        org.junit.Assert.assertNull("told once", kept());
+        close();
+        launch(null);
+        awaitCalculator(otherFace());
+        await("the calculator that was open is kept", () -> picture().sameAs(typed));
+    }
+
+    /** Not a check: how long a save takes, for a comparison with other versions. */
+    @Test public void howLongASaveTakes() throws Exception {
+        String url = savedCalculator();
+        long[] times = new long[40];
+        for (int i = 0; i < times.length; i++) {
+            press(i % 2 == 0 ? '3' : '4');
+            times[i] = ui(() -> {
+                long start = System.nanoTime();
+                assertEquals(1, NativeLib.onFileSave());
+                return (System.nanoTime() - start) / 1000;
+            });
+        }
+        java.util.Arrays.sort(times);
+        android.util.Log.i("TestResult", Family.id() + " save of " + document(url).length + " bytes: median " + times[20] + " us, 4th longest " + times[36] + " us");
+    }
+
+    /** The private file cannot be opened, as with a faceplate in a folder that is out of reach. Another calculator must not take its place. */
+    @Test public void aCalculatorThatCannotBeOpenedIsSetAside() throws Exception {
+        launch(otherFace());
+        awaitCalculator(otherFace());
+        if (Family.is48()) press(117);
+        press('1', '2', '3');
+        Bitmap typed = lcd();
+        close();
+        ui(() -> { NativeLib.onFileClose(); return null; });
+        java.io.File place = UnsavedState.file(instrumentation.getTargetContext()), directory = place.getParentFile();
+        byte[] good = java.nio.file.Files.readAllBytes(place.toPath()), bad = good.clone();
+        java.util.Arrays.fill(bad, 0, 64, (byte) 0x5a);
+        java.nio.file.Files.write(place.toPath(), bad);
+        launch(null);
+        SystemClock.sleep(3000);
+        assertFalse("VOID: the damaged file was opened", ui(NativeLib::isDocumentAvailable));
+        Intent fresh = new Intent("org.emuplus.action.NEW_FACE").putExtra("script", otherFace());
+        ui(() -> { instrumentation.callActivityOnNewIntent(activity, fresh); return null; });
+        awaitCalculator(otherFace());
+        java.io.File aside = null;
+        for (java.io.File file : directory.listFiles())
+            if (java.util.Arrays.equals(bad, java.nio.file.Files.readAllBytes(file.toPath()))) aside = file;
+        org.junit.Assert.assertNotNull("the only copy of the first calculator is still there", aside);
+        awaitKept("set aside");
+
+        String url = "content://" + LocalFileProvider.AUTHORITY + "/aside-" + System.nanoTime();
+        android.content.IntentFilter filter = new android.content.IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+        filter.addCategory(Intent.CATEGORY_OPENABLE);
+        filter.addDataType("*/*");
+        Instrumentation.ActivityMonitor window = instrumentation.addMonitor(filter,
+                new Instrumentation.ActivityResult(Activity.RESULT_OK, new Intent().setData(android.net.Uri.parse(url))), true);
+        answerKept(android.content.DialogInterface.BUTTON_POSITIVE);
+        instrumentation.removeMonitor(window);
+        SystemClock.sleep(1500);
+        org.junit.Assert.assertArrayEquals("saved as a file", bad, document(url));
+        assertFalse("and no longer in the app", aside.exists());
+
+        // The folder is there again: another one is set aside, and opens
+        close();
+        ui(() -> { NativeLib.onFileClose(); return null; });
+        java.nio.file.Files.write(place.toPath(), bad);
+        launch(null);
+        SystemClock.sleep(3000);
+        ui(() -> { instrumentation.callActivityOnNewIntent(activity, fresh); return null; });
+        awaitCalculator(otherFace());
+        awaitKept("set aside again");
+        for (java.io.File file : directory.listFiles())
+            if (java.util.Arrays.equals(bad, java.nio.file.Files.readAllBytes(file.toPath()))) aside = file;
+        java.nio.file.Files.write(aside.toPath(), good);
+        ui(() -> { NativeLib.onFileClose(); return null; });       // so that nothing asks to save the new one
+        answerKept(android.content.DialogInterface.BUTTON_NEUTRAL);
+        awaitCalculator(otherFace());
+        await("it is back", () -> picture().sameAs(typed));
+        assertEquals("without a file", "", ui(NativeLib::getCurrentFilename));
+        assertFalse("it has its place again", aside.exists());
+        assertTrue(place.isFile());
     }
 }

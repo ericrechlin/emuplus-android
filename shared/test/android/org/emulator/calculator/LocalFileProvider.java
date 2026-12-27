@@ -34,7 +34,7 @@ import java.util.Map;
  * is cut short, and spoils the first one; 0 lets it take none at all and leaves it as it was; call("proxy", NAME) hands out
  * a descriptor without a real file behind it, as cloud storage does, that takes everything; call("read-only", NAME) takes the
  * right to write; call("refuse-writing", NAME) does the same as a provider that gave no permission for it; call("no-permission",
- * NAME) refuses everything, and call("broken", NAME) fails in another way; call("whole", NAME) ends this even for an open proxy. call("exists", NAME) tells; to open a file that is not there makes it.
+ * NAME) refuses everything, call("broken", NAME) fails in another way, and call("write-only", NAME) cannot be read; call("whole", NAME) ends this even for an open proxy. call("exists", NAME) tells; to open a file that is not there makes it.
  *
  * The provider runs in the test app: file() with the context of the app that is tested is a file of another folder.
  */
@@ -61,7 +61,7 @@ public class LocalFileProvider extends ContentProvider {
         }
         if (method.equals("read-only") || method.equals("whole")) file(getContext(), name).setWritable(method.equals("whole"));
         if (method.equals("read-only")) return Bundle.EMPTY;
-        if (method.equals("refuse-writing") || method.equals("no-permission") || method.equals("broken")) {
+        if (method.equals("refuse-writing") || method.equals("no-permission") || method.equals("broken") || method.equals("write-only")) {
             refusals.put(name, method);
             return Bundle.EMPTY;
         }
@@ -80,6 +80,7 @@ public class LocalFileProvider extends ContentProvider {
         String refusal;
         synchronized (this) { cut = cuts.get(name); refusal = refusals.get(name); }
         if ("broken".equals(refusal)) throw new IllegalStateException("broken");
+        if ("write-only".equals(refusal) && mode.equals("r")) throw new FileNotFoundException(refusal);
         if ("no-permission".equals(refusal) || "refuse-writing".equals(refusal) && !mode.equals("r")) throw new SecurityException(refusal);
         if (cut == null || mode.equals("r")) return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode));
         if (cut == 0) return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);

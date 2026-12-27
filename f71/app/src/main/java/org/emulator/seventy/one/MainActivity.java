@@ -113,7 +113,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
+public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener, org.emulator.calculator.KeptCalculator.Screen {
 
     private static final String TAG = "MainActivity";
 	private final boolean debug = false;
@@ -435,9 +435,15 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     protected void onResume() {
         super.onResume();
+    @Override public void saveCalculatorAs() { OnFileSaveAs(); }
+    @Override public void openCalculator(String url) { ensureDocumentSaved(() -> onFileOpen(url, null, null)); }
+    @Override public void calculatorHasNoFile() { displayFilename(""); }
+
         largeScreenTimer.removeCallbacks(largeScreenTick);
         largeScreenTimer.postDelayed(largeScreenTick, 500);
         FaceShortcuts.refreshLabels(this);
+        FailedSave.onReturn(this);
+        getWindow().getDecorView().post(() -> org.emulator.calculator.KeptCalculator.tell(this));
         updateFromPreferences("settings_hide_button_menu", true);    // another calculator may have changed it
     }
 
@@ -1664,6 +1670,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             saveWhenLaunchingActivity = true;
             fileSaveAsCallback = null;
             super.onActivityResult(requestCode, resultCode, data);
+        if (org.emulator.calculator.KeptCalculator.onActivityResult(this, requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data);
+            return;
+        }
             return;
         }
         if (hpilTools != null && hpilTools.handles(requestCode)) {

@@ -26,7 +26,20 @@ import java.io.File;
  * file again, still without a name, so Android killing the app loses nothing.
  */
 public final class UnsavedState {
+    /** Whether the calculator in the file was opened, or put there, by this run of the app. If not, it is the only copy of one that nobody has seen again. */
+    private static boolean known;
+
     private UnsavedState() {}
+
+    static void known(boolean isKnown) {
+        known = isKnown;
+    }
+
+    /** Before another calculator takes the place. False: it must not. */
+    static boolean makeRoom(Context context) {
+        File file = file(context);
+        return known || !file.exists() || KeptCalculator.setAside(context, file);
+    }
 
     public static File file(Context context) {
         return new File(context.getNoBackupFilesDir(), "unsaved-" + Family.id() + ".state");
@@ -60,7 +73,8 @@ public final class UnsavedState {
             Log.w("UnsavedState", "Could not write the settings, the copy stays");
             return;
         }
-        discard(context);
+        if (known) discard(context);
+        else if (!makeRoom(context)) Log.w("UnsavedState", "The old copy stays");
     }
 
     /** Removes the copy, whatever else there is. */

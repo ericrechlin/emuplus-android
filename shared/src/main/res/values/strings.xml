@@ -55,6 +55,15 @@
     <string name="open_without_copy">Open without a copy</string>
     <string name="message_open_recovery">The last save was interrupted. The recovery copy is open. Use Save As... to keep it. Nothing will be written to the original file.</string>
     <string name="message_save_as_failed">The calculator could not be kept for Save As. No file was saved.</string>
+    <string name="message_file_changed">Another app has changed %s while the calculator was open. Emu+ has not written to that file. The open calculator is kept in Emu+ and has no file now.</string>
+    <string name="message_file_unknown">Emu+ cannot tell whether another app has changed %s, and has not written to it. The open calculator is kept in Emu+ and has no file now.</string>
+    <string name="message_file_changed_save_as">Save As…</string>
+    <string name="message_file_changed_open">Open That File</string>
+    <string name="message_aside">The calculator without a file that you used before could not be opened, for example because the folder of its faceplate is out of reach. Emu+ has kept it.\n\nSave it as a file, or try to open it again.</string>
+    <string name="message_aside_save">Save as File…</string>
+    <string name="message_aside_open">Try Again</string>
+    <string name="message_aside_later">Later</string>
+    <string name="message_aside_saved">The calculator is saved as a file.</string>
     <string name="message_open_read_only">This file can only be read. The calculator in it is open as a new one that has no file yet: nothing is written to the file it came from. Use Save As... to keep it in a file of your own.</string>
     <string name="message_open_unreadable">This file cannot be opened. It was moved or deleted, or the app it belongs to does not hand it out.</string>
     <string name="message_open_security">Permission Denied</string>

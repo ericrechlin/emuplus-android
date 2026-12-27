@@ -30,6 +30,10 @@ public final class EngineOwner {
         return owner == activity;
     }
 
+    static Activity owner() {
+        return owner;
+    }
+
     /** A new owner can arrive before onDestroy. Cancel the old Open before reusing the engine or its files. */
     public static void release(Activity activity) {
         if (owner != activity) return;

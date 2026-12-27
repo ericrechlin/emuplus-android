@@ -105,7 +105,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
+public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener, org.emulator.calculator.KeptCalculator.Screen {
 
     private static final String TAG = "MainActivity";
 	private final BundledSkins bundled = new BundledSkins(this);
@@ -418,9 +418,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         return super.dispatchTouchEvent(event);
     }
 
+    @Override public void saveCalculatorAs() { OnFileSaveAs(); }
+    @Override public void openCalculator(String url) { ensureDocumentSaved(() -> onFileOpen(url, null, null)); }
+    @Override public void calculatorHasNoFile() { displayFilename(""); }
+
     @Override
     protected void onResume() {
         super.onResume();
+        getWindow().getDecorView().post(() -> org.emulator.calculator.KeptCalculator.tell(this));
         FailedSave.onReturn(this);
         FaceShortcuts.refreshLabels(this);
         updateFromPreferences("settings_hide_button_menu", true);    // another calculator may have changed it
@@ -1452,6 +1457,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        if (org.emulator.calculator.KeptCalculator.onActivityResult(this, requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data);
+            return;
+        }
         if (requestCode == INTENT_GETSAVEFILENAME && !pendingSaveAs.finish(this)) {
             saveWhenLaunchingActivity = true;
             fileSaveAsCallback = null;
@@ -1979,6 +1988,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private void saveDocument(@Nullable Intent saveAs, @Nullable Runnable next, Runnable failed) {
         String url = saveAs == null ? NativeLib.getCurrentFilename() : saveAs.getData().toString();
         int result = saveAs == null ? NativeLib.onFileSave() : NativeLib.onFileSaveAs(url);
+        if (result == NativeLib.FILE_CHANGED) {
+            FailedSave.saved(this);
+            return;
+        }
         StateSave outcome = StateSave.finish(result, settings.stateFileTail() != null, () -> {
             FailedSave.saved(this);
             updateFromPreferences("settings_flash_port2", true);

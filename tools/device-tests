@@ -77,10 +77,12 @@ other_family() {
 # attempt NAME CLASS-ARGS... : one try; sets status (PASS, FAIL, SKIPPED or LAUNCH) and secs
 attempt() {
     local name=$1; shift
-    $A shell am force-stop org.emuplus.app >/dev/null 2>&1; sleep 2; $A logcat -c
+    # adb waits without end for a device that is gone
+    timeout 60 $A shell am force-stop org.emuplus.app >/dev/null 2>&1; sleep 2
+    timeout 60 $A logcat -c || { echo "VOID: no device any more; this row and all after it did not run"; exit 6; }
     # half an hour is twice what the longest one takes; one that hangs is a failure and must not stop the others
     timeout 3600 $A shell am instrument -w "$@" $RUNNER > "$out/$F/$name.txt" 2>&1 || echo 'stopped: no end within 60 minutes, or no device' >> "$out/$F/$name.txt"
-    $A logcat -d > "$out/$F/$name.log" 2>&1
+    timeout 300 $A logcat -d > "$out/$F/$name.log" 2>&1
     secs=$(grep -m1 '^Time:' "$out/$F/$name.txt" | cut -d' ' -f2)
     if grep -q 'Could not launch intent' "$out/$F/$name.txt"; then status=LAUNCH
     elif ! grep -q '^OK ([1-9]' "$out/$F/$name.txt"; then status=FAIL

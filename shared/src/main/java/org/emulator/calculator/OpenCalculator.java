@@ -53,6 +53,16 @@ public final class OpenCalculator {
         };
     }
 
+    /** A running calculator can change even without a key press. Restoring replaces it without saving. */
+    public static void confirmRestore(Activity activity, Runnable restore) {
+        if (!NativeLib.isDocumentAvailable() || !NativeLib.isBackup()) return;
+        new AlertDialog.Builder(activity)
+                .setMessage(R.string.message_restore_backup)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.nav_restore_backup, only(activity, (dialog, which) -> restore.run()))
+                .show();
+    }
+
     /** @param about false: the answer is not about the open calculator, as in the list for a new one */
     public static DialogInterface.OnClickListener only(Activity activity, boolean about, DialogInterface.OnClickListener answer) {
         return about ? only(activity, answer) : answer;

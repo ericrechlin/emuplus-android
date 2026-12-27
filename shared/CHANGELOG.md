@@ -8,6 +8,7 @@
 - Before **Open...** replaces a calculator, Emu+ tries to keep a copy in case the new file won’t open. If there’s no room, choose **Cancel** to keep working. **Open without a copy** risks losing unsaved changes even if the other file fails to open.
 - Opening a state from email or a file manager uses the existing Emu+ window. A delayed answer to a question or file picker applies only to the calculator that opened it. Your work survives Android closing the app while you choose a file.
 - If a save fails, Emu+ tells you and tries to keep a private copy. If the file still shows an older version, for example in a slow cloud folder, Emu+ keeps the calculator open. Retry the save or use **Save As...** to choose a different file.
+- **Restore Backup** asks before replacing the current calculator. Choose **Cancel** to keep your unsaved changes.
 - If another app changes your state file, Emu+ leaves that file alone. Choose **Save As…** to keep your work under a new name or **Open That File** to see the other version.
 - If a calculator without a filename can’t reopen, for example because its faceplate folder is missing, Emu+ sets it aside. You can try again or save it to a file.
 

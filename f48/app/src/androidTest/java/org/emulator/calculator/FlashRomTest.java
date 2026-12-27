@@ -825,6 +825,7 @@ public class FlashRomTest {
         // Restore Backup asks first
         ui(() -> { NativeLib.onBackupSave(); return null; });
         menu("OnBackupRestore");
+        tap(R.string.nav_restore_backup);
         assertNotNull("Restore Backup: the user is told", told());
         answer(android.content.DialogInterface.BUTTON_NEGATIVE);
         same("Restore Backup, Cancel", recalled);

@@ -11,6 +11,7 @@
 ### Calculator and disks
 
 - A program in `WAIT` can finish its delay after you save the calculator or reopen it. A new calculator starts with the device’s date and accepts keys typed before it displays Memory Lost.
+- If Android closes Emu+ just after the HP-71B finishes saving, the next start opens the completed save instead of the previous one.
 - Writing to an HP-IL disk image no longer crashes the app. Exporting a mounted disk includes changes still waiting to be written. The program or RAM block selected for export stays selected while you choose a file.
 - Choosing **Receive only** in Doslink clears the input file selection.
 - The Adaptive faceplates have sharper corners.

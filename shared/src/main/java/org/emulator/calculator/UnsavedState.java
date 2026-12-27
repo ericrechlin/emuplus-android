@@ -76,7 +76,7 @@ public final class UnsavedState {
         String newer = notes.getString("newer", ""), name = notes.getString("newerName", "");
         if (newer.isEmpty() || name.isEmpty() || !file(context).exists()
                 || !text(StateFile.digestOf(file(context))).equals(notes.getString("content", null))
-                || !StateFile.has(context, name, android.util.Base64.decode(newer, android.util.Base64.NO_WRAP))) return false;
+                || !StateFile.useNewer(context, name, android.util.Base64.decode(newer, android.util.Base64.NO_WRAP))) return false;
         Settings settings = EmuApplication.getSettings();
         if (!name.equals(settings.getString("lastDocument", ""))) {
             settings.putString("lastDocument", name);

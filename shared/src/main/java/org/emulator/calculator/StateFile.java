@@ -276,9 +276,22 @@ final class StateFile {
         return key.toString();
     }
 
-    /** Is this state in the file, or in its private copy? */
-    static boolean has(Context context, String name, byte[] content) {
-        return isProvider(name) && Arrays.equals(digestOf(recoveryFile(context, name)), content) || Arrays.equals(digest(context, name), content);
+    /** Before discarding the unsaved state, make sure the next open will actually read the newer save. */
+    static boolean useNewer(Context context, String name, byte[] content) {
+        if (!isProvider(name) || !hasRecovery(context, name))
+            return Arrays.equals(digest(context, name), content);
+        File recovery = recoveryFile(context, name);
+        byte[] copy = digestOf(recovery);
+        // Only the HP-71B keeps the previous state here. The other families open the new copy first.
+        if (!Family.opensStateFromDescriptor())
+            return Arrays.equals(copy, content) || Arrays.equals(digest(context, name), content);
+        if (copy == null || !Arrays.equals(digest(context, name), content)) return false;
+        readNote(context);
+        if (!Arrays.equals(copy, content) && !(name.equals(knownName) && Arrays.equals(copy, knownContent)))
+            return KeptCalculator.setAside(context, recovery);
+        if (!recovery.delete()) return false;
+        syncCommittedDirectory(recovery.getParentFile());
+        return true;
     }
 
     static boolean copyMade() {

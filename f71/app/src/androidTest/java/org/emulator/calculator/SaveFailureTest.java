@@ -27,6 +27,48 @@ import static org.junit.Assert.*;
 public class SaveFailureTest {
     private static final String PREFIX = "content://org.emulator.seventy.one.test.save/";
     private static final String SETTINGS_KEY = "save_test_marker";
+    /** The provider closed the whole new file, but the process died before removing the old rollback file. */
+    @Test public void completedSaveWinsOverOldRollback() throws Exception {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                Settings settings = EmuApplication.getSettings();
+                String name = PREFIX + "interrupted.e71";
+                String folder = NativeLib.getEmuDirectory();
+                File rollback = new File(activity.getNoBackupFilesDir(), "emu71-recovery-" + StateFile.key(name));
+                try {
+                    if (!NativeLib.isDocumentAvailable()) assertEquals(1, NativeLib.onFileNew("real71b-adaptive.kml", null));
+                    settings.setIsDefaultSettings(false);
+                    settings.putString(SETTINGS_KEY, "12");
+                    assertEquals(1, NativeLib.onFileSaveAs(name));
+                    byte[] first = read(activity, name, false);
+                    byte[] oldDigest = StateFile.digest(activity, name);
+                    settings.putString(SETTINGS_KEY, "34");
+                    assertTrue(NativeLib.keepState(UnsavedState.file(activity).getAbsolutePath()));
+                    assertEquals(1, NativeLib.onFileSaveAs(name));
+                    // Recreate the exact files and notes that survive the interruption.
+                    StateFile.isOpen(activity, name, oldDigest);
+                    try (java.io.FileOutputStream out = new java.io.FileOutputStream(rollback)) {
+                        out.write(first);
+                    }
+                    assertTrue(StateFile.hasRecovery(activity, name));
+                    assertEquals(1, NativeLib.onFileClose());
+                    assertTrue(UnsavedState.dropOlder(activity));
+                    settings.removeValue(SETTINGS_KEY);
+                    settings.loadFromStateFile(activity, name);
+                    assertEquals("34", settings.getString(SETTINGS_KEY, null));
+                    assertEquals(1, NativeLib.onFileOpen(name, folder));
+                    assertEquals(name, NativeLib.getCurrentFilename());
+                    assertFalse(StateFile.hasRecovery(activity, name));
+                } catch (IOException e) {
+                    throw new AssertionError(e);
+                } finally {
+                    rollback.delete();
+                    settings.removeValue(SETTINGS_KEY);
+                }
+            });
+        }
+    }
+
 
     @Test public void stagedSaveAndProviderRecovery() throws Exception {
         Assume.assumeTrue(Build.VERSION.SDK_INT >= 26);

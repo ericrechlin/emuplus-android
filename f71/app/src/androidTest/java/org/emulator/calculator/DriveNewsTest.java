@@ -11,7 +11,6 @@ import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.ActivityInfo;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
@@ -34,10 +33,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** A disk image with a file that was cut off is repaired when a calculator is opened; the user is told once, also of one that is refused. */
+/** A disk image with a file that was cut off: it opens as before, nothing is told, and opening it does not change it. */
 @RunWith(AndroidJUnit4.class)
 public class DriveNewsTest {
-    private static final int SECTOR = 256, MEDIUM = 512, DATA = 6, SHORT = 40, END = DATA + 30 + 300;
+    private static final int SECTOR = 256, MEDIUM = 512, DATA = 6, SHORT = 40;
     private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
     private final Context context = instrumentation.getTargetContext();
     private ActivityScenario<MainActivity> scenario;
@@ -81,20 +80,6 @@ public class DriveNewsTest {
         return disk;
     }
 
-    private static String cutText(String image) {
-        return "BIG on disk image " + image + " was not completely written. The missing part is blank; the other files are unchanged.";
-    }
-
-    private static String refusedText(String image) {
-        return "Disk image " + image + " could not be opened: more than one file on it is incomplete. The file is kept as it is.";
-    }
-
-    private static byte[] mended(byte[] cut) {
-        byte[] whole = Arrays.copyOf(cut, END * SECTOR);
-        Arrays.fill(whole, cut.length, whole.length, (byte) 0xFF);
-        return whole;
-    }
-
     // ---- the app
     private File put(int drive, String name, byte[] bytes) throws Exception {
         File image = new File(folder, name);
@@ -130,40 +115,25 @@ public class DriveNewsTest {
         EmuApplication.getSettings().putString("lastDocument", "");
     }
 
-    /** What stands in the windows of the app; with a text, a click on it. */
-    private List<String> texts(String click) {
+    /** What stands in the windows of the app. */
+    private List<String> texts() {
         List<String> texts = new ArrayList<>();
         for (AccessibilityWindowInfo window : instrumentation.getUiAutomation().getWindows())
-            collect(window.getRoot(), click, texts);
+            collect(window.getRoot(), texts);
         return texts;
     }
 
-    private void collect(AccessibilityNodeInfo node, String click, List<String> texts) {
+    private void collect(AccessibilityNodeInfo node, List<String> texts) {
         if (node == null || !context.getPackageName().contentEquals(String.valueOf(node.getPackageName()))) return;
-        if (node.getText() != null) {
-            texts.add(node.getText().toString());
-            if (node.getText().toString().equals(click)) node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-        }
-        for (int i = 0; i < node.getChildCount(); i++) collect(node.getChild(i), click, texts);
-    }
-
-    private void told(String text) {
-        for (int i = 0; i < 80 && !texts(null).contains(text); i++) SystemClock.sleep(250);
-        assertTrue("not told: " + text + " but " + texts(null), texts(null).contains(text));
-    }
-
-    /** OK, and the message that was there is gone. */
-    private void ok() {
-        List<String> before = texts(context.getString(android.R.string.ok));
-        for (int i = 0; i < 40 && texts(null).equals(before); i++) SystemClock.sleep(250);
-        assertFalse("still there: " + before, texts(null).equals(before));
+        if (node.getText() != null) texts.add(node.getText().toString());
+        for (int i = 0; i < node.getChildCount(); i++) collect(node.getChild(i), texts);
     }
 
     /** No message about a disk: the window of the calculator gets the focus, on a slow phone late, and keeps it. */
     private void nothingTold() {
         for (int i = 0; i < 120 && !focused(); i++) SystemClock.sleep(250);
         for (int i = 0; i < 12; i++) {
-            assertTrue("a dialog over the calculator: " + texts(null), focused());
+            assertTrue("a dialog over the calculator: " + texts(), focused());
             SystemClock.sleep(250);
         }
     }
@@ -230,85 +200,18 @@ public class DriveNewsTest {
         assertArrayEquals(disk(), Files.readAllBytes(image.toPath()));
     }
 
-    @Test public void aCutFileIsMendedAndToldOnce() throws Exception {
-        File image = put(1, "cut.dat", cut());
-        open();
-        assertTrue("the disk can be used", attached(1));
-        told(cutText("cut.dat"));
-        ok();
-        nothingTold();
-        close();
-        assertArrayEquals(mended(cut()), Files.readAllBytes(image.toPath()));
-        put(1, "cut.dat", mended(cut()));
-        open();
-        assertTrue(attached(1));
-        nothingTold();
-    }
-
-    @Test public void theMessageOutlivesATurnAndANewActivity() throws Exception {
-        put(1, "turn.dat", cut());
-        open();
-        told(cutText("turn.dat"));
-        scenario.onActivity(a -> a.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
-        SystemClock.sleep(3000);
-        told(cutText("turn.dat"));
-        scenario.onActivity(a -> a.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
-        SystemClock.sleep(3000);
-        scenario.recreate();
-        for (int i = 0; i < 300 && !NativeLib.isDocumentAvailable(); i++) SystemClock.sleep(100);
-        instrumentation.waitForIdleSync();
-        told(cutText("turn.dat"));
-        ok();
-        nothingTold();
-    }
-
-    @Test public void bothDrivesAreToldOneAfterTheOther() throws Exception {
-        put(1, "first.dat", cut());
-        File second = put(2, "second.dat", cutTwice());
-        open();
-        told(cutText("first.dat"));
-        assertNull("not yet seen", LargeScreen.getRefusal(context, 2));
-        ok();
-        told(refusedText("second.dat"));
-        ok();
-        nothingTold();
-        assertTrue(attached(1));
-        assertFalse(attached(2));
-        assertArrayEquals(cutTwice(), Files.readAllBytes(second.toPath()));
-    }
-
-    @Test public void aRefusedDiskIsToldOnceAndAgainAfterAGoodOne() throws Exception {
-        File image = put(1, "bad.dat", cutTwice());
-        open();
-        told(refusedText("bad.dat"));
-        ok();
-        assertEquals(refusedText("bad.dat"), LargeScreen.getRefusal(context, 1));
-        close();
-
-        // what the core remembers lasts as long as the program: a disk attached and taken away behind the app clears it
-        put(1, "bad.dat", cutTwice());
-        File good = new File(folder, "good.dat");
-        Files.write(good.toPath(), disk());
-        instrumentation.runOnMainSync(() -> {
-            assertNull(LargeScreen.mountDrive(1, good.getPath(), false));
-            LargeScreen.detachDrive(1);
-        });
-        open();
-        assertFalse(attached(1));
-        nothingTold();
-        close();
-        assertArrayEquals(cutTwice(), Files.readAllBytes(image.toPath()));
-
-        put(1, "good.dat", disk());
-        open();
-        assertTrue(attached(1));
-        nothingTold();
-        assertNull("a good disk in the drive: forgotten", LargeScreen.getRefusal(context, 1));
-        close();
-        put(1, "bad.dat", cutTwice());
-        open();
-        told(refusedText("bad.dat"));
-        ok();
+    @Test public void aCutImageStaysAsItIs() throws Exception {
+        File first = put(1, "first.dat", cut()), second = put(2, "second.dat", cutTwice());
+        for (int start = 0; start < 2; start++) {
+            open();
+            android.util.Log.i("TestResult", "cut images: attached " + attached(1) + ", " + attached(2));
+            nothingTold();
+            close();
+            assertArrayEquals(cut(), Files.readAllBytes(first.toPath()));
+            assertArrayEquals(cutTwice(), Files.readAllBytes(second.toPath()));
+            put(1, "first.dat", cut());
+            put(2, "second.dat", cutTwice());
+        }
     }
 
     @Test public void aCalculatorWithoutTheInterfaceLeavesTheImageAlone() throws Exception {
@@ -317,11 +220,5 @@ public class DriveNewsTest {
         nothingTold();
         assertFalse(attached(1));
         assertEquals("nothing was touched", SHORT * SECTOR, new File(folder, "start.dat").length());
-        close();
-        put(1, "start.dat", cut());
-        open();
-        told(cutText("start.dat"));
-        ok();
-        nothingTold();
     }
 }

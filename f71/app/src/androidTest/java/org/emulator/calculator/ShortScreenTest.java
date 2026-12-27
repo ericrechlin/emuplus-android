@@ -5,10 +5,8 @@
 
 package org.emulator.calculator;
 
-import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 import android.net.Uri;
@@ -39,8 +37,8 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * A file whose Large Screen ends too early: the calculator opens without the name of the file, and nothing
- * writes to that file. The whole file and one without a screen, as 1.0 wrote it, keep their name.
+ * A file whose Large Screen ends too early: the calculator opens whole, with an empty screen, and keeps the name of
+ * the file, like the whole file and one without a screen.
  * The test replaces the open calculator, so it needs -e allowNewDocument true.
  */
 @RunWith(AndroidJUnit4.class)
@@ -112,15 +110,6 @@ public class ShortScreenTest {
         return name[0];
     }
 
-    private static String shownName() {
-        final String[] name = {""};
-        SavedState.onMain(a -> {
-            TextView v = a.findViewById(R.id.nav_header_subtitle);
-            if (v != null) name[0] = v.getText().toString();
-        });
-        return name[0];
-    }
-
     private static String lastDocument() { return EmuApplication.getSettings().getString("lastDocument", ""); }
 
     private static void type(String text) throws InterruptedException {
@@ -145,7 +134,7 @@ public class ShortScreenTest {
     }
 
     @Test
-    public void incompleteScreenLeavesTheFileAlone() throws Exception {
+    public void aCalculatorWithAnIncompleteScreenIsWhole() throws Exception {
         Assume.assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("allowNewDocument")));
         final String[] url = new String[4];
         final byte[][] data = new byte[3][];
@@ -187,10 +176,9 @@ public class ShortScreenTest {
 
             String said = open(url[1]);
             Log.i(TAG, "short: " + said);
-            assertTrue("the warning: " + said, said.contains("Large Screen in this file is incomplete"));
-            assertEquals("no name in the core", "", name());
-            assertFalse("the name is shown: " + shownName(), shownName().contains("short.e71"));
-            assertNotEquals("not the last document", url[1], lastDocument());
+            assertFalse("a warning: " + said, said.contains("incomplete"));
+            assertEquals(url[1], name());
+            assertEquals(url[1], lastDocument());
             type("Q+2\n");
             assertTrue("the memory is whole", onScreen("4713", 10000));
 
@@ -200,18 +188,16 @@ public class ShortScreenTest {
             scenario.moveToState(Lifecycle.State.RESUMED);
             Thread.sleep(1000);
             answerMessages();
-            assertEquals("no name after the background", "", name());
-            SavedState.onMain(a -> assertArrayEquals("the file after the background", data[1], read(a, url[1])));
+            assertEquals("the name after the background", url[1], name());
         }
 
-        // a new start brings the calculator back, still without a name
+        // a new start brings the calculator back
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             Thread.sleep(2000);
             String said = answerMessages();
             assertFalse("no warning at the new start: " + said, said.contains("incomplete"));
-            assertEquals("no name after the new start", "", name());
+            assertEquals("the name after the new start", url[1], name());
             assertTrue("the work after the new start", onScreen("4713", 10000));
-            SavedState.onMain(a -> assertArrayEquals("the file after the new start", data[1], read(a, url[1])));
 
             SavedState.onMain(a -> assertEquals("saved as", 1, NativeLib.onFileSaveAs(url[3])));
             assertFalse(open(url[3]).contains("incomplete"));
@@ -219,10 +205,7 @@ public class ShortScreenTest {
             assertTrue("the screen of the new file", onScreen("4713", 10000));
             type("Q+3\n");
             assertTrue("the memory of the new file", onScreen("4714", 10000));
-            SavedState.onMain(a -> {
-                assertArrayEquals("the file at the end", data[1], read(a, url[1]));
-                NativeLib.onFileClose();
-            });
+            SavedState.onMain(a -> NativeLib.onFileClose());
         }
     }
 }

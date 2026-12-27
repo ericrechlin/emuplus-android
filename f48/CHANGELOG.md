@@ -16,6 +16,7 @@
 - Emu+ asks before a card change restarts the calculator. The restart clears the stack and can erase variables on a merged card. Cancel and save your work first.
 - Emu+ writes changes to a Port 2 card before making it read-only. If the write fails, the card stays in place so you can try again. Emu+ reports when it can’t keep the card with the calculator.
 - Emu+ keeps a private copy until the card file reflects your changes. If another app changed the file first, you can save your card under a different name.
+- If you choose **No** when asked to save, another calculator using the same card opens it without the discarded changes.
 
 ### HP 49G, 49g+ and 50g with a custom Flash ROM
 

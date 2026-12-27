@@ -17,6 +17,7 @@
 - A file address that is too long no longer ends the app.
 - A calculator that cannot be saved while the app is left, as when the phone's storage is full, keeps its file as it was. A message says so when you return to it.
 - When Android ends the app behind a window such as Open or Save As, the calculator comes back as it was left. In 1.0 what was entered since the last save was lost.
+- With Automatically Save Files off, what was entered since the last save stays when Android ends the app, or when dark mode or the font size is changed. Your file is only written when you save. In 1.0 the calculator came back as it was last saved.
 - When the calculator cannot be saved to its file on leaving the app, Emu+ keeps a private copy and opens that at the next start.
 - When the file does not show a save yet, or shows older contents again, as a slow online folder can, Close, New and Open wait: the calculator stays open, and you can try again, save it under a new name or close it.
 - A file opened from a file manager or a mail comes into the open Emu+ window. The calculator that was open is saved first.

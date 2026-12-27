@@ -167,7 +167,14 @@ public class LocalFileProvider extends ContentProvider {
                 }, io);
     }
 
-    @Override public Cursor query(Uri uri, String[] p, String s, String[] a, String o) { return null; }
+    /** Only document-..., as a real provider: it says that the file is there. */
+    @Override public Cursor query(Uri uri, String[] p, String s, String[] a, String o) {
+        String name = uri.getLastPathSegment();
+        if (!name.startsWith("document-") || p == null || p.length != 1 || !p[0].equals("document_id")) return null;
+        android.database.MatrixCursor found = new android.database.MatrixCursor(p);
+        if (file(getContext(), name).isFile()) found.addRow(new Object[]{name});
+        return found;
+    }
     @Override public String getType(Uri uri) { return "application/octet-stream"; }
     @Override public Uri insert(Uri uri, ContentValues values) { return null; }
     @Override public int delete(Uri uri, String s, String[] a) { return file(getContext(), uri.getLastPathSegment()).delete() ? 1 : 0; }

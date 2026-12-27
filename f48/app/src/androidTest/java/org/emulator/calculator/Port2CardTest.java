@@ -370,6 +370,48 @@ public class Port2CardTest {
         SystemClock.sleep(800);
     }
 
+    /** Without Auto Save, and with room for the calculator but not for its card, Android ends the app: the next start says so. */
+    @Test public void aCardThatCouldNotBeKeptIsToldAtTheNextStart() throws Exception {
+        launch(true);
+        String name = "p2-not-kept-" + System.nanoTime();
+        state(name);
+        call("saveLastDocument", new Class<?>[]{String.class}, NativeLib.getCurrentFilename());
+        byte[] original = new byte[65536];
+        String card = "content://" + LocalFileProvider.AUTHORITY + "/document-" + System.nanoTime() + ".bin";
+        put(card, original);
+        change(card);
+        settings(true, card);
+        File block = copy(card, ".new.tmp"), inside = new File(block, "x");
+        assertTrue(copy(card, ".new").delete() && block.mkdir() && inside.createNewFile());
+        EmuApplication.getSettings().putBoolean("settings_autosave", false);
+        try {
+            android.app.Activity closing = activity;
+            instrumentation.runOnMainSync(closing::finish);
+            for (int i = 0; i < 300 && !closing.isDestroyed(); i++) SystemClock.sleep(100);
+            assertTrue("VOID: the app is not closed", closing.isDestroyed());
+            assertTrue("the calculator is kept", UnsavedState.file(instrumentation.getTargetContext()).isFile());
+            org.junit.Assert.assertArrayEquals("the card file is left alone", original, read(card));
+            launch(false);
+            java.lang.reflect.Field text = FailedSave.class.getDeclaredField("atStart"), box = FailedSave.class.getDeclaredField("box");
+            text.setAccessible(true);
+            box.setAccessible(true);
+            for (int i = 0; i < 100 && box.get(null) == null; i++) SystemClock.sleep(100);
+            String told = (String) text.get(null);
+            assertTrue("told at the start: " + told, told != null && told.contains(name) && told.contains("could not be saved"));
+            instrumentation.runOnMainSync(() -> {
+                try { ((androidx.appcompat.app.AlertDialog) box.get(null)).getButton(-1).performClick(); }
+                catch (IllegalAccessException e) { throw new AssertionError(e); }
+            });
+        } finally {
+            EmuApplication.getSettings().putBoolean("settings_autosave", true);
+            inside.delete();
+            block.delete();
+            settings(false, "");
+            EmuApplication.getSettings().putString("lastDocument", "");
+            UnsavedState.discard(instrumentation.getTargetContext());
+        }
+    }
+
     /** The file of the card refuses to be written: the app must know, and must not once the file takes it again. */
     @Test public void refusedCardIsNoticed() throws Exception {
         launch(true);

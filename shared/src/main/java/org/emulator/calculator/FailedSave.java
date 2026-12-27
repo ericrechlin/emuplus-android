@@ -93,9 +93,12 @@ public final class FailedSave {
     /** UnsavedState.keep, with the result: in onPause, and for a new calculator at once. */
     public static void keepUnsaved(Context context) {
         String name = NativeLib.getCurrentFilename();
-        if (!NativeLib.isDocumentAvailable() || (name != null && !name.isEmpty())) UnsavedState.keep(context);
-        else if (NativeLib.keepState(UnsavedState.file(context).getAbsolutePath())) saved(context);
-        else note(context, NEW_FAILED);
+        boolean named = name != null && !name.isEmpty();
+        if (!NativeLib.isDocumentAvailable() || named && EmuApplication.getSettings().getBoolean("settings_autosave", true)) UnsavedState.keep(context);
+        // What is on the card in port 2 is not in the state: without its copy it would be missing at the next start.
+        else if (UnsavedState.keep(context) && !CardFile.isNotKept()) saved(context);
+        // the next start opens the file as it was last saved, or a copy
+        else note(context, named && !UnsavedState.file(context).isFile() ? FILE_FAILED : NEW_FAILED);
     }
 
     /** The calculator could not be saved to its own file in onPause. */

@@ -25,8 +25,8 @@ import java.io.File;
  * goes to the background its state is written to a private file, and the next start opens that
  * file again, still without a name, so Android killing the app loses nothing.
  *
- * One that has a file is kept there too while its file may not have everything: before a window of Android opens, and when
- * it could not be saved. The copy goes only when the file has it all, or another calculator is opened.
+ * One that has a file is kept there too while its file may not have everything: before a window of Android opens, when
+ * it could not be saved, and without Auto Save each time the app is left or its window is made anew. Its file is left alone. The copy goes only when the file has it all, or another calculator is opened.
  */
 public final class UnsavedState {
     /** Whether the calculator in the file was opened, or put there, by this run of the app. If not, it is the only copy of one that nobody has seen again. */
@@ -130,22 +130,21 @@ public final class UnsavedState {
         return file(context).getAbsolutePath().equals(url);
     }
 
-    /** In onPause, and for a new calculator at once. The older copy is there until the new one is complete. */
-    public static void keep(Context context) {
+    /** In onPause, and for a new calculator at once. The older copy is there until the new one is complete. False: there is no new one. */
+    public static boolean keep(Context context) {
         // No calculator: it may only have failed to open, so what was kept stays.
-        if (!NativeLib.isDocumentAvailable()) return;
+        if (!NativeLib.isDocumentAvailable()) return true;
         String name = NativeLib.getCurrentFilename();
-        if (name != null && !name.isEmpty()) {
+        if (name != null && !name.isEmpty() && EmuApplication.getSettings().getBoolean("settings_autosave", true)) {
             // The next start must know the file, else the copy is all it can open.
-            if (ahead) {
-                // no Auto Save: the copy is what the next start opens, so it is as the calculator is left
-                if (!EmuApplication.getSettings().getBoolean("settings_autosave", true) && !NativeLib.keepState(file(context).getAbsolutePath()))
-                    Log.w("UnsavedState", "The copy is an older one");
-            } else if (file(context).exists() && name.equals(EmuApplication.getSettings().getString("lastDocument", "")))
+            if (!ahead && file(context).exists() && name.equals(EmuApplication.getSettings().getString("lastDocument", "")))
                 discardWhenNoted(context);
+            return true;
         }
-        else if (!NativeLib.keepState(file(context).getAbsolutePath()))
-            Log.w("UnsavedState", "Could not keep the unsaved calculator");
+        // Without Auto Save only the user writes the file: the next start opens the copy, with the name of the file.
+        if (NativeLib.keepState(file(context).getAbsolutePath())) return true;
+        Log.w("UnsavedState", "Could not keep the unsaved calculator");
+        return false;
     }
 
     /**

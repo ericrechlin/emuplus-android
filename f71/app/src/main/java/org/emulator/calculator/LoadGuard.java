@@ -28,7 +28,7 @@ import java.util.zip.CRC32;
  */
 public final class LoadGuard {
     private static final String TAG = "LoadGuard";
-    private static final int SAVED = 0, NOT_SAVED = 1, FAILED = 2, KEPT = 3;    // NOT_SAVED: it has a file, and Auto Save is off; KEPT: in a private copy, for its file cannot be written
+    private static final int SAVED = 0, FAILED = 1, KEPT = 2, ASIDE = 3;    // KEPT: in a private copy, for its file cannot be written; ASIDE: in a private copy, for Auto Save is off
     private static final int BROKEN_OFF = 1, REPORT = 2;                // what the note is
 
     private static volatile boolean running;
@@ -72,8 +72,7 @@ public final class LoadGuard {
         int stored = store(activity);
         String title = activity.getString(paste ? R.string.paste_broken_title : R.string.load_broken_title);
         String text = (paste ? activity.getString(R.string.paste_broken_text) : activity.getString(R.string.load_broken_text, name))
-                + " " + activity.getString(stored == NOT_SAVED ? R.string.broken_last_saved
-                : paste ? R.string.paste_broken_before : R.string.load_broken_before);
+                + " " + activity.getString(paste ? R.string.paste_broken_before : R.string.load_broken_before);
         noted = stored != FAILED && write(activity, BROKEN_OFF, title, text);
         if (noted) {
             go(work);
@@ -106,11 +105,11 @@ public final class LoadGuard {
         int stored = store(context);
         unsaved = noted && stored == FAILED;
         if (stored == SAVED) FailedSave.saved(context);
-        else if (stored != NOT_SAVED) FailedSave.whileOpen(context);
+        else if (stored != ASIDE) FailedSave.whileOpen(context);
         if (!noted) return;
         if (report == null) {
             if (stored != FAILED) forget(context);
-        } else if (stored == SAVED || stored == KEPT) write(context, REPORT,
+        } else if (stored == SAVED || stored == KEPT || stored == ASIDE) write(context, REPORT,
                 context.getString(pasting ? R.string.paste_title : R.string.load_program_title), report);
     }
 
@@ -214,7 +213,8 @@ public final class LoadGuard {
         String name = NativeLib.getCurrentFilename();
         boolean stored;
         if (name == null || name.isEmpty()) stored = NativeLib.keepState(UnsavedState.file(context).getAbsolutePath());
-        else if (!EmuApplication.getSettings().getBoolean("settings_autosave", true)) return NOT_SAVED;
+        else if (!EmuApplication.getSettings().getBoolean("settings_autosave", true))
+            return NativeLib.keepState(UnsavedState.file(context).getAbsolutePath()) ? ASIDE : FAILED;
         else {
             stored = NativeLib.onFileSave() != 0;       // or without a file, when that was changed by another app
             if (!stored && UnsavedState.keptInstead) return EmuApplication.getSettings().saveApplicationSettingsNow() ? KEPT : FAILED;

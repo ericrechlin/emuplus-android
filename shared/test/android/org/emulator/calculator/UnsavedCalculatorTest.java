@@ -959,6 +959,51 @@ public class UnsavedCalculatorTest {
         }
     }
 
+    /** Without Auto Save the file is only written when the user saves. What was typed stays all the same, and Close asks about it. */
+    @Test public void whatWasTypedStaysWithoutAutoSave() throws Exception {
+        for (boolean ended : new boolean[]{false, true}) try {
+            String what = ended ? "ended: " : "a new window: ";
+            String url = savedCalculator();
+            byte[] before = document(url);
+            EmuApplication.getSettings().putBoolean("settings_autosave", false);
+            press('3');
+            Bitmap typed = lcd();
+            if (ended) {
+                close();
+                newRun();
+                UnsavedState.known(false);
+                UnsavedState.isAhead(false);
+                launch(null);
+            } else {
+                Activity old = activity;
+                Instrumentation.ActivityMonitor monitor = instrumentation.addMonitor(old.getClass().getName(), null, false);
+                ui(() -> { old.recreate(); return null; });
+                activity = monitor.waitForActivityWithTimeout(30000);
+                instrumentation.removeMonitor(monitor);
+                assertTrue("VOID: the activity was not replaced", activity != null && activity != old);
+            }
+            awaitCalculator(otherFace());
+            await(what + "the calculator is as it was left", () -> picture().sameAs(typed));
+            assertEquals(what + "with its file", url, ui(NativeLib::getCurrentFilename));
+            org.junit.Assert.assertArrayEquals(what + "the file is left alone", before, document(url));
+            assertFalse(what + "Auto Save is still off", EmuApplication.getSettings().getBoolean("settings_autosave", true));
+
+            java.lang.reflect.Method close = activity.getClass().getDeclaredMethod("OnFileClose");
+            close.setAccessible(true);
+            ui(() -> close.invoke(activity));
+            assertTrue(what + "Close asks", isTold("Do you want to save changes"));
+            tap(ended ? "button1" : "button2");         // Yes or No
+            assertFalse(what + "closed", ui(NativeLib::isDocumentAvailable));
+            assertEquals(what + "only Yes writes the file", ended, !java.util.Arrays.equals(before, document(url)));
+            leave();
+            assertFalse(what + "and the copy goes", UnsavedState.file(instrumentation.getTargetContext()).exists());
+            comeBack();
+            close();
+        } finally {
+            EmuApplication.getSettings().putBoolean("settings_autosave", true);
+        }
+    }
+
     /** The list of programs of one HP 42S is still there when another one is opened. */
     @Test public void aListOfProgramsIsForItsOwnCalculator() throws Exception {
         if (!Family.is42()) return;

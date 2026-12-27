@@ -243,6 +243,11 @@ public final class CardFile {
         return ok;
     }
 
+    /** After a private copy of the calculator: the card has something that is neither in its file nor in a copy. */
+    static synchronized boolean isNotKept() {
+        return failed;
+    }
+
     /** True, once, after a save with which the card could not be written. */
     static synchronized boolean takeFailure() {
         boolean was = failed;

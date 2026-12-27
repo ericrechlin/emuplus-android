@@ -72,6 +72,6 @@ Exit status: 0 all passed, 1 a failure or a skipped test, 2 no failure but a sce
 
 ### What stays on the host
 
-State saving without a device (`f71/tools/test_state_save_failures.py`), the cores, the native tests and the
+State saving without a device (`f71/tools/test_state_save_failures.py`, `f71/tools/test_load_guard.py`), the cores, the native tests and the
 shared layer run in `tools/check.sh`. The one device test of saving to real provider storage
 (`SaveFailureTest`) stays in both sets.

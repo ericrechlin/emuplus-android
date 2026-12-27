@@ -25,7 +25,7 @@
 - You can open a read-only file, such as an email attachment, and save your changes under a new name. An interrupted save can also reopen as an unnamed recovery copy. Use **Save As...** to keep it.
 - A failed open no longer prevents subsequent saves to the original file. **Save As...** checks that Emu+ can store the full file path before writing. Restoring a backup from a different file leaves both files intact.
 - You can use Adaptive faceplates from your own KML folder. Include the referenced `.face` files.
-- **Load Object...** warns you by default to wait until the calculator is idle. **No** opens the file picker and turns off future warnings.
+- **Load Object...** explains that loading an object while the calculator is busy can cause data loss. **No** opens the file picker and turns off future warnings.
 - **Paste Stack** recognizes calculator symbols and the minus sign. It checks digit grouping and exponents before treating text as a number. In 1.0, `12″` and `1,2,3` could both enter 123. Each unsupported character becomes one question mark on calculators that accept text. On the HP 32SII, pasting `12″` leaves the registers unchanged.
 - The HP-28C, HP-28S and HP 48, 49 and 50 series recognize complex numbers such as `(1.5, -2)` and `(−1,5;2,5)`. Saving or leaving the app during a paste could cause the next paste to clear the stack. Emu+ now gives the calculator time to finish.
 

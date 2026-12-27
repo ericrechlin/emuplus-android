@@ -32,7 +32,7 @@
     <string name="message_kml_folder_selection_need_api_lollipop_description">To select the KML folder, you need at least Android version 5.0</string>
     <string name="message_kml_script_compilation_result">KML Script Compilation Result</string>
     <string name="message_no">No</string>
-    <string name="message_object_load">Warning: Trying to load an object while the emulator is busy will certainly result in a memory lost. Before loading an object you should be sure that the calculator is in idle state. Do you want to see this warning next time you try to load an object?</string>
+    <string name="message_object_load">Loading an object while the calculator is busy can cause data loss. Wait until the calculator is idle before loading an object. Show this warning next time?</string>
     <string name="message_ok">OK</string>
 	<string name="message_open_kml_folder_permission_lost">Permission denied to access to the previously saved KML folder. Switch to the default embedded KML folder.</string>
 	<string name="message_open_kml_not_found">KML Script not Found</string>

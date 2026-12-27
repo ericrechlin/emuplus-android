@@ -302,6 +302,18 @@ public class OpenFileTest {
         byte[] first = content(a), second = content(b);
         assertEquals("B is selected", b, settings.getString("lastDocument", ""));
         ui(() -> restore.invoke(activity));
+        shot("restore-backup");
+        button(android.R.string.cancel);
+        assertEquals("Cancel keeps B", b, ui(NativeLib::getCurrentFilename));
+        assertTrue("Cancel keeps the backup", ui(NativeLib::isBackup));
+        press('3');
+        Bitmap unsaved = settled();
+        assertFalse("typing in B", typed.sameAs(unsaved));
+        ui(() -> restore.invoke(activity));
+        button(android.R.string.cancel);
+        await("Cancel keeps unsaved changes", () -> picture().sameAs(unsaved));
+        ui(() -> restore.invoke(activity));
+        button(R.string.nav_restore_backup);
         await("the backup is on screen", () -> picture().sameAs(typed));
         press('2', '2', '2');
         Bitmap changed = settled();

@@ -27,6 +27,7 @@
     <string name="message_change_overlapping_lcd_mode_to_auto">The overlapping LCD mode has been changed to "Auto".</string>
     <string name="message_change_overlapping_lcd_mode_to_manual">The overlapping LCD mode has been changed to "Manual".</string>
     <string name="message_do_you_want_to_save">Do you want to save changes?\n(BACK to cancel)</string>
+    <string name="message_restore_backup">Replace the current calculator with the backup? You’ll lose any unsaved changes.</string>
     <string name="message_kml_folder_selection_need_api_lollipop">Need Android 5.0</string>
     <string name="message_kml_folder_selection_need_api_lollipop_description">To select the KML folder, you need at least Android version 5.0</string>
     <string name="message_kml_script_compilation_result">KML Script Compilation Result</string>

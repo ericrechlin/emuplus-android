@@ -1270,6 +1270,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         updateNavigationDrawerItems();
     }
     private void OnBackupRestore() {
+        org.emulator.calculator.OpenCalculator.confirmRestore(this, this::restoreBackup);
+    }
+    private void restoreBackup() {
         if (mainScreenView != null) mainScreenView.releaseHeldInput();
         if (NativeLib.restoreBackup()) {
             displayFilename("");

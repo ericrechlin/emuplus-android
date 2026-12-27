@@ -48,7 +48,7 @@ static void horizontal(unsigned *out, const jint *dots, const LcdSpan *spans,
 
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_renderLcdGrid(
         JNIEnv *env, jclass type, jobject bitmap, jint width, jint height,
-        jintArray input, jint cols, jint rows, jint fallback) {
+        jintArray input, jint cols, jint rows, jint fallback, jboolean gaps) {
     AndroidBitmapInfo info;
     ScaleLcd lcd;
     jint dots[MAX_COLS * MAX_ROWS];
@@ -94,9 +94,9 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_renderLcdGrid(
     unsigned *line = (unsigned *)(spans + width);
     int last = -1;
     int full = -1;
-    for (int x = 0; x < width; ++x) spans[x] = lcdSpan(x*cols, cols, width, cols, 1);
+    for (int x = 0; x < width; ++x) spans[x] = lcdSpan(x*cols, cols, width, cols, 1, gaps);
     for (int y = 0; y < height; ++y) {
-        LcdSpan s = lcdSpan(y*rows, rows, height, rows, 0);
+        LcdSpan s = lcdSpan(y*rows, rows, height, rows, 0, gaps);
         unsigned *out = pixels + y*(info.stride/4);
         if (s.first == 256 && full == s.dot) {
             memcpy(out, out - info.stride/4, width * sizeof(*out));

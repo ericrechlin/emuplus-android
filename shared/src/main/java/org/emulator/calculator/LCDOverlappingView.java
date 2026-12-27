@@ -263,10 +263,10 @@ public class LCDOverlappingView extends View {
             srcBitmapCopy.set(lcdPositionX, lcdPositionY, lcdPositionX + NativeLib.getScreenWidth(), lcdPositionY + NativeLib.getScreenHeight());
             dstBitmapCopy.set(0, 0, getWidth(), getHeight());
             android.graphics.Bitmap picture = mainScreenView.getBitmap();
-            if (usePixelBorders) {
+            if (!Family.is71() || !LargeScreen.isActive()) {
                 if (grid == null) grid = new LcdGrid();
                 gridBounds.set(dstBitmapCopy);
-                if (grid.draw(canvas, picture, srcBitmapCopy, gridBounds, 1, 1)) return;
+                if (grid.draw(canvas, picture, srcBitmapCopy, gridBounds, 1, 1, usePixelBorders)) return;
             }
             canvas.drawBitmap(picture, srcBitmapCopy, dstBitmapCopy, paint);
         }
@@ -412,7 +412,6 @@ public class LCDOverlappingView extends View {
 
 	public void setUsePixelBorders(boolean usePixelBorders) {
 		this.usePixelBorders = usePixelBorders;
-        if (!usePixelBorders) grid = null;
 		postInvalidate();
 	}
 }

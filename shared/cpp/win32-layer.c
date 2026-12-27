@@ -2872,7 +2872,20 @@ static void copyPictureRect(int from, int to, const PictureRect *r) {
 	AndroidBitmap_unlockPixels(env, gPictureBitmaps[from]);
 }
 
-JNIEXPORT void JNICALL Java_org_emulator_calculator_FramePublisher_nativeSetBuffers(JNIEnv *env, jclass type, jobjectArray buffers) {
+// The view's bitmap for a new size. A timer thread can be painting the old one, or copying one picture to another, at
+// this moment: the drawing lock keeps the bitmaps and their size as they are until it is done. (Taken as it is, not
+// with EnterCriticalSection(): this is no repaint.) The emulator paints this bitmap until nativeSetBuffers() has all four.
+void AndroidChangeBitmap(JNIEnv *env, jobject bitmap) {
+	pthread_mutex_lock(&csGDILock);
+	AndroidPicturesStop();
+	if (bitmapMainScreen) (*env)->DeleteGlobalRef(env, bitmapMainScreen);
+	bitmapMainScreen = (*env)->NewGlobalRef(env, bitmap);
+	int ret = AndroidBitmap_getInfo(env, bitmapMainScreen, &androidBitmapInfo);
+	if (ret < 0) LOGE("AndroidBitmap_getInfo() failed ! error=%d", ret);
+	pthread_mutex_unlock(&csGDILock);
+}
+
+static void setPictureBuffers(JNIEnv *env, jobjectArray buffers) {
 	AndroidPicturesStop();
 	for (int i = 0; i < PICTURE_COUNT; i++) {
 		if (gPictureBitmaps[i]) (*env)->DeleteGlobalRef(env, gPictureBitmaps[i]);
@@ -2886,6 +2899,12 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_FramePublisher_nativeSetBuff
 	}
 	if (AndroidBitmap_getInfo(env, gPictureBitmaps[0], &gPictureInfo) < 0) return;
 	AndroidPicturesStart((int) gPictureInfo.width, (int) gPictureInfo.height, copyPictureRect, mainViewUpdateCallback);
+}
+
+JNIEXPORT void JNICALL Java_org_emulator_calculator_FramePublisher_nativeSetBuffers(JNIEnv *env, jclass type, jobjectArray buffers) {
+	pthread_mutex_lock(&csGDILock);			// as in AndroidChangeBitmap()
+	setPictureBuffers(env, buffers);
+	pthread_mutex_unlock(&csGDILock);
 }
 
 // The latest finished picture: its buffer number, -1 when none was published. No drawing lock.

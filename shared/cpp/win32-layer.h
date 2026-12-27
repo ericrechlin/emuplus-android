@@ -1360,6 +1360,7 @@ typedef void (*AndroidPictureCopy)(int from, int to, const PictureRect *rect);	/
 typedef void (*AndroidPictureNotify)(void);										// a new picture was published
 extern void AndroidPicturesStart(int width, int height, AndroidPictureCopy copy, AndroidPictureNotify notify);
 extern void AndroidPicturesStop(void);
+extern void AndroidChangeBitmap(JNIEnv *env, jobject bitmap);
 extern void AndroidPictureDamage(int left, int top, int right, int bottom);
 extern int AndroidPictureAcquire(void);
 extern int AndroidPictureBack(void);

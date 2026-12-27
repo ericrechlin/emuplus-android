@@ -549,17 +549,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_stop(JNIEnv *env, 
 
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_changeBitmap(JNIEnv *env, jobject thisz, jobject bitmapMainScreen0) {
-
-    if(bitmapMainScreen) {
-        (*env)->DeleteGlobalRef(env, bitmapMainScreen);
-        bitmapMainScreen = NULL;
-    }
-
-    bitmapMainScreen = (*env)->NewGlobalRef(env, bitmapMainScreen0);
-    int ret = AndroidBitmap_getInfo(env, bitmapMainScreen, &androidBitmapInfo);
-    if (ret < 0) {
-        LOGE("AndroidBitmap_getInfo() failed ! error=%d", ret);
-    }
+    AndroidChangeBitmap(env, bitmapMainScreen0);
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_draw(JNIEnv *env, jobject thisz) {

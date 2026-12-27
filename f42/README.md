@@ -8,13 +8,13 @@ The launcher artwork uses the default Adaptive HP-42S face. Display settings con
 
 ## Source and build
 
-Christoph Gießelink wrote Emu42. This port builds the Emu42+ core and face renderer from the commit pinned in `cores/cores.ini` (see `cores/README.md`). Régis Cosnier wrote the Android port and Win32 compatibility layer. Its upstream history through `ee1e48b298775fb5ade028363c601d97da21ec18` is included here. Eric Rechlin made the faceplates and collected the calculator ROMs. The face parser and rasterizer include Nonpareil code. See the license files in the repository and in the Adaptive package. [Android upstream](https://github.com/dgis/emu42android/tree/ee1e48b298775fb5ade028363c601d97da21ec18)
+Christoph Gießelink wrote Emu42. This port builds the Emu42+ core and face renderer from the commit pinned in `cores/cores.ini` (see `cores/README.md`). Régis Cosnier wrote the Android port and Win32 compatibility layer. Eric Rechlin made the faceplates and collected the calculator ROMs. The face parser and rasterizer include Nonpareil code. See the license files in the repository and in the Adaptive package. [Android upstream](https://github.com/dgis/emu42android/tree/ee1e48b298775fb5ade028363c601d97da21ec18)
 
 Build, checks and packaging are described in the [README of the repository](../README.md); the checks are `tools/check.sh` at the top.
 
 ## License
 
-Emu42+ for Android is distributed under the GNU General Public License, version 2 or (at your option) any later version ([COPYING.TXT](COPYING.TXT)). The Emu42 core, the Android port and the face renderer (`app/src/main/cpp/core/face/`) are all GPL-2.0-or-later. Third-party components and their licenses (stb_truetype, LodePNG, TeX Gyre Heros, AndroidX) are listed in the app's About text, `app/src/main/assets/ReadMe.txt`, which ships with the GPL and Apache 2.0 texts.
+Emu42+ for Android is distributed under the GNU General Public License, version 2 or (at your option) any later version ([COPYING.TXT](COPYING.TXT)). The Emu42 core, the Android port and the face renderer (`app/src/main/cpp/core/face/`) are all GPL-2.0-or-later. Third-party components and their licenses (stb_truetype, LodePNG, TeX Gyre Heros, AndroidX) are listed in the app's About text, [about-f42.txt](app/src/main/assets/about-f42.txt), which ships with the GPL and Apache 2.0 texts.
 
 The ROM images are copyright by HP, and HP has allowed their distribution
 for decades. `ROM-MANIFEST.txt` lists each image's SHA-256.

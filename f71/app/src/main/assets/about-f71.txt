@@ -30,8 +30,7 @@ NOTES
 - Permissions: Internet, used only for HP-IL over TCP/IP when you configure
   it in Port Configuration, and Vibrate, for key feedback. Files and folders
   are opened through Android's document picker.
-- Help shows the original Emu71 for Windows help, which may not match this
-  Android version in every detail.
+- Help includes Android instructions and the original Emu71 manual for Windows.
 - Custom faceplates: when you choose your own KML folder, file names in the
   KML scripts must match the files' upper and lower case exactly.
 

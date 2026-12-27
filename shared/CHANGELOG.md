@@ -2,7 +2,31 @@
 
 ## 1.1
 
-- A calculator that was never saved keeps a changed faceplate at once.
+### Keeping your work
+
+- With **Automatically Save Files** off, Emu+ keeps your latest changes in the app when you leave it. They survive Android closing the app in the background or rebuilding the screen after a change to dark mode or the font size. Your state file changes only when you save.
+- Before **Open...** replaces a calculator, Emu+ tries to keep a copy in case the new file won’t open. If there’s no room, choose **Cancel** to keep working. **Open without a copy** risks losing unsaved changes even if the other file fails to open.
+- Opening a state from email or a file manager uses the existing Emu+ window. A delayed answer to a question or file picker applies only to the calculator that opened it. Your work survives Android closing the app while you choose a file.
+- If a save fails, Emu+ tells you and tries to keep a private copy. If the file still shows an older version, for example in a slow cloud folder, Emu+ keeps the calculator open. Retry the save or use **Save As...** to choose a different file.
+- If another app changes your state file, Emu+ leaves that file alone. Choose **Save As…** to keep your work under a new name or **Open That File** to see the other version.
+- If a calculator without a filename can’t reopen, for example because its faceplate folder is missing, Emu+ sets it aside. You can try again or save it to a file.
+
+### Faceplates and printing
+
+- Emu+ remembers a faceplate change even before you first save the calculator to a file. **Add to Home Screen** creates a sharper shortcut icon. Add the shortcut again to update an older icon.
+- **Emu+ Photo Faceplates 1.0** still works. Version 1.1 updates the HP-28 and HP-20S keyboard mappings, corrects the HP-27S picture and shows the full height of the indicators on the HP-14B, HP-22S, HP-32S and HP 32SII.
+- Printouts shared with **Share Graphic** have a white background so the dots stay visible.
+
+### Emu28+, Emu42+ and Emu48+
+
+- You can open a read-only file, such as an email attachment, and save your changes under a new name. An interrupted save can also reopen as an unnamed recovery copy. Use **Save As...** to keep it.
+- A failed open no longer prevents subsequent saves to the original file. **Save As...** checks that Emu+ can store the full file path before writing. Restoring a backup from a different file leaves both files intact.
+- You can use Adaptive faceplates from your own KML folder. Include the referenced `.face` files.
+- **Load Object...** warns you by default to wait until the calculator is idle. **No** opens the file picker and turns off future warnings.
+- **Paste Stack** recognizes calculator symbols and the minus sign. It checks digit grouping and exponents before treating text as a number. In 1.0, `12″` and `1,2,3` could both enter 123. Each unsupported character becomes one question mark on calculators that accept text. On the HP 32SII, pasting `12″` leaves the registers unchanged.
+- The HP-28C, HP-28S and HP 48, 49 and 50 series recognize complex numbers such as `(1.5, -2)` and `(−1,5;2,5)`. Saving or leaving the app during a paste could cause the next paste to clear the stack. Emu+ now gives the calculator time to finish.
+
+See the notes for [Emu28+](../f28/CHANGELOG.md), [Emu42+](../f42/CHANGELOG.md), [Emu48+](../f48/CHANGELOG.md) and [Emu71+](../f71/CHANGELOG.md) for individual models.
 
 ## 1.0
 

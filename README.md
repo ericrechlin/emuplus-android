@@ -1,37 +1,41 @@
-# Emu+ for Android
+# Emu+ 1.1 for Android
 
-One app with 27 HP calculators: the HP-10B to 42S, the HP-28C and 28S, the HP 38G to 50g, and the HP-71B. It is Emu28+, Emu42+, Emu48+ and Emu71+ in one. **New...** shows one list of all models, grouped by kind, and the next time the app opens with the calculator you used last. All ROMs are included. It needs Android 6.0 or later.
+Emu+ puts 27 HP calculators in one Android app. It includes the ROMs and runs on Android 6.0 or later. Version 1.1 uses the same four Windows emulators as 1.0. See [what changed in 1.1](shared/CHANGELOG.md) and the notes for [Emu28+](f28/CHANGELOG.md), [Emu42+](f42/CHANGELOG.md), [Emu48+](f48/CHANGELOG.md) and [Emu71+](f71/CHANGELOG.md).
 
 ## Install and first steps
 
-1. Copy `emuplus-1.1.apk` to the phone or tablet and open it. Android asks once whether it may install apps from there.
-2. Open Emu+ and choose a calculator from the list.
-3. The menu is behind the three dots at the top left, or swipe in from the left edge. **New...** starts another calculator and **Settings...** has the display, sound and vibration.
-4. The app keeps the calculator you are using, saved to a file or not. If **New...** asks whether to save changes, Yes saves it to a file and No deletes it. **Save As...** saves it at any time. The files also work in the Windows programs. Uninstalling the app deletes every calculator you did not save to a file.
+1. Open `emuplus-1.1.apk` on your phone or tablet. Allow installation from that source if Android asks. To keep your 1.0 calculators and settings, install the update over 1.0.
+2. Choose a calculator. The next time you open the app, it returns to the last calculator you used.
+3. Tap the menu button at the top left or swipe in from the left edge. **New...** lists the models by type. **Settings** controls the display, sound and vibration. **Help** starts with Android instructions, followed by the original Windows manual.
 
 ## Keeping your work
 
-Before **Open...** replaces a calculator, Emu+ keeps a copy so it can bring your work back if the other file fails to open. If the phone cannot store the copy, **Cancel** leaves your calculator open. Free some space or use **Save As...** to save it elsewhere. **Open without a copy** discards unsaved changes even if the other file fails to open.
+**Save As...** puts your calculator in a state file you choose. **Save** updates it. **Open...** restores a state file. The corresponding Windows emulator also reads these files. Uninstalling Emu+ removes private copies, so save important work outside the app.
 
-If a save was interrupted, Emu+ can open a recovered calculator without a filename. Use **Save As...** to keep it. This leaves any replacement file at the old address alone. Canceling **Save As...** keeps your changes even if Android recreates the screen while you choose a file.
+- **Automatically Save Files** is on by default in **Settings**. When you leave the app, Emu+ saves to the calculator’s file if it has one. With the setting off, Emu+ keeps changes privately and leaves your file alone until you save. It also keeps a calculator you haven’t named yet.
+- If **New...**, **Open...** or **Close** asks whether to save changes, **Yes** saves them, **No** continues without saving them and the Android Back button cancels. Choosing **No** can lose the changes when the calculator closes.
+- Before replacing a calculator, **Open...** tries to keep a temporary copy so it can recover if the other file won’t open. If there’s no room, choose **Cancel** and free some space or use **Save As...**. **Open without a copy** can lose unsaved changes even if the new file won’t open.
+- If the app opens a recovery copy without a filename, choose **Save As...**. If another app changed your file, **Open That File** opens the changed version. Save your own work under a new name first.
+
+## Faceplates
+
+Open **View → Change KML Script...** to change the faceplate. To add photos, install **Emu+ Photo Faceplates** (`emuplus-photo-faceplates-1.1.apk`) alongside Emu+. Both packages need the same signing certificate. The Photo app’s ID is `org.emuplus.photos`.
+
+Photo Faceplates 1.0 still works. Install 1.1 for the HP-28 keyboard updates, the HP-20S hexadecimal keys and the corrected HP-27S picture. To use a custom Adaptive faceplate, select its KML folder and include the `.face` file and other files the script names.
 
 ## Loading objects and pasting text
 
-Before using **Load Object...**, wait until the calculator is idle. By default, Emu+ asks whether to show the warning again. **No** opens the file picker and turns off the warning for future loads. To see the warning again, turn on **Show Load Object Warning** in Settings. The HP-71B has **Load Program...** instead.
+Wait until the calculator is idle before using **Load Object...**. By default, the app asks whether to show the warning next time. **No** opens the file picker and turns off the warning. To restore it, turn on **Show Load Object Warning** in **Settings**.
 
-**Paste Stack** recognizes calculator symbols such as →, π, ≤ and the minus sign. An unsupported character becomes one question mark. For example, pasting 12″ gives the text 12? on an HP 48GX. On calculators that accept only numbers, a paste like this leaves the registers alone.
+**Paste Stack** recognizes calculator symbols such as →, π, ≤ and the minus sign. On an HP 48GX, `12″` becomes the text `12?`. On calculators that accept only numbers, that paste leaves the registers alone.
 
-On the HP-71B, **Paste** writes at the blinking cursor. It enters several lines, a program for example, one by one into an empty command line. If a line cannot go in, a message says which one.
+The HP-71B has **Load Program…** in place of **Load Object...**. Use **Paste Stack** for one line at the blinking cursor or several lines at an empty prompt. Each line can contain up to 95 characters. If the app can’t keep a copy before loading a program or pasting multiple lines, it asks whether to continue.
 
-## Printing
+## RAM cards and Flash ROM
 
-When sharing a printout as a picture, the printed dots now stay visible on a white background.
+On an HP 48SX or 48GX, changing a RAM card restarts the calculator and clears the stack. A merged card can also lose variables. If you need the contents, cancel and save the calculator first.
 
-## Photo faceplates
-
-The photographic faceplates of all four calculators are one optional second package, **Emu+ Photo Faceplates** (`emuplus-photo-faceplates-1.1.apk`, application id `org.emuplus.photos`). Install it beside Emu+ and they appear in **Change KML Script...** Both packages must be signed with the same key.
-
-Photo Faceplates 1.0 still works with Emu+ 1.1. For the HP-28S double quote key and the corrected HP-27S picture, install Photo Faceplates 1.1.
+On an HP 49G, 49g+ or 50g, use **Tool → Manage Flash ROM (HP49)...** to create or load a Flash ROM file. Keep it with the matching state file. **Restore Backup** leaves Port 2 unchanged. If Emu+ can’t write the Flash ROM, use **Save as File…** to keep Port 2 in a new file before continuing. See [Emu48+](f48/README.md) for details.
 
 ## How it is built
 

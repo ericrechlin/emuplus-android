@@ -40,8 +40,7 @@ SETTINGS AND TOOLS
 - Tool: record and play key macros, and the Debugger / Disassembler: run,
   stop and step through the calculator's code, inspect and edit registers and
   memory, and set code, memory and RPL breakpoints.
-- Help shows the help of Emu42 for Windows. Its menus and dialogs differ from
-  this application's.
+- Help includes Android instructions and the original Emu42 manual for Windows.
 
 
 LINKS

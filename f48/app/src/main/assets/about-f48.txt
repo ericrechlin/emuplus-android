@@ -1,7 +1,7 @@
 EMU48+ FOR ANDROID
 
 Emu48+ emulates the HP 38G, 39G, 39g+, 39gs, 40G, 40gs, 48gII, 48GX, 48SX,
-49G, 49g+, and 50g. It runs the Emu48+ 1.68 core, the same Saturn emulator
+49G, 49g+, and 50g. It runs the Emu48+ 1.68.1 core, the same Saturn emulator
 as Emu48+ for Windows, and it opens and saves the same state files
 (.e38, .e39, .e48, .e49).
 
@@ -31,13 +31,12 @@ FEATURES
 - Tool > Manage SD Card (HP 49g+/50g)... creates, imports, selects, or
   ejects an SD card image. Images live in the app's private storage; save
   the calculator state to reopen it with the same image mounted.
-- Tool > Create RAM Card (HP48)... and Manage Flash ROM (HP49)... manage
-  port 2 and the 49-series flash memory.
+- Settings > Memory Cards HP48 lets you choose a Port 2 RAM card.
+  Tool > Manage Flash ROM (HP49)... lets you create or load a Flash ROM file.
 - Settings control the display, sound, haptic feedback, and the serial
   port. Serial adapters work over USB OTG through usb-serial-for-android
   (https://github.com/mik3y/usb-serial-for-android).
-- Help shows the Emu48 manual for Windows. Menus and dialogs differ on
-  Android, but the calculator behavior is the same.
+- Help includes Android instructions and the original Emu48 manual for Windows.
 
 
 NOTES

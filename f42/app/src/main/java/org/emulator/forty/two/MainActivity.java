@@ -1808,6 +1808,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	    String openable = org.emulator.calculator.OpenableFile.of(this, url);
 	    if (openable == null) {
 		    removeMRU(url);
+		    // At the start of a new activity in the running app, the calculator is still open but not shown.
+		    if (NativeLib.isDocumentAvailable() && mainScreenView.getVisibility() != View.VISIBLE)
+			    previous.beforeOpen(this, url, () -> {
+				    String kept = previous.afterFailureOf(this, url);
+				    if (kept != null) openAfterBackup(kept, null, null);
+			    });
 		    return;
 	    }
 	    if (!openable.equals(url)) {

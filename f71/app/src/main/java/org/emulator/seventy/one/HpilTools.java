@@ -221,11 +221,17 @@ final class HpilTools {
                 progressText = view;
                 progress = new AlertDialog.Builder(activity)
                         .setTitle(R.string.load_program_title).setView(view).setCancelable(false)
-                        .setNegativeButton(android.R.string.cancel, (d, w) -> LargeScreen.cancelLoad())
+                        .setNegativeButton(android.R.string.cancel, null)
                         .create();
                 progress.show();
+                // Keep the dialog in front until the loader finishes the current line.
+                progress.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
+                    v.setEnabled(false);
+                    progressText.setText(R.string.load_program_stopping);
+                    LargeScreen.cancelLoad();
+                });
             }
-            progressText.setText(text);
+            if (progress.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled()) progressText.setText(text);
         });
     }
 

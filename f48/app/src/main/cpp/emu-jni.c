@@ -1278,6 +1278,8 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onViewScript(JNIEn
 	chooseCurrentKmlMode = ChooseKmlMode_CHANGE_KML;
 
     romHeld = pbyRom && externalFlash;
+    // Port 2 may have changed since the last save. Compare the two faces with the same live ROM.
+    if (romHeld) CrcRom(&Chipset.wRomCrc);
     BOOL applied = InitKML(szCurrentKml, FALSE);
 
     BOOL loaded = applied;

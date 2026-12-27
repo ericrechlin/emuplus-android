@@ -19,7 +19,7 @@
 
 ### HP 49G, 49g+ and 50g with a custom Flash ROM
 
-- Saving the calculator no longer restarts it. If you store an object in Port 2 for the first time, the next open or faceplate change can still cause one restart. This clears the stack but keeps your variables.
+- Saving the calculator or changing the faceplate keeps the stack. After you first store an object in Port 2, reopening the calculator can still cause one restart. This clears the stack but keeps your variables.
 - Emu+ keeps Port 2 when Android closes the app. If the Flash ROM file can’t be written, Emu+ warns you and offers to save Port 2 in a new Flash ROM file. Save it before continuing. Without room for a private copy, changes can be lost.
 - **Restore Backup** explains that backups exclude the Flash ROM. Restoring a backup leaves Port 2 as it is.
 

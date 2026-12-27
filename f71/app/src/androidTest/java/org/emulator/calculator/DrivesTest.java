@@ -10,6 +10,8 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 
+import android.content.Intent;
+
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.platform.app.InstrumentationRegistry;
 
@@ -104,7 +106,11 @@ public class DrivesTest {
     }
 
     @Test public void anEjectedImageCanBeAttachedAgain() {
-        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+        // The display of the calculator is painted 60 times a second. Where that takes all of a slow computer's time,
+        // Espresso never finds the app at rest. The Large Screen is painted when something changes.
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(new Intent("org.emuplus.action.NEW_FACE")
+                .putExtra("script", "real71b-terminal.kml")
+                .setClassName(InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName(), MainActivity.class.getName()))) {
             menu(R.id.nav_hpil_drives);
             tap("HDRIVE2");
             tap("New blank image");

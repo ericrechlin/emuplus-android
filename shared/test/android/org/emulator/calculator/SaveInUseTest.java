@@ -35,7 +35,7 @@ public class SaveInUseTest {
     private final Random random = new Random(1);
     private Activity activity;
     private File saved;
-    private int asleep, working;
+    private int asleep, working, refused;
 
     private <T> T ui(Callable<T> work) throws Exception {
         FutureTask<T> task = new FutureTask<>(work);
@@ -84,13 +84,28 @@ public class SaveInUseTest {
         });
     }
 
-    private String copy() throws Exception {
+    private String copyOnce() throws Exception {
         ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
         return ui(() -> {
             clipboard.setPrimaryClip(ClipData.newPlainText("", "no copy"));
             NativeLib.onStackCopy();
             return clipboard.getPrimaryClip().getItemAt(0).getText().toString().trim();
         });
+    }
+
+    /** Copy Stack gives up when the calculator works for more than 1.5 s, or when its stack is empty. Only the first one passes. */
+    private String copy() throws Exception {
+        String level = copyOnce();
+        if (!level.equals("no copy")) return level;
+        TestDisplay.save(activity, "no-copy-" + ++refused, test.getUiAutomation().takeScreenshot());
+        int again = 0;
+        for (; again < 20 && level.equals("no copy"); again++) {
+            SystemClock.sleep(1000);
+            level = copyOnce();
+        }
+        TestDisplay.save(activity, "no-copy-" + refused + "-then", test.getUiAutomation().takeScreenshot());
+        Log.i(TAG, "no copy " + refused + ": after " + again + " more tries " + level);
+        return level;
     }
 
     private void drop() throws Exception {

@@ -29,6 +29,7 @@ import static org.junit.Assert.*;
 public class StackPasteTest {
     private final Instrumentation test = InstrumentationRegistry.getInstrumentation();
     private Activity activity;
+    private String pasted, last;
 
     private <T> T ui(Callable<T> work) throws Exception {
         FutureTask<T> task = new FutureTask<>(work);
@@ -69,7 +70,18 @@ public class StackPasteTest {
             return null;
         });
         SystemClock.sleep(500);
-        return copy();
+        String level = copy();
+        // the message of a paste that was refused is on this picture
+        if (level.equals("no copy") || !text.equals(pasted) && level.equals(last)) {
+            TestDisplay.save(activity, "not-pasted", test.getUiAutomation().takeScreenshot());
+            android.util.Log.i("TestResult", "after pasting " + text + " still " + level);
+            SystemClock.sleep(3000);
+            android.util.Log.i("TestResult", "3 s later " + copy());
+            TestDisplay.save(activity, "not-pasted-later", test.getUiAutomation().takeScreenshot());
+        }
+        pasted = text;
+        last = level;
+        return level;
     }
 
     private String copy() throws Exception {

@@ -14,6 +14,7 @@
 - If Android closes Emu+ just after the HP-71B finishes saving, the next start opens the completed save instead of the previous one.
 - Writing to an HP-IL disk image no longer crashes the app. Exporting a mounted disk includes changes still waiting to be written. The program or RAM block selected for export stays selected while you choose a file.
 - Choosing **Receive only** in Doslink clears the input file selection.
+- You can leave the app while the HP-71B Large Screen changes size. Emu+ finishes the change before saving and closing the calculator.
 - The Adaptive faceplates have sharper corners.
 - In landscape, the keyboard shading of the Adaptive faceplates no longer shows two thin dark lines.
 

@@ -77,6 +77,7 @@ public class MainScreenView extends PanAndScaleView {
 	private boolean usePixelBorders = false;
     private boolean stretchLcdPixels;
     private final android.graphics.RectF lcdBounds = new android.graphics.RectF();
+    private final android.graphics.RectF gridBounds = new android.graphics.RectF();
     private final LcdLetterbox lcdLetterbox = new LcdLetterbox();
 
     static boolean lcdFits(int bitmapWidth, int bitmapHeight, int x, int y, int width, int height) {
@@ -844,7 +845,11 @@ public class MainScreenView extends PanAndScaleView {
             lcdLetterbox.draw(canvas, picture, srcBitmapCopy, lcdBounds, viewScaleFactorX, viewScaleFactorY);
             if (matrix) {
                 if (grid == null) grid = new LcdGrid();
-                if (grid.draw(canvas, picture, srcBitmapCopy, lcdBounds, viewScaleFactorX, viewScaleFactorY,
+                gridBounds.set(LcdGrid.snap(lcdBounds.left, viewScaleFactorX, viewPanOffsetX),
+                        LcdGrid.snap(lcdBounds.top, viewScaleFactorY, viewPanOffsetY),
+                        LcdGrid.snap(lcdBounds.right, viewScaleFactorX, viewPanOffsetX),
+                        LcdGrid.snap(lcdBounds.bottom, viewScaleFactorY, viewPanOffsetY));
+                if (grid.draw(canvas, picture, srcBitmapCopy, gridBounds, viewScaleFactorX, viewScaleFactorY,
                         usePixelBorders)) return;
             }
             if (fillBounds && !stretchLcdPixels) canvas.drawBitmap(picture, srcBitmapCopy, lcdBounds, paintFullCalc);

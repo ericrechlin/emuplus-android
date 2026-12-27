@@ -155,6 +155,8 @@ for F in ${families//,/ }; do
         run save-keys -e class org.emulator.calculator.SaveInUseTest#keysAndSaves
         run paste-busy -e class org.emulator.calculator.SaveInUseTest#pastesOnABusyPhone
         run paste-starting -e class org.emulator.calculator.SaveInUseTest#pasteWhileItStarts
+        run paste-quiet -e class org.emulator.calculator.SaveInUseTest#noMessageAfterAPaste
+        run paste-no-room -e class org.emulator.calculator.SaveInUseTest#noRoomForAPaste
     fi
     if [ "$F" = f48 ]; then
         run save-pastes-48sx -e class org.emulator.calculator.SaveInUseTest#pastesOnThe48sx
@@ -221,6 +223,7 @@ for F in ${families//,/ }; do
     if [ $F = f42 ]; then run object-transfer -e class org.emulator.calculator.ObjectTransferTest; fi
     if [ $F = f42 ]; then run registers-text -e class org.emulator.calculator.RegistersTextTest; fi
     if [ $F = f48 ]; then run port2card -e class org.emulator.calculator.Port2CardTest; fi
+    if [ $F = f48 ]; then run card-change -e class org.emulator.calculator.CardChangeTest; fi
     if [ $F = f48 ]; then       # in parts, for the time limit of one; every method of the class is in one of them
         run flash-start -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.hp...[NWI]'
         run flash-saves -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.hp...S'

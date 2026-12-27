@@ -40,30 +40,42 @@ void clipboardCopyText(const TCHAR *text)
 // global memory functions use ordinary pointers, including for GlobalLock.
 static __thread TCHAR *stackSelection;
 
-// The engine rejects an object without a word, but each one it takes makes the stack one level deeper.
-// Both ends of its work with the clipboard are seen here, while the processor stands still.
+// Has the engine taken the object? The Emu42+ beeps when it has not. The others say nothing: their stack is compared
+// at both ends of the work with the clipboard, while the processor stands still and no program or key can change it.
 extern __thread void (*AndroidClipboardClosed)(void);
 extern __thread unsigned int beepsAndMessages[2];
-static __thread UINT depthBefore;
-static __thread BOOL stackGrew;
 
-static BOOL hasRplStack(void)
+#if EMUXX != 42
+typedef struct { UINT depth; BYTE object[21]; } StackTop;    // 21: a real number, and the start of others
+static __thread StackTop before;
+static __thread BOOL isRead, isSame;
+
+static void readStackTop(StackTop *top)
 {
-#if EMUXX == 42
-    return cCurrentRomType == 'O';          // the others have registers, and that engine beeps
-#else
-    return TRUE;
-#endif
+    memset(top, 0, sizeof(*top));
+    top->depth = RPL_Depth();
+    DWORD address = RPL_Pick(1);
+    // a garbage collection moves objects: the contents count, not the place
+    if (address) Npeek(top->object, address, sizeof(top->object));
 }
 
 static void stackPasteEnds(void)
 {
-    stackGrew = hasRplStack() && RPL_Depth() == depthBefore + 1;
+    StackTop after;
+    if (!isRead) return;
+    readStackTop(&after);
+    isSame = !memcmp(&before, &after, sizeof(after));
 }
+#endif
 
 HANDLE AndroidClipboardData(UINT format)
 {
-    if (nState == SM_SLEEP && hasRplStack()) depthBefore = RPL_Depth();
+#if EMUXX != 42
+    if (nState == SM_SLEEP) {
+        readStackTop(&before);
+        isRead = TRUE;
+    }
+#endif
     return format == CF_TEXT ? (HANDLE) stackSelection : NULL;
 }
 
@@ -73,7 +85,7 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_isResting(JNIE
     return nState != SM_RUN || Chipset.Shutdn || nDbgState != 0 /* DBG_OFF */;
 }
 
-// 1: pasted; 0: the engine could not take it; -1: it has told the user itself that it is busy
+// 1: pasted, or not known; 0: the engine has not taken it; -1: it has told the user itself that it is busy
 static jint pasteStack(JNIEnv *env, jstring value)
 {
     if (!value || stackSelection) return 0;
@@ -99,8 +111,10 @@ static jint pasteStack(JNIEnv *env, jstring value)
         (*env)->ReleaseStringChars(env, value, units);
         stackSelection = text;
         if (symbol || !ReadsAsNumber(text)) bDetectClpObject = FALSE;
-        stackGrew = FALSE;
+#if EMUXX != 42
+        isRead = isSame = FALSE;
         AndroidClipboardClosed = stackPasteEnds;
+#endif
         OnStackPaste();
         AndroidClipboardClosed = NULL;
         bDetectClpObject = detect;
@@ -108,5 +122,9 @@ static jint pasteStack(JNIEnv *env, jstring value)
     }
     free(text);
     if (beepsAndMessages[1] != messages) return -1;
-    return units && (hasRplStack() ? stackGrew : beepsAndMessages[0] == beeps);
+    if (!units || beepsAndMessages[0] != beeps) return 0;
+#if EMUXX != 42
+    if (isSame) return 0;
+#endif
+    return 1;
 }

@@ -63,6 +63,7 @@ public class StackPasteTest {
     }
 
     private String paste(String text) throws Exception {
+        int refused = ui(StackPaste::refused);
         ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
         java.lang.reflect.Method paste = activity.getClass().getDeclaredMethod("OnStackPaste");
         paste.setAccessible(true);
@@ -74,6 +75,7 @@ public class StackPasteTest {
         for (int i = 0; i < 600 && ui(StackPaste::isWaiting); i++) SystemClock.sleep(20);
         SystemClock.sleep(500);
         String level = copy();
+        if (level.equals(text)) assertEquals("no message after " + text, refused, (int) ui(StackPaste::refused));
         // the message of a paste that was refused is on this picture
         if (level.equals("no copy") || !text.equals(pasted) && level.equals(last)) {
             TestDisplay.save(activity, "not-pasted", test.getUiAutomation().takeScreenshot());

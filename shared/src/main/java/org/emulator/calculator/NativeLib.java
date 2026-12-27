@@ -312,7 +312,7 @@ public class NativeLib {
     public static native void onStackCopy();
     /** Emu28+, 42+, 48+: can the engine take a paste now? See StackPaste. */
     static native boolean isResting();
-    /** 1: pasted; 0: the engine could not take it; -1: it has told the user itself that it is busy. */
+    /** 1: pasted, or not known; 0: the engine has not taken it; -1: it has told the user itself that it is busy. */
     static native int pasteStack(String text);
     public static native void onViewReset();
     /** 1 if applied, -1 if the previous face is still active, 0 if the document was lost. */

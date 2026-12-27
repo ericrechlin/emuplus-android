@@ -362,6 +362,26 @@ public class CardChangeTest {
         SystemClock.sleep(1100);
     }
 
+    /** The program drops what was pasted while it waited: that is no reason for the message that nothing was pasted. */
+    @Test public void pasteWhileAProgramWaits() throws Exception {
+        start();
+        execute("9 8 6 WAIT DROP2 5");
+        int refused = ui(StackPaste::refused);
+        long begin = SystemClock.uptimeMillis();
+        ui(() -> { StackPaste.paste(activity, "3"); return null; });
+        while (ui(StackPaste::isWaiting) && SystemClock.uptimeMillis() - begin < 12000) SystemClock.sleep(20);
+        long took = SystemClock.uptimeMillis() - begin;
+        SystemClock.sleep(8000);
+        shot("paste-in-program");
+        String level = ui(() -> {
+            NativeLib.onStackCopy();
+            return activity.clipboardPasteText().trim();
+        });
+        android.util.Log.i("TestResult", "pasted after " + took + " ms, then on level 1: " + level);
+        assertEquals("no message", refused, (int) ui(StackPaste::refused));
+        assertTrue("the program ended, or the paste came after it: " + level, level.equals("5") || level.equals("3"));
+    }
+
     @Test public void cardAliasWithAutosave() throws Exception { cardAlias(true); }
     @Test public void cardAliasWithoutAutosave() throws Exception { cardAlias(false); }
 

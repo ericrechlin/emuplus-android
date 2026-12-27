@@ -165,7 +165,7 @@ public class SaveInUseTest {
         long start = SystemClock.uptimeMillis();
         paste(text);
         boolean told = ui(StackPaste::refused) != before;
-        Log.i(TAG, "paste " + text + (told ? " refused with the message" : " made") + " after " + (SystemClock.uptimeMillis() - start) + " ms");
+        Log.i(TAG, "paste " + text.substring(0, Math.min(20, text.length())) + (told ? " refused with the message" : " made") + " after " + (SystemClock.uptimeMillis() - start) + " ms");
         assertTrue("no paste waits on", !ui(StackPaste::isWaiting));
         return !told;
     }
@@ -215,8 +215,50 @@ public class SaveInUseTest {
         boolean made = arrives("77");
         TestDisplay.save(activity, "starting", test.getUiAutomation().takeScreenshot());
         assertTrue("the calculator has started", rests());
+        if (Family.is48()) {
+            assertTrue("the user is told at the question Try To Recover Memory?", !made && !arrives("78"));
+            TypedKeys.press(activity, 150, 1500, 117);
+            assertTrue("the question is answered", rests());
+        }
         TestDisplay.save(activity, "started", test.getUiAutomation().takeScreenshot());
         onTheStack(made ? java.util.Collections.singletonList("77") : java.util.Collections.emptyList());
+    }
+
+    /** Nothing is said after a paste that arrives, whatever the calculator shows or does. */
+    @Test public void noMessageAfterAPaste() throws Exception {
+        for (String model : Family.is28() ? new String[]{"28c"} : Family.is42() ? new String[]{"42s", "28s"} : new String[]{"48gx", "48sx"}) {
+            open(model);
+            assertTrue("the calculator has started", rests());
+            // the HP-42S has four levels, all of them in use at the end; the same number is in X each time
+            for (int i = 0; i < 6; i++) {
+                assertTrue(model + ": the same number, " + i, arrives("77"));
+                assertEquals("77", copy());
+            }
+            TypedKeys.press(activity, 150, 800, '1', '2');
+            assertTrue(model + ": while a number is typed", arrives("77"));
+            TypedKeys.press(activity, 150, 1200, '5', 13);
+            assertTrue(model + ": after ENTER", arrives("5"));
+            assertEquals("5", copy());
+            TypedKeys.press(activity, 150, 1200, 109);      // -, which leaves its arguments for LASTARG and UNDO
+            assertTrue(model + ": after an operation", arrives("77"));
+            assertEquals("77", copy());
+            ui(() -> { activity.finish(); return null; });
+            for (int i = 0; i < 150 && !activity.isDestroyed(); i++) SystemClock.sleep(100);
+        }
+    }
+
+    /** More than the free memory: the user is told, and the stack stays. */
+    @Test public void noRoomForAPaste() throws Exception {
+        org.junit.Assume.assumeFalse(Family.is71());
+        open(model());
+        assertTrue("the calculator has started", rests());
+        assertTrue(arrives("77"));
+        char[] text = new char[300000];
+        java.util.Arrays.fill(text, 'A');
+        assertTrue("the user is told", !arrives(new String(text)));
+        TestDisplay.save(activity, "no-room", test.getUiAutomation().takeScreenshot());
+        assertEquals("the stack is as it was", "77", copy());
+        onTheStack(java.util.Collections.singletonList("77"));
     }
 
     @Test public void pastes() throws Exception { pastes(Family.is28() ? "28c" : Family.is42() ? "28s" : "48gx"); }

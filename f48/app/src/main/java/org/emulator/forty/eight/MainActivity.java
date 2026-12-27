@@ -252,6 +252,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         AssetManager assetManager = getResources().getAssets();
         org.emulator.calculator.EngineOwner.claim(this, previous);
         NativeLib.start(assetManager, this);
+        flashKeptHere = false;      // the engine that had it has stopped, also when only the window is made anew: now it is in the copy alone
 
         // By default Port1 is set
         setPort1Settings(true, true);

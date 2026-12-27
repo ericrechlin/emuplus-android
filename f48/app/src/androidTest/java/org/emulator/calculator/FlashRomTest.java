@@ -745,6 +745,25 @@ public class FlashRomTest {
         assertFalse("nothing is left behind", new File(instrumentation.getTargetContext().getNoBackupFilesDir(), "flash-not-written.49g").exists());
     }
 
+    /** Android makes the window anew in the same process, for the dark mode or another font size: the copy is all that is left. */
+    @Test public void keptWhenTheWindowIsMadeAnew() throws Exception {
+        Bitmap recalled = storedWithReadOnlyFile();
+        MainActivity old = activity;
+        Instrumentation.ActivityMonitor started = instrumentation.addMonitor(MainActivity.class.getName(), null, false);
+        ui(() -> { old.recreate(); return null; });
+        activity = (MainActivity) instrumentation.waitForMonitorWithTimeout(started, 30000);
+        instrumentation.removeMonitor(started);
+        assertTrue("VOID: no new window", activity != null && activity != old);
+        await("a calculator is open", NativeLib::isDocumentAvailable);
+        SystemClock.sleep(6000);
+        assertTrue("the copy is there", new File(instrumentation.getTargetContext().getNoBackupFilesDir(), "flash-not-written.49g").isFile());
+        String text = told();
+        assertNotNull("the user is asked", text);
+        assertTrue(text, text.contains("copy"));
+        saveAsFile(FLASH2);
+        isThere(recalled, RECALL);
+    }
+
     /** As in the list of faceplates: its files are laid out in a folder of their own first. */
     private int changeFace(String face) throws Exception {
         Method list = MainActivity.class.getDeclaredMethod("extractKMLScripts");

@@ -265,6 +265,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         });
         showCalculatorView(false);
 
+        if (rebuilding != null) rebuilding.finishLargeScreen();
         LargeScreen.restore(this);
         hpilTools = new HpilTools(this);
         lastConfiguration = new android.content.res.Configuration(getResources().getConfiguration());
@@ -588,6 +589,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onPause() {
+        finishLargeScreen();
         // while a program or a text goes in line by line, what was saved before it stays
         boolean loading = LoadGuard.running();
         if (!loading && !pendingSaveAs.pending()) FailedSave.keepUnsaved(this);
@@ -623,6 +625,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onDestroy() {
+        finishLargeScreen();
         unregisterReceiver(photoChanges);
         if (org.emulator.calculator.EngineOwner.isOwner(this)) NativeLib.setPhotoAssets(null);
         if (mainScreenView != null) mainScreenView.closeInput();
@@ -1528,38 +1531,62 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	    new InfoWebFragment().show(getSupportFragmentManager(), "InfoWebFragment");
     }
     // ---- Large Screen
+    private Thread largeScreenWorker;
+    private static MainActivity rebuilding;
+    private int largeScreenResult;
+    private AlertDialog largeScreenBusy;
 
-    /** The Large Screen takes a choice of its menu; the face is made anew when the choice changes it. */
+    private void showLargeScreenBusy() {
+        if (largeScreenWorker == null || isFinishing() || isDestroyed()) return;
+        largeScreenBusy = new AlertDialog.Builder(this)
+                .setTitle(R.string.large_screen_rebuilding)
+                .setView(new android.widget.ProgressBar(this))
+                .setCancelable(false)
+                .show();
+    }
+
+    private final Runnable showBusy = this::showLargeScreenBusy;
+
+    // The worker only builds the face. It never waits for this UI thread. Finish the native
+    // reload here before a pause can save the calculator or another window can take its engine.
+    private void finishLargeScreen() {
+        Thread worker = largeScreenWorker;
+        if (worker == null) return;
+        boolean interrupted = false;
+        while (worker.isAlive()) {
+            try {
+                worker.join();
+            } catch (InterruptedException e) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
+        largeScreenWorker = null;
+        rebuilding = null;
+        mainScreenView.removeCallbacks(showBusy);
+        if (largeScreenBusy != null) largeScreenBusy.dismiss();
+        largeScreenBusy = null;
+        if (largeScreenResult == 3) LargeScreen.finishReload();
+        LargeScreen.save(this);
+        updateNavigationDrawerItems();
+    }
+
     private void largeScreenCommand(int kind, int value) {
+        if (rebuilding != null || !org.emulator.calculator.EngineOwner.isOwner(this)) return;
         mainScreenView.releaseHeldInput();
         LargeScreen.releaseKeys();
-        // The face of a new size takes seconds to make: a worker makes it while a dialog with a
-        // spinner shows (after a moment, so that a quick choice shows none), and the UI thread
-        // installs it, so the app never stops answering the system
-        final AlertDialog[] busy = new AlertDialog[1];
-        final boolean[] done = new boolean[1];
-        final Runnable showBusy = () -> {
-            if (done[0] || isFinishing()) return;
-            busy[0] = new AlertDialog.Builder(this)
-                    .setTitle(R.string.large_screen_rebuilding)
-                    .setView(new android.widget.ProgressBar(this))
-                    .setCancelable(false)
-                    .create();
-            busy[0].show();
-        };
+        rebuilding = this;
         mainScreenView.postDelayed(showBusy, 300);
-        new Thread(() -> {
-            int result = LargeScreen.command(kind, value);
+        largeScreenWorker = new Thread(() -> {
+            Thread worker = Thread.currentThread();
+            largeScreenResult = LargeScreen.command(kind, value);
             runOnUiThread(() -> {
-                if (result == 3) LargeScreen.finishReload();
-                done[0] = true;
-                mainScreenView.removeCallbacks(showBusy);
-                if (busy[0] != null && busy[0].isShowing()) busy[0].dismiss();
-                LargeScreen.save(this);
-                updateNavigationDrawerItems();
+                if (largeScreenWorker == worker) finishLargeScreen();
             });
-        }, "large-screen-command").start();
+        }, "large-screen-command");
+        largeScreenWorker.start();
     }
+
 
     private void radioDialog(int title, String[] labels, boolean[] enabled, int checked, DialogInterface.OnClickListener listener) {
         ArrayAdapter<String> adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_single_choice, labels) {

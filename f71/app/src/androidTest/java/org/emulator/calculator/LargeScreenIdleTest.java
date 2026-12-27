@@ -121,6 +121,27 @@ public class LargeScreenIdleTest {
         assertTrue(when + ": " + n + " paints in 5 s", n <= 12);
     }
 
+    @Test public void resizeAndLeaveTogether() {
+        int next = LargeScreen.getSizeIndex() == 0 ? 1 : 0;
+        SavedState.onMain(a -> {
+            Method resize = MainActivity.class.getDeclaredMethod("largeScreenCommand", int.class, int.class);
+            resize.setAccessible(true);
+            resize.invoke(a, LargeScreen.COMMAND_SIZE, next);
+            // The completion callback cannot run until this UI turn ends.
+            android.app.Instrumentation tests = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+            tests.callActivityOnPause(a);
+            try {
+                assertEquals(next, LargeScreen.getSizeIndex());
+                assertEquals(next, a.getSharedPreferences("large_screen", 0).getInt("Size", -1));
+            } finally {
+                tests.callActivityOnResume(a);
+            }
+        });
+        scenario.recreate();
+        assertTrue(NativeLib.isDocumentAvailable());
+        assertEquals(next, LargeScreen.getSizeIndex());
+    }
+
     @Test public void itPaintsOnlyChanges() {
         idle("after the start");
         type("578");

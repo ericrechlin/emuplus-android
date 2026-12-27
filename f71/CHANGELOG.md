@@ -13,6 +13,7 @@
 - A program in `WAIT` can finish its delay after you save the calculator or reopen it. A new calculator starts with the device’s date and accepts keys typed before it displays Memory Lost.
 - Writing to an HP-IL disk image no longer crashes the app. Exporting a mounted disk includes changes still waiting to be written. The program or RAM block selected for export stays selected while you choose a file.
 - Choosing **Receive only** in Doslink clears the input file selection.
+- You can leave the app while the HP-71B Large Screen changes size. Emu+ finishes the change before saving and closing the calculator.
 - The Adaptive faceplates have sharper corners.
 
 See also [changes shared by the Android emulators](../shared/CHANGELOG.md).

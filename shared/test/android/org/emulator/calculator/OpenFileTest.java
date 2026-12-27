@@ -420,6 +420,80 @@ public class OpenFileTest {
         button(choice);
     }
 
+    /** Android can free some space while the picker is open, so the rest is taken when the file is chosen. */
+    private void fillStorage(java.io.File filler) throws Exception {
+        TestDisplay.reserve(filler);
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(filler, true)) {
+            for (int size = 65536; size >= 4096; size /= 16)
+                try {
+                    for (int i = 0; i < 256; i++) out.write(new byte[size]);
+                } catch (java.io.IOException full) {
+                    // the next smaller size
+                }
+        }
+        java.io.File probe = new java.io.File(filler.getParentFile(), "storage-probe");
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(probe)) {
+            out.write(new byte[4096]);
+            out.getFD().sync();
+        } catch (java.io.IOException full) {
+            android.util.Log.i("TestResult", "storage full: " + filler.getParentFile().getUsableSpace() + " bytes, " + full);
+            return;
+        } finally {
+            probe.delete();
+        }
+        throw new AssertionError("the storage is not full");
+    }
+
+    /** No room for a copy of the open calculator: Cancel keeps it, and opening without a copy changes neither file. */
+    @Test public void bothAnswersWithTheStorageFull() throws Exception {
+        startAndType();
+        EmuApplication.getSettings().putBoolean("settings_autosave", false);
+        String current = file("current", new byte[0]);
+        assertEquals(1, (int) ui(() -> NativeLib.onFileSaveAs(current)));
+        byte[] saved = content(current);
+        String cut = file("incomplete", java.util.Arrays.copyOf(saved, 700));
+        byte[] broken = content(cut);
+        Bitmap before = typed;
+        press('4', '5');
+        typed = settled();
+        assertFalse("the changes are visible", typed.sameAs(before));
+        java.io.File filler = new java.io.File(activity.getNoBackupFilesDir(), "fill");
+        java.lang.reflect.Method answer = Activity.class.getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class);
+        answer.setAccessible(true);
+        Intent data = new Intent().setData(android.net.Uri.parse(cut)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        for (int choice : new int[]{android.R.string.cancel, R.string.open_without_copy}) {
+            String name = choice == android.R.string.cancel ? "cancel" : "without-copy";
+            Bitmap question = null, after = null;       // written when there is room again
+            try {
+                ui(() -> {
+                    fillStorage(filler);
+                    answer.invoke(activity, 1 /* INTENT_GETOPENFILENAME */, Activity.RESULT_OK, data);
+                    return null;
+                });
+                SystemClock.sleep(1500);
+                question = instrumentation.getUiAutomation().takeScreenshot();
+                assertSameCalculator("before the answer", current);
+                // The message about the failed save can lie over the question.
+                boolean told = button(android.R.string.ok, 3000);
+                expectStorageWarning("no room for a copy", true);
+                button(choice);
+                expectStorageWarning("answered", false);
+                SystemClock.sleep(1500);
+                after = instrumentation.getUiAutomation().takeScreenshot();
+                boolean open = ui(NativeLib::isDocumentAvailable);
+                android.util.Log.i("TestResult", "ANSWERED " + name + ": save message before it " + told + ", open " + open);
+                if (choice == android.R.string.cancel) assertSameCalculator("after Cancel", current);
+                else assertFalse("the damaged file is not open", open && cut.equals(ui(NativeLib::getCurrentFilename)));
+            } finally {
+                filler.delete();
+                if (question != null) save("full-question-" + name, question);
+                if (after != null) save("full-after-" + name, after);
+            }
+            assertArrayEquals("the saved file", saved, content(current));
+            assertArrayEquals("the damaged file", broken, content(cut));
+        }
+    }
+
     @Test public void aSecondRequestCancelsTheFirstWarning() throws Exception {
         startAndType();
         EmuApplication.getSettings().putBoolean("settings_autosave", false);

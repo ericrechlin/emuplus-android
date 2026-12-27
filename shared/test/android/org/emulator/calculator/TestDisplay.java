@@ -46,7 +46,8 @@ final class TestDisplay {
                     android.system.Os.posix_fallocate(out.getFD(), at, size);
                     at += size;
                 } catch (android.system.ErrnoException full) {
-                    if (full.errno != android.system.OsConstants.ENOSPC) throw new java.io.IOException(full);
+                    // Android 8 gives an app a quota, which ends first
+                    if (full.errno != android.system.OsConstants.ENOSPC && full.errno != android.system.OsConstants.EDQUOT) throw new java.io.IOException(full);
                     size /= 4;
                 }
         }

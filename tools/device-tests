@@ -225,6 +225,7 @@ for F in ${families//,/ }; do
         run flash-refused -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.aR'
         run flash-kept -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.kept'
         run flash-short -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.a[SF]'
+        run flash-changed -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.changed'
     fi
     if [ $F = f71 ]; then
         for C in EarlyKeysTest ShortTapsTest LifRuntimeTest HpilFirmwareTest LifUiTest DrivesTest DriveNewsTest DriveWriteTest PasteTest PortUiTest PortConfigReopenTest SaveFailureTest \

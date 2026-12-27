@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "core/files.c"
 #include "win32-layer.h"
+#include <fcntl.h>
+#include <unistd.h>
 
 // The file and mapping handles are private to files.c. Keep the old view live
 // while MapPort2 checks the new image, including its actual CRC. The processor
@@ -68,11 +70,55 @@ int TryPort2(LPCTSTR path, BOOL writable, BOOL ask, DWORD cycles, BOOL *interrup
     return result;
 }
 
+// What is in the flash memory, without the patches of the script: they differ from one faceplate to another.
+#define PLACE(i) (((ULONGLONG) (i) * 0x9E3779B97F4A7C15ULL) | 1)
+ULONGLONG RomContent(VOID) {
+    ULONGLONG sum = dwRomSize;
+    if (!pbyRom) return 0;
+    for (DWORD i = 0; i < dwRomSize; ++i) sum += pbyRom[i] * PLACE(i);
+    for (TREENODE *p = nodePatch; p; p = p->next)
+        if (p->bPatch) sum += ((ULONGLONG) p->byROM - pbyRom[p->dwAddress]) * PLACE(p->dwAddress);
+    return sum;
+}
+
+// The whole flash memory as a new file, in the form of the one it was read from.
+BOOL WriteRomCopy(LPCTSTR path) {
+    BYTE page[ROMPAGESIZE];
+    BOOL ok = pbyRom != NULL;
+    int file = ok ? open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600) : -1;
+    if (file < 0) return FALSE;
+    for (DWORD i = 0; ok && i < dwRomSize / ROMPAGESIZE; ++i) {
+        size_t size = ROMPAGESIZE;
+        memcpy(page, pbyRom + i * ROMPAGESIZE, sizeof(page));
+        for (TREENODE *p = nodePatch; p; p = p->next)
+            if (p->bPatch && p->dwAddress / ROMPAGESIZE == i) page[p->dwAddress % ROMPAGESIZE] = p->byROM;
+        if (bRomPacked) {
+            size /= 2;
+            for (size_t j = 0; j < size; ++j) page[j] = page[2 * j] | page[2 * j + 1] << 4;
+        }
+        ok = write(file, page, size) == (ssize_t) size;
+    }
+    if (fsync(file)) ok = FALSE;
+    if (close(file)) ok = FALSE;
+    if (ok) CrcRom(&Chipset.wRomCrc);       // the calculator goes on with this content: loading the copy does not reset it
+    return ok;
+}
+
+// Does the backup belong to a calculator that can go on with this flash memory? The backup has none of its own.
+BOOL BackupFitsRom(VOID) {
+    return bBackup && pbyRom && BackupChipset.type == Chipset.type;
+}
+
+// The user gives them up, or they are in another file.
+VOID ForgetRomChanges(VOID) {
+    if (pbyRomDirtyPage) memset(pbyRomDirtyPage, 0, dwRomDirtyPageSize);
+}
+
 // Android can end the app at any time, and then nothing closes the ROM file. The core writes the user's
 // flash memory only there (UnmapRom), so the app writes the changed pages with each saved calculator.
 // The ROM in memory stays as it is. A page that could not be written stays marked for the next time.
 BOOL WriteRomChanges(VOID) {
-    BYTE page[ROMPAGESIZE];
+    BYTE page[ROMPAGESIZE], back[ROMPAGESIZE];
     BOOL ok = TRUE;
     if (!hRomFile || !pbyRomDirtyPage) return TRUE;     // no ROM, or its file is only for reading
     for (DWORD i = 0; i < dwRomDirtyPageSize; ++i) {
@@ -88,7 +134,10 @@ BOOL WriteRomChanges(VOID) {
             for (DWORD j = 0; j < size; ++j) page[j] = page[2 * j] | page[2 * j + 1] << 4;
         }
         if (SetFilePointer(hRomFile, position, NULL, FILE_BEGIN) == position
-                && WriteFile(hRomFile, page, size, &written, NULL) && written == size)
+                && WriteFile(hRomFile, page, size, &written, NULL) && written == size
+                // a provider may take the data and fail later: only what can be read again is written
+                && FlushFileBuffers(hRomFile) && SetFilePointer(hRomFile, position, NULL, FILE_BEGIN) == position
+                && ReadFile(hRomFile, back, size, &written, NULL) && written == size && !memcmp(page, back, size))
             pbyRomDirtyPage[i] = FALSE;
         else ok = FALSE;
     }

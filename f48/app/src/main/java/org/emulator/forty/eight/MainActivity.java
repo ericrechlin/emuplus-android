@@ -100,7 +100,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
+public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener, org.emulator.calculator.KeptCalculator.Screen {
 
     private static final String TAG = "MainActivity";
 	private final boolean debug = false;
@@ -127,6 +127,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     public static final int INTENT_MACRO_SAVE = 14;
 	public static final int INTENT_CREATE_FLASH_ROM = 15;
 	public static final int INTENT_LOAD_FLASH_ROM = 16;
+	public static final int INTENT_SAVE_FLASH_ROM = 17;
 
 	public static String intentPickKmlFolderForUrlToOpen;
 	public String urlToOpenInIntentPort2Load;
@@ -388,12 +389,17 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         return super.dispatchTouchEvent(event);
     }
 
+    @Override public void saveCalculatorAs() { OnFileSaveAs(); }
+    @Override public void openCalculator(String url) { ensureDocumentSaved(() -> onFileOpen(url, null, null)); }
+    @Override public void calculatorHasNoFile() { displayFilename(""); }
+
     @Override
     protected void onResume() {
         super.onResume();
+        getWindow().getDecorView().post(() -> org.emulator.calculator.KeptCalculator.tell(this));
         FailedSave.onReturn(this);
         leaving = false;
-        if (flashNotes().getBoolean("notWritten", false)) tellFlashNotWritten();
+        flashOnReturn();
         FaceShortcuts.refreshLabels(this);
         updateFromPreferences("settings_hide_button_menu", true);    // another calculator may have changed it
         sidePanel.refresh(EmuApplication.getSettings().getBoolean("settings_side_panel", false),
@@ -688,7 +694,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     protected void onPause() {
         leaving = true;
         if (!pendingSaveAs.pending()) FailedSave.keepUnsaved(this);
-        flashSaved();
         org.emulator.calculator.DebuggerFragment.dismissIfShowing(getSupportFragmentManager());
     	// Following the Activity lifecycle (https://developer.android.com/reference/android/app/Activity),
 	    // the data must be saved in the onPause() event instead of onStop() simply because the onStop
@@ -702,9 +707,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 			    String currentFilename = NativeLib.getCurrentFilename();
 			    if (currentFilename == null || currentFilename.isEmpty())
 				    port2CardFailed();
-			    else if (!finishSave(NativeLib.onFileSave(), () -> documentSaved(currentFilename, null), null)) {
-				    FailedSave.whileLeaving(this);
-				    flashSaved();
+			    else {
+				    int result = NativeLib.onFileSave();
+				    if (result == NativeLib.FILE_CHANGED) FailedSave.saved(this);
+				    else if (!finishSave(result, () -> documentSaved(currentFilename, null, null), null)) FailedSave.whileLeaving(this);
 			    }
 		    }
 
@@ -712,6 +718,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 		    documents.clearFolder();
 	    }
+        keepFlash();
 
         super.onPause();
     }
@@ -992,7 +999,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     }
                 } else if (which == DialogInterface.BUTTON_NEGATIVE) {
                     if(continueCallback != null)
-                        continueCallback.run();
+                        whenFlashSaved(continueCallback);       // it is a file of its own
                 }
             };
 
@@ -1373,11 +1380,15 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         updateNavigationDrawerItems();
     }
     private void OnBackupRestore() {
-        if (NativeLib.restoreBackup()) {
-            displayFilename("");
-            FailedSave.keepUnsaved(this);
-        }
-        updateNavigationDrawerItems();
+        whenFlashSaved(() -> {
+            if (NativeLib.restoreBackup()) {
+                displayFilename("");
+                FailedSave.keepUnsaved(this);
+                String flash = settings.getString("settings_flash_port2", null);
+                if (flash != null && !flash.isEmpty()) showAlert(getString(R.string.f48_backup_without_flash));
+            }
+            updateNavigationDrawerItems();
+        });
     }
     private void OnBackupDelete() {
         NativeLib.onBackupDelete();
@@ -1466,7 +1477,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                         if (!prepareSkin(scriptItem)) return;
                         if(changeKML) {
                         	// Optionally load the flash ROM for HP49
-	                        updateFromPreferences("settings_flash_port2", true);
+	                        loadFlashForFace();
 	                        // We only change the KML script here.
                             int result = NativeLib.onViewScript(scriptItem.filename, scriptItem.folder);
                             if (result != 0) {
@@ -1513,6 +1524,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 		dialogBuilder.setTitle(getResources().getString(R.string.nav_manage_flash_rom));
 		AlertDialog alertDialog = dialogBuilder.show();
 		buttonFlashROMCreate.setOnClickListener(v -> {
+			alertDialog.dismiss();
+			whenFlashSaved(() -> {
 			// Save the current Flash ROM
 			Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
 			intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1520,7 +1533,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 			intent.putExtra(Intent.EXTRA_TITLE, "FlashROM.49g");
 			saveWhenLaunchingActivity = false;
 			startActivityForResult(intent, INTENT_CREATE_FLASH_ROM);
-			alertDialog.dismiss();
+			});
 		});
 		buttonFlashROMLoad.setOnClickListener(v -> {
 			Runnable flashROMLoad = () -> {
@@ -1536,7 +1549,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 				new AlertDialog.Builder(this)
 						.setTitle(getString(R.string.alert_losing_flash_rom_title))
 						.setMessage(getString(R.string.alert_losing_flash_rom_message))
-						.setPositiveButton(android.R.string.yes, (dialog, which) -> flashROMLoad.run())
+						.setPositiveButton(android.R.string.yes, (dialog, which) -> whenFlashSaved(flashROMLoad))
 						.setNegativeButton(android.R.string.no, (dialog, which) -> {})
 						.show();
 			else
@@ -1544,13 +1557,17 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 			alertDialog.dismiss();
 		});
 		buttonFlashROMReset.setOnClickListener(v -> {
-			resetToDefaultKMLFlashROM();
 			alertDialog.dismiss();
+			resetToDefaultWhenSaved();
 		});
 		buttonFlashROMCancel.setOnClickListener(v -> {
 			// Cancel the alert dialog.
 			alertDialog.dismiss();
 		});
+	}
+
+	private void resetToDefaultWhenSaved() {
+		whenFlashSaved(this::resetToDefaultKMLFlashROM);
 	}
 
 	private void resetToDefaultKMLFlashROM() {
@@ -1608,6 +1625,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        if (org.emulator.calculator.KeptCalculator.onActivityResult(this, requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data);
+            return;
+        }
         if (requestCode == INTENT_GETSAVEFILENAME && !pendingSaveAs.finish(this)) {
             saveWhenLaunchingActivity = true;
             fileSaveAsCallback = null;
@@ -1723,6 +1744,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	                case INTENT_LOAD_FLASH_ROM: {
 		                if(debug) Log.d(TAG, "onActivityResult INTENT_LOAD_FLASH_ROM " + url);
 		                loadFlashROM(uri, data);
+		                break;
+	                }
+	                case INTENT_SAVE_FLASH_ROM: {
+		                Runnable next = afterFlash;
+		                afterFlash = null;
+		                saveFlashAs(uri, data, next);
 		                break;
 	                }
 	                default:
@@ -2029,40 +2056,150 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private void saveDocument(@Nullable Intent saveAs, @Nullable Runnable next) {
         String url = saveAs == null ? NativeLib.getCurrentFilename() : saveAs.getDataString();
         int result = saveAs == null ? NativeLib.onFileSave() : NativeLib.onFileSaveAs(url);
-        if (!finishSave(result, () -> documentSaved(url, saveAs), next)) {
-            showAlert(getString(R.string.f48_message_state_save_failed), true);
-            flashSaved();
+        if (result == NativeLib.FILE_CHANGED) {
+            FailedSave.saved(this);
+            return;
         }
+        if (!finishSave(result, () -> documentSaved(url, saveAs, next), next))
+            showAlert(getString(R.string.f48_message_state_save_failed), true);
     }
 
     private static boolean flashTold;       // once in a session, and again for another Flash ROM file
     private AlertDialog flashMessage;
+    private Runnable afterFlash;            // what the user wanted to do when port 2 had to be saved first
     private boolean leaving;                // the app goes to the background: a message now would not be seen
 
     private android.content.SharedPreferences flashNotes() {
         return getSharedPreferences("flash_rom", MODE_PRIVATE);
     }
 
-    /** After a save: false when port 2 could not be written into the user's Flash ROM file. The user is told, or, on leaving, at the return or the next start. */
-    private boolean flashSaved() {
-        if (!NativeLib.isFlashNotWritten()) return true;
-        if (!flashTold) {
-            if (leaving) flashNotes().edit().putBoolean("notWritten", true).commit();
-            else tellFlashNotWritten();
-        }
-        return false;
+    private java.io.File keptFlash() {
+        return new java.io.File(getNoBackupFilesDir(), "flash-not-written.49g");
     }
 
-    private void tellFlashNotWritten() {
-        if (flashMessage != null && flashMessage.isShowing()) return;
+    /** Android can end the app now. What is only in memory of the flash is kept in a private file for the next start. */
+    private void keepFlash() {
+        if (!NativeLib.isFlashOnlyInMemory(false)) return;
+        java.io.File kept = keptFlash(), part = new java.io.File(kept.getPath() + ".tmp");
+        if (!NativeLib.writeFlashCopy(part.getPath()) || !part.renameTo(kept)) {
+            part.delete();
+            kept.delete();
+            Log.w(TAG, "No copy of the flash memory");
+        }
+        flashNotes().edit().putBoolean("notWritten", true).putString("file", settings.getString("settings_flash_port2", "")).commit();
+    }
+
+    private void forgetKeptFlash() {
+        flashNotes().edit().clear().commit();
+        keptFlash().delete();
+    }
+
+    private void flashOnReturn() {
+        if (!flashNotes().getBoolean("notWritten", false)) return;
+        if (!NativeLib.isFlashOnlyInMemory(false)) {
+            if (isKeptFlashWritten()) forgetKeptFlash();
+            else tellFlashKept();
+        } else {
+            forgetKeptFlash();          // the calculator still has it
+            if (!flashTold && NativeLib.isFlashOnlyInMemory(true)) tellFlashNotWritten(null);
+        }
+    }
+
+    /** The file got it after all, when the calculator was closed. */
+    private boolean isKeptFlashWritten() {
+        try {
+            return DocumentFiles.same(new java.io.FileInputStream(keptFlash()),
+                    getContentResolver().openInputStream(Uri.parse(flashNotes().getString("file", ""))));
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Before the flash memory is let go: only when all of it is in its file, or the user does without. */
+    private void whenFlashSaved(Runnable next) {
+        if (NativeLib.isFlashOnlyInMemory(true)) tellFlashNotWritten(next);
+        else next.run();
+    }
+
+    /** Another faceplate keeps the flash memory. Its file is read again, but not when it does not have everything. */
+    private void loadFlashForFace() {
+        if (!NativeLib.isFlashOnlyInMemory(false)) updateFromPreferences("settings_flash_port2", true);
+    }
+
+    private void tellFlashNotWritten(@Nullable Runnable next) {
+        if (flashMessage != null && flashMessage.isShowing()) {
+            if (next == null) return;
+            flashMessage.dismiss();
+        }
         flashTold = true;
-        String flash = settings.getString("settings_flash_port2", null);
-        flashMessage = new AlertDialog.Builder(this)
+        String text = getString(R.string.f48_flash_not_written, getFilenameFromURL(settings.getString("settings_flash_port2", "")));
+        AlertDialog.Builder message = new AlertDialog.Builder(this)
                 .setTitle(getString(R.string.f48_flash_not_written_title))
-                .setMessage(getString(R.string.f48_flash_not_written, flash == null ? "" : getFilenameFromURL(flash)))
-                .setPositiveButton(android.R.string.ok, null)
-                .setOnDismissListener(dialog -> flashNotes().edit().remove("notWritten").apply())
-                .show();
+                .setMessage(next == null ? text : text + getString(R.string.f48_flash_not_written_next))
+                .setPositiveButton(R.string.f48_flash_save, (dialog, which) -> pickFlashFile(next))
+                .setNegativeButton(android.R.string.cancel, null);
+        if (next != null) message.setNeutralButton(R.string.f48_flash_continue, (dialog, which) -> {
+            NativeLib.giveUpFlashChanges();
+            next.run();
+        });
+        flashMessage = message.show();
+    }
+
+    /** The app was ended before the user could save port 2. */
+    private void tellFlashKept() {
+        if (flashMessage != null && flashMessage.isShowing()) return;
+        boolean kept = keptFlash().isFile();
+        AlertDialog.Builder message = new AlertDialog.Builder(this)
+                .setTitle(getString(R.string.f48_flash_not_written_title))
+                .setMessage(getString(kept ? R.string.f48_flash_kept : R.string.f48_flash_lost, getFilenameFromURL(flashNotes().getString("file", ""))))
+                .setCancelable(false);
+        if (kept) message.setPositiveButton(R.string.f48_flash_save, (dialog, which) -> pickFlashFile(null))
+                .setNegativeButton(R.string.f48_flash_discard, (dialog, which) -> forgetKeptFlash());
+        else message.setPositiveButton(android.R.string.ok, (dialog, which) -> forgetKeptFlash());
+        flashMessage = message.show();
+    }
+
+    private void pickFlashFile(@Nullable Runnable next) {
+        afterFlash = next;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_TITLE, "FlashROM.49g");
+        saveWhenLaunchingActivity = false;
+        startActivityForResult(intent, INTENT_SAVE_FLASH_ROM);
+    }
+
+    private void saveFlashAs(Uri uri, Intent data, @Nullable Runnable next) {
+        boolean live = NativeLib.isFlashOnlyInMemory(false);
+        java.io.File source = live ? new java.io.File(getNoBackupFilesDir(), "flash-to-save.tmp") : keptFlash();
+        boolean written = false;
+        try {
+            if (live && !NativeLib.writeFlashCopy(source.getPath())) throw new IOException("No copy of the flash memory");
+            DocumentFiles.copyRom(new java.io.FileInputStream(source), () -> getContentResolver().openOutputStream(uri, "wt"));
+            written = DocumentFiles.same(new java.io.FileInputStream(source), getContentResolver().openInputStream(uri));
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "Could not save the flash memory", e);
+        }
+        if (live) source.delete();
+        if (!written) {                     // the calculator, or the private copy, still has it
+            showAlert(getString(R.string.f48_flash_save_failed), true);
+            return;
+        }
+        if (!live && !flashNotes().getString("file", "").equals(settings.getString("settings_flash_port2", null))) {
+            forgetKeptFlash();
+            new AlertDialog.Builder(this).setMessage(getString(R.string.f48_flash_saved_only)).setPositiveButton(android.R.string.ok, null).show();
+            return;
+        }
+        NativeLib.giveUpFlashChanges();     // for the old file: they are in the new one
+        loadFlashROM(uri, data);
+        forgetKeptFlash();
+        // the state names the Flash ROM file it belongs to
+        String name = NativeLib.getCurrentFilename();
+        if (name != null && !name.isEmpty()) saveDocument(null, next);
+        else {
+            FailedSave.keepUnsaved(this);
+            if (next != null) next.run();
+        }
     }
 
     // New, Open and Close must leave the current calculator intact if the core couldn't save it.
@@ -2075,7 +2212,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         return true;
     }
 
-    private boolean documentSaved(String url, @Nullable Intent saveAs) {
+    private boolean documentSaved(String url, @Nullable Intent saveAs, @Nullable Runnable next) {
         FailedSave.saved(this);
         // The flash memory was written with the state. Loading its file again here would take the patch out of the ROM and reset the calculator.
         if (saveAs != null) {
@@ -2084,8 +2221,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             saveLastDocument(url);
         }
         if (port2CardFailed()) return false;
+        // Like the card: what is only in memory would be lost with this calculator.
+        if (NativeLib.isFlashOnlyInMemory(true)) {
+            showAlert(getString(R.string.message_state_saved, getFilenameFromURL(url)));
+            if (!leaving && (next != null || !flashTold)) tellFlashNotWritten(next);
+            return false;
+        }
         String flash = settings.getString("settings_flash_port2", null);
-        if (flashSaved() && flash != null && !flash.isEmpty())
+        if (flash != null && !flash.isEmpty())
             showAlert(getString(R.string.f48_message_state_and_flash_saved, getFilenameFromURL(url), getFilenameFromURL(flash)));
         else
             showAlert(getString(R.string.message_state_saved, getFilenameFromURL(url)));

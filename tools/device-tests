@@ -221,6 +221,7 @@ for F in ${families//,/ }; do
     if [ $F = f48 ]; then       # in parts, for the time limit of one; every method of the class is in one of them
         run flash-start -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.hp...[NWI]'
         run flash-saves -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.hp...S'
+        run flash-kept -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.kept'
         run flash-refused -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.aR'
         run flash-short -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.a[SF]'
     fi

@@ -34,6 +34,9 @@ AndroidBitmapInfo androidBitmapInfo;
 enum DialogBoxMode currentDialogBoxMode;
 LPBYTE pbyRomBackup = NULL;
 static BOOL externalFlash;
+static BOOL flashMustStay(VOID);                 // port 2 of a Flash ROM file is not in the file yet
+static VOID giveUpFlash(VOID);
+static BOOL flashOnlyInMemory(BOOL tryToWrite);
 enum ChooseKmlMode chooseCurrentKmlMode;
 TCHAR szChosenCurrentKml[MAX_PATH];
 TCHAR szKmlLog[10240];
@@ -510,6 +513,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_start(JNIEnv *env,
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_stop(JNIEnv *env, jobject thisz) {
+    if (flashOnlyInMemory(TRUE)) giveUpFlash();     // the app has kept a copy for the next start
 
     if (hThread)
 		SwitchToState(SM_RETURN);	// exit emulation thread
@@ -670,6 +674,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getMacroState(JNIE
 
 
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *env, jobject thisz, jstring kmlFilename, jstring kmlFolder) {
+    if (flashMustStay()) return 0;
     if (bDocumentAvail) {
         SwitchToState(SM_INVALID);
         if(bAutoSave) {
@@ -718,6 +723,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *
     return result;
 }
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JNIEnv *env, jobject thisz, jstring stateFilename, jstring kmlFolder) {
+    if (flashMustStay()) return 0;
     if ((*env)->GetStringUTFLength(env, stateFilename) >= (jsize)sizeof(szBufferFilename)) return FALSE;
     if (bDocumentAvail) {
         SwitchToState(SM_INVALID);
@@ -777,9 +783,12 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JN
 
 static BOOL copyWaits;                          // the calculator stands still until its state is in place
 static UINT stateBeforeCopy;
-static BOOL flashOnlyInMemory;                  // the user's Flash ROM file is only for reading, and port 2 is not what is in it
 extern BOOL WriteRomChanges(VOID);              // patch/files_ex.c
-static BOOL flashNotWritten;                    // the last state in its place was saved without its flash memory
+extern BOOL WriteRomCopy(LPCTSTR path);
+extern ULONGLONG RomContent(VOID);
+static ULONGLONG flashFileContent;              // of the user's Flash ROM file when it was loaded
+extern VOID ForgetRomChanges(VOID);
+extern BOOL BackupFitsRom(VOID);
 
 static BOOL flashChanged() {
     if (pbyRom && pbyRomDirtyPage)      // the table is there only when the ROM file can be written
@@ -787,15 +796,6 @@ static BOOL flashChanged() {
     return FALSE;
 }
 
-static BOOL bPort2Written = TRUE;     // by the last writeStateCopy()
-
-// Write the open calculator, which has no name for this, to a private file and leave it without a name
-JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy(JNIEnv *env, jobject thisz, jstring filename) {
-    TCHAR path[MAX_PATH];
-    if (!bDocumentAvail || szCurrentFilename[0] || (*env)->GetStringUTFLength(env, filename) >= MAX_PATH) return JNI_FALSE;
-    const char *utf8 = (*env)->GetStringUTFChars(env, filename, NULL);
-    if (!utf8) return JNI_FALSE;
-    strcpy(path, utf8);
 // The flash memory stays while a faceplate is changed or a backup restored: the core would let go of it with the old
 // faceplate, also when the new one cannot be read. The new one finds it there and does not load its own.
 static BOOL romHeld;
@@ -829,6 +829,15 @@ static BOOL flashMustStay(VOID) {
     return TRUE;
 }
 
+static BOOL bPort2Written = TRUE;     // by the last writeStateCopy()
+
+// Write the open calculator, which has no name for this, to a private file and leave it without a name
+JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_writeStateCopy(JNIEnv *env, jobject thisz, jstring filename) {
+    TCHAR path[MAX_PATH];
+    if (!bDocumentAvail || szCurrentFilename[0] || (*env)->GetStringUTFLength(env, filename) >= MAX_PATH) return JNI_FALSE;
+    const char *utf8 = (*env)->GetStringUTFChars(env, filename, NULL);
+    if (!utf8) return JNI_FALSE;
+    strcpy(path, utf8);
     (*env)->ReleaseStringUTFChars(env, filename, utf8);
     UINT previous = PauseCalculator();
     BOOL result = SaveDocumentAs(path);
@@ -846,13 +855,9 @@ static BOOL flashMustStay(VOID) {
 // This copy is now the state the next start opens, or the save failed before that: then the Flash ROM file stays as
 // it is, like the state.
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_endStateCopy(JNIEnv *env, jobject thisz, jboolean inPlace) {
-    if (inPlace && flashOnlyInMemory) flashNotWritten = TRUE;
-    flashOnlyInMemory = FALSE;
     if (!copyWaits) return;
-    if (inPlace && !WriteRomChanges()) {
-        flashNotWritten = TRUE;
+    if (inPlace && !WriteRomChanges())
         LOGE("The changes of the flash memory could not be written, the next save tries again");
-    }
     copyWaits = FALSE;
     ResumeCalculator(stateBeforeCopy);
 }
@@ -895,6 +900,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setStatePath(JNIEn
 }
 
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileClose(JNIEnv *env, jobject thisz) {
+    if (flashMustStay()) return FALSE;
     if (bDocumentAvail)
     {
         SwitchToState(SM_INVALID);
@@ -1177,14 +1183,8 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onViewScript(JNIEn
 
 	chooseCurrentKmlMode = ChooseKmlMode_CHANGE_KML;
 
-	// It is to open a new document, so we will trick the next KillKML() to prevent to UnmapROM()!!!
-	// pbyRom is then restored in the unused win32 GetKeyboardLayoutName(), just after KillKML() but before the final InitKML(). Crazy!
-	if (pbyRom && externalFlash) {
-		pbyRomBackup = pbyRom;
-		pbyRom = NULL;
-	}
+    romHeld = pbyRom && externalFlash;
     BOOL applied = InitKML(szCurrentKml, FALSE);
-    if (pbyRomBackup) pbyRomBackup = NULL;
 
     BOOL loaded = applied;
     if (!applied) {
@@ -1199,6 +1199,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onViewScript(JNIEn
 
         _tcsncpy(szKmlLog, szKmlLogBackup, sizeof(szKmlLog) / sizeof(TCHAR));
     }
+    romHeld = FALSE;
     chooseCurrentKmlMode = ChooseKmlMode_UNKNOWN;
 
     if (loaded) {
@@ -1229,8 +1230,13 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupSave(JNIEn
 }
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onBackupRestore(JNIEnv *env, jobject thisz) {
+    BOOL fits = BackupFitsRom();
+    if (!fits && flashMustStay()) return;
     SwitchToState(SM_INVALID);
+    romHeld = fits && externalFlash;
     RestoreBackup();
+    externalFlash = romHeld;
+    romHeld = FALSE;
     if (pbyRom) SwitchToState(SM_RUN);
 }
 
@@ -1265,6 +1271,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_onToolMacroStop(JN
 
 
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_onLoadFlashROM(JNIEnv *env, jobject thisz, jstring filename) {
+	if (flashMustStay()) return JNI_FALSE;
 	const char *filenameUTF8 = (*env)->GetStringUTFChars(env, filename , NULL);
 	if (bDocumentAvail)
 		SwitchToState(SM_INVALID);
@@ -1273,6 +1280,7 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_onLoadFlashROM
 	cCurrentRomType = 'Q'; // Fake the model to allow to load the ROM in RW!
 	BOOL result = *filenameUTF8 && MapRom(filenameUTF8);
     externalFlash = result;
+    flashFileContent = RomContent();
 	cCurrentRomType = cCurrentRomTypeBackup;
 	if(result) {
 		UpdatePatches(TRUE);                    // Apply the patch again if needed (not tested!)

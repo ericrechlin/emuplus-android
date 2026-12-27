@@ -90,4 +90,15 @@ final class DocumentFiles {
             }
         }
     }
+
+    /** Closes both. */
+    static boolean same(InputStream one, InputStream two) throws IOException {
+        try (InputStream a = new java.io.BufferedInputStream(one, 65536)) {
+            if (two == null) return false;
+            try (InputStream b = new java.io.BufferedInputStream(two, 65536)) {
+                for (int value; (value = a.read()) != -1; ) if (value != b.read()) return false;
+                return b.read() == -1;
+            }
+        }
+    }
 }

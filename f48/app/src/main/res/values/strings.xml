@@ -10,7 +10,16 @@
     <string name="message_ram_card_create_failed">Could not create the RAM card. Try another file.</string>
     <string name="f48_message_state_save_failed">Could not save the calculator. Try Save As to choose another file.</string>
 	<string name="f48_flash_not_written_title">Flash ROM File Not Written</string>
-	<string name="f48_flash_not_written">The calculator is saved, but the Flash ROM file %s cannot be written. Objects stored in port 2 since it was last written are lost when Emu+ closes.\n\nTo use port 2, choose a Flash ROM file that can be written in Manage Flash ROM. First copy the objects you still have in port 2 to main memory, because the other file replaces them.</string>
+	<string name="f48_flash_not_written">The Flash ROM file %s cannot be written. What you stored in port 2 since it was last written is only in memory.\n\nSave port 2 as a new Flash ROM file. The calculator then uses that file.</string>
+	<string name="f48_flash_not_written_next">\n\nIf you continue without saving it, these objects are lost.</string>
+	<string name="f48_flash_kept">Emu+ was closed before port 2 could be written into the Flash ROM file %s. It kept a copy.\n\nSave the copy as a new Flash ROM file. The calculator then uses that file and restarts; its variables are kept.</string>
+	<string name="f48_flash_lost">The Flash ROM file %s cannot be written, and there was no room for a copy. Objects stored in port 2 since it was last written are lost.</string>
+	<string name="f48_backup_without_flash">Backup restored. A backup does not include the Flash ROM: port 2 stays as it was.</string>
+	<string name="f48_flash_save">Save as File…</string>
+	<string name="f48_flash_continue">Continue Without</string>
+	<string name="f48_flash_discard">Discard</string>
+	<string name="f48_flash_save_failed">The new Flash ROM file could not be written. Please choose another place.</string>
+	<string name="f48_flash_saved_only">Flash ROM file saved. To use it, open the calculator it belongs to and choose Load Flash ROM file in Manage Flash ROM.</string>
 	<string name="f48_message_state_and_flash_saved">State %s and flash %s saved</string>
     <string name="f48_message_object_save_program">Select Program</string>
     <string name="f48_message_printer_out_of_paper">Out of paper error for the graphic printer (max line: %d, max pixel line: %d).</string>

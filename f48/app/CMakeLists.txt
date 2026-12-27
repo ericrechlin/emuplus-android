@@ -143,5 +143,7 @@ target_link_libraries( # Specifies the target library.
         log)
 target_include_directories(native-f48 PRIVATE src/main/cpp ../../shared/cpp)
 # Android 15+ devices may use 16 KB pages (checked by common/tools/check-16k-pages).
+# the flash memory with port 2 outlives another faceplate and a restored backup
+target_link_options(native-f48 PRIVATE "-Wl,--wrap=UnmapRom")
 target_link_options(native-f48 PRIVATE "-Wl,-z,max-page-size=16384")
 target_link_options(native-f48 PRIVATE "-Wl,--wrap=WaitForSingleObject,--wrap=SetHP48Time,--wrap=WaitForSleepState") # calculator-pause.c

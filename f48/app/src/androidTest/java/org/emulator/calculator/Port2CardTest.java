@@ -109,6 +109,36 @@ public class Port2CardTest {
         }
     }
 
+    /** Answering No before Open discards edits in the outgoing calculator, even if both use the same card. */
+    @Test public void anotherCalculatorReadsTheCardFile() throws Exception {
+        launch(true);
+        byte[] original = new byte[65536];
+        String card = "content://" + LocalFileProvider.AUTHORITY + "/document-" + System.nanoTime() + ".bin";
+        put(card, original);
+        settings(true, card);
+        state("other-" + System.nanoTime() + ".e48");
+        String other = NativeLib.getCurrentFilename();
+        settings(false, "");
+        state("first-" + System.nanoTime() + ".e48");
+        byte[] changed = change(card);
+        settings(true, card);
+        assertTrue(NativeLib.getPort2Writable());
+        EmuApplication.getSettings().putBoolean("settings_autosave", false);
+        try {
+            // Open after the user declined to save. The regular safety copy must not leak into the new calculator.
+            call("onFileOpen", new Class<?>[]{String.class, Intent.class, String.class}, other, null, null);
+            assertEquals(other, NativeLib.getCurrentFilename());
+            assertTrue(NativeLib.getPort2Writable());
+            assertEquals(card, NativeLib.getPort2File());
+            assertTrue(differences(changed, original) > 0);
+            state("after-" + System.nanoTime() + ".e48");
+            org.junit.Assert.assertArrayEquals("only the card file belongs to the other calculator", original, read(card));
+        } finally {
+            EmuApplication.getSettings().putBoolean("settings_autosave", true);
+            settings(false, "");
+        }
+    }
+
     /** What the calculator has changed goes into the card file with a save to its file, not with a private copy. */
     @Test public void changesGoIntoTheCardWithASave() throws Exception {
         launch(true);

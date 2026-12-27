@@ -45,6 +45,7 @@ public final class CardFile {
         boolean changed;    // by another app
         boolean safe;       // the private copy has all of "kept"
         boolean notSeen;    // it was written, but its file does not show it yet: the copy stays
+        boolean skipped;    // this open used the file without the outgoing calculator’s private edits
     }
 
     private static final Map<String, Card> cards = new LinkedHashMap<>();
@@ -52,6 +53,33 @@ public final class CardFile {
     private static boolean failed;
 
     private CardFile() {}
+
+    // Open has kept the outgoing calculator in case the file turns out to be damaged.
+    // Its private card goes with that fallback only. A write cut short still needs its copy.
+    private static final ThreadLocal<Card> outgoing = new ThreadLocal<>();
+
+    public static int openOther(String url, String folder) {
+        Card card;
+        String previous;
+        synchronized (CardFile.class) {
+            previous = name;
+            card = cards.get(previous);
+            if (card != null && card.safe && !card.notSeen && !card.changed) outgoing.set(card);
+        }
+        try {
+            int result = NativeLib.onFileOpen(url, folder);
+            if (result > 0 && outgoing.get() != null) {
+                synchronized (CardFile.class) {
+                    Card opened = cards.get(previous);
+                    if (opened != null && opened.skipped && !file(previous, ".cut").exists()
+                            && Arrays.equals(card.kept, bytes(file(previous, ".new")))) drop(previous);
+                }
+            }
+            return result;
+        } finally {
+            outgoing.remove();
+        }
+    }
 
     private static File file(String url, String kind) {
         return new File(EmuApplication.getContext().getNoBackupFilesDir(), "card-" + StateFile.key(url) + kind);
@@ -90,7 +118,7 @@ public final class CardFile {
     private static synchronized byte[] wasRead(String url, byte[] content) {
         Card card = new Card();
         card.onFile = content;
-        cards.remove(url);
+        Card old = cards.remove(url);
         cards.put(url, card);
         if (cards.size() > KEEP) cards.remove(cards.keySet().iterator().next());
         byte[] copy = bytes(file(url, ".new"));
@@ -100,6 +128,11 @@ public final class CardFile {
             return null;
         }
         byte[] before = bytes(file(url, ".base"));
+        if (old != null && old == outgoing.get() && Arrays.equals(copy, old.kept)
+                && Arrays.equals(content, before) && !file(url, ".cut").exists()) {
+            card.skipped = true;
+            return null;
+        }
         if (before != null && copy.length == content.length && (Arrays.equals(content, before)
                 || file(url, ".cut").isFile() && StateFile.isMix(content, copy, before))) return copy;
         // Another app has changed the file. The card is what is in it; ours is offered to the user.

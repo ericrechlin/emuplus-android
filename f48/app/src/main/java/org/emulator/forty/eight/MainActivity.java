@@ -1990,7 +1990,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         int result;
         skinRecovery = new BundledSkins.Recovery();
         try {
-            result = NativeLib.onFileOpen(url, kmlScriptFolder);
+            result = previous.afterFailureOf(this, url) == null ? NativeLib.onFileOpen(url, kmlScriptFolder)
+                    : org.emulator.calculator.CardFile.openOther(url, kmlScriptFolder);
         } finally {
             skinRecovery = null;
         }

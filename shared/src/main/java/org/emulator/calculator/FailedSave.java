@@ -15,7 +15,7 @@ import java.io.File;
 import java.io.IOException;
 
 /**
- * Emu28+, 42+, 48+: a calculator that could not be saved while the app was left, as with a full storage. Nobody sees a
+ * A calculator that could not be saved while the app was left, as with a full storage. Nobody sees a
  * message then, so it is told on return, or at the next start when Android has ended the app since.
  *
  * What the next start has to know is the name of a small empty file. It is made while there is room; a save that fails
@@ -100,6 +100,13 @@ public final class FailedSave {
     /** The calculator could not be saved to its own file in onPause. */
     public static void whileLeaving(Context context) {
         note(context, FILE_FAILED);
+    }
+
+    /** A save has failed that the user did not ask for, with the calculator still open. */
+    public static void whileOpen(Activity activity) {
+        String name = NativeLib.getCurrentFilename();
+        note(activity, name == null || name.isEmpty() ? NEW_FAILED : FILE_FAILED);
+        show(activity);
     }
 
     private static void note(Context context, int state) {

@@ -36,6 +36,7 @@ public final class LoadGuard {
     private static volatile Thread worker;
     private static boolean noted;
     private static boolean pasting;
+    private static boolean unsaved;                 // the lines are in, but that could not be saved: the note stays
     private static Runnable afterwards;
 
     private LoadGuard() {}
@@ -67,6 +68,7 @@ public final class LoadGuard {
             go(work);
             return;
         }
+        unsaved = false;
         int stored = store(activity);
         String title = activity.getString(paste ? R.string.paste_broken_title : R.string.load_broken_title);
         String text = (paste ? activity.getString(R.string.paste_broken_text) : activity.getString(R.string.load_broken_text, name))
@@ -98,10 +100,13 @@ public final class LoadGuard {
      * The lines are in, or the work has stopped: the calculator is saved, in front or not. A report of what did not
      * go in is told until its OK; null when all is well.
      */
-    public static void finished(Context context, String report) {
+    public static void finished(Activity context, String report) {
         if (!running) return;
         running = false;
         int stored = store(context);
+        unsaved = noted && stored == FAILED;
+        if (stored == SAVED) FailedSave.saved(context);
+        else if (stored == FAILED) FailedSave.whileOpen(context);
         if (!noted) return;
         if (report == null) {
             if (stored != FAILED) forget(context);
@@ -111,7 +116,13 @@ public final class LoadGuard {
 
     /** The user has read the report. */
     public static void told(Context context) {
-        if (!running) forget(context);
+        if (!running && !unsaved) forget(context);
+    }
+
+    /** The calculator is saved now, or another one has taken its place. */
+    public static void saved(Context context) {
+        if (unsaved && !running) forget(context);
+        unsaved = false;
     }
 
     /** For a start of another calculator that was asked for meanwhile: it comes when the lines are in. */
@@ -148,6 +159,7 @@ public final class LoadGuard {
      * on a line, and nothing is saved: the next window opens the calculator of before, with the message.
      */
     public static void abandon() {
+        unsaved = false;
         Thread thread = worker;
         if (thread == null) return;
         LargeScreen.abandonLoad(true);
@@ -203,7 +215,7 @@ public final class LoadGuard {
         boolean stored;
         if (name == null || name.isEmpty()) stored = NativeLib.keepState(UnsavedState.file(context).getAbsolutePath());
         else if (!EmuApplication.getSettings().getBoolean("settings_autosave", true)) return NOT_SAVED;
-        else stored = NativeLib.onFileSave() == 1;
+        else stored = NativeLib.onFileSave() != 0;       // or without a file, when that was changed by another app
         return stored && EmuApplication.getSettings().saveApplicationSettingsNow() ? SAVED : FAILED;
     }
 

@@ -80,6 +80,7 @@ import org.emulator.calculator.InfoWebFragment;
 import org.emulator.calculator.LCDOverlappingView;
 import org.emulator.calculator.MainScreenView;
 import org.emulator.calculator.LargeScreen;
+import org.emulator.calculator.FailedSave;
 import org.emulator.calculator.LoadGuard;
 import org.emulator.calculator.NativeLib;
 import org.emulator.calculator.PrinterSimulator;
@@ -310,6 +311,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         //android.os.Debug.waitForDebugger();
 
 
+        FailedSave.beforeOpening(this);
         String documentToOpenUrl = settings.getString("lastDocument", "");
         Uri documentToOpenUri;
         // Not again when Android creates the activity anew: then the calculator that was open last comes back.
@@ -373,6 +375,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         else if(!openDefaultCalculator() && drawer != null)
             drawer.openDrawer(GravityCompat.START);
         LoadGuard.atStart(this);
+        FailedSave.afterOpening(this);
     }
 
     // The face a launch with no calculator state to open starts with (the first launch, or after
@@ -432,18 +435,18 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         return super.dispatchTouchEvent(event);
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
     @Override public void saveCalculatorAs() { OnFileSaveAs(); }
     @Override public void openCalculator(String url) { ensureDocumentSaved(() -> onFileOpen(url, null, null)); }
     @Override public void calculatorHasNoFile() { displayFilename(""); }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        FailedSave.onReturn(this);
+        getWindow().getDecorView().post(() -> org.emulator.calculator.KeptCalculator.tell(this));
         largeScreenTimer.removeCallbacks(largeScreenTick);
         largeScreenTimer.postDelayed(largeScreenTick, 500);
         FaceShortcuts.refreshLabels(this);
-        FailedSave.onReturn(this);
-        getWindow().getDecorView().post(() -> org.emulator.calculator.KeptCalculator.tell(this));
         updateFromPreferences("settings_hide_button_menu", true);    // another calculator may have changed it
     }
 
@@ -584,7 +587,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     protected void onPause() {
         // while a program or a text goes in line by line, what was saved before it stays
         boolean loading = LoadGuard.running();
-        if (!loading && !pendingSaveAs.pending()) UnsavedState.keep(this);
+        if (!loading && !pendingSaveAs.pending()) FailedSave.keepUnsaved(this);
         largeScreenTimer.removeCallbacks(largeScreenTick);
         if (hpilTools != null) LargeScreen.flushDrives();
         org.emulator.calculator.DebuggerFragment.dismissIfShowing(getSupportFragmentManager());
@@ -602,8 +605,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 			    // Never launch a save-as picker from onPause: starting activities
 			    // during pause is unreliable and used to produce a save dialog
 			    // loop when a previous save had failed to set a filename.
-			    if (currentFilename != null && !currentFilename.isEmpty())
-				    onFileSave();
+			    if (currentFilename != null && !currentFilename.isEmpty()
+					    && !onFileSave() && !NativeLib.getCurrentFilename().isEmpty())
+				    FailedSave.whileLeaving(this);
 		    }
 
 		    settings.saveApplicationSettings();
@@ -1017,6 +1021,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if(result > 0) {
             showCalculatorView(true);
             mainScreenView.post(hpilTools::showDriveNews);
+            whenStarted();
             displayFilename("");
             showKMLLog();
             if(kmlScriptFolder != null) {
@@ -1025,12 +1030,17 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	            settings.putString("settings_kml_folder_embedded", kmlScriptFolder);
             }
             // now that the settings name the folder of its faceplate
-            UnsavedState.keep(this);
+            FailedSave.keepUnsaved(this);
             if (promptToSave) suggestToSaveNewFile();
-            whenStarted();
         } else
             showKMLLogForce();
         updateNavigationDrawerItems();
+    }
+
+    /** The engine gives a new calculator the date when it asks whether that is ready, and nobody asks before a key comes. */
+    private void whenStarted() {
+        if (!isDestroyed() && NativeLib.isDocumentAvailable() && NativeLib.calculatorStarting())
+            mainScreenView.postDelayed(this::whenStarted, 50);
     }
 
     private void suggestToSaveNewFile() {
@@ -1043,12 +1053,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     private void OnFileOpen() {
         ensureDocumentSaved(() -> {
-    /** The engine gives a new calculator the date when it asks whether that is ready, and nobody asks before a key comes. */
-    private void whenStarted() {
-        if (!isDestroyed() && NativeLib.isDocumentAvailable() && NativeLib.calculatorStarting())
-            mainScreenView.postDelayed(this::whenStarted, 50);
-    }
-
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("*/*");
@@ -1265,7 +1269,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if (mainScreenView != null) mainScreenView.releaseHeldInput();
         if (NativeLib.restoreBackup()) {
             displayFilename("");
-            UnsavedState.keep(this);
+            FailedSave.keepUnsaved(this);
         }
         updateNavigationDrawerItems();
     }
@@ -1357,7 +1361,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                                 displayKMLTitle();
                                 showKMLLog();
                                 // An app that is killed in front never gets to onPause.
-                                UnsavedState.keep(this);
+                                FailedSave.keepUnsaved(this);
                             } else
                                 showKMLLogForce();
                             updateNavigationDrawerItems();
@@ -1666,14 +1670,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
-        if (requestCode == INTENT_GETSAVEFILENAME && !pendingSaveAs.finish(this)) {
-            saveWhenLaunchingActivity = true;
-            fileSaveAsCallback = null;
-            super.onActivityResult(requestCode, resultCode, data);
         if (org.emulator.calculator.KeptCalculator.onActivityResult(this, requestCode, resultCode, data)) {
             super.onActivityResult(requestCode, resultCode, data);
             return;
         }
+        if (requestCode == INTENT_GETSAVEFILENAME && !pendingSaveAs.finish(this)) {
+            saveWhenLaunchingActivity = true;
+            fileSaveAsCallback = null;
+            super.onActivityResult(requestCode, resultCode, data);
             return;
         }
         if (hpilTools != null && hpilTools.handles(requestCode)) {
@@ -1977,6 +1981,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	private void saveLastDocument(String url) {
 	    settings.putString("lastDocument", url);
 	    UnsavedState.discardWhenNoted(this);
+	    FailedSave.saved(this);
+	    LoadGuard.saved(this);
 
         if(url != null && !url.isEmpty())
             mruLinkedHashMap.put(url, null);
@@ -2205,7 +2211,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	}
 
 	private boolean onFileSave() {
-		if (NativeLib.onFileSave() == 1) {
+		int result = NativeLib.onFileSave();
+		if (result != 0) {
+			FailedSave.saved(this);
+			LoadGuard.saved(this);
+		}
+		if (result == NativeLib.FILE_CHANGED) return false;     // it goes on without a file, and the user is told
+		if (result == 1) {
 			String currentFilenameUrl = NativeLib.getCurrentFilename();
 			// Save and reload the flash ROM!
 			updateFromPreferences("settings_flash_port2", true);

@@ -164,11 +164,10 @@ for F in ${families//,/ }; do
         run paste-numbers -e class org.emulator.calculator.StackPasteTest#numbersOnly
         run paste-28s -e class org.emulator.calculator.StackPasteTest#paste28S
     fi
-    if [ $F != f71 ]; then      # each step in an app started anew; a step leaves the storage full for the next one, the last ones free it
-        for S in namedIsLeft namedIsNotRead namedStartsAgain namedWasSaved newIsLeft newIsNotRead newStartsAgain newWasKept; do
-            run full-storage-$S -e class org.emulator.calculator.FullStorageTest#$S
-        done
-    fi
+    # each step in an app started anew; a step leaves the storage full for the next one, the last ones free it
+    for S in namedIsLeft namedIsNotRead namedStartsAgain namedWasSaved newIsLeft newIsNotRead newStartsAgain newWasKept; do
+        run full-storage-$S -e class org.emulator.calculator.FullStorageTest#$S
+    done
     if [ $F = f48 ]; then run missing-face -e class org.emulator.calculator.MissingFaceTest; fi
     run turned-keyboard -e class org.emulator.calculator.TurnedKeyboardTest
     run drawer-menu -e class org.emulator.calculator.DrawerMenuTest
@@ -221,8 +220,8 @@ for F in ${families//,/ }; do
     if [ $F = f48 ]; then       # in parts, for the time limit of one; every method of the class is in one of them
         run flash-start -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.hp...[NWI]'
         run flash-saves -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.hp...S'
-        run flash-kept -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.kept'
         run flash-refused -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.aR'
+        run flash-kept -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.kept'
         run flash-short -e class org.emulator.calculator.FlashRomTest -e tests_regex 'FlashRomTest.a[SF]'
     fi
     if [ $F = f71 ]; then

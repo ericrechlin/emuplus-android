@@ -27,7 +27,6 @@ import android.view.accessibility.AccessibilityWindowInfo;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
-import org.junit.Assume;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -50,7 +49,7 @@ import java.util.concurrent.FutureTask;
  */
 @RunWith(AndroidJUnit4.class)
 public class FullStorageTest {
-    private static final String NAME = "Kept calculator.e" + (Family.is28() ? "28" : Family.is42() ? "42" : "48");
+    private static final String NAME = "Kept calculator.e" + (Family.is28() ? "28" : Family.is42() ? "42" : Family.is48() ? "48" : "71");
     private static final String URL = "content://" + LocalFileProvider.AUTHORITY + "/" + Uri.encode(NAME);
     private static final String ON_RETURN = " could not be saved. The calculator is still open with everything in it."
             + " Check the free storage of the phone, then save again.";
@@ -62,8 +61,7 @@ public class FullStorageTest {
     private final File filler = new File(context.getNoBackupFilesDir(), "filler");
     private Activity activity;
 
-    @Before public void notForTheHp71b() {
-        Assume.assumeFalse("the HP-71B has no such message yet", Family.opensStateFromDescriptor());
+    @Before public void seeWindows() {
         // before the app starts: what is on the screen is only known from the windows that open afterwards
         AccessibilityServiceInfo info = instrumentation.getUiAutomation().getServiceInfo();
         info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
@@ -117,7 +115,7 @@ public class FullStorageTest {
 
     private Intent app() {
         return new Intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).setClassName(context.getPackageName(),
-                "org.emulator." + (Family.is28() ? "twenty.eight" : Family.is42() ? "forty.two" : "forty.eight") + ".MainActivity");
+                "org.emulator." + (Family.is28() ? "twenty.eight" : Family.is42() ? "forty.two" : Family.is48() ? "forty.eight" : "seventy.one") + ".MainActivity");
     }
 
     private void launch(Intent intent) throws Exception {
@@ -246,7 +244,7 @@ public class FullStorageTest {
         passed(0);
         UnsavedState.discard(context);
         EmuApplication.getSettings().putString("lastDocument", "");
-        String kml = Family.is28() ? "real28c-adaptive.kml" : Family.is42() ? "real42s-adaptive.kml" : "real48gx-adaptive.kml";
+        String kml = Family.is28() ? "real28c-adaptive.kml" : Family.is42() ? "real42s-adaptive.kml" : Family.is48() ? "real48gx-adaptive.kml" : "real71b-adaptive.kml";
         launch(app().addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK).setAction("org.emuplus.action.NEW_FACE").putExtra("script", kml));
         if (Family.is48()) TypedKeys.press(activity, 150, 2000, 117);       // F6, No, answers "Try To Recover Memory?"
         Bitmap empty = picture();

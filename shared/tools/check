@@ -9,6 +9,11 @@ trap 'rm -rf "$out"' EXIT
 
 echo "== tools"
 python3 -I "$root/test/tools/test_tools.py"
+echo "== LCD grid (ASan/UBSan)"
+$cc -std=c99 -Wall -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -I "$root/cpp" -o "$out/grid-test" "$root/test/native/test_lcd_grid.c" -lm
+"$out/grid-test"
+
 
 echo "== win32-string (ASan/UBSan)"
 $cc -std=c99 -Wall -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \

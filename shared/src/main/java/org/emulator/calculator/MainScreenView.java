@@ -57,7 +57,7 @@ public class MainScreenView extends PanAndScaleView {
     protected final boolean debug = false;
 
     private Paint paintFullCalc = new Paint();
-	private Paint paintLCD = new Paint();
+    private LcdGrid grid;
     private Bitmap bitmapMainScreen;
     // The emulator paints a bitmap in several steps; the view draws the latest finished one (see FramePublisher).
     // bitmapMainScreen is the first of them (Emu42+ has only this one and paints it on the UI thread).
@@ -198,10 +198,6 @@ public class MainScreenView extends PanAndScaleView {
 
 	    paintFullCalc.setFilterBitmap(true);
 	    paintFullCalc.setAntiAlias(true);
-
-	    paintLCD.setStyle(Paint.Style.STROKE);
-	    paintLCD.setStrokeWidth(1.0f);
-	    paintLCD.setAntiAlias(false);
 
         DisplayMetrics displayMetrics = new DisplayMetrics();
         ((Activity)context).getWindowManager().getDefaultDisplay().getMetrics(displayMetrics);
@@ -838,14 +834,19 @@ public class MainScreenView extends PanAndScaleView {
 //			}
 //		}
 
-        if (usePixelBorders || (fillBounds && !stretchLcdPixels)) {
+        boolean gridOn = usePixelBorders && !largeScreen();
+        if (gridOn || (fillBounds && !stretchLcdPixels)) {
             if (!updateLcdBounds()) return;
             if (srcBitmapCopy.isEmpty() || srcBitmapCopy.left < 0 || srcBitmapCopy.top < 0
                     || srcBitmapCopy.right > picture.getWidth()
                     || srcBitmapCopy.bottom > picture.getHeight()) return;
             // Fill Screen keeps the LCD in proportion: its window gets the LCD's own background
             lcdLetterbox.draw(canvas, picture, srcBitmapCopy, lcdBounds, viewScaleFactorX, viewScaleFactorY);
-            canvas.drawBitmap(picture, srcBitmapCopy, lcdBounds, usePixelBorders ? paintLCD : paintFullCalc);
+            if (gridOn) {
+                if (grid == null) grid = new LcdGrid();
+                if (grid.draw(canvas, picture, srcBitmapCopy, lcdBounds, viewScaleFactorX, viewScaleFactorY)) return;
+            }
+            if (fillBounds && !stretchLcdPixels) canvas.drawBitmap(picture, srcBitmapCopy, lcdBounds, paintFullCalc);
         }
 	}
 
@@ -862,53 +863,9 @@ public class MainScreenView extends PanAndScaleView {
         if (largeScreen()) LargeScreen.paintIfDirty();
         super.onDraw(canvas);
 
-        if(usePixelBorders) {
-	        int lcdWidthNative = NativeLib.getScreenWidthNative();
-	        if(lcdWidthNative > 0) {
-                int lcdHeightNative = NativeLib.getScreenHeightNative();
-                if (!updateLcdBounds() && Family.is42()) return;
-                drawPixelBorder(canvas, lcdWidthNative, lcdHeightNative,
-                        lcdBounds.left * viewScaleFactorX + viewPanOffsetX,
-                        lcdBounds.top * viewScaleFactorY + viewPanOffsetY,
-                        lcdBounds.width() * viewScaleFactorX, lcdBounds.height() * viewScaleFactorY, paintLCD);
-	        }
-        }
         drawNanos += System.nanoTime() - drawStart;
     }
 
-
-	static float[] pointsBuffer = new float[0];
-	static void drawPixelBorder(Canvas canvas, int lcdWidthNative, int lcdHeightNative, float screenPositionX, float screenPositionY, float screenWidth, float screenHeight, Paint paintLCD) {
-		// Draw the LCD grid lines without antialiasing to emulate the genuine pixels borders
-		int lcdBackgroundColor = 0xFF000000 | NativeLib.getLCDBackgroundColor();
-		paintLCD.setColor(lcdBackgroundColor);
-		if (lcdWidthNative <= 0 || lcdHeightNative <= 0
-                || screenWidth <= 0 || screenHeight <= 0) return;
-        float stepX = screenWidth / lcdWidthNative;
-
-		// Optimized drawcalls
-		int pointBufferLength = (lcdWidthNative + lcdHeightNative) << 2;
-		if(pointsBuffer.length != pointBufferLength)
-			pointsBuffer = new float[pointBufferLength]; // Adjust the buffer of points
-
-		int pointsIndex = 0;
-		for (int x = 0; x < lcdWidthNative; x++) {
-			float screenX = screenPositionX + x * stepX;
-			pointsBuffer[pointsIndex++] = screenX;
-			pointsBuffer[pointsIndex++] = screenPositionY;
-			pointsBuffer[pointsIndex++] = screenX;
-			pointsBuffer[pointsIndex++] = screenPositionY + screenHeight;
-		}
-		float stepY = screenHeight / lcdHeightNative;
-		for (int y = 0; y < lcdHeightNative; y++) {
-			float screenY = screenPositionY + y * stepY;
-			pointsBuffer[pointsIndex++] = screenPositionX;
-			pointsBuffer[pointsIndex++] = screenY;
-			pointsBuffer[pointsIndex++] = screenPositionX + screenWidth;
-			pointsBuffer[pointsIndex++] = screenY;
-		}
-		canvas.drawLines(pointsBuffer, paintLCD);
-	}
 
 	public void updateCallback(int type, int param1, int param2) {
 		try {
@@ -1021,6 +978,7 @@ public class MainScreenView extends PanAndScaleView {
 
 	public void setUsePixelBorders(boolean usePixelBorders) {
 		this.usePixelBorders = usePixelBorders;
+        if (!usePixelBorders) grid = null;
 		if (Family.is42()) NativeLib.setLcdGaps(usePixelBorders);
 		postInvalidate();
 	}

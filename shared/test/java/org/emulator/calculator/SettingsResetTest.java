@@ -53,6 +53,32 @@ public class SettingsResetTest {
         }
     }
 
+    @Test public void lcdBordersDefaultOffAndRespectSavedChoices() {
+        String key = "settings_lcd_pixel_borders";
+        Memory file = new Memory();
+        Settings settings = new Settings(file);
+        assertFalse(settings.showLcdPixelBorders());
+        assertFalse(settings.hasValue(key));
+
+        settings.putBoolean(key, true);
+        settings.saveApplicationSettings();
+        Settings next = new Settings(file);
+        next.setIsDefaultSettings(false);
+        assertTrue("use a saved common choice", next.showLcdPixelBorders());
+        next.putBoolean(key, false);
+        assertFalse("a document can override it", next.showLcdPixelBorders());
+        next.clearEmbeddedStateSettings();
+        assertTrue(next.showLcdPixelBorders());
+
+        next.clearCommonDefaultSettings();
+        assertFalse(next.showLcdPixelBorders());
+        next.putBoolean(key, true);
+        byte[] tail = next.stateFileTail();
+        String json = Settings.embeddedJson(tail, tail.length);
+        assertEquals(Boolean.TRUE, Settings.fromJSON(json).get(key));
+        assertTrue("an explicit on survives the default", next.showLcdPixelBorders());
+    }
+
     @Test public void resetToDefaultHoldsAfterTheNextStart() {
         Memory file = new Memory();
         Settings settings = new Settings(file);

@@ -27,7 +27,6 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
 
-import static org.emulator.calculator.MainScreenView.drawPixelBorder;
 
 @SuppressLint("ViewConstructor")
 public class LCDOverlappingView extends View {
@@ -39,6 +38,8 @@ public class LCDOverlappingView extends View {
     private Paint paint = new Paint();
     private Rect srcBitmapCopy = new Rect();
     private Rect dstBitmapCopy = new Rect();
+    private final android.graphics.RectF gridBounds = new android.graphics.RectF();
+    private LcdGrid grid;
     private float bitmapRatio = -1;
     private float minViewSize = 200.0f;
     public static int OVERLAPPING_LCD_MODE_NONE = 0;
@@ -47,7 +48,7 @@ public class LCDOverlappingView extends View {
     private int overlappingLCDMode = OVERLAPPING_LCD_MODE_AUTO;
     private MainScreenView mainScreenView;
     private boolean firstTime = true;
-	private boolean usePixelBorders = true;
+	private boolean usePixelBorders = false;
 
     public LCDOverlappingView(Context context, MainScreenView mainScreenView) {
         super(context);
@@ -58,8 +59,6 @@ public class LCDOverlappingView extends View {
 
 	    settings = EmuApplication.getSettings();
 
-	    paint.setStyle(Paint.Style.STROKE);
-	    paint.setStrokeWidth(1.0f);
         paint.setAntiAlias(false);
 
         DisplayMetrics displayMetrics = new DisplayMetrics();
@@ -263,15 +262,13 @@ public class LCDOverlappingView extends View {
             int lcdPositionY = NativeLib.getScreenPositionY();
             srcBitmapCopy.set(lcdPositionX, lcdPositionY, lcdPositionX + NativeLib.getScreenWidth(), lcdPositionY + NativeLib.getScreenHeight());
             dstBitmapCopy.set(0, 0, getWidth(), getHeight());
-            canvas.drawBitmap(mainScreenView.getBitmap(), srcBitmapCopy, dstBitmapCopy, paint);
-
-	        if(usePixelBorders) {
-		        int lcdWidthNative = NativeLib.getScreenWidthNative();
-		        if(lcdWidthNative > 0) {
-			        int lcdHeightNative = NativeLib.getScreenHeightNative();
-			        drawPixelBorder(canvas, lcdWidthNative, lcdHeightNative, 0.0f, 0.0f, getWidth(), getHeight(), paint);
-		        }
-	        }
+            android.graphics.Bitmap picture = mainScreenView.getBitmap();
+            if (usePixelBorders) {
+                if (grid == null) grid = new LcdGrid();
+                gridBounds.set(dstBitmapCopy);
+                if (grid.draw(canvas, picture, srcBitmapCopy, gridBounds, 1, 1)) return;
+            }
+            canvas.drawBitmap(picture, srcBitmapCopy, dstBitmapCopy, paint);
         }
     }
 
@@ -415,6 +412,7 @@ public class LCDOverlappingView extends View {
 
 	public void setUsePixelBorders(boolean usePixelBorders) {
 		this.usePixelBorders = usePixelBorders;
+        if (!usePixelBorders) grid = null;
 		postInvalidate();
 	}
 }

@@ -229,6 +229,11 @@ public class Settings extends PreferenceDataStore {
 		return isCommonSettings;
 	}
 
+	/** A choice saved in the document or the common preferences takes precedence. */
+	public boolean showLcdPixelBorders() {
+		return getBoolean("settings_lcd_pixel_borders", false);
+	}
+
 	public void setIsDefaultSettings(boolean isDefaultSettings) {
 		this.isCommonSettings = isDefaultSettings;
 	}

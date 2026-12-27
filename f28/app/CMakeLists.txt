@@ -120,6 +120,7 @@ add_library( # Sets the name of the library.
         ../../shared/cpp/bmp-rle.c
         ../../shared/cpp/android-debugger.c
         ../../shared/cpp/android-face.c
+        ../../shared/cpp/lcd-grid.c
         src/main/cpp/android-layer.c
         src/main/cpp/android-emu.c # Emu28.c rewrite
         src/main/cpp/memory-28c.c

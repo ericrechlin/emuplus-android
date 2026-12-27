@@ -8,6 +8,7 @@
 #include <sys/stat.h>
 #include <math.h>
 #include "lcd-hold.h"
+#include "lcd-grid.h"
 
 BOOL bAllowScaling, bLockOrientation, bLockProportions, bScaleScreenSmoothly;
 BOOL bSnapToInteger, bAllowScreenPixelStretching, bAllowDigitSpacingStretching;
@@ -118,6 +119,35 @@ static void Layout(void) {
 }
 
 extern BOOL AndroidTransparentPixel(DWORD rgba);
+// Sacajawea has twelve separately spaced 5 by 7 matrices. Integrate the
+// adjacent dots together so a pixel straddling them is blended only once.
+static void drawCell(int x, int y, int dx, int dy, const BYTE *dots, const ScaleLcd *lcd) {
+    if (!cellGaps || dx < 256 || dy < 256 || dx > 1048576 || dy > 1048576) {
+        ScaleDrawGrid(&surface, &frame.bgRect, x, y, dx, dy, lcd->cellCols, lcd->cellRows,
+                      dots, lcd->stride, lcd->maxLevel, lcd->on, lcd->off, lcd->opaqueCells);
+        return;
+    }
+    int right = min(surface.w, (x + lcd->cellCols * dx + 255) / 256);
+    int bottom = min(surface.h, (y + lcd->cellRows * dy + 255) / 256);
+    for (int j = max(0, y / 256); j < bottom; ++j) {
+        LcdSpan v = lcdSpan(j*256 - y, 256, dy, lcd->cellRows, 0);
+        const BYTE *row = dots + v.dot * lcd->stride;
+        for (int i = max(0, x / 256); i < right; ++i) {
+            LcdSpan h = lcdSpan(i*256 - x, 256, dx, lcd->cellCols, 1);
+            const BYTE *p = row + h.dot;
+            int a = h.first * p[0] + (h.second ? h.second * p[1] : 0);
+            int b = 0;
+            if (v.second) {
+                p += lcd->stride;
+                b = h.first * p[0] + (h.second ? h.second * p[1] : 0);
+            }
+            int weight = (a * v.first + b * v.second + 128) / 256;
+            ScalePixel *at = surface.pix + j*surface.pitch + i;
+            *at = lcdMix(lcd->on, 0, lcd->opaqueCells ? lcd->off : *at, weight, 0);
+        }
+    }
+}
+
 
 /* One pixel of the Android bitmap (red in the low byte, premultiplied) from the painted 0x00RRGGBB one and the
    alpha the face renderer gave that place: 255 inside the case, less at its antialiased edge, 0 outside it. */
@@ -156,41 +186,8 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_renderFace(JNIEnv 
         FaceFramePaint(&frame,&frame.bgRect);
         const ScaleLcd *lcd = &frame.lcd;
         const ScaleLcdLayout *l = &frame.layout;
-        /* pixel borders: remember the face under the grid, put it back on the lines between the dots afterwards */
-        ScalePixel *under = NULL;
-        ScaleRect box = {0,0,0,0};
-        if (cellGaps && lcd->cells > 1 && l->stepX >= 3*256 && l->stepY >= 3*256) {
-            box.x = l->x/256;
-            box.y = l->y/256;
-            box.w = (l->x + (lcd->cells-1)*l->pitch + lcd->cellCols*l->stepX + 255)/256 - box.x + 1;
-            box.h = (l->y + lcd->cellRows*l->stepY + 255)/256 - box.y + 1;
-            box = ScaleIntersect(box, (ScaleRect){0,0,surface.w,surface.h});
-            if (!ScaleIsEmpty(box) && (under = malloc((size_t)box.w*box.h*sizeof *under)))
-                for (int y = 0; y < box.h; ++y)
-                    memcpy(under + y*box.w, surface.pix + (box.y+y)*surface.pitch + box.x, box.w*sizeof *under);
-        }
         for (int c = 0; lcd->cells > 1 && c < lcd->cells; ++c)
-            ScaleDrawGrid(&surface,&frame.bgRect,l->x+c*l->pitch,l->y,l->stepX,l->stepY,
-                          lcd->cellCols,lcd->cellRows,display.dots+c*lcd->cellCols,lcd->stride,lcd->maxLevel,
-                          lcd->on,lcd->off,lcd->opaqueCells);
-        if (under) {
-            for (int c = 0; c < lcd->cells; ++c) {
-                int cx = l->x + c*l->pitch;
-                for (int k = 0; k <= lcd->cellCols; ++k) {      /* vertical lines */
-                    int px = (cx + k*l->stepX)/256;
-                    if (px >= box.x && px < box.x+box.w)
-                        for (int y = 0; y < box.h; ++y)
-                            surface.pix[(box.y+y)*surface.pitch + px] = under[y*box.w + px - box.x];
-                }
-                for (int k = 0; k <= lcd->cellRows; ++k) {      /* horizontal lines */
-                    int py = (l->y + k*l->stepY)/256;
-                    if (py >= box.y && py < box.y+box.h)
-                        for (int x = (cx/256 > box.x ? cx/256 : box.x); x <= (cx + lcd->cellCols*l->stepX)/256 && x < box.x+box.w; ++x)
-                            surface.pix[py*surface.pitch + x] = under[(py-box.y)*box.w + x - box.x];
-                }
-            }
-            free(under);
-        }
+            drawCell(l->x + c*l->pitch, l->y, l->stepX, l->stepY, display.dots + c*lcd->cellCols, lcd);
         const ScalePixel *base = FaceFrameBase(&frame);
         for (int y = 0; y < surface.h; ++y) {
             ScalePixel *row = surface.pix + y*surface.pitch;
@@ -207,8 +204,7 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_renderFace(JNIEnv 
     LeaveCriticalSection(&csGDILock);
 }
 
-/* Pixel borders on or off: on a digit-cell LCD the lines between the dots are cut out of the dots, so the face shows
-   through, as on the dot-matrix screens. */
+/* A change in pixel borders also redraws the twelve digit cells. */
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setLcdGaps(JNIEnv *env,jclass type,jboolean on) {
     EnterCriticalSection(&csGDILock);
     if (cellGaps != (on != 0)) { cellGaps = on != 0; dirty = TRUE; }

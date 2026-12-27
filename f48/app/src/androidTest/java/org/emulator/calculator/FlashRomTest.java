@@ -19,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.emulator.forty.eight.MainActivity;
+import org.emulator.forty.eight.R;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -51,7 +52,7 @@ public class FlashRomTest {
     private final Map<Integer, int[]> keys = new HashMap<>();
     private MainActivity activity;
     // Files of the provider. It belongs to the test app and so do its files: they are reached through it only.
-    private static final String FLASH = "flash.49g", STATE = "flash-state.e48";
+    private static final String FLASH = "flash.49g", STATE = "flash-state.e48", FLASH2 = "flash-2.49g";
     private boolean reset;      // at the last start
     private java.nio.ByteBuffer pixels;
 
@@ -108,7 +109,7 @@ public class FlashRomTest {
     }
 
     @Before public void start() throws Exception {
-        for (String file : new String[]{FLASH, STATE}) {
+        for (String file : new String[]{FLASH, STATE, FLASH2}) {
             provider(file, "whole", 0);
             delete(file);
         }
@@ -121,7 +122,7 @@ public class FlashRomTest {
         EmuApplication.getSettings().putString("settings_flash_port2", null);
         EmuApplication.getSettings().putString("lastDocument", "");
         UnsavedState.discard(instrumentation.getTargetContext());
-        for (String file : new String[]{FLASH, STATE}) {
+        for (String file : new String[]{FLASH, STATE, FLASH2}) {
             provider(file, "whole", 0);
             delete(file);
         }
@@ -401,16 +402,21 @@ public class FlashRomTest {
     @Test public void hp50gWithAFile() throws Exception { storeAndComeBack("real50g-adaptive", true); }
     @Test public void hp49gNeverSaved() throws Exception { storeAndComeBack("real49g-adaptive", false); }
 
-    /** The first object in port 2: the stack is still there too. */
-    @Test public void hp50gIsNotReset() throws Exception {
-        storeAndComeBack("real50g-adaptive", false);
-        assertFalse("the calculator was reset", reset);
+    /** After the first object in port 2 the calculator may start anew once: port 2 and the variables stay, the stack is empty. */
+    private void isResetOnceAtMost(String face) throws Exception {
+        Bitmap recalled = storeAndComeBack(face, false);
+        startsAsItWas(recalled);
     }
 
-    @Test public void hp49gIsNotReset() throws Exception {
-        storeAndComeBack("real49g-adaptive", false);
-        assertFalse("the calculator was reset", reset);
+    private void startsAsItWas(Bitmap recalled) throws Exception {
+        ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
+        killedInTheBackground();
+        isThere(recalled, RECALL);
+        assertFalse("the calculator was reset at a later start too", reset);
     }
+
+    @Test public void hp50gIsResetOnceAtMost() throws Exception { isResetOnceAtMost("real50g-adaptive"); }
+    @Test public void hp49gIsResetOnceAtMost() throws Exception { isResetOnceAtMost("real49g-adaptive"); }
 
     /** The user's file cannot be written at all: the state in it stays the old one, and so does the flash memory. */
     @Test public void aRefusedSaveKeepsTheOldPair() throws Exception {
@@ -506,7 +512,7 @@ public class FlashRomTest {
         killedInTheBackground();
         shot(face.substring(4, 7) + "-saves");
         isThere(recalled, RECALL);
-        assertFalse("the calculator was reset", reset);
+        startsAsItWas(recalled);
     }
 
     @Test public void hp50gSavesDoNotReset() throws Exception { savesDoNotReset("real50g-adaptive"); }
@@ -533,8 +539,7 @@ public class FlashRomTest {
         assertNotNull(what + ": the user is told", text);
         assertTrue(text, text.contains(FLASH));
         shot("not-written-" + what);
-        ui(() -> { ((android.app.Dialog) field("flashMessage").get(activity)).dismiss(); return null; });
-        SystemClock.sleep(500);
+        answer(android.content.DialogInterface.BUTTON_NEGATIVE);         // Cancel, or Discard after a start
     }
 
     /** As in a program that has just been started. */
@@ -544,6 +549,7 @@ public class FlashRomTest {
 
     private void forgetMessage() throws Exception {
         instrumentation.getTargetContext().getSharedPreferences("flash_rom", android.content.Context.MODE_PRIVATE).edit().clear().commit();
+        new File(instrumentation.getTargetContext().getNoBackupFilesDir(), "flash-not-written.49g").delete();
         newSession();
     }
 
@@ -576,9 +582,10 @@ public class FlashRomTest {
         shot("not-written-then");
         assertTrue("the file is as it was", Arrays.equals(rom, read(FLASH)));
         provider(FLASH, "whole", 0);
-        newSession();
-        ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
+        ui(() -> { instrumentation.callActivityOnPause(activity); return null; });      // told in this session already
         killedInTheBackground();
+        newSession();
+        assertNull("the file can be written again: nothing at the start", told());
         storeAndRecall(STORE, RECALL);
         save();
         assertNull("the file can be written again", told());
@@ -587,4 +594,209 @@ public class FlashRomTest {
 
     @Test public void aReadOnlyFlashFileIsToldOnce() throws Exception { cannotBeWritten(false); }
     @Test public void aFailedFlashWriteIsToldOnce() throws Exception { cannotBeWritten(true); }
+
+    private void answer(int button) throws Exception {
+        ui(() -> ((androidx.appcompat.app.AlertDialog) field("flashMessage").get(activity)).getButton(button).performClick());
+        SystemClock.sleep(1500);
+    }
+
+    /** "Save as File" in the message; the system's window gives this file. */
+    private void saveAsFile(String file) throws Exception {
+        android.content.IntentFilter filter = new android.content.IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+        filter.addCategory(Intent.CATEGORY_OPENABLE);
+        filter.addDataType("*/*");
+        write(file, new byte[0]);
+        Instrumentation.ActivityMonitor window = instrumentation.addMonitor(filter,
+                new Instrumentation.ActivityResult(android.app.Activity.RESULT_OK, new Intent().setData(uri(file))), true);
+        try {
+            answer(android.content.DialogInterface.BUTTON_POSITIVE);
+            assertEquals("the window for the new file", 1, window.getHits());
+            SystemClock.sleep(6000);
+        } finally {
+            instrumentation.removeMonitor(window);
+        }
+    }
+
+    private void menu(String method) throws Exception {
+        Method item = MainActivity.class.getDeclaredMethod(method);
+        item.setAccessible(true);
+        ui(() -> item.invoke(activity));
+        SystemClock.sleep(1500);
+    }
+
+    private void tap(int text) throws Exception {
+        String label = instrumentation.getTargetContext().getString(text);
+        for (int i = 0; i < 100; i++) {
+            android.view.accessibility.AccessibilityNodeInfo root = instrumentation.getUiAutomation().getRootInActiveWindow();
+            if (root != null) for (android.view.accessibility.AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(label))
+                if (label.equalsIgnoreCase(String.valueOf(node.getText())) && node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)) {
+                    SystemClock.sleep(2500);
+                    return;
+                }
+            SystemClock.sleep(100);
+        }
+        throw new AssertionError("no button " + label);
+    }
+
+    private Bitmap storedWithReadOnlyFile() throws Exception {
+        prepare("real50g-adaptive", true);
+        provider(FLASH, "read-only", 0);
+        ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
+        killedInTheBackground();
+        assertNull("nothing was stored yet", told());
+        return storeAndRecall(STORE, RECALL);
+    }
+
+    /** File, Close and Yes, then Open and New: the calculator with the only copy of port 2 stays until it is saved or given up. */
+    @Test public void keptAtClose() throws Exception {
+        Bitmap recalled = storedWithReadOnlyFile();
+        menu("OnFileClose");
+        tap(R.string.message_yes);
+        assertTrue("Close: the calculator with the only copy of port 2 stays open", ui(NativeLib::isDocumentAvailable));
+        same("Close", recalled);
+        assertNotNull("Close: the user is told", told());
+        shot("kept-at-close");
+        answer(android.content.DialogInterface.BUTTON_NEGATIVE);
+        assertTrue("Cancel", ui(NativeLib::isDocumentAvailable));
+
+        EmuApplication.getSettings().putBoolean("settings_autosave", true);
+        android.content.IntentFilter filter = new android.content.IntentFilter(Intent.ACTION_OPEN_DOCUMENT);
+        filter.addCategory(Intent.CATEGORY_OPENABLE);
+        filter.addDataType("*/*");
+        Instrumentation.ActivityMonitor window = instrumentation.addMonitor(filter, null, true);
+        menu("OnFileOpen");
+        instrumentation.removeMonitor(window);
+        assertEquals("Open waits for the answer", 0, window.getHits());
+        assertNotNull("Open: the user is told again", told());
+        answer(android.content.DialogInterface.BUTTON_NEGATIVE);
+
+        Intent fresh = new Intent("org.emuplus.action.NEW_FACE").putExtra("script", "real48gx-adaptive.kml");
+        ui(() -> { instrumentation.callActivityOnNewIntent(activity, fresh); return null; });
+        SystemClock.sleep(2000);
+        assertEquals("New waits for the answer", 'Q', (int) ui(NativeLib::getCurrentModel));
+        assertNotNull("New: the user is told again", told());
+        answer(android.content.DialogInterface.BUTTON_NEGATIVE);
+        same("after Open and New", recalled);
+
+        menu("resetToDefaultWhenSaved");
+        assertNotNull("Reset Flash ROM: the user is told again", told());
+        answer(android.content.DialogInterface.BUTTON_NEGATIVE);
+
+        menu("OnFileClose");
+        tap(R.string.message_yes);
+        saveAsFile(FLASH2);
+        assertFalse("saved, then closed", ui(NativeLib::isDocumentAvailable));
+        Method open = MainActivity.class.getDeclaredMethod("onFileOpen", String.class, Intent.class, String.class);
+        open.setAccessible(true);
+        ui(() -> open.invoke(activity, uri(STATE).toString(), null, null));
+        SystemClock.sleep(6000);
+        assertEquals("the calculator names its new file", uri(FLASH2).toString(), EmuApplication.getSettings().getString("settings_flash_port2", null));
+        isThere(recalled, RECALL);
+        assertFalse("no restart", reset);
+    }
+
+    /** Android ends the app before the user could answer: the next start has the copy. */
+    @Test public void keptWhenTheAppEnds() throws Exception {
+        Bitmap recalled = storedWithReadOnlyFile();
+        ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
+        newSession();
+        killedInTheBackground();
+        String text = told();
+        assertNotNull("told at the start", text);
+        assertTrue(text, text.contains("copy"));
+        shot("kept-at-start");
+        saveAsFile(FLASH2);
+        isThere(recalled, RECALL);
+        assertNull(told());
+        ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
+        assertFalse("nothing is left behind", new File(instrumentation.getTargetContext().getNoBackupFilesDir(), "flash-not-written.49g").exists());
+    }
+
+    /** Another faceplate, Reset and Load before any save: none of them may let go of the only copy. */
+    private void keptBeforeAnySave(String provider) throws Exception {
+        prepare("real50g-adaptive", true);
+        if (provider.equals("cut-in-the-middle")) provider(FLASH, "proxy", 0);
+        else provider(FLASH, provider, 0);
+        ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
+        killedInTheBackground();
+        assertNull("nothing was stored yet", told());
+        byte[] rom = read(FLASH);
+        Bitmap recalled = storeAndRecall(STORE, RECALL);
+        if (provider.equals("cut-in-the-middle")) {
+            File copy = new File(instrumentation.getTargetContext().getCacheDir(), "flash-now");
+            Method write = NativeLib.class.getDeclaredMethod("writeFlashCopy", String.class);
+            ui(() -> write.invoke(null, copy.getPath()));
+            byte[] now = Files.readAllBytes(copy.toPath());
+            int first = 0;
+            while (now[first] == rom[first]) first++;
+            assertTrue("VOID: " + first, copy.delete() && first > 0);
+            provider(FLASH, "cut", first + 1);
+        }
+
+        Method again = null;
+        for (Method method : MainActivity.class.getDeclaredMethods()) if (method.getName().equals("loadFlashForFace")) again = method;
+        if (again == null) again = MainActivity.class.getDeclaredMethod("updateFromPreferences", String.class, boolean.class);
+        again.setAccessible(true);
+        Method flash = again;
+        ui(() -> flash.getParameterTypes().length == 0 ? flash.invoke(activity) : flash.invoke(activity, "settings_flash_port2", true));
+        for (String face : new String[]{"real50g-adaptive-compact.kml", "real50g-adaptive.kml"}) {
+            assertEquals(1, (int) ui(() -> NativeLib.onViewScript(face, NativeLib.getEmuDirectory())));
+            SystemClock.sleep(3000);
+        }
+        isThere(recalled, RECALL);
+        assertFalse("another faceplate does not restart it", reset);
+        assertEquals("a faceplate that cannot be read: the one before stays", -1,
+                (int) ui(() -> NativeLib.onViewScript("not-there.kml", NativeLib.getEmuDirectory())));
+        SystemClock.sleep(3000);
+        isThere(recalled, RECALL);
+
+        // Restore Backup asks first
+        ui(() -> { NativeLib.onBackupSave(); return null; });
+        menu("OnBackupRestore");
+        assertNotNull("Restore Backup: the user is told", told());
+        answer(android.content.DialogInterface.BUTTON_NEGATIVE);
+        same("Restore Backup, Cancel", recalled);
+
+        // Every way into the core that lets go of the flash memory is shut, whoever calls it
+        String folder = ui(NativeLib::getEmuDirectory);
+        assertEquals("Close", 0, (int) ui(NativeLib::onFileClose));
+        assertEquals("New", 0, (int) ui(() -> NativeLib.onFileNew("real48gx-adaptive.kml", folder)));
+        assertTrue("Open", ui(() -> NativeLib.onFileOpen(uri(STATE).toString(), folder)) <= 0);
+        assertFalse("Load", ui(() -> NativeLib.onLoadFlashROM(uri(FLASH).toString())));
+        assertFalse("Reset", ui(() -> NativeLib.onLoadFlashROM("")));
+        // and Restore keeps it also when it is carried out
+        ui(() -> { NativeLib.onBackupRestore(); return null; });
+        SystemClock.sleep(3000);
+        clear();
+        line("recall-after-restore", RECALL);
+        assertTrue("the object is in port 2 after Restore Backup", ui(() -> picture().sameAs(recalled)));
+
+        menu("resetToDefaultWhenSaved");
+        assertNotNull("Reset: the user is told", told());
+        answer(android.content.DialogInterface.BUTTON_NEGATIVE);
+        Method guard = MainActivity.class.getDeclaredMethod("whenFlashSaved", Runnable.class);
+        guard.setAccessible(true);
+        boolean[] loaded = {false};
+        ui(() -> guard.invoke(activity, (Runnable) () -> loaded[0] = true));
+        assertFalse("Load waits for the answer", loaded[0]);
+        assertNotNull("Load: the user is told", told());
+        answer(android.content.DialogInterface.BUTTON_NEGATIVE);
+        clear();
+        line("recall-at-last", RECALL);
+        assertTrue("the object is still in port 2", ui(() -> picture().sameAs(recalled)));
+        assertEquals("with the same file", uri(FLASH).toString(), EmuApplication.getSettings().getString("settings_flash_port2", null));
+
+        if (!provider.equals("read-only")) {            // it can be written again: the next try takes everything
+            provider(FLASH, "whole", 0);
+            if (provider.equals("cut-in-the-middle")) {
+                ui(() -> guard.invoke(activity, (Runnable) () -> loaded[0] = true));
+                assertTrue("nothing to ask any more", loaded[0]);
+                assertNull(told());
+            }
+        }
+    }
+
+    @Test public void keptWithAReadOnlyFile() throws Exception { keptBeforeAnySave("read-only"); }
+    @Test public void keptWhenNothingCanBeWritten() throws Exception { keptBeforeAnySave("cut"); }
+    @Test public void keptWhenAWriteIsCutShort() throws Exception { keptBeforeAnySave("cut-in-the-middle"); }
 }

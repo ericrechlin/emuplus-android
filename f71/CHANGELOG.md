@@ -17,6 +17,11 @@
 - Load Program: when Android ends the app while the lines go in, the calculator is as it was before loading, and a message says so. In 1.0 half of the program was left, and a program that it replaced was gone.
 - Load Program no longer breaks off a command that waits, as in WAIT, when it cannot load at the moment.
 - A calculator that cannot be saved while the app is left or after Load Program, as when the phone's storage is full, keeps its file as it was, and a message says so. In 1.0 nothing was said.
+- When Android ends the app behind a window such as Open or Save As, the calculator comes back as it was left. In 1.0 what was entered since the last save was lost.
+- When the calculator cannot be saved to its file on leaving the app, Emu+ keeps a private copy and opens that at the next start.
+- When the file does not show a save yet, or shows older contents again, as a slow online folder can, Close, New and Open wait: the calculator stays open, and you can try again, save it under a new name or close it.
+- A file opened from a file manager or a mail comes into the open Emu+ window. The calculator that was open is saved first.
+- The answer to a question or a file window only counts for the calculator it was asked for.
 - A state file that another app has changed since it was opened, a sync app for example, is no longer overwritten when you leave Emu+. The open calculator goes on without a file, and a message offers to save it under a new name or to open the changed file.
 - A calculator without a file that cannot be opened at the start, because the folder of its faceplate is missing for example, is set aside instead of being replaced by the next one. A message offers to try again or to save it as a file.
 - Add to Home screen: the picture of the calculator on the icon keeps its fine lines and is made in the full size of the home screen. Icons added before stay as they are until you add them again.

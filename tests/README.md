@@ -27,6 +27,7 @@ instrument output and its logcat there, and `summary.tsv` has one line per scena
 | Close and reopen at once | yes | yes | yes | yes |
 | A calculator never saved to a file is still there after the app is closed | yes | yes | yes | yes |
 | A file that another app changed, or that cannot be read, is not written over; a calculator that cannot be opened is set aside | yes | yes | yes | yes |
+| Android ends the app behind a window of its own, or the file refuses the save: the calculator is as it was left; a late answer only counts for its own calculator; Close waits until the file shows the save | yes | yes | yes | yes |
 | The storage is full when the app is left: told on return and at the next start | yes | yes | yes | yes |
 | A damaged HP-28C file of version 1.0: the original is kept first | yes | | | |
 | New, a home-screen shortcut and the printer screen: what a start asks for is done once, also when Android creates the screen again | yes | yes | yes | yes |
@@ -44,7 +45,7 @@ instrument output and its logcat there, and `summary.tsv` has one line per scena
 | Frames, light | | | | yes |
 | Typing, face switch | yes | yes | yes | yes |
 | Rotate, lifecycle | | | yes | yes |
-| Port 2 card file | | | yes | |
+| Port 2 card file: private copy, no room for one, a cut write, changed by another app | | | yes | |
 | Port 2 of the HP 49 and 50g when the Flash ROM file cannot be written: closed, another faceplate, another file, a backup, the app ended | | | yes | |
 | The 71's own device tests (modules, LIF, HP-IL, ports, Paste, saves during a WAIT, save failures, zoom, insets) | | | | yes |
 

@@ -4,22 +4,61 @@
 // a program. The functions for that are private to LOADPROG.C. What cannot go in is told, in one message at the end.
 // On a thread that may wait (LoadGuard.java).
 #include <jni.h>
+#include "pch.h"
+extern BOOL WaitForSleepState(VOID);
+static BOOL FinishCommand(VOID);
+#define WaitForSleepState FinishCommand
 #define KeyboardEvent HoldKey
 #include "core/loadprog.c"
 #undef KeyboardEvent
+#undef WaitForSleepState
 #include "android-hpil.h"
 #include "calculator-pause.h"
 #include "paste-text.h"
+#include "keys-taken.h"
 
 extern BOOL ReadyForPaste(VOID);
 extern VOID PasteOneLine(LPCSTR szLine);
 
 extern VOID KeyboardEvent(BOOL bPress,UINT uRow,UINT uCol);
+extern BOOL CursorBlinks(VOID);
+
+// WAIT can sleep with the command still on the display, but without the blinking cursor.
+// Let it finish before the loader stops the CPU or tries END LINE again.
+static BOOL CommandBusy(VOID)
+{
+	return (Chipset.dd[MASTER].IORam[DD1CTL & 0xFF] & DON) && !CursorBlinks()
+		&& Read2(A_DSPBFS) == '>' && Read2(A_CURSOR) > 1;
+}
+
+// At the end of WaitIdle. A command that woke again needs another 50 ms at rest.
+static BOOL FinishCommand(VOID)
+{
+	DWORD start = GetTickCount(), rest = start;
+
+	if (!CommandBusy()) return WaitForSleepState();
+	while (!bAbandonLoad && nState == SM_RUN && GetTickCount() - start < LOAD_TIMEOUT)
+	{
+		Sleep(5);
+		if (!CalculatorSleeps() || Chipset.SoftInt || Chipset.bShutdnWake || CommandBusy()) rest = GetTickCount();
+		else if (GetTickCount() - rest >= 50) return WaitForSleepState();
+	}
+	return TRUE;							// busy, leave the next line alone
+}
+
 extern BOOL OnWouldBreak(VOID);
+extern BOOL bKeyDownLast;
+extern DWORD dwKeyDownEntries;
+BOOL KeyboardTaken(VOID) {
+    KeysScan scan = { Chipset.IR15X != 0, bKeyDownLast, dwKeyscnEntries != dwKeyDownEntries, KeyscnBusy(), Chipset.pc };
+    BYTE saved[KEYS_TAKEN_COLUMNS];
+    for (UINT col = 0; col < KEYS_TAKEN_COLUMNS; ++col) Npeek(&saved[col], 0x2f46f - col, 1);
+    return KeysTaken(&scan, Chipset.Keyboard_Row, saved);
+}
 
 // Load Program and Paste press END LINE and ATTN themselves. On a phone that is busy the processor's thread can stand
 // still when it has just woken up, and a key that goes up meanwhile is never seen. So the key stays down until the
-// calculator has worked for as long as a tap takes in its own time, or sleeps again.
+// calculator has scanned it. For other ROMs use the length of a tap in calculator time, as before.
 #define TAP_CYCLES 32000						// about 50 ms of an HP-71B
 VOID HoldKey(BOOL bPress,UINT uRow,UINT uCol)
 {
@@ -30,10 +69,16 @@ VOID HoldKey(BOOL bPress,UINT uRow,UINT uCol)
 	// without the key the loader finds the calculator busy, says so and loads nothing
 	if (bPress) bLeftOut = uRow == ROW_ON && uCol == COL_ON && OnWouldBreak();
 	if (bLeftOut) return;
+	// Cancel stops after the current line and can still be set before the next load.
+	// Only abandoning the engine interrupts the wait for this key.
 	if (bPress) dwPressed = (DWORD) Chipset.cycles;
-	else while ((DWORD) Chipset.cycles - dwPressed < TAP_CYCLES && !CalculatorSleeps() && GetTickCount() - t < 750)
+	else while ((DWORD) Chipset.cycles - dwPressed < TAP_CYCLES && !CalculatorSleeps() && !bAbandonLoad && GetTickCount() - t < 750)
 		Sleep(1);
 	KeyboardEvent(bPress,uRow,uCol);
+	// Wait on the press, so TapKey can see that the calculator woke up before it tests for a missed key.
+	if (bPress && !(uRow == ROW_ON && uCol == COL_ON) && KeyscnRom())
+		while (nState == SM_RUN && !bAbandonLoad && GetTickCount() - t < 750 && !KeyboardTaken())
+			Sleep(1);
 	return;
 }
 

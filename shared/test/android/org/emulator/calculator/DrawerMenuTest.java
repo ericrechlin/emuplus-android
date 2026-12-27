@@ -65,6 +65,26 @@ public class DrawerMenuTest {
         SystemClock.sleep(1500);
     }
 
+    /** Help opens at the top, where the part for Android is; the manual of the Windows program follows. */
+    @Test public void helpBeginsWithAndroid() throws Exception {
+        InfoWebFragment help = new InfoWebFragment();
+        for (long end = SystemClock.uptimeMillis() + 60000; ui(() -> activity.getSupportFragmentManager().isStateSaved()) && SystemClock.uptimeMillis() < end; SystemClock.sleep(200)) { }  // a system message in front
+        ui(() -> { help.show(activity.getSupportFragmentManager(), "InfoWebFragment"); return null; });
+        String[] said = new String[1];
+        for (long end = SystemClock.uptimeMillis() + 60000; said[0] == null && SystemClock.uptimeMillis() < end; SystemClock.sleep(500)) ui(() -> {
+            android.webkit.WebView page = help.getView() == null ? null : (android.webkit.WebView) find(help.getView(), android.webkit.WebView.class);
+            if (page != null && page.getProgress() == 100) page.evaluateJavascript("(function(){var h=document.getElementsByTagName('h1');"
+                    + "return document.getElementById('headline')&&h.length?window.pageYOffset+'|'+h[0].textContent+'|'"
+                    + "+(h[0].getBoundingClientRect().top<document.getElementById('headline').getBoundingClientRect().top):null;})()",
+                    value -> { if (!"null".equals(value)) said[0] = value; });
+            return null;
+        });
+        SystemClock.sleep(1000);
+        TestDisplay.save(activity, "help", instrumentation.getUiAutomation().takeScreenshot());
+        assertEquals("\"0|Emu+ 1.1 for Android|true\"", said[0]);
+        ui(() -> { help.dismiss(); return null; });
+    }
+
     @After public void finish() throws Exception {
         if (activity != null) ui(() -> { activity.finish(); return null; });
     }

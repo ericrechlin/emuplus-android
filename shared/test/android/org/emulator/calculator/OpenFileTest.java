@@ -276,6 +276,7 @@ public class OpenFileTest {
         assertSameCalculator("the backup after a file that does not open", "");
 
         String script = ui(NativeLib::getCurrentKml);
+        ui(() -> { NativeLib.onFileClose(); return null; });     // as New... does
         assertTrue("a new calculator", ui(() -> NativeLib.onFileNew(script, null)) != 0);
         SystemClock.sleep(3000);
         assertFalse("VOID: the new calculator looks like the backup", settled().sameAs(backup));
@@ -758,13 +759,9 @@ public class OpenFileTest {
         assertEquals("the file is deleted", 1, files.delete(android.net.Uri.parse(good), null, null));
         launch(null);
         oneMessage("last file gone", Family.is71() ? "cannot be found" : "cannot be opened");
-        if (Family.is71()) {
-            // the app has not ended since: the calculator that was open is there again, from its private copy
-            android.util.Log.i("TestResult", "ON71 gone name: " + ui(NativeLib::getCurrentFilename));
-            assertSameCalculator("last file gone", good);
-            return;
-        }
-        assertFalse("no calculator is open", ui(NativeLib::isDocumentAvailable));
+        // the app has not ended since: the calculator that was open is there again, from its private copy
+        android.util.Log.i("TestResult", "gone, now: " + ui(NativeLib::isDocumentAvailable) + " name: " + ui(NativeLib::getCurrentFilename));
+        assertSameCalculator("last file gone", good);
     }
 
     private java.util.Set<?> recentFiles() throws Exception {

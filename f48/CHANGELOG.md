@@ -20,6 +20,7 @@
 - Saving the calculator no longer restarts it. If you store an object in Port 2 for the first time, the next open or faceplate change can still cause one restart. This clears the stack but keeps your variables.
 - Emu+ keeps Port 2 when Android closes the app. If the Flash ROM file can’t be written, Emu+ warns you and offers to save Port 2 in a new Flash ROM file. Save it before continuing. Without room for a private copy, changes can be lost.
 - **Restore Backup** explains that backups exclude the Flash ROM. Restoring a backup leaves Port 2 as it is.
+- If another app changes your Flash ROM file, Emu+ leaves that file alone and offers to save your changes in a new file.
 
 See also [changes shared by the Android emulators](../shared/CHANGELOG.md).
 

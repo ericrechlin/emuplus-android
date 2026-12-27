@@ -133,13 +133,50 @@ VOID ForgetRomChanges(VOID) {
     if (pbyRomDirtyPage) memset(pbyRomDirtyPage, 0, dwRomDirtyPageSize);
 }
 
+// The bytes of the user's Flash ROM before the script's patches. Keep them in the form of the file.
+static LPBYTE flashBytes;
+static TCHAR flashName[MAX_PATH];
+static BOOL ownFlash;
+
+VOID RememberFlashFile(LPCTSTR name) {
+    free(flashBytes);
+    flashBytes = NULL;
+    ownFlash = name && hRomFile && pbyRomDirtyPage;
+    if (!ownFlash || _tcslen(name) >= MAX_PATH) return;
+    DWORD size = bRomPacked ? dwRomSize / 2 : dwRomSize;
+    flashBytes = malloc(size);
+    if (!flashBytes) return;   // without a comparison, offer Save as File
+    _tcscpy(flashName, name);
+    if (!bRomPacked) memcpy(flashBytes, pbyRom, size);
+    else for (DWORD i = 0; i < size; ++i) flashBytes[i] = pbyRom[2*i] | pbyRom[2*i+1] << 4;
+}
+
+static BOOL sameFlash(HANDLE file) {
+    BYTE buffer[32768];
+    DWORD high, got, size = bRomPacked ? dwRomSize / 2 : dwRomSize;
+    if (GetFileSize(file, &high) != size || high || SetFilePointer(file, 0, NULL, FILE_BEGIN) != 0) return FALSE;
+    for (DWORD i = 0; i < size; i += got) {
+        DWORD n = size - i < sizeof(buffer) ? size - i : sizeof(buffer);
+        if (!ReadFile(file, buffer, n, &got, NULL) || !got || got > n || memcmp(buffer, flashBytes + i, got)) return FALSE;
+    }
+    return TRUE;
+}
+
+// A sync app can put another file at the same address while the old handle is still open.
+static BOOL sameDocument(VOID) {
+    HANDLE file = CreateFile(flashName, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    if (file == INVALID_HANDLE_VALUE) return FALSE;
+    BOOL same = sameFlash(file);
+    return CloseHandle(file) && same;
+}
+
 // Android can end the app at any time, and then nothing closes the ROM file. The core writes the user's
 // flash memory only there (UnmapRom), so the app writes the changed pages with each saved calculator.
 // The ROM in memory stays as it is. A page that could not be written stays marked for the next time.
 BOOL WriteRomChanges(VOID) {
     BYTE page[ROMPAGESIZE], back[ROMPAGESIZE];
-    BOOL ok = TRUE;
     if (!hRomFile || !pbyRomDirtyPage) return TRUE;     // no ROM, or its file is only for reading
+    if (ownFlash && (!flashBytes || !sameDocument() || !sameFlash(hRomFile))) return FALSE;
     for (DWORD i = 0; i < dwRomDirtyPageSize; ++i) {
         DWORD position = i * ROMPAGESIZE, size = ROMPAGESIZE, written = 0;
         if (!pbyRomDirtyPage[i]) continue;
@@ -152,14 +189,22 @@ BOOL WriteRomChanges(VOID) {
             position /= 2;
             for (DWORD j = 0; j < size; ++j) page[j] = page[2 * j] | page[2 * j + 1] << 4;
         }
-        if (SetFilePointer(hRomFile, position, NULL, FILE_BEGIN) == position
-                && WriteFile(hRomFile, page, size, &written, NULL) && written == size
-                // a provider may take the data and fail later: only what can be read again is written
-                && (FlushFileBuffers(hRomFile) || errno == EINVAL)      // some providers cannot flush: what is read again decides
-                && SetFilePointer(hRomFile, position, NULL, FILE_BEGIN) == position
-                && ReadFile(hRomFile, back, size, &written, NULL) && written == size && !memcmp(page, back, size))
-            pbyRomDirtyPage[i] = FALSE;
-        else ok = FALSE;
+        if (SetFilePointer(hRomFile, position, NULL, FILE_BEGIN) != position) return FALSE;
+        BOOL done = WriteFile(hRomFile, page, size, &written, NULL) && written == size
+                && (FlushFileBuffers(hRomFile) || errno == EINVAL);
+        if (SetFilePointer(hRomFile, position, NULL, FILE_BEGIN) != position
+                || !ReadFile(hRomFile, back, size, &written, NULL) || written != size) return FALSE;
+        if (ownFlash) {
+            // A provider can report an error after writing a prefix. Only that prefix followed by
+            // the previous bytes is ours. Keep it for comparison when the user tries again.
+            DWORD n = 0;
+            while (n < size && back[n] == page[n]) ++n;
+            if (memcmp(back + n, flashBytes + position + n, size - n)) return FALSE;
+            memcpy(flashBytes + position, back, n);
+        }
+        if (!done || memcmp(page, back, size)) return FALSE;
     }
-    return ok;
+    if (ownFlash && !sameDocument()) return FALSE;
+    memset(pbyRomDirtyPage, 0, dwRomDirtyPageSize);
+    return TRUE;
 }

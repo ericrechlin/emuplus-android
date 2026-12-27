@@ -785,6 +785,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_openStateByPath(JN
 static BOOL copyWaits;                          // the calculator stands still until its state is in place
 static UINT stateBeforeCopy;
 extern BOOL WriteRomChanges(VOID);              // patch/files_ex.c
+extern VOID RememberFlashFile(LPCTSTR name);
 extern BOOL WriteRomCopy(LPCTSTR path, BOOL goesOnWithIt);
 extern ULONGLONG RomContent(VOID);
 static TCHAR flashCopy[MAX_PATH];               // the private copy of the flash memory, while its file has not everything
@@ -803,7 +804,9 @@ static BOOL flashChanged() {
 static BOOL romHeld;
 VOID __real_UnmapRom(VOID);
 VOID __wrap_UnmapRom(VOID) {
-    if (!romHeld) __real_UnmapRom();
+    if (romHeld || !pbyRom) return;   // Open temporarily sets the external ROM aside
+    RememberFlashFile(NULL);
+    __real_UnmapRom();
 }
 
 // The user's Flash ROM file is changed in place, and Android may end the app in the middle of that. So all of the flash
@@ -1374,6 +1377,7 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_onLoadFlashROM
 	cCurrentRomType = 'Q'; // Fake the model to allow to load the ROM in RW!
 	BOOL result = *filenameUTF8 && MapRom(filenameUTF8);
     externalFlash = result;
+    if (result) RememberFlashFile(filenameUTF8);
     flashFileContent = RomContent();
 	cCurrentRomType = cCurrentRomTypeBackup;
 	if(result) {

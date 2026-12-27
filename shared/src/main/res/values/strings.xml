@@ -47,6 +47,11 @@
     <string name="message_original_not_kept">Part of the memory in this file is in the wrong place, and Emu+ keeps a copy of such a file before it opens it. The phone’s storage is full or cannot be written to. Nothing was changed. Free some space and open the file again.</string>
     <string name="message_not_saved_at_start">%s could not be saved when Emu+ was last closed. It opens as it was last saved. Check the free storage of the phone.</string>
     <string name="message_not_saved_at_start_other">%s could not be saved when Emu+ was last closed. Check the free storage of the phone.</string>
+    <string name="message_not_saved_at_start_kept">%s could not be saved when Emu+ was last closed. The calculator opens from the copy that Emu+ kept, so nothing is lost. Its file is as it was last saved. Save again, or use Save As…</string>
+    <string name="message_another_calculator">Another calculator is open now. Nothing was changed. Please choose it again from the menu.</string>
+    <string name="message_not_seen">Emu+ has saved to %s, but the file does not show it yet. The calculator stays open so that nothing is lost.</string>
+    <string name="message_not_seen_again">Try Again</string>
+    <string name="message_not_seen_go_on">Close Without Saving</string>
     <string name="message_not_saved_new">A new calculator</string>
     <string name="message_not_saved_on_leaving">%s could not be saved. The calculator is still open with everything in it. Check the free storage of the phone, then save again.</string>
     <string name="message_open_copy_failed">This file can only be read, and a copy of it could not be made. Check the free storage of the phone.</string>

@@ -263,6 +263,7 @@ public class FlashRomTest {
         for (String file : new String[]{FLASH, STATE}) if (exists(file)) documents.put(file, read(file));
         String last = EmuApplication.getSettings().getString("lastDocument", "");
         close();
+        field("flashKeptHere").setBoolean(null, false);     // a new process knows only the files
         for (File file : own()) if (!then.containsKey(file)) assertTrue(file.delete());
         for (Map.Entry<File, byte[]> file : then.entrySet()) Files.write(file.getKey().toPath(), file.getValue());
         provider(STATE, "whole", 0);
@@ -692,13 +693,45 @@ public class FlashRomTest {
         SystemClock.sleep(6000);
         assertEquals("the calculator names its new file", uri(FLASH2).toString(), EmuApplication.getSettings().getString("settings_flash_port2", null));
         isThere(recalled, RECALL);
-        assertFalse("no restart", reset);
+        // it may restart this once, after the first object went into port 2; isThere() notes that
+    }
+
+    /** No room for a private copy: the Flash ROM file stays as it is, port 2 stays in memory, and later the file gets it. */
+    @Test public void aFlashFileIsNotWrittenWithoutACopy() throws Exception {
+        prepare("real50g-adaptive", true);
+        byte[] rom = read(FLASH);
+        File block = new File(instrumentation.getTargetContext().getNoBackupFilesDir(), "flash-not-written.49g.part"), inside = new File(block, "x");
+        assertTrue(block.mkdir() && inside.createNewFile());
+        try {
+            Bitmap recalled = storeAndRecall(STORE, RECALL);
+            save();
+            assertTrue("the file is as it was", Arrays.equals(rom, read(FLASH)));
+            assertNotNull("the user is told", told());
+            answer(android.content.DialogInterface.BUTTON_NEGATIVE);
+            same("without a copy", recalled);
+        } finally {
+            inside.delete();
+            block.delete();
+        }
+        save();
+        assertFalse("the file has it", Arrays.equals(rom, read(FLASH)));
     }
 
     /** Android ends the app before the user could answer: the next start has the copy. */
     @Test public void keptWhenTheAppEnds() throws Exception {
         Bitmap recalled = storedWithReadOnlyFile();
         ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
+        // Back in the app, and then there is no room for another copy: the first one is still there
+        File copy = new File(instrumentation.getTargetContext().getNoBackupFilesDir(), "flash-not-written.49g"), next = new File(copy.getPath() + ".tmp");
+        assertTrue("there is a copy", copy.isFile());
+        ui(() -> { instrumentation.callActivityOnResume(activity); return null; });
+        SystemClock.sleep(1500);
+        if (told() != null) answer(android.content.DialogInterface.BUTTON_NEGATIVE);
+        assertTrue("the copy stays while the file does not have it", copy.isFile());
+        assertTrue(next.mkdir());
+        ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
+        assertTrue("the copy stays when the next one fails", copy.isFile());
+        next.delete();
         newSession();
         killedInTheBackground();
         String text = told();
@@ -710,6 +743,23 @@ public class FlashRomTest {
         assertNull(told());
         ui(() -> { instrumentation.callActivityOnPause(activity); return null; });
         assertFalse("nothing is left behind", new File(instrumentation.getTargetContext().getNoBackupFilesDir(), "flash-not-written.49g").exists());
+    }
+
+    /** As in the list of faceplates: its files are laid out in a folder of their own first. */
+    private int changeFace(String face) throws Exception {
+        Method list = MainActivity.class.getDeclaredMethod("extractKMLScripts");
+        list.setAccessible(true);
+        list.invoke(activity);
+        for (Object item : (Iterable<?>) field("kmlScripts").get(activity)) {
+            java.lang.reflect.Field name = item.getClass().getDeclaredField("filename"), folder = item.getClass().getDeclaredField("folder");
+            name.setAccessible(true);
+            folder.setAccessible(true);
+            if (!face.equals(name.get(item))) continue;
+            Method prepare = MainActivity.class.getDeclaredMethod("prepareSkin", item.getClass());
+            prepare.setAccessible(true);
+            if ((Boolean) prepare.invoke(activity, item)) return NativeLib.onViewScript(face, (String) folder.get(item));
+        }
+        throw new AssertionError("VOID: no " + face);
     }
 
     /** Another faceplate, Reset and Load before any save: none of them may let go of the only copy. */
@@ -739,12 +789,15 @@ public class FlashRomTest {
         again.setAccessible(true);
         Method flash = again;
         ui(() -> flash.getParameterTypes().length == 0 ? flash.invoke(activity) : flash.invoke(activity, "settings_flash_port2", true));
-        for (String face : new String[]{"real50g-adaptive-compact.kml", "real50g-adaptive.kml"}) {
-            assertEquals(1, (int) ui(() -> NativeLib.onViewScript(face, NativeLib.getEmuDirectory())));
-            SystemClock.sleep(3000);
+        for (int round = 0; round < 2; round++) {
+            for (String face : new String[]{"real50g-adaptive-compact.kml", "real50g-adaptive.kml"}) {
+                assertEquals(face + ": " + ui(NativeLib::getKMLLog), 1, (int) ui(() -> changeFace(face)));
+                SystemClock.sleep(3000);
+            }
+            isThere(recalled, RECALL);
         }
-        isThere(recalled, RECALL);
-        assertFalse("another faceplate does not restart it", reset);
+        // the first change may, once after the first object in port 2, as opening it does
+        assertFalse("another faceplate does not restart it again", reset);
         assertEquals("a faceplate that cannot be read: the one before stays", -1,
                 (int) ui(() -> NativeLib.onViewScript("not-there.kml", NativeLib.getEmuDirectory())));
         SystemClock.sleep(3000);

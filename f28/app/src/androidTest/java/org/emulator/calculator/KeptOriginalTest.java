@@ -207,6 +207,34 @@ public class KeptOriginalTest {
         return false;
     }
 
+    /** "Save the original" into a file of this provider: was it told as saved? */
+    private boolean saved(String url, String provider, long bytes) throws Exception {
+        File kept = new File(context.getCacheDir(), "original.e28c");
+        java.nio.file.Files.write(kept.toPath(), damaged);
+        android.os.Bundle extras = new android.os.Bundle();
+        extras.putLong("bytes", bytes);
+        context.getContentResolver().call(Uri.parse(url), provider, Uri.parse(url).getLastPathSegment(), extras);
+        java.lang.reflect.Method save = KeptOriginal.class.getDeclaredMethod("save", Context.class, File.class, Uri.class);
+        save.setAccessible(true);
+        return (Boolean) save.invoke(null, context, kept, Uri.parse(url));
+    }
+
+    /** Cloud storage takes the original, though it can neither flush a file nor cut it. */
+    @Test public void aProviderWithoutARealFileTakesTheOriginal() throws Exception {
+        String url = file("cloud", new byte[0]);
+        assertTrue("saved", saved(url, "proxy", 0));
+        assertArrayEquals("all of it", damaged, content(url));
+    }
+
+    /** The message stays when only a part of the original arrived, also when the provider does not say so. */
+    @Test public void anOriginalThatDidNotArriveIsNotSaved() throws Exception {
+        assertFalse("nothing taken", saved(file("none", new byte[0]), "cut", 0));
+        assertFalse("cut short", saved(file("short", new byte[0]), "cut", 100000));
+        String url = file("lost", new byte[0]);
+        assertFalse("lost without a word", saved(url, "lose", 100000));
+        assertFalse("VOID: all of it arrived", Arrays.equals(damaged, content(url)));
+    }
+
     @Test public void aPickedFileOpensAndStaysAsItIs() throws Exception {
         String url = file("picked", damaged);
         choose(url);

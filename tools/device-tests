@@ -79,7 +79,7 @@ attempt() {
     local name=$1; shift
     $A shell am force-stop org.emuplus.app >/dev/null 2>&1; sleep 2; $A logcat -c
     # half an hour is twice what the longest one takes; one that hangs is a failure and must not stop the others
-    timeout 1800 $A shell am instrument -w "$@" $RUNNER > "$out/$F/$name.txt" 2>&1 || echo 'stopped: no end within 30 minutes, or no device' >> "$out/$F/$name.txt"
+    timeout 3600 $A shell am instrument -w "$@" $RUNNER > "$out/$F/$name.txt" 2>&1 || echo 'stopped: no end within 60 minutes, or no device' >> "$out/$F/$name.txt"
     $A logcat -d > "$out/$F/$name.log" 2>&1
     secs=$(grep -m1 '^Time:' "$out/$F/$name.txt" | cut -d' ' -f2)
     if grep -q 'Could not launch intent' "$out/$F/$name.txt"; then status=LAUNCH

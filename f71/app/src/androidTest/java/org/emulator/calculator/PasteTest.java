@@ -249,9 +249,6 @@ public class PasteTest {
             StringBuilder told = new StringBuilder();
             for (String text; (text = message(told.length() == 0 ? 60000 : 3000)) != null; ok()) told.append(text).append("\n");
             assertTrue(told.toString(), told.toString().contains(name + " could not be saved. The calculator is still open"));
-            java.io.File note = new java.io.File(instrumentation.getTargetContext().getNoBackupFilesDir(), "load-" + Family.id() + ".note");
-            assertTrue("the note for the next start stays", note.exists());
-
             Instrumentation.ActivityMonitor started = instrumentation.addMonitor(MainActivity.class.getName(), null, false);
             instrumentation.getTargetContext().startActivity(new Intent()
                     .setClassName(instrumentation.getTargetContext().getPackageName(), MainActivity.class.getName())
@@ -260,8 +257,12 @@ public class PasteTest {
             assertNotNull("the app is open", activity);
             told.setLength(0);
             for (String text; (text = message(told.length() == 0 ? 60000 : 3000)) != null; ok()) told.append(text).append("\n");
-            assertTrue(told.toString(), told.toString().contains(ui(() -> activity.getString(org.emulator.seventy.one.R.string.load_broken_before))));
-            assertFalse("the note is read", note.exists());
+            assertTrue(told.toString(), told.toString().contains("opens from the copy that Emu+ kept"));
+            assertEquals("it still has its file", state.toString(), ui(NativeLib::getCurrentFilename));
+            clear();
+            line("LIST 10");
+            type("\n");
+            assertTrue("the program is there; screen:\n" + screen(), comes("10 DISP 1", 8000));
         } finally {
             files.call(state, "whole", name, null);
         }

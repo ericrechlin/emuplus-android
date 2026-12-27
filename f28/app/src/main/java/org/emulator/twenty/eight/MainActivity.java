@@ -144,10 +144,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 	private boolean saveWhenLaunchingActivity = true;
     private final org.emulator.calculator.PendingSaveAs pendingSaveAs = new org.emulator.calculator.PendingSaveAs();
+    private final org.emulator.calculator.OpenCalculator.Requests requests = new org.emulator.calculator.OpenCalculator.Requests();
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         pendingSaveAs.save(state);
+        requests.save(state);
     }
 
     private int selectedRAMSize = -1;
@@ -189,6 +191,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (pendingSaveAs.restore(savedInstanceState)) saveWhenLaunchingActivity = false;
+        requests.restore(savedInstanceState);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -825,15 +828,18 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if(NativeLib.isDocumentAvailable()) {
             String currentFilename = NativeLib.getCurrentFilename();
             boolean hasFilename = (currentFilename != null && currentFilename.length() > 0);
+            // The calculator only goes when its file shows what was saved.
+            Runnable whenSeen = continueCallback == null ? null : () -> org.emulator.calculator.NotSeen.before(this, this,
+                    continueCallback, () -> ensureDocumentSaved(continueCallback, forceRequest, true));
 
-            DialogInterface.OnClickListener onClickListener = (dialog, which) -> {
+            DialogInterface.OnClickListener onClickListener = org.emulator.calculator.OpenCalculator.only(this, (dialog, which) -> {
                 if (which == DialogInterface.BUTTON_POSITIVE) {
-                    documentSave.save(hasFilename, continueCallback);
+                    documentSave.save(hasFilename, whenSeen);
                 } else if (which == DialogInterface.BUTTON_NEGATIVE) {
                     if(continueCallback != null)
                         continueCallback.run();
                 }
-            };
+            });
 
             if(simpleSave || (!forceRequest && hasFilename && settings.getBoolean("settings_autosave", true))) {
                 onClickListener.onClick(null, DialogInterface.BUTTON_POSITIVE);
@@ -922,7 +928,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("*/*");
             intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.f28_filename) + "-state.e28c");
-	        saveWhenLaunchingActivity = false;
             startActivityForResult(intent, INTENT_GETOPENFILENAME);
         });
     }
@@ -1005,17 +1010,16 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
         intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.f28_filename) + "-object.hp");
-	    saveWhenLaunchingActivity = false;
         startActivityForResult(intent, INTENT_OBJECT_LOAD);
     }
 
     private void OnObjectLoad() {
         if(settings.getBoolean("settings_objectloadwarning", true)) {
-            DialogInterface.OnClickListener onClickListener = (dialog, which) -> {
+            DialogInterface.OnClickListener onClickListener = org.emulator.calculator.OpenCalculator.only(this, (dialog, which) -> {
                 if (which == DialogInterface.BUTTON_NEGATIVE)
                     settings.putBoolean("settings_objectloadwarning", false);
                 openDocument();
-            };
+            });
             new AlertDialog.Builder(this)
                     .setMessage(getString(R.string.message_object_load))
                     .setPositiveButton(R.string.message_yes, onClickListener)
@@ -1029,7 +1033,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
         intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.f28_filename) + "-object.hp");
-	    saveWhenLaunchingActivity = false;
         startActivityForResult(intent, INTENT_OBJECT_SAVE);
     }
     private void OnObjectSave() {
@@ -1041,10 +1044,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             objectsToSaveItemChecked = new boolean[objectsToSave.length];
             new AlertDialog.Builder(MainActivity.this)
                     .setTitle(getResources().getString(R.string.f28_message_object_save_program))
-                    .setMultiChoiceItems(objectsToSave, null, (dialog, which, isChecked) -> objectsToSaveItemChecked[which] = isChecked).setPositiveButton("OK", (dialog, id) -> {
+                    .setMultiChoiceItems(objectsToSave, null, (dialog, which, isChecked) -> objectsToSaveItemChecked[which] = isChecked).setPositiveButton("OK", org.emulator.calculator.OpenCalculator.only(this, (dialog, id) -> {
                         //NativeLib.onObjectSave(url);
                         SaveObject();
-                    }).setNegativeButton("Cancel", (dialog, id) -> objectsToSaveItemChecked = null).show();
+                    })).setNegativeButton("Cancel", (dialog, id) -> objectsToSaveItemChecked = null).show();
         } else
             SaveObject(); // Others calculators
     }
@@ -1117,11 +1120,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         NativeLib.onStackPaste();
     }
     private void OnViewReset() {
-        DialogInterface.OnClickListener onClickListener = (dialog, which) -> {
+        DialogInterface.OnClickListener onClickListener = org.emulator.calculator.OpenCalculator.only(this, (dialog, which) -> {
             if (which == DialogInterface.BUTTON_POSITIVE) {
                 NativeLib.onViewReset();
             }
-        };
+        });
         new AlertDialog.Builder(this)
                 .setMessage(getString(R.string.message_press_reset))
                 .setPositiveButton(getString(R.string.message_yes), onClickListener)
@@ -1194,7 +1197,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         changingSkin = changeKML;
         skinPicker = new AlertDialog.Builder(MainActivity.this)
                 .setTitle(getResources().getString(kmlFolderUseDefault ? R.string.pick_default_calculator : R.string.pick_custom_calculator))
-                .setItems(kmlScriptTitles, (dialog, which) -> {
+                .setItems(kmlScriptTitles, org.emulator.calculator.OpenCalculator.only(this, changeKML, (dialog, which) -> {
                     if(which == lastIndex) {
                     	// [Select a Custom KML script folder...]
                         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) { // < API 21
@@ -1205,7 +1208,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                                     }).show();
                         } else {
                             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-	                        saveWhenLaunchingActivity = false;
                             startActivityForResult(intent, changeKML ? INTENT_PICK_KML_FOLDER_FOR_CHANGING : INTENT_PICK_KML_FOLDER_FOR_NEW_FILE);
                         }
                     } else if(which == lastIndex + 1) {
@@ -1223,7 +1225,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                         else
                             newFileFromKML(scriptItem.filename, scriptItem.folder);
                     }
-                }).show();
+                })).show();
     }
 
     private void switchFace(KmlScript script) {
@@ -1296,7 +1298,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                             break;
                     }
                     intent.putExtra(Intent.EXTRA_TITLE, "shared-" + sizeTitle + ".bin");
-	                saveWhenLaunchingActivity = false;
                     startActivityForResult(intent, INTENT_CREATE_RAM_CARD);
                 }).show();
     }
@@ -1326,7 +1327,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 			intent.addCategory(Intent.CATEGORY_OPENABLE);
 			intent.setType("*/*");
 			intent.putExtra(Intent.EXTRA_TITLE, "FlashROM.49g");
-			saveWhenLaunchingActivity = false;
 			startActivityForResult(intent, INTENT_CREATE_FLASH_ROM);
 			alertDialog.dismiss();
 		});
@@ -1337,7 +1337,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 				intent.addCategory(Intent.CATEGORY_OPENABLE);
 				intent.setType("*/*");
 				intent.putExtra(Intent.EXTRA_TITLE, "rom.49g");
-				saveWhenLaunchingActivity = false;
 				startActivityForResult(intent, INTENT_LOAD_FLASH_ROM);
 			};
 			if(currentFlashPort2Url != null && !currentFlashPort2Url.isEmpty())
@@ -1387,7 +1386,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
         intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.f28_filename) + "-macro.mac");
-	    saveWhenLaunchingActivity = false;
         startActivityForResult(intent, INTENT_MACRO_SAVE);
     }
 
@@ -1396,7 +1394,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
         intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.f28_filename) + "-macro.mac");
-	    saveWhenLaunchingActivity = false;
         startActivityForResult(intent, INTENT_MACRO_LOAD);
     }
 
@@ -1415,18 +1412,31 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     @Override
+    public void startActivityForResult(Intent intent, int requestCode, @Nullable Bundle options) {
+        requests.begin(this, requestCode, !pendingSaveAs.pending());     // Save As has made its own copy
+        super.startActivityForResult(intent, requestCode, options);
+    }
+
+    @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         if (org.emulator.calculator.KeptCalculator.onActivityResult(this, requestCode, resultCode, data)) {
             super.onActivityResult(requestCode, resultCode, data);
             return;
         }
-        if (requestCode == INTENT_GETSAVEFILENAME && !initialDocumentOpened) {
+        if (!initialDocumentOpened) {
             // The first open is posted to this view. Follow it when Android delivers the result at startup.
             findViewById(R.id.main_screen_container).post(() -> {
                 if (!isDestroyed() && !isFinishing()) onActivityResult(requestCode, resultCode, data);
             });
             return;
         }
+        boolean opens = requestCode == INTENT_GETOPENFILENAME || requestCode == INTENT_PORT2LOAD
+                || requestCode >= INTENT_PICK_KML_FOLDER_FOR_NEW_FILE && requestCode <= INTENT_PICK_KML_FOLDER_FOR_KML_NOT_FOUND;
+        if (requestCode != INTENT_SAVE_ORIGINAL && requests.isTooLate(this, requestCode, resultCode, opens)) onAnswer(requestCode, Activity.RESULT_CANCELED, null);
+        else onAnswer(requestCode, resultCode, data);
+    }
+
+    private void onAnswer(int requestCode, int resultCode, @Nullable Intent data) {
         if (requestCode == INTENT_GETSAVEFILENAME && !pendingSaveAs.finish(this)) {
             saveWhenLaunchingActivity = true;
             documentSave.finishSaveAs(false);
@@ -1449,22 +1459,23 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             if (uri != null)
                 url = uri.toString();
             if (url != null) {
+                final String address = url;
                 switch (requestCode) {
                     case INTENT_GETOPENFILENAME: {
                     	if(debug) Log.d(TAG, "onActivityResult INTENT_GETOPENFILENAME " + url);
 	                    // FileOpen from the "Open..." menu.
                         if (org.emulator.calculator.StateKind.isForThisFamily(this, url, data))
-                            onFileOpen(url, data, null);
+                            org.emulator.calculator.NotSeen.before(this, this, () -> onFileOpen(address, data, null), null);
                         break;
                     }
                     case INTENT_OBJECT_LOAD: {
                     	if(debug) Log.d(TAG, "onActivityResult INTENT_OBJECT_LOAD " + url);
-                        NativeLib.onObjectLoad(url);
+                        if (NativeLib.isDocumentAvailable()) NativeLib.onObjectLoad(url);
                         break;
                     }
                     case INTENT_OBJECT_SAVE: {
                     	if(debug) Log.d(TAG, "onActivityResult INTENT_OBJECT_SAVE " + url);
-                        NativeLib.onObjectSave(url, objectsToSaveItemChecked);
+                        if (NativeLib.isDocumentAvailable()) NativeLib.onObjectSave(url, objectsToSaveItemChecked);
                         objectsToSaveItemChecked = null;
                         break;
                     }
@@ -1561,8 +1572,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
 		                new AlertDialog.Builder(this)
 				                .setTitle(getString(R.string.alert_load_new_flash_rom_title))
-				                .setPositiveButton(R.string.message_yes, (dialog, which) ->
-				                    loadFlashROM(uri, data))
+				                .setPositiveButton(R.string.message_yes, org.emulator.calculator.OpenCalculator.only(this, (dialog, which) ->
+				                    loadFlashROM(uri, data)))
 				                .setNegativeButton(R.string.message_no, (dialog, which) -> {})
 				                .show();
 		                break;
@@ -1832,7 +1843,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 						    intentPort2.addCategory(Intent.CATEGORY_OPENABLE);
 						    intentPort2.setType("*/*");
 						    intentPort2.putExtra(Intent.EXTRA_TITLE, "shared.bin");
-						    saveWhenLaunchingActivity = false;
+						    saveWhenLaunchingActivity = false;     // the settings may already be those of the file to be opened
 						    startActivityForResult(intentPort2, MainActivity.INTENT_PORT2LOAD);
 					    }).setNegativeButton(android.R.string.cancel, (dialog, which) -> {
 					    	// Deactivate the port2 because it is not reachable.
@@ -1886,9 +1897,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             if (!name.equals(url)) NativeLib.setStateFilename(name);
             displayFilename(name);
             if (UnsavedState.isFile(this, url) && pendingSaveAs.pending()) {
-                String original = pendingSaveAs.reopened();
-                NativeLib.setStateFilename(original);
-                displayFilename(original);
+                String original = pendingSaveAs.reopened(this);
+                if (original != null) {
+                    NativeLib.setStateFilename(original);
+                    displayFilename(original);
+                } else saveWhenLaunchingActivity = true;     // another calculator has taken its place meanwhile
             } else if (!name.isEmpty()) saveLastDocument(name);
             previous.discard(this);
             org.emulator.calculator.OpenableFile.opened(this, url);
@@ -1912,7 +1925,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 						    .setMessage(getString(R.string.message_open_security_description))
 						    .setPositiveButton(android.R.string.ok, (dialog, which) -> {
 							    intentPickKmlFolderForUrlToOpen = url;
-							    saveWhenLaunchingActivity = false;
+							    saveWhenLaunchingActivity = false;     // the settings may already be those of the file to be opened
 							    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), INTENT_PICK_KML_FOLDER_FOR_SECURITY);
 						    }).setNegativeButton(android.R.string.cancel, (dialog, which) -> removeMRU(url)).show();
 			    else if(result == -3 || kmlScriptFolder == null) {
@@ -1931,7 +1944,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 						    .setMessage(description)
 						    .setPositiveButton(android.R.string.ok, (dialog, which) -> {
 							    intentPickKmlFolderForUrlToOpen = url;
-							    saveWhenLaunchingActivity = false;
+							    saveWhenLaunchingActivity = false;     // the settings may already be those of the file to be opened
 							    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), INTENT_PICK_KML_FOLDER_FOR_KML_NOT_FOUND);
 						    }).setNegativeButton(android.R.string.cancel, (dialog, which) -> removeMRU(url)).show();
 			    } else

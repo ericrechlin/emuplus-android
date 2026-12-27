@@ -28,7 +28,7 @@ import java.util.zip.CRC32;
  */
 public final class LoadGuard {
     private static final String TAG = "LoadGuard";
-    private static final int SAVED = 0, NOT_SAVED = 1, FAILED = 2;      // NOT_SAVED: it has a file, and Auto Save is off
+    private static final int SAVED = 0, NOT_SAVED = 1, FAILED = 2, KEPT = 3;    // NOT_SAVED: it has a file, and Auto Save is off; KEPT: in a private copy, for its file cannot be written
     private static final int BROKEN_OFF = 1, REPORT = 2;                // what the note is
 
     private static volatile boolean running;
@@ -83,9 +83,9 @@ public final class LoadGuard {
         new AlertDialog.Builder(activity)
                 .setTitle(paste ? R.string.paste_title : R.string.load_program_title)
                 .setMessage(paste ? R.string.paste_not_saved : R.string.load_not_saved)
-                .setPositiveButton(paste ? R.string.paste_anyway : R.string.load_anyway, (d, w) -> {
+                .setPositiveButton(paste ? R.string.paste_anyway : R.string.load_anyway, OpenCalculator.only(activity, (d, w) -> {
                     if (!running && NativeLib.isDocumentAvailable()) go(work);
-                })
+                }))
                 .setNegativeButton(android.R.string.cancel, null).show();
     }
 
@@ -106,11 +106,11 @@ public final class LoadGuard {
         int stored = store(context);
         unsaved = noted && stored == FAILED;
         if (stored == SAVED) FailedSave.saved(context);
-        else if (stored == FAILED) FailedSave.whileOpen(context);
+        else if (stored != NOT_SAVED) FailedSave.whileOpen(context);
         if (!noted) return;
         if (report == null) {
             if (stored != FAILED) forget(context);
-        } else if (stored == SAVED) write(context, REPORT,
+        } else if (stored == SAVED || stored == KEPT) write(context, REPORT,
                 context.getString(pasting ? R.string.paste_title : R.string.load_program_title), report);
     }
 
@@ -215,13 +215,16 @@ public final class LoadGuard {
         boolean stored;
         if (name == null || name.isEmpty()) stored = NativeLib.keepState(UnsavedState.file(context).getAbsolutePath());
         else if (!EmuApplication.getSettings().getBoolean("settings_autosave", true)) return NOT_SAVED;
-        else stored = NativeLib.onFileSave() != 0;       // or without a file, when that was changed by another app
+        else {
+            stored = NativeLib.onFileSave() != 0;       // or without a file, when that was changed by another app
+            if (!stored && UnsavedState.keptInstead) return EmuApplication.getSettings().saveApplicationSettingsNow() ? KEPT : FAILED;
+        }
         return stored && EmuApplication.getSettings().saveApplicationSettingsNow() ? SAVED : FAILED;
     }
 
     private static String stored(Context context) {
         String name = NativeLib.getCurrentFilename();
-        return name == null || name.isEmpty() ? UnsavedState.file(context).getAbsolutePath() : name;
+        return name == null || name.isEmpty() || UnsavedState.isAhead() ? UnsavedState.file(context).getAbsolutePath() : name;
     }
 
     // -1: it cannot be read

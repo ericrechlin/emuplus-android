@@ -22,8 +22,6 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.system.ErrnoException;
-import android.system.Os;
-import android.system.OsConstants;
 import android.util.Base64;
 import android.util.Log;
 
@@ -203,12 +201,13 @@ public final class KeptOriginal {
     private static boolean save(Context context, File kept, Uri uri) {
         try (ParcelFileDescriptor pfd = context.getContentResolver().openFileDescriptor(uri, "rw")) {
             if (pfd == null) throw new IOException("The provider returned no file");
-            Os.ftruncate(pfd.getFileDescriptor(), 0);
-            Os.lseek(pfd.getFileDescriptor(), 0, OsConstants.SEEK_SET);
-            try (InputStream in = new FileInputStream(kept)) {
-                copy(in, new FileOutputStream(pfd.getFileDescriptor()));
-            }
-            Os.fsync(pfd.getFileDescriptor());
+            StateFile.replaceContents(pfd.getFileDescriptor(), kept);
+            // some providers cannot flush, and some fail later: only what can be read again is saved
+            byte[] all, back = StateFile.bytes(pfd.getFileDescriptor());
+            if (back == null) back = StateFile.bytes(context, uri.toString());
+            try (InputStream in = new FileInputStream(kept)) { all = CardFile.readAll(in); }
+            if (!java.util.Arrays.equals(back, all)) throw new IOException("The original is not as it was written");
+            pfd.checkError();
             return true;
         } catch (IOException | ErrnoException | RuntimeException e) {
             Log.w(TAG, "Could not save the original", e);

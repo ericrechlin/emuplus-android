@@ -1,6 +1,25 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#include "core/files.c"
+#include "core/pch.h"
 #include "win32-layer.h"
+// The card is what CardFile.java has of it, when its file has not everything yet: before the core takes its fingerprint.
+static LPVOID mapView(HANDLE map, DWORD access, DWORD high, DWORD low, SIZE_T size);
+#define MapViewOfFile mapView
+#include "core/files.c"
+#undef MapViewOfFile
+extern VOID CardWasRead(LPBYTE bytes, DWORD size);     // emu-jni.c
+extern BOOL SaveCard(VOID);
+static LPVOID mapView(HANDLE map, DWORD access, DWORD high, DWORD low, SIZE_T size) {
+    LPVOID view = MapViewOfFile(map, access, high, low, size);
+    if (view && map == hPort2Map && !pbyPort2) CardWasRead(view, (DWORD) size);
+    return view;
+}
+
+// The next one that is plugged has the same content.
+VOID CardIsCurrent(VOID) {
+    CrcPort2(&Chipset.wPort2Crc);
+}
+
+#include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -39,7 +58,7 @@ int TryPort2(LPCTSTR path, BOOL writable, BOOL ask, DWORD cycles, BOOL *interrup
     BOOL oldWrite = settingsPort2wr;
     // Different provider URLs can name the same card. Its new mapping is a
     // separate copy, so write the live bytes before reading through either name.
-    if (old.bytes && old.writable && !SaveMapViewToFile(old.bytes)) return -1;
+    if (!SaveCard()) return -1;
     _tcscpy(oldPath, szPort2Filename);
     selectCard((CardView){0});
     _tcscpy(szPort2Filename, path);
@@ -82,7 +101,7 @@ ULONGLONG RomContent(VOID) {
 }
 
 // The whole flash memory as a new file, in the form of the one it was read from.
-BOOL WriteRomCopy(LPCTSTR path) {
+BOOL WriteRomCopy(LPCTSTR path, BOOL goesOnWithIt) {
     BYTE page[ROMPAGESIZE];
     BOOL ok = pbyRom != NULL;
     int file = ok ? open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600) : -1;
@@ -100,7 +119,7 @@ BOOL WriteRomCopy(LPCTSTR path) {
     }
     if (fsync(file)) ok = FALSE;
     if (close(file)) ok = FALSE;
-    if (ok) CrcRom(&Chipset.wRomCrc);       // the calculator goes on with this content: loading the copy does not reset it
+    if (ok && goesOnWithIt) CrcRom(&Chipset.wRomCrc);       // the calculator goes on with this content: loading the copy does not reset it
     return ok;
 }
 
@@ -136,7 +155,8 @@ BOOL WriteRomChanges(VOID) {
         if (SetFilePointer(hRomFile, position, NULL, FILE_BEGIN) == position
                 && WriteFile(hRomFile, page, size, &written, NULL) && written == size
                 // a provider may take the data and fail later: only what can be read again is written
-                && FlushFileBuffers(hRomFile) && SetFilePointer(hRomFile, position, NULL, FILE_BEGIN) == position
+                && (FlushFileBuffers(hRomFile) || errno == EINVAL)      // some providers cannot flush: what is read again decides
+                && SetFilePointer(hRomFile, position, NULL, FILE_BEGIN) == position
                 && ReadFile(hRomFile, back, size, &written, NULL) && written == size && !memcmp(page, back, size))
             pbyRomDirtyPage[i] = FALSE;
         else ok = FALSE;

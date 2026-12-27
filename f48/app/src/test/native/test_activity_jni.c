@@ -34,6 +34,7 @@ void IOBit(DWORD d, BYTE bit, BOOL set) {
     ++interrupts;
 }
 LPBYTE pbyPort2;
+DWORD dwPort2Size;
 static BYTE card, stored;
 static BOOL refuse;
 BOOL SaveMapViewToFile(LPCVOID address) {

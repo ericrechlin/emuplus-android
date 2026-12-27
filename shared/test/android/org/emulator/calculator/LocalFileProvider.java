@@ -31,10 +31,12 @@ import java.util.Map;
  * the file NAME in the folder "provider" of the app's files.
  *
  * call("cut", NAME, bytes) lets the file take only that many bytes each time it is opened for writing, as when a save
- * is cut short, and spoils the first one; 0 lets it take none at all and leaves it as it was; call("proxy", NAME) hands out
- * a descriptor without a real file behind it, as cloud storage does, that takes everything; call("read-only", NAME) takes the
+ * is cut short, and leaves only those there, but a card keeps its old end; 0 lets it take none at all and leaves it as it was; call("proxy", NAME) hands out
+ * a descriptor without a real file behind it, as cloud storage does, that takes everything; call("lose", NAME, bytes) says so too, but
+ * keeps only that many bytes, with zeros behind them; call("read-only", NAME) takes the
  * right to write; call("refuse-writing", NAME) does the same as a provider that gave no permission for it; call("no-permission",
- * NAME) refuses everything, call("broken", NAME) fails in another way, and call("write-only", NAME) cannot be read; call("whole", NAME) ends this even for an open proxy. call("exists", NAME) tells; to open a file that is not there makes it.
+ * NAME) refuses everything, call("broken", NAME) fails in another way, and call("write-only", NAME) cannot be read; call("swap", NAME, with) puts another file there when it is opened for writing, and refuses that, or
+ * with "when" set to "before" lets the new one be written, or with "after" the old one that is no longer there; call("whole", NAME) ends this even for an open proxy. call("exists", NAME) tells; to open a file that is not there makes it.
  *
  * The provider runs in the test app: file() with the context of the app that is tested is a file of another folder.
  */
@@ -49,6 +51,8 @@ public class LocalFileProvider extends ContentProvider {
 
     private final Map<String, Long> cuts = new HashMap<>();
     private final Map<String, String> refusals = new HashMap<>();
+    private final java.util.Set<String> losing = new java.util.HashSet<>();
+    private final Map<String, String> swaps = new HashMap<>(), moments = new HashMap<>();
     private Handler io;
 
     @Override public boolean onCreate() { return true; }
@@ -66,9 +70,15 @@ public class LocalFileProvider extends ContentProvider {
             return Bundle.EMPTY;
         }
         refusals.remove(name);
-        if (method.equals("cut")) cuts.put(name, extras.getLong("bytes"));
+        if (method.equals("swap")) {
+            swaps.put(name, extras.getString("with"));
+            moments.put(name, extras.getString("when", "refused"));
+        } else swaps.remove(name);
+        if (method.equals("cut") || method.equals("lose")) cuts.put(name, extras.getLong("bytes"));
         else if (method.equals("proxy")) cuts.put(name, Long.MAX_VALUE);
         else cuts.remove(name);
+        if (method.equals("lose")) losing.add(name);
+        else losing.remove(name);
         return Bundle.EMPTY;
     }
 
@@ -79,6 +89,20 @@ public class LocalFileProvider extends ContentProvider {
         Long cut;
         String refusal;
         synchronized (this) { cut = cuts.get(name); refusal = refusals.get(name); }
+        String with, when;
+        synchronized (this) { with = swaps.get(name); when = moments.get(name); }
+        if (with != null && !mode.equals("r")) {
+            File part = file(getContext(), name + ".part");
+            try {
+                java.nio.file.Files.copy(file(getContext(), with).toPath(), part.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                throw new FileNotFoundException(e.toString());
+            }
+            ParcelFileDescriptor old = when.equals("after") ? ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode)) : null;
+            if (!part.renameTo(file)) throw new FileNotFoundException("not swapped");
+            if (old != null) return old;
+            if (when.equals("refused")) throw new SecurityException("swap");
+        }
         if ("broken".equals(refusal)) throw new IllegalStateException("broken");
         if ("write-only".equals(refusal) && mode.equals("r")) throw new FileNotFoundException(refusal);
         if ("no-permission".equals(refusal) || "refuse-writing".equals(refusal) && !mode.equals("r")) throw new SecurityException(refusal);
@@ -118,16 +142,19 @@ public class LocalFileProvider extends ContentProvider {
 
                     @Override public int onWrite(long offset, int size, byte[] data) throws ErrnoException {
                         Long cut;
-                        synchronized (LocalFileProvider.this) { cut = cuts.get(name); }
+                        boolean loses;
+                        synchronized (LocalFileProvider.this) { cut = cuts.get(name); loses = losing.contains(name); }
                         long bytes = cut == null ? Long.MAX_VALUE : cut;
                         try {
-                            if (offset == 0 && bytes != Long.MAX_VALUE) data[0] ^= 0xff;      // surely no longer a calculator, whatever follows
                             file.seek(offset);
                             file.write(data, 0, (int) Math.max(0, Math.min(size, bytes - offset)));
+                            if (loses) file.setLength(Math.max(file.length(), offset + size));
+                            // surely no longer a calculator; a card keeps its size
+                            if (!loses && offset == 0 && size > bytes && !name.startsWith("card")) file.setLength(bytes);
                         } catch (IOException e) {
                             throw new ErrnoException("write", OsConstants.EIO, e);
                         }
-                        if (offset + size > bytes) throw new ErrnoException("write", OsConstants.EIO);
+                        if (offset + size > bytes && !loses) throw new ErrnoException("write", OsConstants.EIO);
                         return size;
                     }
 

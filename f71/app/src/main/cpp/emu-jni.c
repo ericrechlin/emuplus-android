@@ -708,7 +708,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getMacroState(JNIE
 
 extern void lif71_clear_snapshot(void);
 
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *env, jobject thisz, jstring kmlFilename, jstring kmlFolder) {
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_newCalculator(JNIEnv *env, jobject thisz, jstring kmlFilename, jstring kmlFolder) {
     bNewStarting = FALSE;
     lif71_clear_snapshot();
     if (bDocumentAvail) SwitchToState(SM_INVALID);

@@ -19,8 +19,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
 
 /**
  * Reads and writes the files of the calculators, so that one is whole again after a save that was cut short.
@@ -39,6 +41,17 @@ final class StateFile {
     private static String knownName;
     private static byte[] knownContent;
     private static byte[] cutContent;           // what a save of our own that was cut short has left there, else null
+
+    private static final int MOST = 1 << 26;     // no state file is as long
+
+    /** The last save has made a complete private copy of the new state before it wrote to the document. */
+    private static boolean copied;
+    private static boolean copyMade;            // of the new state, or with Emu71+ of the one before
+    private static byte[] replaced;             // what was in the document that is being written over, null: not known
+
+    static boolean copied() {
+        return copied;
+    }
 
     static final int UNCHANGED = 0, CHANGED = 1, UNKNOWN = 2;
     private static final byte[] NOT_READ = new byte[0];
@@ -69,6 +82,15 @@ final class StateFile {
         }
     }
 
+    /** Of a private file; null when it cannot be read or is empty. */
+    static byte[] digestOf(File file) {
+        try (InputStream in = new FileInputStream(file)) {
+            return digest(in);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
     static byte[] digest(InputStream in) throws IOException {
         MessageDigest sha = sha();
         byte[] buffer = new byte[BUFFER_SIZE];
@@ -86,12 +108,19 @@ final class StateFile {
         note(context).apply();
     }
 
+    /** The calculator that was last read from or written to this file, when it is still as it was then; else "". */
+    static String tokenOf(Context context, String name, byte[] content) {
+        readNote(context);
+        return name.equals(knownName) && content != null && content != NOT_READ && Arrays.equals(content, knownContent)
+                ? notes(context).getString("token", "") : "";
+    }
+
     private static SharedPreferences notes(Context context) {
         return context.getSharedPreferences("state-content-" + Family.id(), Context.MODE_PRIVATE);
     }
 
     static SharedPreferences.Editor note(Context context) {
-        return notes(context).edit().putString("name", knownName).putString("content", text(knownContent)).putString("cut", text(cutContent));
+        return notes(context).edit().putString("token", OpenCalculator.token()).putString("name", knownName).putString("content", text(knownContent)).putString("cut", text(cutContent));
     }
 
     private static String text(byte[] content) {
@@ -110,12 +139,78 @@ final class StateFile {
         cutContent = bytes(notes.getString("cut", null));
     }
 
-    /** The file now has a part of the new content, or the earlier one again. */
-    private static void wasCutShort(Context context, String name) {
-        if (!name.equals(knownName)) return;
-        byte[] now = digest(context, name);
-        cutContent = now == NOT_READ ? null : now;
-        note(context).apply();
+    /** Through the descriptor it is written with: another app may put a new file in its place at any time. Null when it cannot be read, or is empty. */
+    private static byte[] digest(FileDescriptor fd) {
+        try {
+            Os.lseek(fd, 0, OsConstants.SEEK_SET);
+            MessageDigest sha = sha();
+            byte[] buffer = new byte[BUFFER_SIZE];
+            long length = 0;
+            for (int n; (n = Os.read(fd, buffer, 0, buffer.length)) > 0; length += n) sha.update(buffer, 0, n);
+            return length == 0 ? null : sha.digest();
+        } catch (ErrnoException | IOException e) {
+            return null;
+        }
+    }
+
+    /** All of it, through the descriptor it is written with; null when it cannot be read. */
+    static byte[] bytes(FileDescriptor fd) {
+        try {
+            if (Os.fstat(fd).st_size > MOST) return null;
+            Os.lseek(fd, 0, OsConstants.SEEK_SET);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[BUFFER_SIZE];
+            for (int n; (n = Os.read(fd, buffer, 0, buffer.length)) > 0; ) out.write(buffer, 0, n);
+            return out.toByteArray();
+        } catch (ErrnoException | IOException e) {
+            return null;
+        }
+    }
+
+    static byte[] bytes(Context context, String name) throws IOException {
+        try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(openProvider(context, name, "r"))) {
+            return CardFile.readAll(in);
+        }
+    }
+
+    /** Is this what a write of "now" over "before" can leave when it is cut short: so far the one, and then the other or nothing? */
+    static boolean isMix(byte[] left, byte[] now, byte[] before) {
+        int same = 0;
+        while (same < left.length && same < now.length && left[same] == now[same]) same++;
+        for (int i = same; i < left.length; i++) if (i >= before.length || left[i] != before[i]) return false;
+        return true;
+    }
+
+    private static byte[] shaOf(byte[] content) {
+        return content == null || content.length == 0 ? null : sha().digest(content);
+    }
+
+    private static boolean isOurs(byte[] content) {
+        return content != null && (Arrays.equals(content, knownContent) || Arrays.equals(content, cutContent));
+    }
+
+    /**
+     * Writes over the document. When that is cut short, what we have left there is noted, so that the next save may write
+     * over it. Only what we wrote ourselves, over content of our own: anything else belongs to another app.
+     * @param ownOnly not when the document has something else by now
+     */
+    private static void replace(Context context, String name, FileDescriptor fd, File source, byte[] content, boolean ownOnly)
+            throws IOException, ErrnoException {
+        replaced = bytes(fd);
+        byte[] there = replaced == null ? digest(context, name) : shaOf(replaced);
+        boolean ours = name.equals(knownName) && isOurs(there);
+        if (ownOnly && !ours && there != null) throw new IOException("Another app has changed the document");
+        try {
+            replaceContents(fd, source);
+            verify(context, name, fd, content);
+        } catch (IOException | ErrnoException | RuntimeException failure) {
+            byte[] left = ours && replaced != null ? bytes(fd) : null;
+            if (left != null && left.length != 0 && isMix(left, Files.readAllBytes(source.toPath()), replaced)) {
+                cutContent = shaOf(left);
+                note(context).commit();
+            }
+            throw failure;
+        }
     }
 
     /**
@@ -133,17 +228,28 @@ final class StateFile {
 
     /** The private copy may only go when everything is in the document. */
     private static void verify(Context context, String name, FileDescriptor fd, byte[] content) throws IOException {
-        byte[] written;
-        try {
-            Os.lseek(fd, 0, OsConstants.SEEK_SET);
-            MessageDigest sha = sha();
-            byte[] buffer = new byte[BUFFER_SIZE];
-            for (int n; (n = Os.read(fd, buffer, 0, buffer.length)) > 0; ) sha.update(buffer, 0, n);
-            written = sha.digest();
-        } catch (ErrnoException e) {
-            written = digest(context, name);        // a provider whose file for writing cannot be read
-        }
+        byte[] written = digest(fd);
+        if (written == null) written = digest(context, name);       // a provider whose file for writing cannot be read
         if (!MessageDigest.isEqual(written, content)) throw new IOException("The document is not as it was written");
+    }
+
+    /** The document was written, but does not show it. A provider may take a while, or another app has put the old one there again. */
+    private static boolean notSeen;
+
+    static boolean notSeen() {
+        return notSeen;
+    }
+
+    static boolean isSeen(Context context, String name) {
+        return name != null && name.equals(knownName) && Arrays.equals(digest(context, name), knownContent);
+    }
+
+    /** After it was closed: another app may have put its own file there while we wrote to the one before. */
+    private static void lookAgain(Context context, String name, byte[] content) throws IOException {
+        byte[] now = digest(context, name), before = shaOf(replaced);
+        notSeen = !Arrays.equals(now, content);
+        if (notSeen && now != null && now != NOT_READ && before != null && !Arrays.equals(now, before))
+            throw new IOException("Another app has replaced the document");
     }
 
     private static boolean isProvider(String name) {
@@ -158,13 +264,30 @@ final class StateFile {
     }
 
     private static File recoveryFile(Context context, String name) {
-        byte[] key = sha().digest(name.getBytes(StandardCharsets.UTF_8));
-        StringBuilder filename = new StringBuilder("emu" + Family.id().substring(1) + "-recovery-");
-        for (byte value : key) {
-            filename.append(Character.forDigit((value & 0xff) >>> 4, 16));
-            filename.append(Character.forDigit(value & 0xf, 16));
+        return new File(context.getNoBackupFilesDir(), "emu" + Family.id().substring(1) + "-recovery-" + key(name));
+    }
+
+    static String key(String name) {
+        StringBuilder key = new StringBuilder();
+        for (byte value : sha().digest(name.getBytes(StandardCharsets.UTF_8))) {
+            key.append(Character.forDigit((value & 0xff) >>> 4, 16));
+            key.append(Character.forDigit(value & 0xf, 16));
         }
-        return new File(context.getNoBackupFilesDir(), filename.toString());
+        return key.toString();
+    }
+
+    /** Is this state in the file, or in its private copy? */
+    static boolean has(Context context, String name, byte[] content) {
+        return isProvider(name) && Arrays.equals(digestOf(recoveryFile(context, name)), content) || Arrays.equals(digest(context, name), content);
+    }
+
+    static boolean copyMade() {
+        return copyMade;
+    }
+
+    /** The document is another app's now, and what the last save has put here is kept elsewhere. */
+    static void dropCopy(Context context, String name) {
+        if (!recoveryFile(context, name).delete()) Log.w(TAG, "Could not remove the copy");
     }
 
     static boolean hasRecovery(Context context, String name) {
@@ -216,15 +339,18 @@ final class StateFile {
         return ParcelFileDescriptor.open(localFile(name), ParcelFileDescriptor.MODE_READ_ONLY);
     }
 
-    private static ParcelFileDescriptor openProvider(Context context, String name, String mode)
+    static ParcelFileDescriptor openProvider(Context context, String name, String mode)
             throws IOException {
         ParcelFileDescriptor pfd = context.getContentResolver().openFileDescriptor(Uri.parse(name), mode);
         if (pfd == null) throw new IOException("Provider returned no descriptor");
         return pfd;
     }
 
-    static boolean save(Context context, String name, byte[] settingsTail) {
+    /** @param ownOnly not over a document that another app has changed */
+    static boolean save(Context context, String name, byte[] settingsTail, boolean ownOnly) {
         File staged = null;
+        copied = copyMade = notSeen = false;
+        replaced = null;
         boolean unsaved = UnsavedState.isFile(context, name);
         if (unsaved && !UnsavedState.makeRoom(context)) return false;
         try {
@@ -250,10 +376,11 @@ final class StateFile {
             try (InputStream in = new FileInputStream(staged)) {
                 content = digest(in);
             }
+            if (!isPrivate(context, name)) UnsavedState.isOlderThan(context, name, content);
             if (provider && !Family.opensStateFromDescriptor()) {
-                saveWithCopy(context, name, staged, content);
+                saveWithCopy(context, name, staged, content, ownOnly);
             } else if (provider) {
-                saveToProvider(context, name, staged, content);
+                saveToProvider(context, name, staged, content, ownOnly);
             } else {
                 if (target.exists()) {
                     StructStat original = Os.stat(target.getPath());
@@ -266,13 +393,13 @@ final class StateFile {
                 syncCommittedDirectory(directory);
                 NativeLib.stateIsInPlace();
             }
-            if (unsaved) UnsavedState.known(true);
+            if (unsaved) UnsavedState.noted(context, content, NativeLib.getCurrentFilename());
+            else if (!isPrivate(context, name)) UnsavedState.isAhead(false);
             isOpen(context, name, content);
             if (Family.is28()) KeptOriginal.savedHere(context, name, content);
             return true;
         } catch (IOException | ErrnoException | RuntimeException e) {
             Log.w(TAG, "Could not save calculator state", e);
-            wasCutShort(context, name);
             return false;
         } finally {
             if (staged != null) staged.delete();
@@ -280,7 +407,7 @@ final class StateFile {
     }
 
     /** Emu28+, 42+, 48+: the new state is safe in the private copy before the first byte of the document changes. */
-    private static void saveWithCopy(Context context, String name, File staged, byte[] content)
+    private static void saveWithCopy(Context context, String name, File staged, byte[] content, boolean ownOnly)
             throws IOException, ErrnoException {
         File recovery = recoveryFile(context, name);
         try (ParcelFileDescriptor pfd = openProvider(context, name, "rw")) {
@@ -289,21 +416,23 @@ final class StateFile {
             Os.lseek(fd, 0, OsConstants.SEEK_SET);
             Os.write(fd, new byte[1], 0, 0);
             Os.rename(staged.getPath(), recovery.getPath());
+            copied = copyMade = true;
             try {
                 syncDirectory(recovery.getParentFile());
             } finally {
                 NativeLib.stateIsInPlace();      // from here on the next start opens this state, whatever happens to the document
             }
-            replaceContents(fd, recovery);
-            verify(context, name, fd, content);
+            replace(context, name, fd, recovery, content, ownOnly);
             pfd.checkError();
         }
+        lookAgain(context, name, content);
+        if (notSeen) return;            // NativeLib.saveAs() keeps it in the other copy first
         // After a failure the copy stays: the document may be half written.
         Os.remove(recovery.getPath());
         syncCommittedDirectory(recovery.getParentFile());
     }
 
-    private static void saveToProvider(Context context, String name, File staged, byte[] content)
+    private static void saveToProvider(Context context, String name, File staged, byte[] content, boolean ownOnly)
             throws IOException, ErrnoException {
         File recovery = recoveryFile(context, name);
         boolean replacementStarted = false;
@@ -314,22 +443,28 @@ final class StateFile {
                     throw new IOException("Provider refused read/write access");
                 }
                 Os.lseek(fd, 0, OsConstants.SEEK_SET);
-                if (!recovery.exists()) backupProviderFile(fd, recovery);
+                if (!recovery.exists()) {
+                    backupProviderFile(fd, recovery);
+                    copyMade = true;
+                }
                 syncDirectory(recovery.getParentFile());
 
                 // Keep the previous bytes through a failed write, close, or process exit.
                 replacementStarted = true;
-                replaceContents(fd, staged);
-                verify(context, name, fd, content);
+                replace(context, name, fd, staged, content, ownOnly);
                 pfd.checkError();
             }
+            lookAgain(context, name, content);
             Os.remove(recovery.getPath());
             syncCommittedDirectory(recovery.getParentFile());
         } catch (IOException | ErrnoException | RuntimeException failure) {
             if (replacementStarted) {
                 try {
                     try (ParcelFileDescriptor pfd = openProvider(context, name, "rw")) {
-                        replaceContents(pfd.getFileDescriptor(), recovery);
+                        byte[] left = bytes(pfd.getFileDescriptor());
+                        if (left != null && replaced != null && !isMix(left, Files.readAllBytes(staged.toPath()), replaced))
+                            throw new IOException("Another app has changed the document");
+                        replace(context, name, pfd.getFileDescriptor(), recovery, digestOf(recovery), false);
                         pfd.checkError();
                     }
                     Os.remove(recovery.getPath());
@@ -380,7 +515,7 @@ final class StateFile {
         }
     }
 
-    private static void replaceContents(FileDescriptor destination, File source)
+    static void replaceContents(FileDescriptor destination, File source)
             throws IOException, ErrnoException {
         Os.lseek(destination, 0, OsConstants.SEEK_SET);
         long length = 0;

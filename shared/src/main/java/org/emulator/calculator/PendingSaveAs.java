@@ -12,7 +12,9 @@ import android.os.Bundle;
  */
 public final class PendingSaveAs {
     private static final String KEY = "saveAsDocument";
+    private static final String COPY = "saveAsCopy";
     private String original;
+    private byte[] copy;            // what the private file has for this request: another calculator may take the file meanwhile
     private boolean ready;
 
     public boolean begin(Activity activity) {
@@ -22,6 +24,8 @@ public final class PendingSaveAs {
         }
         original = NativeLib.getCurrentFilename();
         if (original == null) original = "";
+        UnsavedState.withoutName(activity);
+        copy = StateFile.digestOf(UnsavedState.file(activity));
         StateFile.note(activity).commit();
         ready = true;
         return true;
@@ -32,27 +36,38 @@ public final class PendingSaveAs {
     }
 
     public void save(Bundle state) {
-        if (pending()) state.putString(KEY, original);
+        if (!pending()) return;
+        state.putString(KEY, original);
+        state.putByteArray(COPY, copy);
     }
 
     public boolean restore(Bundle state) {
         original = state == null ? null : state.getString(KEY);
+        copy = original == null ? null : state.getByteArray(COPY);
         return pending();
     }
 
-    /** Called only after opening the private file, before the picker can deliver its answer. */
-    public String reopened() {
-        if (!pending()) return "";
+    /**
+     * Called only after opening the private file, before the picker can deliver its answer: the name of its calculator. Null
+     * when that is not the calculator of this request any more; then the request is over.
+     */
+    public String reopened(Activity activity) {
+        if (copy == null || !java.util.Arrays.equals(copy, StateFile.digestOf(UnsavedState.file(activity)))) {
+            cancel();
+            return null;
+        }
         ready = true;
         return original;
     }
 
     public void cancel() {
         original = null;
+        copy = null;
         ready = false;
     }
 
     public boolean finish(Activity activity) {
+        if (!pending()) return false;       // another calculator is open, and the user has been told
         boolean ok = ready && NativeLib.isDocumentAvailable() && original.equals(NativeLib.getCurrentFilename());
         cancel();
         if (!ok) failed(activity);

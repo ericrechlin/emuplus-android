@@ -27,6 +27,7 @@ import java.io.File;
 public final class PreviousCalculator {
     /** The state file of the kept calculator, "" for one that was never saved; null: nothing is kept. */
     private String name;
+    private String token;
     private AlertDialog warning;
     private String pending;
 
@@ -67,6 +68,7 @@ public final class PreviousCalculator {
                 return;
             }
             name = current == null ? "" : current;
+            token = OpenCalculator.token();
         } else if (!isKept(context, url)) {
             name = null;
         }
@@ -85,7 +87,9 @@ public final class PreviousCalculator {
                     .setPositiveButton(android.R.string.ok, null).show();
             return "";
         }
-        if (UnsavedState.isFile(context, url) || OpenableFile.isCopy(context, url) || KeptCalculator.isAside(context, url)) return "";
+        if (UnsavedState.isFile(context, url)) return UnsavedState.nameOf(context);
+        if (isKept(context, url)) OpenCalculator.is(token);
+        if (OpenableFile.isCopy(context, url) || KeptCalculator.isAside(context, url)) return "";
         return name != null && isKept(context, url) ? name : url;
     }
 

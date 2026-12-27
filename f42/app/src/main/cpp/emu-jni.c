@@ -661,7 +661,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getMacroState(JNIE
 }
 
 
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *env, jobject thisz, jstring kmlFilename, jstring kmlFolder) {
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_newCalculator(JNIEnv *env, jobject thisz, jstring kmlFilename, jstring kmlFolder) {
     char filename[MAX_PATH], folder[MAX_PATH] = "assets/calculators/";
     if (!readPath(env, kmlFilename, filename) || (kmlFolder && !readPath(env, kmlFolder, folder))) {
         strcpy(szKmlLog, "Invalid or excessively long file path.");

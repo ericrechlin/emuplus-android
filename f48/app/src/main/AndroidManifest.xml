@@ -9,7 +9,7 @@
             android:name=".MainActivity"
             android:windowSoftInputMode="stateHidden"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:theme="@style/AppTheme.NoActionBar"
 	        android:exported="true">
         </activity>

@@ -74,6 +74,150 @@ public class Port2CardTest {
         }
     }
 
+    private File copy(String card, String kind) {
+        return new File(instrumentation.getTargetContext().getNoBackupFilesDir(), "card-" + StateFile.key(card) + kind);
+    }
+
+    /** What the calculator has changed on the card, as the app keeps it until the card file has it: plugged in, the card is that. */
+    private byte[] change(String card) throws Exception {
+        byte[] before = read(card), now = before.clone();
+        now[0] ^= 5;
+        now[70] ^= 6;
+        now[now.length - 2] ^= 7;
+        java.nio.file.Files.write(copy(card, ".base").toPath(), before);
+        java.nio.file.Files.write(copy(card, ".new").toPath(), now);
+        return now;
+    }
+
+    private Object call(String method, Class<?>[] types, Object... arguments) throws Exception {
+        java.lang.reflect.Method found = activity.getClass().getDeclaredMethod(method, types);
+        found.setAccessible(true);
+        java.util.concurrent.FutureTask<Object> task = new java.util.concurrent.FutureTask<>(() -> found.invoke(activity, arguments));
+        instrumentation.runOnMainSync(task);
+        return task.get();
+    }
+
+    private String newCard(byte[] content) throws Exception {
+        String card = "content://" + LocalFileProvider.AUTHORITY + "/card-" + System.nanoTime() + ".bin";
+        put(card, content);
+        return card;
+    }
+
+    private void put(String card, byte[] content) throws Exception {
+        try (java.io.OutputStream out = instrumentation.getTargetContext().getContentResolver().openOutputStream(android.net.Uri.parse(card), "wt")) {
+            out.write(content);
+        }
+    }
+
+    /** What the calculator has changed goes into the card file with a save to its file, not with a private copy. */
+    @Test public void changesGoIntoTheCardWithASave() throws Exception {
+        launch(true);
+        byte[] original = new byte[65536];
+        String card = newCard(original);
+        byte[] changed = change(card);
+        settings(true, card);
+        assertTrue(NativeLib.getPort2Plugged() && NativeLib.getPort2Writable());
+        java.util.concurrent.FutureTask<Boolean> keep = new java.util.concurrent.FutureTask<>(
+                () -> NativeLib.keepState(UnsavedState.file(instrumentation.getTargetContext()).getAbsolutePath()));
+        instrumentation.runOnMainSync(keep);
+        assertTrue(keep.get());
+        org.junit.Assert.assertArrayEquals("the card file is as it was", original, read(card));
+        org.junit.Assert.assertArrayEquals("the change is kept", changed, java.nio.file.Files.readAllBytes(copy(card, ".new").toPath()));
+        state("p2-changed-" + System.nanoTime());
+        org.junit.Assert.assertArrayEquals("the card file has it", changed, read(card));
+        assertTrue("no copy is left", !copy(card, ".new").exists() && !copy(card, ".base").exists() && !copy(card, ".cut").exists());
+        settings(false, "");
+    }
+
+    /** No room for a private copy: the card file stays as it is, and the user is told; later it gets everything. */
+    @Test public void aCardIsNotWrittenWithoutACopy() throws Exception {
+        launch(true);
+        byte[] original = new byte[65536];
+        String card = newCard(original);
+        byte[] changed = change(card);
+        settings(true, card);
+        assertTrue(copy(card, ".new").delete());
+        File block = copy(card, ".new.tmp"), inside = new File(block, "x");
+        assertTrue(block.mkdir() && inside.createNewFile());
+        state("p2-no-copy-" + System.nanoTime());
+        org.junit.Assert.assertArrayEquals("the card file is as it was", original, read(card));
+        assertTrue("the app knows", NativeLib.takePort2CardFailure());
+        assertTrue(inside.delete() && block.delete());
+        state("p2-copy-" + System.nanoTime());
+        org.junit.Assert.assertArrayEquals("the card file has it", changed, read(card));
+        settings(false, "");
+    }
+
+    /** Bytes that look like the beginning of ours, but no write of ours was cut short. */
+    @Test public void aCardThatOnlyLooksCutShortIsNotOurs() throws Exception {
+        launch(true);
+        String card = newCard(new byte[65536]);
+        byte[] changed = change(card), foreign = new byte[65536];
+        foreign[0] = changed[0];
+        put(card, foreign);
+        settings(true, card);
+        File aside = CardFile.aside(instrumentation.getTargetContext());
+        assertTrue("ours is set aside", aside != null && aside.delete());
+        state("p2-looks-cut-" + System.nanoTime());
+        org.junit.Assert.assertArrayEquals(foreign, read(card));
+        settings(false, "");
+    }
+
+    /** A sync app writes another card into the file, in place, before the calculator is saved: nothing is written over it. */
+    @Test public void aCardThatAnotherAppChangedIsNotWrittenOver() throws Exception {
+        launch(true);
+        byte[] original = new byte[65536], foreign = original.clone();
+        String card = newCard(original);
+        byte[] changed = change(card);
+        settings(true, card);
+        foreign[4711] = 42;
+        put(card, foreign);
+        android.content.IntentFilter filter = new android.content.IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+        filter.addCategory(Intent.CATEGORY_OPENABLE);
+        filter.addDataType("*/*");
+        Instrumentation.ActivityMonitor picker = instrumentation.addMonitor(filter, null, true);
+        call("OnFileSaveAs", new Class<?>[0]);
+        instrumentation.removeMonitor(picker);
+        assertEquals("VOID: no window", 1, picker.getHits());
+        org.junit.Assert.assertArrayEquals("Save As, before the answer", foreign, read(card));
+        call("onActivityResult", new Class<?>[]{int.class, int.class, Intent.class}, 2, android.app.Activity.RESULT_CANCELED, null);
+        String state = card + ".e48";
+        call("saveDocument", new Class<?>[]{Intent.class, Runnable.class}, new Intent().setData(android.net.Uri.parse(state)), null);
+        assertTrue("the state was saved", read(state).length > 1000);
+        org.junit.Assert.assertArrayEquals("the card of the other app is still there", foreign, read(card));
+        SystemClock.sleep(1000);
+        TestDisplay.save(activity, "card-changed", instrumentation.getUiAutomation().takeScreenshot());
+        assertTrue("the user is told", CardFile.isChanged());
+        String free = newCard(new byte[0]);
+        call("saveCardAs", new Class<?>[]{android.net.Uri.class, Intent.class}, android.net.Uri.parse(free), new Intent().setData(android.net.Uri.parse(free)));
+        SystemClock.sleep(1500);
+        org.junit.Assert.assertArrayEquals("our card is in the new file", changed, read(free));
+        assertEquals("and the calculator uses that", free, EmuApplication.getSettings().getString("settings_port2load", ""));
+        assertTrue(NativeLib.getPort2Plugged() && NativeLib.getPort2Writable() && !CardFile.isChanged());
+        org.junit.Assert.assertArrayEquals(foreign, read(card));
+        settings(false, "");
+    }
+
+    /** The same while the app was not running. */
+    @Test public void aCardChangedBeforeTheStartIsNotWrittenOver() throws Exception {
+        launch(true);
+        String card = newCard(new byte[65536]);
+        byte[] changed = change(card), foreign = new byte[65536];
+        foreign[4711] = 42;
+        put(card, foreign);
+        settings(true, card);
+        File aside = CardFile.aside(instrumentation.getTargetContext());
+        assertTrue("ours is set aside", aside != null);
+        org.junit.Assert.assertArrayEquals(changed, java.nio.file.Files.readAllBytes(aside.toPath()));
+        state("p2-foreign-" + System.nanoTime());
+        org.junit.Assert.assertArrayEquals(foreign, read(card));
+        String free = newCard(new byte[0]);
+        call("saveCardAs", new Class<?>[]{android.net.Uri.class, Intent.class}, android.net.Uri.parse(free), new Intent().setData(android.net.Uri.parse(free)));
+        org.junit.Assert.assertArrayEquals("saved as a file", changed, read(free));
+        assertTrue("and no longer in the app", CardFile.aside(instrumentation.getTargetContext()) == null);
+        settings(false, "");
+    }
+
     private android.app.Activity activity;
 
     private void launch(boolean forget) throws Exception {
@@ -103,6 +247,7 @@ public class Port2CardTest {
         }
         android.os.Bundle bytes = new android.os.Bundle();
         bytes.putLong("bytes", 100);
+        byte[] changed = change(card);
         instrumentation.getTargetContext().getContentResolver().call(android.net.Uri.parse(card), "cut", name, bytes);
         settings(true, card);
         assertTrue(NativeLib.getPort2Plugged() && NativeLib.getPort2Writable());
@@ -123,36 +268,35 @@ public class Port2CardTest {
             }
         }
         assertTrue("retry closed the calculator", !NativeLib.isDocumentAvailable());
-        org.junit.Assert.assertArrayEquals("retry restored the card", original, read(card));
+        org.junit.Assert.assertArrayEquals("retry wrote the whole card", changed, read(card));
     }
 
-    @Test public void failedCardWriteStopsSaveAsBeforeThePicker() throws Exception {
+    /** Save As opens its window with the card safe in the private copy, also when the card file refuses to be written. */
+    @Test public void saveAsKeepsTheCardBeforeThePicker() throws Exception {
         launch(true);
-        String name = "card-" + System.nanoTime() + ".bin", card = "content://" + LocalFileProvider.AUTHORITY + "/" + name;
-        makeCard(card);
+        byte[] original = new byte[65536];
+        String card = newCard(original);
+        byte[] changed = change(card);
         android.os.Bundle bytes = new android.os.Bundle();
         bytes.putLong("bytes", 100);
-        activity.getContentResolver().call(android.net.Uri.parse(card), "cut", name, bytes);
+        android.net.Uri uri = android.net.Uri.parse(card);
+        activity.getContentResolver().call(uri, "cut", uri.getLastPathSegment(), bytes);
         settings(true, card);
         assertTrue(NativeLib.getPort2Plugged() && NativeLib.getPort2Writable());
-        java.lang.reflect.Method save = activity.getClass().getDeclaredMethod("OnFileSaveAs");
-        save.setAccessible(true);
         android.content.IntentFilter filter = new android.content.IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
         filter.addCategory(Intent.CATEGORY_OPENABLE);
         filter.addDataType("*/*");
         Instrumentation.ActivityMonitor picker = instrumentation.addMonitor(filter, null, true);
         try {
-            for (int attempts = 0; attempts < 2; attempts++) {
-                java.util.concurrent.FutureTask<Object> task = new java.util.concurrent.FutureTask<>(() -> save.invoke(activity));
-                instrumentation.runOnMainSync(task);
-                task.get();
-                assertEquals("only retry may leave for the picker", attempts, picker.getHits());
-                assertTrue(NativeLib.isDocumentAvailable() && NativeLib.getPort2Plugged());
-                activity.getContentResolver().call(android.net.Uri.parse(card), "whole", name, bytes);
-            }
+            call("OnFileSaveAs", new Class<?>[0]);
+            assertEquals("the window opens", 1, picker.getHits());
         } finally {
             instrumentation.removeMonitor(picker);
         }
+        org.junit.Assert.assertArrayEquals("the card file is as it was", original, read(card));
+        org.junit.Assert.assertArrayEquals("the card is kept", changed, java.nio.file.Files.readAllBytes(copy(card, ".new").toPath()));
+        activity.getContentResolver().call(uri, "whole", uri.getLastPathSegment(), bytes);
+        settings(false, "");
     }
 
     @Test public void cardIsSeen() throws Exception {
@@ -192,6 +336,7 @@ public class Port2CardTest {
         android.os.Bundle limit = new android.os.Bundle();
         limit.putLong("bytes", 100);
         android.content.ContentResolver files = activity.getContentResolver();
+        byte[] changed = change(card.toString());
         files.call(card, "cut", name, limit);
         settings(true, card.toString());
         assertTrue("the card is writable", NativeLib.getPort2Writable());
@@ -210,7 +355,7 @@ public class Port2CardTest {
         }
         protect(prefs, apply);
         assertTrue("the card is now protected", NativeLib.getPort2Plugged() && !NativeLib.getPort2Writable());
-        org.junit.Assert.assertArrayEquals("the live copy repaired the entire card", original, read(card.toString()));
+        org.junit.Assert.assertArrayEquals("the live copy repaired the entire card", changed, read(card.toString()));
         settings(false, "");
     }
 
@@ -230,6 +375,7 @@ public class Port2CardTest {
         launch(true);
         String name = "card-" + System.nanoTime() + ".bin", card = "content://" + LocalFileProvider.AUTHORITY + "/" + name;
         makeCard(card);
+        change(card);
         java.lang.reflect.Method failed = activity.getClass().getDeclaredMethod("port2CardFailed");
         failed.setAccessible(true);
         for (boolean refuse : new boolean[]{true, false}) {
@@ -237,9 +383,7 @@ public class Port2CardTest {
             bytes.putLong("bytes", 100);
             instrumentation.getTargetContext().getContentResolver()
                     .call(android.net.Uri.parse(card), refuse ? "cut" : "whole", name, bytes);
-            if (!refuse) makeCard(card);   // the refused write left no card in the file
-            settings(false, "");
-            settings(true, card);
+            if (refuse) settings(true, card);
             assertTrue("the card is plugged and writable", NativeLib.getPort2Plugged() && NativeLib.getPort2Writable());
             state("p2-refused-" + System.nanoTime());
             final Object[] said = new Object[1];

@@ -654,7 +654,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getMacroState(JNIE
 }
 
 
-JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileNew(JNIEnv *env, jobject thisz, jstring kmlFilename, jstring kmlFolder) {
+JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_newCalculator(JNIEnv *env, jobject thisz, jstring kmlFilename, jstring kmlFolder) {
     if (bDocumentAvail) {
         SwitchToState(SM_INVALID);
         if(bAutoSave) {

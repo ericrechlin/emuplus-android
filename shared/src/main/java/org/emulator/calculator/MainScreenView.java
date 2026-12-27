@@ -152,7 +152,7 @@ public class MainScreenView extends PanAndScaleView {
 
     public void releaseHeldInput() {
         keyInput.cancel();
-        if (nativeInputEnabled && NativeLib.isDocumentAvailable()) {
+        if (takesInput() && NativeLib.isDocumentAvailable()) {
             dosKeys.finish();
             for (int key : heldWindowsKeys) NativeLib.keyUp(key);
             NativeLib.buttonUp(0, 0); // core releases all held calculator buttons
@@ -164,6 +164,11 @@ public class MainScreenView extends PanAndScaleView {
         dosKeys.clear();
         touchKeys.clear();
         preventToScroll = false;
+    }
+
+    /** Never the calculator of another window. */
+    private boolean takesInput() {
+        return nativeInputEnabled && (EngineOwner.owner() == null || EngineOwner.owner() == getContext());
     }
 
     public void closeInput() {
@@ -335,7 +340,7 @@ public class MainScreenView extends PanAndScaleView {
     }, keyInput));
     @SuppressLint("ClickableViewAccessibility")
     public boolean onTouchEvent(MotionEvent event) {
-        if (!nativeInputEnabled) return false;
+        if (!takesInput()) return false;
 	    if(event.getSource() == InputDevice.SOURCE_MOUSE) {
 	    	// Support the right mouse button click effect with Android version >= 5.0
 		    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -413,7 +418,7 @@ public class MainScreenView extends PanAndScaleView {
 
     /** A key of a connected keyboard that is a calculator key, or a PC key of the Large Screen. */
     private boolean isForCalculator(int keyCode, KeyEvent event) {
-        if (!nativeInputEnabled || event.isSystem()
+        if (!takesInput() || event.isSystem()
                 || (event.getFlags() & (KeyEvent.FLAG_VIRTUAL_HARD_KEY | KeyEvent.FLAG_SOFT_KEYBOARD)) != 0
                 || (event.getSource() & InputDevice.SOURCE_KEYBOARD) != InputDevice.SOURCE_KEYBOARD
                 || (!event.isNumLockOn() && numpadKey.indexOf(keyCode) != -1)) return false;
@@ -435,7 +440,7 @@ public class MainScreenView extends PanAndScaleView {
     }
 
     private boolean keyWentDown(int keyCode, KeyEvent event) {
-        if (!nativeInputEnabled) return false;
+        if (!takesInput()) return false;
         if((event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) == 0
         && (((event.getSource() & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD) || event.getSource() == InputDevice.SOURCE_UNKNOWN || event.getSource() == 0)) {
         	if(!event.isNumLockOn() && numpadKey.indexOf(keyCode) != -1)
@@ -488,7 +493,7 @@ public class MainScreenView extends PanAndScaleView {
     }
 
     private boolean keyCameUp(int keyCode, KeyEvent event) {
-        if (!nativeInputEnabled) return false;
+        if (!takesInput()) return false;
         if((event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) == 0
         && (((event.getSource() & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD) || event.getSource() == InputDevice.SOURCE_UNKNOWN || event.getSource() == 0)) {
 	        if(!event.isNumLockOn() && numpadKey.indexOf(keyCode) != -1)
@@ -600,7 +605,7 @@ public class MainScreenView extends PanAndScaleView {
     private static final int SOFT_KEYS = 380;    // slots of the Emu71/DOS keyboard above the key codes
 
     private void processCharInput71(char c) {
-        if (!nativeInputEnabled) return;
+        if (!takesInput()) return;
         if (dosKeyboard()) {
             int key = DosKeyMapper.mapChar(c);
             if (key != 0) dosKeys.tap(SOFT_KEYS + key, key);
@@ -617,7 +622,7 @@ public class MainScreenView extends PanAndScaleView {
     }
 
     private void processKeyCodeInput71(int keyCode) {
-        if (!nativeInputEnabled) return;
+        if (!takesInput()) return;
         if (dosKeyboard()) {
             int key = DosKeyMapper.map(keyCode, 0);
             if (key != 0) dosKeys.tap(SOFT_KEYS + (key & 127), key);

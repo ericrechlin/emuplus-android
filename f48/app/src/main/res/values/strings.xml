@@ -19,6 +19,10 @@
 	<string name="f48_flash_continue">Continue Without</string>
 	<string name="f48_flash_discard">Discard</string>
 	<string name="f48_flash_save_failed">The new Flash ROM file could not be written. Please choose another place.</string>
+	<string name="f48_card_changed">Another app has changed the port 2 card file %s. Emu+ does not write over it. What the calculator has on its card is still there.\n\nSave the card as a new file. The calculator then uses that file.</string>
+	<string name="f48_card_aside">Another app changed a port 2 card file before Emu+ could write to it. Emu+ kept the card as the calculator had it.\n\nYou can save this copy as a new file.</string>
+	<string name="f48_card_save_failed">The new card file could not be written. Please choose another place.</string>
+	<string name="f48_card_saved_only">Card file saved. To use it, choose it in the settings of port 2.</string>
 	<string name="f48_flash_saved_only">Flash ROM file saved. To use it, open the calculator it belongs to and choose Load Flash ROM file in Manage Flash ROM.</string>
 	<string name="f48_message_state_and_flash_saved">State %s and flash %s saved</string>
     <string name="f48_message_object_save_program">Select Program</string>

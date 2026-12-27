@@ -75,7 +75,15 @@ public class NativeLib {
     /** HP 48 settings. 1 requests confirmation, 0 applied, -1 failed, -2 still busy. */
     public static native int changeCards(int port1, int port2, String file, boolean confirmed, boolean begin);
     /** True, once, after a save with which the file of the card in Port 2 refused what was to be written. */
-    public static native boolean takePort2CardFailure();
+    public static boolean takePort2CardFailure() {
+        return CardFile.takeFailure();
+    }
+    /** Emu48+: the name of the card in port 2, null without one. */
+    static native String getPort2File();
+    /** Emu48+: hands the card in port 2 to CardFile.keep(). */
+    static native boolean keepPort2Card();
+    /** Emu48+: the calculator goes on with the card as it is, also when it is plugged again from another file. */
+    public static native void port2CardIsCurrent();
     /** Emu48+: the previous card name if a change was refused, null otherwise. */
     public static native String takePort2ChangeFailure();
     public static native boolean getPort1Writable();
@@ -86,7 +94,16 @@ public class NativeLib {
     public static native void orientFace(boolean landscape);
     // A faceplate with both layouts: 1 the portrait one is shown, 2 the landscape one; else 0.
     public static native int getFaceOrientation();
-    public static native int onFileNew(String kmlFilename, String kmlFolder);
+    public static int onFileNew(String kmlFilename, String kmlFolder) {
+        int result = newCalculator(kmlFilename, kmlFolder);
+        if (result > 0) {
+            OpenCalculator.is(null);
+            UnsavedState.isAhead(false);
+            saveNotSeen = false;
+        }
+        return result;
+    }
+    private static native int newCalculator(String kmlFilename, String kmlFolder);
     public static int onFileOpen(String filename, String kmlFolder) {
         String copy = StateFile.recoveryPath(EmuApplication.getContext(), filename);
         String source = copy == null ? filename : copy;
@@ -102,7 +119,14 @@ public class NativeLib {
                 result = openStateByPath(source, kmlFolder);
             }
             if (UnsavedState.isFile(EmuApplication.getContext(), filename)) UnsavedState.known(result > 0);
-            if (result > 0 && copy == null) StateFile.isOpen(EmuApplication.getContext(), filename, read);
+            if (result > 0) {
+                Context context = EmuApplication.getContext();
+                boolean kept = copy == null && UnsavedState.isFile(context, filename);
+                OpenCalculator.is(kept ? UnsavedState.tokenOf(context) : copy == null ? StateFile.tokenOf(context, filename, read) : null);
+                UnsavedState.isAhead(kept);
+                saveNotSeen = false;
+                if (copy == null) StateFile.isOpen(context, filename, read);
+            }
             // The provider may now hold another calculator under the same address.
             if (result > 0 && copy != null) setStateFilename("");
             return result;
@@ -131,39 +155,92 @@ public class NativeLib {
         Context context = EmuApplication.getContext();
         String name = getCurrentFilename();
         int change = name == null || name.isEmpty() ? StateFile.UNCHANGED : StateFile.compare(context, name);
-        if (change == StateFile.UNCHANGED) return onFileSaveAs(name);
+        boolean copyMade = false;
+        if (change == StateFile.UNCHANGED) {
+            // Emu71+ writes the new state straight into the document of a provider; the others have made a copy by then
+            boolean kept = Family.opensStateFromDescriptor() && name != null && name.startsWith("content:")
+                    && keepState(UnsavedState.file(context).getAbsolutePath());
+            if (saveAs(name, true)) {
+                if (!UnsavedState.isAhead()) UnsavedState.fileHasIt(context);
+                return 1;
+            }
+            UnsavedState.keptInstead = false;
+            if (name == null || name.isEmpty()) return 0;
+            change = StateFile.compare(context, name);
+            copyMade = StateFile.copyMade();
+            if (change != StateFile.CHANGED) {
+                if (StateFile.copied()) {       // that is the newest one now
+                    UnsavedState.dropOlder(context);
+                    kept = true;
+                }
+                UnsavedState.keptInstead = kept || keepState(UnsavedState.file(context).getAbsolutePath());
+                return 0;
+            }
+            // another app has written it while we saved
+        }
         setStateFilename("");
         if (!keepState(UnsavedState.file(context).getAbsolutePath())) {
             setStateFilename(name);
+            if (copyMade) UnsavedState.dropOlder(context);
             return 0;
         }
+        if (copyMade) StateFile.dropCopy(context, name);
+        saveNotSeen = false;            // it has no file now
         KeptCalculator.fileChanged(context, name, change == StateFile.UNKNOWN);
         return FILE_CHANGED;
     }
 
     /** Saves the calculator with its settings. */
     public static synchronized int onFileSaveAs(String filename) {
-        if (filename == null || filename.isEmpty()) return 0;
-        if (!canSaveStateAs(filename)) return 0;
+        return saveAs(filename, false) ? 1 : 0;
+    }
+
+    private static boolean saveNotSeen;
+
+    /** Does the file still not show what was last saved to it? */
+    static synchronized boolean isSaveNotSeen() {
+        Context context = EmuApplication.getContext();
+        if (saveNotSeen && StateFile.isSeen(context, getCurrentFilename())) {
+            saveNotSeen = false;
+            UnsavedState.fileHasIt(context);
+        }
+        return saveNotSeen;
+    }
+
+    /** @param ownOnly not over a file that another app has changed */
+    private static boolean saveAs(String filename, boolean ownOnly) {
+        if (filename == null || filename.isEmpty()) return false;
+        if (!canSaveStateAs(filename)) return false;
         byte[] tail = EmuApplication.getSettings().stateFileTail();
         if (tail == null) {
-            if (Family.opensStateFromDescriptor()) return 0;
+            if (Family.opensStateFromDescriptor()) return false;
             tail = new byte[0];     // too many settings: the calculator is saved without them
         }
-        if (!save(filename, tail)) return 0;
+        if (!save(filename, tail, ownOnly)) return false;
         if (!filename.equals(getCurrentFilename())) setStateFilename(filename);
-        return 1;
+        saveNotSeen = StateFile.notSeen();
+        if (saveNotSeen) {
+            // Until the file shows it, the next start opens the private copy.
+            Context context = EmuApplication.getContext();
+            boolean copyMade = StateFile.copyMade() && !Family.opensStateFromDescriptor();
+            if (keepState(UnsavedState.file(context).getAbsolutePath())) {
+                if (copyMade) StateFile.dropCopy(context, filename);
+            } else if (Family.opensStateFromDescriptor()) UnsavedState.isAhead(true);       // the copy of a moment ago
+        }
+        // The card in port 2 only now: until the calculator is in its file, the private copies belong together.
+        if (Family.is48()) CardFile.save();
+        return true;
     }
 
     /** Writes the open calculator to a private file. It keeps its name, or stays without one. */
     static synchronized boolean keepState(String path) {
         byte[] tail = EmuApplication.getSettings().stateFileTail();
-        return tail != null && save(path, tail);
+        return tail != null && save(path, tail, false);
     }
 
-    private static boolean save(String name, byte[] tail) {
+    private static boolean save(String name, byte[] tail, boolean ownOnly) {
         try {
-            return StateFile.save(EmuApplication.getContext(), name, tail);
+            return StateFile.save(EmuApplication.getContext(), name, tail, ownOnly);
         } finally {
             if (Family.is48()) endStateCopy(false);     // nothing is left to do when the state got into its place
         }
@@ -213,6 +290,8 @@ public class NativeLib {
     public static native boolean isFlashOnlyInMemory(boolean tryToWrite);
     /** Only Emu48+: before the file is let go although it does not have everything. */
     public static native void giveUpFlashChanges();
+    /** Emu48+: where the flash memory is kept while the user's Flash ROM file is being changed. */
+    public static native void setFlashCopy(String filename);
     /** Only Emu48+: all of the flash memory, as a new Flash ROM file. */
     public static native boolean writeFlashCopy(String path);
     private static native void setStatePath(String filename);

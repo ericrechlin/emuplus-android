@@ -2,6 +2,7 @@ package org.emulator.calculator;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
@@ -52,14 +53,22 @@ public class UnsavedCalculatorTest {
         EmuApplication.getSettings().putString("lastDocument", "");
     }
 
-    private void launch(String kml) {
+    private void launch(String kml) throws Exception {
         String family = Family.is28() ? "twenty.eight" : Family.is42() ? "forty.two"
                 : Family.is48() ? "forty.eight" : "seventy.one";
         Intent intent = new Intent().setClassName(instrumentation.getTargetContext().getPackageName(),
                 "org.emulator." + family + ".MainActivity");
         if (kml != null) intent.setAction("org.emuplus.action.NEW_FACE").putExtra("script", kml);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        activity = instrumentation.startActivitySync(intent);
+        // startActivitySync waits for an idle main thread, which the HP-71B hardly gives on a busy computer: it paints all the time
+        Instrumentation.ActivityMonitor started = instrumentation.addMonitor(intent.getComponent().getClassName(), null, false);
+        instrumentation.getTargetContext().startActivity(intent);
+        activity = instrumentation.waitForMonitorWithTimeout(started, 45000);
+        instrumentation.removeMonitor(started);
+        assertNotNull("the app is open", activity);
+        Activity opened = activity;
+        await("the app is on the screen", () -> opened.getWindow().getDecorView().isAttachedToWindow());
+        SystemClock.sleep(500);
     }
 
     private void close() throws Exception {
@@ -211,7 +220,9 @@ public class UnsavedCalculatorTest {
         awaitCalculator(otherFace());
         ui(() -> { UnsavedState.keep(activity); return null; });
         assertTrue("the calculator without a file is kept", copy.isFile());
-        String before = EmuApplication.getSettings().getString("lastDocument", ""), url = "content://test/saved-" + System.nanoTime();
+        String before = EmuApplication.getSettings().getString("lastDocument", ""), url = "content://" + LocalFileProvider.AUTHORITY + "/noted-" + System.nanoTime();
+        assertEquals(1, (int) ui(() -> NativeLib.onFileSaveAs(url)));
+        assertTrue("the copy waits for the note", copy.isFile());
         java.lang.reflect.Method save = activity.getClass().getDeclaredMethod("saveLastDocument", String.class);
         save.setAccessible(true);
         ui(() -> save.invoke(activity, url));
@@ -350,9 +361,9 @@ public class UnsavedCalculatorTest {
         close();
         launch(null);
         awaitCalculator(otherFace());
-        assertEquals("the recovery has no writable link", "", ui(NativeLib::getCurrentFilename));
-        // The Emu71+ keeps the state of the save before.
-        Bitmap expected = Family.is71() ? saved : typed;
+        // The Emu71+ has made its private copy before the document was touched: the calculator comes back with its name.
+        assertEquals("the recovery has no writable link", Family.is71() ? url : "", ui(NativeLib::getCurrentFilename));
+        Bitmap expected = typed;
         await("the display is as it was saved", () -> picture().sameAs(expected));
 
         provider("whole", url, 0);
@@ -399,6 +410,7 @@ public class UnsavedCalculatorTest {
                 .openOutputStream(android.net.Uri.parse(url), "wa")) {
             more.write(new byte[5000]);
         }
+        StateFile.isOpen(instrumentation.getTargetContext(), url, StateFile.digest(instrumentation.getTargetContext(), url));     // as if opened like that
         byte[] longer = document(url);
         press('3', '4');
         Bitmap typed = lcd();
@@ -675,6 +687,333 @@ public class UnsavedCalculatorTest {
         await("the calculator that was open is kept", () -> picture().sameAs(typed));
     }
 
+    // ---- an answer that comes late, and a window of Android with the app ended behind it
+
+    /** Opens a window of Android from the menu. It never comes up, and its answer is given by hand. */
+    private void window(String menu, String action) throws Exception {
+        android.content.IntentFilter filter = new android.content.IntentFilter(action);
+        filter.addCategory(Intent.CATEGORY_OPENABLE);
+        filter.addDataType("*/*");
+        Instrumentation.ActivityMonitor window = instrumentation.addMonitor(filter, null, true);
+        java.lang.reflect.Method start = activity.getClass().getDeclaredMethod(menu);
+        start.setAccessible(true);
+        ui(() -> start.invoke(activity));
+        instrumentation.removeMonitor(window);
+        assertEquals("VOID: the window of Android", 1, window.getHits());
+    }
+
+    private void answerWindow(String request, int code, Intent data) throws Exception {
+        java.lang.reflect.Method result = activity.getClass().getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class);
+        result.setAccessible(true);
+        int number = activity.getClass().getField(request).getInt(null);
+        ui(() -> result.invoke(activity, number, code, data));
+        SystemClock.sleep(1500);
+    }
+
+    /** The app is ended and started again by Android, which gives it back what it noted when it went to the background. */
+    private void ended(Callable<?> meanwhile) throws Exception {
+        Activity old = activity;
+        Instrumentation.ActivityMonitor monitor = instrumentation.addMonitor(old.getClass().getName(), null, false);
+        leave();
+        ui(() -> { newRun(); meanwhile.call(); old.recreate(); return null; });
+        activity = monitor.waitForActivityWithTimeout(30000);
+        instrumentation.removeMonitor(monitor);
+        assertTrue("VOID: the activity was not replaced", activity != null && activity != old);
+        awaitCalculator(otherFace());
+    }
+
+    private boolean isTold(String text) {
+        for (int i = 0; i < 40; i++) {
+            android.view.accessibility.AccessibilityNodeInfo root = instrumentation.getUiAutomation().getRootInActiveWindow();
+            if (root != null && !root.findAccessibilityNodeInfosByText(text).isEmpty()) return true;
+            SystemClock.sleep(250);
+        }
+        return false;
+    }
+
+    /** What was typed since the last save is still there when Android ends the app behind a window of its own. */
+    @Test public void theAppIsEndedBehindAWindow() throws Exception {
+        for (boolean autosave : new boolean[]{true, false}) {
+            String url = savedCalculator();
+            press('3');
+            Bitmap typed = lcd();
+            EmuApplication.getSettings().putBoolean("settings_autosave", autosave);
+            window("OnMacroPlay", Intent.ACTION_OPEN_DOCUMENT);
+            ended(() -> null);
+            await("Auto Save " + autosave + ": the calculator is as it was", () -> picture().sameAs(typed));
+            assertEquals("with its file", url, ui(NativeLib::getCurrentFilename));
+            answerWindow("INTENT_MACRO_LOAD", Activity.RESULT_CANCELED, null);
+            assertFalse("no message for Cancel", isTold("Another calculator"));
+            byte[] before = document(url);
+            press('4');
+            EmuApplication.getSettings().putBoolean("settings_autosave", true);
+            leave();
+            assertFalse("it is saved to its file as always", java.util.Arrays.equals(before, document(url)));
+            assertFalse("and the copy goes", UnsavedState.file(instrumentation.getTargetContext()).exists());
+            comeBack();
+            close();
+        }
+    }
+
+    /** Save As for one calculator, Android ends the app, and another one is open when the answer comes. */
+    @Test public void aLateSaveAsDoesNotReachAnotherCalculator() throws Exception {
+        String url = savedCalculator();
+        press('3');
+        java.io.File place = UnsavedState.file(instrumentation.getTargetContext());
+        assertTrue(ui(() -> NativeLib.keepState(place.getAbsolutePath())));
+        byte[] other = java.nio.file.Files.readAllBytes(place.toPath());
+        press('4');
+        assertEquals(1, (int) ui(NativeLib::onFileSave));
+        byte[] saved = document(url);
+        EmuApplication.getSettings().putBoolean("settings_autosave", true);
+        window("OnFileSaveAs", Intent.ACTION_CREATE_DOCUMENT);
+        ended(() -> java.nio.file.Files.write(place.toPath(), other));
+        answerWindow("INTENT_GETSAVEFILENAME", Activity.RESULT_CANCELED, null);
+        press('5');
+        leave();
+        org.junit.Assert.assertArrayEquals("the file of the first calculator is as it was", saved, document(url));
+        assertEquals("the other one has no file", "", ui(NativeLib::getCurrentFilename));
+        comeBack();
+    }
+
+    /** The window was opened for one calculator, and another one is open when the answer comes, or none. */
+    @Test public void aLateAnswerIsForItsOwnCalculator() throws Exception {
+        String second = savedCalculator();
+        close();
+        UnsavedState.discard(instrumentation.getTargetContext());
+        String first = savedCalculator();
+        window("OnMacroPlay", Intent.ACTION_OPEN_DOCUMENT);
+        open(second);
+        assertEquals("VOID: the second one is not open", second, ui(NativeLib::getCurrentFilename));
+        answerWindow("INTENT_MACRO_LOAD", Activity.RESULT_OK, new Intent().setData(android.net.Uri.parse(first)));
+        assertTrue("told", isTold("Another calculator"));
+        TestDisplay.save(activity, "late-answer", instrumentation.getUiAutomation().takeScreenshot());
+        tap("button1");
+        window("OnMacroPlay", Intent.ACTION_OPEN_DOCUMENT);
+        ui(() -> { NativeLib.onFileClose(); return null; });
+        answerWindow("INTENT_MACRO_LOAD", Activity.RESULT_OK, new Intent().setData(android.net.Uri.parse(first)));
+        assertTrue("told", isTold("Another calculator"));
+        if (Family.is71()) return;
+        long begin = SystemClock.uptimeMillis();
+        ui(() -> NativeLib.onObjectLoad(first));
+        assertTrue("Load Object ends with no calculator", SystemClock.uptimeMillis() - begin < 15000);
+    }
+
+    /** The app cannot write to the file any more, as one that a mail gave it for reading. Nothing is lost when Android ends it. */
+    @Test public void aFileThatRefusesTheSaveLosesNothing() throws Exception {
+        String url = savedCalculator();
+        press('3');
+        EmuApplication.getSettings().putBoolean("settings_autosave", true);
+        window("OnFileSaveAs", Intent.ACTION_CREATE_DOCUMENT);
+        answerWindow("INTENT_GETSAVEFILENAME", Activity.RESULT_CANCELED, null);
+        press('4');
+        Bitmap typed = lcd();
+        provider("refuse-writing", url, 0);
+        leave();
+        close();
+        newRun();
+        launch(null);
+        awaitCalculator(otherFace());
+        await("the calculator is as it was left", () -> picture().sameAs(typed));
+        assertTrue("told", isTold("could not be saved when"));
+        TestDisplay.save(activity, "kept-copy", instrumentation.getUiAutomation().takeScreenshot());
+        provider("whole", url, 0);
+    }
+
+    /** While the file is opened for the save, a sync app puts another one there; then the save is refused, or it goes on. */
+    @Test public void aFileThatChangesDuringTheSaveIsNotTakenForOurs() throws Exception {
+        for (String when : new String[]{"refused", "before", "after", "after, the same as before"}) {
+            String url = savedCalculator();
+            byte[] first = document(url);
+            press('3');
+            assertEquals(1, (int) ui(NativeLib::onFileSave));
+            byte[] foreign = when.length() > 7 ? document(url) : first;
+            press('4');
+            Bitmap typed = lcd();
+            String there = "content://" + LocalFileProvider.AUTHORITY + "/foreign-" + System.nanoTime();
+            replace(there, foreign);
+            android.os.Bundle with = new android.os.Bundle();
+            with.putString("with", android.net.Uri.parse(there).getLastPathSegment());
+            with.putString("when", when.replaceAll(",.*", ""));
+            android.net.Uri uri = android.net.Uri.parse(url);
+            instrumentation.getTargetContext().getContentResolver().call(uri, "swap", uri.getLastPathSegment(), with);
+            EmuApplication.getSettings().putBoolean("settings_autosave", true);
+            leave();
+            org.junit.Assert.assertArrayEquals(when + ": what the other app wrote is still there", foreign, document(url));
+            provider("whole", url, 0);
+            leave();
+            org.junit.Assert.assertArrayEquals(when + ": and stays", foreign, document(url));
+            comeBack();
+            awaitKept("changed during the save " + when.replace(",", ""));
+            answerKept(android.content.DialogInterface.BUTTON_NEGATIVE);
+            close();
+            newRun();
+            launch(null);
+            awaitCalculator(otherFace());
+            await(when + ": the calculator is as it was left", () -> picture().sameAs(typed));
+            close();
+            UnsavedState.discard(instrumentation.getTargetContext());
+        }
+    }
+
+    private android.view.accessibility.AccessibilityNodeInfo button(String id) {
+        for (long end = SystemClock.uptimeMillis() + 15000; SystemClock.uptimeMillis() < end; SystemClock.sleep(200)) {
+            android.view.accessibility.AccessibilityNodeInfo root = instrumentation.getUiAutomation().getRootInActiveWindow();
+            java.util.List<android.view.accessibility.AccessibilityNodeInfo> found = root == null ? null : root.findAccessibilityNodeInfosByViewId("android:id/" + id);
+            if (found != null && !found.isEmpty()) return found.get(0);
+        }
+        throw new AssertionError("VOID: no " + id);
+    }
+
+    private void tap(String id) throws Exception {
+        assertTrue(button(id).performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK));
+        SystemClock.sleep(1500);
+    }
+
+    /** File, Close, Yes, and the file still shows what it had before: the calculator stays, and is there after Android has ended the app. */
+    @Test public void closeWaitsUntilTheFileShowsTheSave() throws Exception {
+        String url = savedCalculator();
+        byte[] before = document(url);
+        press('4');
+        Bitmap typed = lcd();
+        String there = "content://" + LocalFileProvider.AUTHORITY + "/foreign-" + System.nanoTime();
+        replace(there, before);
+        android.os.Bundle with = new android.os.Bundle();
+        with.putString("with", android.net.Uri.parse(there).getLastPathSegment());
+        with.putString("when", "after");
+        android.net.Uri uri = android.net.Uri.parse(url);
+        instrumentation.getTargetContext().getContentResolver().call(uri, "swap", uri.getLastPathSegment(), with);
+        java.lang.reflect.Method close = activity.getClass().getDeclaredMethod("OnFileClose");
+        close.setAccessible(true);
+        ui(() -> close.invoke(activity));
+        SystemClock.sleep(1000);
+        tap("button1");                 // Yes
+        org.junit.Assert.assertArrayEquals("VOID: the file shows the save", before, document(url));
+        assertTrue("the calculator stays open", ui(NativeLib::isDocumentAvailable));
+        assertTrue("told", isTold("does not show it yet"));
+        TestDisplay.save(activity, "not-seen", instrumentation.getUiAutomation().takeScreenshot());
+        provider("whole", url, 0);
+        close();
+        newRun();
+        launch(null);
+        awaitCalculator(otherFace());
+        await("the calculator is as it was left", () -> picture().sameAs(typed));
+
+        // Try Again finds what another app has put there, and Close Without Saving closes
+        close();
+        UnsavedState.discard(instrumentation.getTargetContext());
+        for (boolean again : new boolean[]{true, false}) {
+            url = savedCalculator();
+            before = document(url);
+            press('4');
+            replace(there, before);
+            uri = android.net.Uri.parse(url);
+            instrumentation.getTargetContext().getContentResolver().call(uri, "swap", uri.getLastPathSegment(), with);
+            ui(() -> close.invoke(activity));
+            SystemClock.sleep(1000);
+            tap("button1");
+            assertTrue("told", isTold("does not show it yet"));
+            provider("whole", url, 0);
+            tap(again ? "button1" : "button2");
+            assertEquals("open", again, ui(NativeLib::isDocumentAvailable));
+            org.junit.Assert.assertArrayEquals("nothing is written over it", before, document(url));
+            if (again) {
+                awaitKept("changed at close");
+                answerKept(android.content.DialogInterface.BUTTON_NEGATIVE);
+            }
+            close();
+            UnsavedState.discard(instrumentation.getTargetContext());
+        }
+    }
+
+    /** One save is refused and one is cut short, in either order. The next start has what was typed last, and no save brings the older one back. */
+    @Test public void theNewestCopyComesBack() throws Exception {
+        for (boolean refusedFirst : new boolean[]{true, false}) {
+            String what = refusedFirst ? "refused, then cut" : "cut, then refused";
+            String url = savedCalculator();
+            EmuApplication.getSettings().putBoolean("settings_autosave", true);
+            Bitmap typed = null;
+            for (boolean first : new boolean[]{true, false}) {
+                press(first ? '3' : '4');
+                typed = lcd();
+                provider(first == refusedFirst ? "refuse-writing" : "whole", url, 0);
+                if (first != refusedFirst) provider("cut", url, 128);
+                leave();
+                if (first) comeBack();
+            }
+            Bitmap last = typed;
+            close();
+            newRun();
+            provider("whole", url, 0);
+            launch(null);
+            awaitCalculator(otherFace());
+            await(what + ": the calculator is as it was left", () -> picture().sameAs(last));
+            leave();
+            close();
+            newRun();
+            launch(null);
+            awaitCalculator(otherFace());
+            await(what + ": also after the next save", () -> picture().sameAs(last));
+            close();
+            UnsavedState.discard(instrumentation.getTargetContext());
+        }
+    }
+
+    /** The list of programs of one HP 42S is still there when another one is opened. */
+    @Test public void aListOfProgramsIsForItsOwnCalculator() throws Exception {
+        if (!Family.is42()) return;
+        String[] urls = new String[2];
+        for (int i = 0; i < 2; i++) {
+            close();
+            UnsavedState.discard(instrumentation.getTargetContext());
+            launch("real42s-adaptive.kml");
+            awaitCalculator("real42s-adaptive.kml");
+            String url = urls[i] = "content://" + LocalFileProvider.AUTHORITY + "/programs-" + System.nanoTime() + ".e42";
+            assertEquals("Save As", 1, (int) ui(() -> NativeLib.onFileSaveAs(url)));
+        }
+        java.lang.reflect.Method list = activity.getClass().getDeclaredMethod("OnObjectSave");
+        list.setAccessible(true);
+        ui(() -> list.invoke(activity));
+        SystemClock.sleep(1000);
+        android.view.accessibility.AccessibilityNodeInfo ok = button("button1");
+        open(urls[0]);
+        assertEquals("VOID: the other one is not open", urls[0], ui(NativeLib::getCurrentFilename));
+        android.content.IntentFilter filter = new android.content.IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+        filter.addCategory(Intent.CATEGORY_OPENABLE);
+        filter.addDataType("*/*");
+        Instrumentation.ActivityMonitor window = instrumentation.addMonitor(filter, null, true);
+        ok.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+        SystemClock.sleep(1500);
+        instrumentation.removeMonitor(window);
+        assertEquals("nothing is saved from the other calculator", 0, window.getHits());
+        assertTrue("told", isTold("Another calculator"));
+    }
+
+    /** A file opened from another app comes into the window that is there, not into a second one beside it. */
+    @Test public void aFileFromAnotherAppTakesTheSameWindow() throws Exception {
+        String second = savedCalculator();
+        close();
+        UnsavedState.discard(instrumentation.getTargetContext());
+        String first = savedCalculator();
+        byte[] saved = document(first);
+        press('3');
+        EmuApplication.getSettings().putBoolean("settings_autosave", true);
+        Instrumentation.ActivityMonitor monitor = instrumentation.addMonitor(activity.getClass().getName(), null, false);
+        Intent view = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(second)).setClass(instrumentation.getTargetContext(), activity.getClass())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK | Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
+        instrumentation.getTargetContext().startActivity(view);
+        await("the second calculator is open", () -> second.equals(NativeLib.getCurrentFilename()));
+        Activity another = monitor.waitForActivityWithTimeout(5000);
+        instrumentation.removeMonitor(monitor);
+        if (another != null && another != activity) {
+            Activity left = activity;
+            activity = another;
+            ui(() -> { left.finish(); return null; });
+            org.junit.Assert.fail("a second window for the same calculators");
+        }
+        assertFalse("the first one was saved before", java.util.Arrays.equals(saved, document(first)));
+    }
+
     /** Not a check: how long a save takes, for a comparison with other versions. */
     @Test public void howLongASaveTakes() throws Exception {
         String url = savedCalculator();
@@ -698,8 +1037,9 @@ public class UnsavedCalculatorTest {
         if (Family.is48()) press(117);
         press('1', '2', '3');
         Bitmap typed = lcd();
+        leave();
+        ui(() -> { NativeLib.onFileClose(); return null; });    // as when Android has ended the app
         close();
-        ui(() -> { NativeLib.onFileClose(); return null; });
         java.io.File place = UnsavedState.file(instrumentation.getTargetContext()), directory = place.getParentFile();
         byte[] good = java.nio.file.Files.readAllBytes(place.toPath()), bad = good.clone();
         java.util.Arrays.fill(bad, 0, 64, (byte) 0x5a);
@@ -712,7 +1052,7 @@ public class UnsavedCalculatorTest {
         awaitCalculator(otherFace());
         java.io.File aside = null;
         for (java.io.File file : directory.listFiles())
-            if (java.util.Arrays.equals(bad, java.nio.file.Files.readAllBytes(file.toPath()))) aside = file;
+            if (file.isFile() && java.util.Arrays.equals(bad, java.nio.file.Files.readAllBytes(file.toPath()))) aside = file;
         org.junit.Assert.assertNotNull("the only copy of the first calculator is still there", aside);
         awaitKept("set aside");
 
@@ -729,8 +1069,9 @@ public class UnsavedCalculatorTest {
         assertFalse("and no longer in the app", aside.exists());
 
         // The folder is there again: another one is set aside, and opens
+        leave();
+        ui(() -> { NativeLib.onFileClose(); return null; });    // as when Android has ended the app
         close();
-        ui(() -> { NativeLib.onFileClose(); return null; });
         java.nio.file.Files.write(place.toPath(), bad);
         launch(null);
         SystemClock.sleep(3000);
@@ -738,7 +1079,7 @@ public class UnsavedCalculatorTest {
         awaitCalculator(otherFace());
         awaitKept("set aside again");
         for (java.io.File file : directory.listFiles())
-            if (java.util.Arrays.equals(bad, java.nio.file.Files.readAllBytes(file.toPath()))) aside = file;
+            if (file.isFile() && java.util.Arrays.equals(bad, java.nio.file.Files.readAllBytes(file.toPath()))) aside = file;
         java.nio.file.Files.write(aside.toPath(), good);
         ui(() -> { NativeLib.onFileClose(); return null; });       // so that nothing asks to save the new one
         answerKept(android.content.DialogInterface.BUTTON_NEUTRAL);

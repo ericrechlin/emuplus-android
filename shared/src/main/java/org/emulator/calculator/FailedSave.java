@@ -57,6 +57,7 @@ public final class FailedSave {
 
     /** Before the start opens a calculator. */
     public static void beforeOpening(Context context) {
+        UnsavedState.dropOlder(context);
         before = mark(context, NEW_FAILED).exists() ? NEW_FAILED : mark(context, FILE_FAILED).exists() ? FILE_FAILED : failed;
         lastDocument = EmuApplication.getSettings().getString("lastDocument", "");
         copyWasThere = UnsavedState.file(context).isFile();
@@ -74,7 +75,7 @@ public final class FailedSave {
         opened = true;
         if (before == FILE_FAILED) {
             boolean open = NativeLib.isDocumentAvailable() && lastDocument.equals(NativeLib.getCurrentFilename());
-            atStart = activity.getString(open ? R.string.message_not_saved_at_start : R.string.message_not_saved_at_start_other,
+            atStart = activity.getString(open && copyWasThere ? R.string.message_not_saved_at_start_kept : open ? R.string.message_not_saved_at_start : R.string.message_not_saved_at_start_other,
                     fileName(activity, lastDocument));
         } else if (before == NEW_FAILED) {
             atStart = activity.getString(R.string.message_not_saved_at_start_other,

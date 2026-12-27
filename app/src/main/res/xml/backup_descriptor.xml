@@ -3,6 +3,7 @@
      APK assets that the app recreates on demand, and SD card images can reach
      2 GB, which would exceed the 25 MB Auto Backup quota and stop all backups. -->
 <full-backup-content>
+    <exclude domain="root" path="app_calculators/" />
     <exclude domain="file" path="skins/" />
     <exclude domain="file" path="sd-cards/" />
 </full-backup-content>

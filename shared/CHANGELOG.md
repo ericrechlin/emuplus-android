@@ -14,7 +14,7 @@
 ### Faceplates and printing
 
 - Emu+ remembers a faceplate change even before you first save the calculator to a file. **Add to Home Screen** creates a sharper shortcut icon. Add the shortcut again to update an older icon.
-- **Emu+ Photo Faceplates 1.0** still works. Version 1.1 updates the HP-28 and HP-20S keyboard mappings, corrects the HP-27S picture and shows the full height of the indicators on the HP-14B, HP-22S, HP-32S and HP 32SII.
+- **Emu+ Photo Faceplates 1.0** still works. Version 1.1 updates the HP-28 and HP-20S keyboard mappings and corrects the HP-27S picture.
 - Printouts shared with **Share Graphic** have a white background so the dots stay visible.
 
 ### Emu28+, Emu42+ and Emu48+

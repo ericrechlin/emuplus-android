@@ -14,6 +14,7 @@
 - Writing to an HP-IL disk image no longer crashes the app. Exporting a mounted disk includes changes still waiting to be written. The program or RAM block selected for export stays selected while you choose a file.
 - Choosing **Receive only** in Doslink clears the input file selection.
 - The Adaptive faceplates have sharper corners.
+- In landscape, the keyboard shading of the Adaptive faceplates no longer shows two thin dark lines.
 
 See also [changes shared by the Android emulators](../shared/CHANGELOG.md).
 

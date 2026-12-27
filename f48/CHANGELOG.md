@@ -8,6 +8,7 @@
 - Turning the device leaves the clock alone while the debugger has stopped the calculator. On an HP 38G with 64 KB, Emu+ sets the clock in the correct part of memory.
 - An unusually long file path no longer crashes the app.
 - The HP 38G display no longer flashes blank when you start an entry. The Shift and Alpha indicators no longer flicker when you press their keys. The HP 48GX Adaptive faceplates have a centered DEL label.
+- On the HP 38G in landscape, the Compact view of the Adaptive faceplate shows the whole triangle above the name.
 
 ### HP 48SX and 48GX RAM cards
 

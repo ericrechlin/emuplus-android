@@ -931,7 +931,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectLoad(JNIEn
         KeyboardEvent(FALSE,0,0x8000);
 
         // wait for sleep mode
-        while (Chipset.Shutdn == FALSE) Sleep(0);
+        WaitForShutdown();
     }
 
     if (nState != SM_RUN)
@@ -986,7 +986,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectLoad(JNIEn
     KeyboardEvent(TRUE,0,0x8000);
     Sleep(dwWakeupDelay);
     KeyboardEvent(FALSE,0,0x8000);
-    while (Chipset.Shutdn == FALSE) Sleep(0);
+    WaitForShutdown();
 
     cancel:
     bDbgAutoStateCtrl = TRUE;				// enable automatic debugger state control
@@ -1621,7 +1621,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_getFaceOrientation
 }
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_orientFace(JNIEnv *env, jclass cls, jboolean landscape) {
     if (!bDocumentAvail || !FaceAlternateSize(NULL,NULL) || ((nBackgroundW > nBackgroundH) == !!landscape)) return;
-    SwitchToState(SM_INVALID);
+    UINT previous = PauseCalculator();
     FaceFrame *frame = NULL;
     EnterCriticalSection(&csGDILock);
     BOOL changed = FaceSwitchOrientation(&frame);
@@ -1630,5 +1630,5 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_orientFace(JNIEnv 
         mainViewResizeCallback(nBackgroundW,nBackgroundH);
         draw();
     }
-    SwitchToState(SM_RUN);
+    ResumeCalculator(previous);
 }

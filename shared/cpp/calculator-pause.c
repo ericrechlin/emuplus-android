@@ -67,6 +67,10 @@ static BOOL WaitForRest(DWORD limit) {
     return TRUE;
 }
 
+VOID WaitForShutdown(VOID) {
+    for (DWORD start = timeGetTime(); !Chipset.Shutdn && timeGetTime() - start < 3000; ) Sleep(1);
+}
+
 BOOL CalculatorSleeps(VOID) {
     return GET(asleep) && Chipset.Shutdn;
 }
@@ -113,5 +117,16 @@ VOID ResumeCalculator(UINT before) {
 }
 
 VOID SET_CLOCK(__wrap_)(VOID) {
-    if (!__atomic_exchange_n(&clockStays, FALSE, __ATOMIC_SEQ_CST)) SET_CLOCK(__real_)();
+    if (__atomic_exchange_n(&clockStays, FALSE, __ATOMIC_SEQ_CST)) return;
+#if EMUXX == 48
+    // the HP 38G with 64 KB has its clock in the upper half of the memory; the core sets it in the lower one
+    if (cCurrentRomType == '6' && Chipset.Port0Size == 64) {
+        LPBYTE memory = Port0;
+        Port0 += 0x10000;
+        SET_CLOCK(__real_)();
+        Port0 = memory;
+        return;
+    }
+#endif
+    SET_CLOCK(__real_)();
 }

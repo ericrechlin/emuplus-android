@@ -807,7 +807,7 @@ static jint LoadCalculatorObject(JNIEnv *env, jstring filename, BOOL confirmed) 
         KeyboardEvent(FALSE,0,0x8000);
 
         // wait for sleep mode
-        while (Chipset.Shutdn == FALSE) Sleep(0);
+        WaitForShutdown();
     }
 
     if (nState != SM_RUN)
@@ -848,7 +848,7 @@ static jint LoadCalculatorObject(JNIEnv *env, jstring filename, BOOL confirmed) 
         KeyboardEvent(TRUE,0,0x8000);
         Sleep(dwWakeupDelay);
         KeyboardEvent(FALSE,0,0x8000);
-        while (Chipset.Shutdn == FALSE) Sleep(0);
+        WaitForShutdown();
     }
 
     cancel:

@@ -868,6 +868,22 @@ public class FlashRomTest {
         }
     }
 
+    /** A sync app changed the document while this calculator was open. Leave both versions available. */
+    @Test public void changedFlashFileIsLeftAlone() throws Exception {
+        prepare("real50g-adaptive", true);
+        byte[] synced = read(FLASH);
+        Bitmap recalled = storeAndRecall(STORE, RECALL);
+        synced[100] ^= 1;
+        write(FLASH, synced);
+        save();
+        assertTrue("another app’s ROM is unchanged", Arrays.equals(synced, read(FLASH)));
+        assertTrue("the object is still in memory", ui(() -> NativeLib.isFlashOnlyInMemory(false)));
+        assertNotNull("the user can save a separate copy", told());
+        saveAsFile(FLASH2);
+        assertTrue("the other file stays intact", Arrays.equals(synced, read(FLASH)));
+        isThere(recalled, RECALL);
+    }
+
     @Test public void keptWithAReadOnlyFile() throws Exception { keptBeforeAnySave("read-only"); }
     @Test public void keptWhenNothingCanBeWritten() throws Exception { keptBeforeAnySave("cut"); }
     @Test public void keptWhenAWriteIsCutShort() throws Exception { keptBeforeAnySave("cut-in-the-middle"); }

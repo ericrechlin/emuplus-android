@@ -127,6 +127,7 @@ public class StackPasteTest {
         assertEquals(alpha ? "≤≥≠∫?" : "≤≥≠∫∂", paste("≤≥≠∫∂"));
         assertEquals(alpha ? "↑↓???" : roman ? "?????" : "↑↓σωΩ", paste("↑↓σωΩ"));
         assertEquals("π→Σ√≤", paste(paste("π→Σ√≤")));
+        if (!alpha) noNumbers();
         numbers();
         if (!alpha) {
             assertEquals("«→ A»", paste("«→ A»"));
@@ -150,6 +151,12 @@ public class StackPasteTest {
         number("1.5E-3", "0.0015");
         number(copy, "12.5");
         number("1.5E−3", "0.0015");
+        number("1,234.5", "1234.5");
+    }
+
+    private void noNumbers() throws Exception {
+        assertEquals("no thousands", "1,2,3", paste("1,2,3"));
+        assertEquals("no such exponent", "1E4294967297", paste("1E4294967297"));
     }
 
     // A null snapshot means that the two native reads did not agree or the CPU was busy.
@@ -170,7 +177,7 @@ public class StackPasteTest {
         String before = registers();
         assertTrue(before, Pattern.compile("(?m)^X:  +77(?:[.,]0*)?$").matcher(before).find());
         assertTrue(before, Pattern.compile("(?m)^Y:  +0(?:[.,]0*)?$").matcher(before).find());
-        for (String text : new String[]{"12″", "5′", "5‰", "12≤", "5😀", "12\0" + "3"}) {
+        for (String text : new String[]{"12″", "5′", "5‰", "12≤", "5😀", "12\0" + "3", "1,2,3", "1E4294967297"}) {
             assertEquals(text, "77", paste(text));
             assertEquals(text, before, registers());
         }

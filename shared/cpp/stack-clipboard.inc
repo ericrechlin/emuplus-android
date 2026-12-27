@@ -2,6 +2,7 @@
 // Stack clipboard for the HP-28, HP-42 and HP-48 emulator families.
 #include <limits.h>
 #include "HPPASTE.H"
+#include "paste-number.h"
 
 static unsigned int clipboardModel(void)
 {
@@ -74,7 +75,7 @@ static void pasteStack(JNIEnv *env)
         text[length] = 0;
         (*env)->ReleaseStringChars(env, value, units);
         stackSelection = text;
-        if (symbol) bDetectClpObject = FALSE;
+        if (symbol || !ReadsAsNumber(text)) bDetectClpObject = FALSE;
         OnStackPaste();
         bDetectClpObject = detect;
         stackSelection = NULL;

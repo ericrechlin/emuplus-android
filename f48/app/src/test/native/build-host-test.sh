@@ -70,6 +70,9 @@ compile "$root/app/src/test/native/test_activity_jni.c" -ffunction-sections -fda
 "${cc[@]}" "${extra[@]}" "${objects[@]}" -Wl,--gc-sections -o "$build/test_activity_jni"
 "$build/test_activity_jni"
 
+"${cc[@]}" -I"$root/../shared/cpp" -fsanitize=address,undefined "$root/../shared/test/native/test_paste_number.c" -o "$build/test_paste_number"
+"$build/test_paste_number"
+
 # The decoder test relies on exact-sized, instrumented buffers.
 objects=()
 san=("-fsanitize=address,undefined" -fno-sanitize-recover=all)

@@ -607,8 +607,14 @@ static BOOL bNewStarting = FALSE;
 static DWORD dwNewStarted;
 JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_calculatorStarting(JNIEnv *env, jobject thisz) {
     if (bNewStarting && (!bDocumentAvail || (nState == SM_RUN && Chipset.Shutdn)
-                         || timeGetTime() - dwNewStarted >= 10000))
+                         || timeGetTime() - dwNewStarted >= 10000)) {
         bNewStarting = FALSE;
+        // Setting up the memory has cleared the date. The core sets it when the calculator goes on.
+        if (nState == SM_RUN && Chipset.Shutdn) {
+            SwitchToState(SM_INVALID);
+            SwitchToState(SM_RUN);
+        }
+    }
     return bNewStarting ? JNI_TRUE : JNI_FALSE;
 }
 // Has the ROM taken the keyboard as it is now? The rule is in keys-taken.h.

@@ -1021,6 +1021,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             // now that the settings name the folder of its faceplate
             UnsavedState.keep(this);
             if (promptToSave) suggestToSaveNewFile();
+            whenStarted();
         } else
             showKMLLogForce();
         updateNavigationDrawerItems();
@@ -1036,6 +1037,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     private void OnFileOpen() {
         ensureDocumentSaved(() -> {
+    /** The engine gives a new calculator the date when it asks whether that is ready, and nobody asks before a key comes. */
+    private void whenStarted() {
+        if (!isDestroyed() && NativeLib.isDocumentAvailable() && NativeLib.calculatorStarting())
+            mainScreenView.postDelayed(this::whenStarted, 50);
+    }
+
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("*/*");

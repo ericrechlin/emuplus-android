@@ -50,6 +50,8 @@ struct _HANDLE { int handleType, fileDescriptor; };
 static BOOL bDocumentAvail = 1;
 static UINT state;
 static UINT SwitchToState(UINT next){UINT old=state;state=next;return old;}
+static UINT PauseCalculator(void){return SwitchToState(SM_INVALID);}
+static void ResumeCalculator(UINT before){SwitchToState(before);}
 #define TRUE 1
 #define FALSE 0
 #define VOID void

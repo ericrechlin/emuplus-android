@@ -93,7 +93,7 @@
       "epoch": 1796839114
     },
     "real71b-adaptive-full.face": {
-      "sha256": "99bc260f897fe70171dbbf203ebebe05487b61db4fec45f4e7a391118c32dae2",
+      "sha256": "b1c574c1e8e1a95ae42c7da7b4e68c8c51542bdd98415d7bec2050a32322cab7",
       "epoch": 1796144854
     },
     "real71b-adaptive-global.kmi": {
@@ -125,7 +125,7 @@
       "epoch": 1796839114
     },
     "real71b-adaptive.face": {
-      "sha256": "e2fb7a80de297ea268e0837f133846e2d415774d01033950747d69c899b048f6",
+      "sha256": "775f8f32287a95217c65ba6941592cfb8dc1f0c198f67890c4a16c56492a05ad",
       "epoch": 1796144854
     },
     "real71b-adaptive.kml": {

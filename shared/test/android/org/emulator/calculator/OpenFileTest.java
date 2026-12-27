@@ -49,6 +49,10 @@ public class OpenFileTest {
     @Before public void start() {
         instrumentation = InstrumentationRegistry.getInstrumentation();
         UnsavedState.discard(instrumentation.getTargetContext());
+        // what an earlier test left to be told at the next start is not this one's
+        for (java.io.File file : instrumentation.getTargetContext().getNoBackupFilesDir().listFiles())
+            if (file.getName().startsWith("save-" + Family.id() + ".")) file.delete();
+        instrumentation.getTargetContext().getSharedPreferences("kept-" + Family.id(), android.content.Context.MODE_PRIVATE).edit().clear().commit();
     }
 
     @After public void finish() throws Exception {
@@ -678,9 +682,43 @@ public class OpenFileTest {
         }
     }
 
-    @Test public void aFileThatMayOnlyBeReadOpens() throws Exception { opensAsACopy("read-only"); }
+    /** The HP-71B opens it under its name, as in 1.0. The file stays as it is, and what is typed is not lost. */
+    private void on71(String refusal) throws Exception {
+        startAndType();
+        String good = file("only-read", new byte[0]);
+        assertEquals("Save As", 1, (int) ui(() -> NativeLib.onFileSaveAs(good)));
+        ui(() -> { NativeLib.setStateFilename(""); return null; });
+        byte[] state = content(good);
+        provider(refusal, good);
+        try {
+            Bitmap inTheFile = typed;
+            press('4');
+            choose(good);
+            android.util.Log.i("TestResult", "ON71 " + refusal + " said: " + said().replace('\n', '/') + " name: " + ui(NativeLib::getCurrentFilename));
+            shot("on71-" + refusal);
+            typed = inTheFile;
+            assertSameCalculator(refusal, good);
+            press('5');
+            typed = settled();
+            assertFalse("typing shows on the display", typed.sameAs(inTheFile));
+            close();
+            instrumentation.removeMonitor(starts);
+            watching = false;
+            launch(null);
+            await("started again", NativeLib::isDocumentAvailable);
+            SystemClock.sleep(3000);
+            android.util.Log.i("TestResult", "ON71 " + refusal + " after the start said: " + said().replace('\n', '/') + " name: " + ui(NativeLib::getCurrentFilename));
+            shot("on71-again-" + refusal);
+            await("what was typed is there", () -> picture().sameAs(typed));
+            assertArrayEquals("nothing was written to the file", state, content(good));
+        } finally {
+            provider("whole", good);
+        }
+    }
 
-    @Test public void aFileWithoutThePermissionToWriteOpens() throws Exception { opensAsACopy("refuse-writing"); }
+    @Test public void aFileThatMayOnlyBeReadOpens() throws Exception { if (Family.is71()) on71("read-only"); else opensAsACopy("read-only"); }
+
+    @Test public void aFileWithoutThePermissionToWriteOpens() throws Exception { if (Family.is71()) on71("refuse-writing"); else opensAsACopy("refuse-writing"); }
 
     /** Gone, not allowed, or a provider that fails: one true message, and the open calculator goes on. */
     @Test public void aFileThatCannotBeReadIsToldOnce() throws Exception {
@@ -719,7 +757,13 @@ public class OpenFileTest {
         android.content.ContentResolver files = instrumentation.getTargetContext().getContentResolver();
         assertEquals("the file is deleted", 1, files.delete(android.net.Uri.parse(good), null, null));
         launch(null);
-        oneMessage("last file gone", "cannot be opened");
+        oneMessage("last file gone", Family.is71() ? "cannot be found" : "cannot be opened");
+        if (Family.is71()) {
+            // the app has not ended since: the calculator that was open is there again, from its private copy
+            android.util.Log.i("TestResult", "ON71 gone name: " + ui(NativeLib::getCurrentFilename));
+            assertSameCalculator("last file gone", good);
+            return;
+        }
         assertFalse("no calculator is open", ui(NativeLib::isDocumentAvailable));
     }
 
@@ -744,8 +788,12 @@ public class OpenFileTest {
         provider(instrumentation.getTargetContext(), "refuse-writing", good);
         try {
             launch(null);
-            oneMessage("own file refuses", "can only be read");
-            assertSameCalculator("own file refuses", "");
+            if (Family.is71()) {
+                await("own file refuses: open", NativeLib::isDocumentAvailable);
+                SystemClock.sleep(3000);
+                android.util.Log.i("TestResult", "ON71 own said: " + said().replace('\n', '/') + " name: " + ui(NativeLib::getCurrentFilename));
+            } else oneMessage("own file refuses", "can only be read");
+            assertSameCalculator("own file refuses", Family.is71() ? good : "");
             assertTrue("still a recent file: " + recentFiles(), recentFiles().contains(good));
         } finally {
             provider(instrumentation.getTargetContext(), "whole", good);

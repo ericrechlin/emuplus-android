@@ -23,6 +23,7 @@ import java.util.Map;
 /** Test APK provider that can change a file and then fail the write. */
 public class FailingSaveProvider extends ContentProvider {
     private final Map<String, Integer> failures = new HashMap<>();
+    private final java.util.Set<String> cut = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     private Handler io;
 
     @Override public boolean onCreate() { return true; }
@@ -33,6 +34,7 @@ public class FailingSaveProvider extends ContentProvider {
     @Override public int update(Uri u, ContentValues v, String s, String[] a) { return 0; }
 
     @Override public synchronized Bundle call(String method, String path, Bundle extras) {
+        cut.remove(path);
         failures.put(path, "armOnce".equals(method) ? 1 : "armPersistent".equals(method) ? -1 : 0);
         return Bundle.EMPTY;
     }
@@ -84,9 +86,17 @@ public class FailingSaveProvider extends ContentProvider {
 
                         @Override public int onWrite(long offset, int size, byte[] data) throws ErrnoException {
                             try {
+                                // As a real write that is cut short: the new bytes up to the first one that changes something, then the old ones.
+                                // Armed for good, everything after that is refused, the repair too.
+                                if (cut.contains(path)) throw new IOException("refused");
+                                byte[] there = new byte[size];
                                 contents.seek(offset);
-                                // Simulate irreversible progress from the caller's perspective.
-                                contents.write(data[0] ^ 0xff);
+                                int old = Math.max(0, contents.read(there, 0, size)), same = 0;
+                                while (same < size && same < old && there[same] == data[same]) same++;
+                                contents.seek(offset);
+                                contents.write(data, 0, Math.min(size, same + 1));
+                                if (same == size) return size;
+                                if (remaining < 0) cut.add(path);
                             } catch (IOException e) {
                                 throw new ErrnoException("partial write", OsConstants.EIO, e);
                             }

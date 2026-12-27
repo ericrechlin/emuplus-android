@@ -48,7 +48,7 @@ public class UnsavedCalculatorTest {
         close();
         UnsavedState.discard(instrumentation.getTargetContext());
         for (java.io.File file : instrumentation.getTargetContext().getNoBackupFilesDir().listFiles())
-            if (file.getName().startsWith("aside-")) file.delete();
+            if (file.getName().startsWith("aside-") || file.getName().startsWith("save-" + Family.id() + ".")) file.delete();
         // the next test must not look for this one's file
         EmuApplication.getSettings().putString("lastDocument", "");
     }

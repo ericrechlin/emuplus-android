@@ -177,18 +177,34 @@ public class FullStorageTest {
     }
 
     private void assertShows(String what, String name) throws Exception {
-        Bitmap now = picture(), then = BitmapFactory.decodeFile(note(name).getPath());
+        Bitmap then = BitmapFactory.decodeFile(note(name).getPath());
         assertNotNull(name, then);
-        assertEquals(then.getWidth(), now.getWidth());
-        assertEquals(then.getHeight(), now.getHeight());
-        int[] a = new int[now.getWidth()], b = new int[now.getWidth()];
-        int different = 0;
-        for (int y = 0; y < now.getHeight(); y++) {
-            now.getPixels(a, 0, a.length, 0, y, a.length, 1);
-            then.getPixels(b, 0, b.length, 0, y, b.length, 1);
-            for (int x = 0; x < a.length; x++) if (a[x] != b[x]) different++;
+        // The cursor of the HP-71B blinks: the kept picture shows it either on or off, so one of the next ones has to be the same.
+        String seen = "";
+        for (int i = 0; i < 40; i++) {
+            Bitmap now = picture();
+            assertEquals(then.getWidth(), now.getWidth());
+            assertEquals(then.getHeight(), now.getHeight());
+            int[] a = new int[now.getWidth()], b = new int[now.getWidth()];
+            int different = 0, left = a.length, right = -1, top = -1, bottom = -1;
+            for (int y = 0; y < now.getHeight(); y++) {
+                now.getPixels(a, 0, a.length, 0, y, a.length, 1);
+                then.getPixels(b, 0, b.length, 0, y, b.length, 1);
+                for (int x = 0; x < a.length; x++) if (a[x] != b[x]) {
+                    different++;
+                    left = Math.min(left, x); right = Math.max(right, x);
+                    if (top < 0) top = y;
+                    bottom = y;
+                }
+            }
+            String said = different == 0 ? "same" : different + " in " + left + "," + top + "-" + right + "," + bottom;
+            if (!seen.endsWith(said)) seen += " | try " + i + ": " + said;
+            android.util.Log.i("TestResult", "SHOWS " + name + " try " + i + ": " + said);
+            if (different == 0) return;
+            if (i == 0 && !filler.exists()) TestDisplay.save(activity, "differs-" + name, now);
+            SystemClock.sleep(170);
         }
-        assertEquals(what + ": dots that differ", 0, different);
+        throw new AssertionError(what + ": dots that differ" + seen);
     }
 
     private byte[] file() throws IOException {

@@ -156,6 +156,7 @@ public class StackPasteTest {
 
     private void noNumbers() throws Exception {
         assertEquals("no thousands", "1,2,3", paste("1,2,3"));
+        assertEquals("the comma is the decimal mark beside a semicolon", "(-1.5;2.5)", paste("(−1.5;2.5)"));
         assertEquals("no such exponent", "1E4294967297", paste("1E4294967297"));
     }
 

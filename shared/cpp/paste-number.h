@@ -1,37 +1,38 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
-// The number reader of Paste passes over a comma anywhere and over the upper digits of a long exponent: 1,2,3 would
-// be 123 and 1E4294967297 would be 10. No Android in here (host test).
+// The number reader of Paste passes over the other decimal mark wherever it stands and over the upper digits of a long
+// exponent: 1,2,3 would be 123, (1.5;2.5) would be (15,25) and 1E4294967297 would be 10. No Android in here (host test).
 #include <string.h>
 
-// Digits, and an exponent of three digits at most. Of two kinds of marks the last one is the decimal mark, and so is a
-// single mark; all others group the digits before it by three.
-static int PlainNumber(const char *p, const char *end)
+static int SpaceByte(char c)
 {
-    const char *last[2] = {0}, *point = 0;
-    int count[2] = {0}, digits = 0, run = 0, groups = 0;
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+}
 
+// One number with this decimal mark; the other mark groups the digits before it by three. An exponent of three digits at most.
+static int PlainNumber(const char *p, const char *end, char decimal)
+{
+    const char group = decimal == '.' ? ',' : '.';
+    int digits = 0, run = 0, groups = 0;
+
+    while (p < end && SpaceByte(*p)) ++p;
+    while (p < end && SpaceByte(end[-1])) --end;
     if (p < end && (*p == '+' || *p == '-')) ++p;
-    for (const char *q = p; q < end; ++q)
-        if (*q == '.' || *q == ',') {
-            last[*q == ','] = q;
-            ++count[*q == ','];
-        }
-    if (last[0] > last[1] ? count[0] == 1 : count[1] == 1) point = last[0] > last[1] ? last[0] : last[1];
-    else if (count[0] && count[1]) return 0;
-
-    for (; p < end && *p != 'E' && *p != 'e'; ++p) {
-        if (*p >= '0' && *p <= '9') {
+    for (; p < end && ((*p >= '0' && *p <= '9') || *p == group); ++p) {
+        if (*p != group) {
             ++digits;
             ++run;
-        } else if (*p == '.' || *p == ',') {
-            if (groups ? run != 3 : p != point && (run < 1 || run > 3)) return 0;
-            groups = p != point;
+        } else {
+            if (groups ? run != 3 : run < 1 || run > 3) return 0;
+            groups = 1;
             run = 0;
-        } else return 0;
+        }
     }
-    if (!digits || (groups && run != 3)) return 0;
+    if (groups && run != 3) return 0;
+    if (p < end && *p == decimal) for (++p; p < end && *p >= '0' && *p <= '9'; ++p) ++digits;
+    if (!digits) return 0;
     if (p == end) return 1;
+    if (*p != 'E' && *p != 'e') return 0;
     if (++p < end && (*p == '+' || *p == '-')) ++p;
     for (digits = run = 0; p < end && *p >= '0' && *p <= '9'; ++p, ++run) digits += digits || *p != '0';
     return p == end && run && digits <= 3;
@@ -42,15 +43,15 @@ static int ReadsAsNumber(const char *text)
 {
     const char *end = text + strlen(text);
 
-    while (text < end && strchr(" \t\r\n", *text)) ++text;
-    while (end > text && strchr(" \t\r\n", end[-1])) --end;
+    while (text < end && SpaceByte(*text)) ++text;
+    while (end > text && SpaceByte(end[-1])) --end;
     if (end - text > 2 && *text == '(' && end[-1] == ')') {
+        // as the reader has it: with ; between the two the decimal mark is the comma, else the point
         const char *mark = memchr(text, ';', (size_t) (end - text));
+        const char decimal = mark ? ',' : '.';
         if (!mark) mark = memchr(text, ',', (size_t) (end - text));
-        else if (memchr(mark + 1, ';', (size_t) (end - mark - 1))) return 0;
-        // the point is the decimal mark when a comma stands between the two
-        if (mark && *mark == ',' && memchr(mark + 1, ',', (size_t) (end - mark - 1))) return 0;
-        return mark && PlainNumber(text + 1, mark) && PlainNumber(mark + 1, end - 1);
+        if (!mark || memchr(mark + 1, *mark, (size_t) (end - mark - 1))) return 0;
+        return PlainNumber(text + 1, mark, decimal) && PlainNumber(mark + 1, end - 1, decimal);
     }
-    return PlainNumber(text, end);
+    return PlainNumber(text, end, '.') || PlainNumber(text, end, ',');
 }

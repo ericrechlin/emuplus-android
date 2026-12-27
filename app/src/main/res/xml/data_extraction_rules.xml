@@ -3,10 +3,12 @@
      backup and for device-to-device transfer. -->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="root" path="app_calculators/" />
         <exclude domain="file" path="skins/" />
         <exclude domain="file" path="sd-cards/" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="root" path="app_calculators/" />
         <exclude domain="file" path="skins/" />
         <exclude domain="file" path="sd-cards/" />
     </device-transfer>

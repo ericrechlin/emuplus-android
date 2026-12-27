@@ -158,42 +158,16 @@ JNI(jint,loadProgram)(JNIEnv *env, jclass cls, jobjectArray paths)
 	return (jint) taken;
 }
 
-// OnStackPaste asks for the text twice. Both borrow the same selection.
-static __thread char *pasteLine;
+// OnStackPaste asks for the text twice.
+static __thread LPCSTR pasteLine;
 
 HANDLE AndroidClipboardData(UINT format)
 {
 	return format == CF_TEXT ? (HANDLE) pasteLine : NULL;
 }
 
-// Java strings can contain U+0000. ClipboardText would stop there and
-// accept a command cut short. Count lines as it does, including the suffix.
-static void PasteZero(const jchar *text, size_t n, char *message, size_t size)
-{
-	unsigned row = 1, bad = 0, lines = 0;
-	BOOL inLine = FALSE;
-	for (size_t i = 0; i < n; ++i)
-	{
-		jchar c = text[i];
-		if (!c && !bad) bad = row;
-		if (c == '\r' || c == '\n')
-		{
-			if (c != '\n' || !i || text[i - 1] != '\r') ++row;
-			inLine = FALSE;
-		}
-		else if (!inLine && c != ' ' && c != '\t' && c != 0xA0 && (i || c != 0xFEFF))
-		{
-			++lines;
-			inLine = TRUE;
-		}
-	}
-	if (lines > 1) snprintf(message,size,"Line %u of the text has a character that the HP-71B does not take (U+0000). Nothing was pasted.",bad);
-	else snprintf(message,size,"The text has a character that the HP-71B does not take (U+0000). Nothing was pasted.");
-}
-
 // OnStackPaste writes into the display whatever the HP-71B does, presses ON when it does not wait for a key, and then
-// waits for it without a limit. Paste comes from the thread of the user interface, and Android offers to end an app that
-// does not answer for five seconds. So OnStackPaste is called only when the cursor blinks in a line.
+// waits for it without a limit. So Paste comes there only when the cursor blinks in a line.
 #define DISPLAY_STATUS 0x2F475
 #define CURSOR_OFF     (1 << (6 - 4))
 #define KEY_WAIT       (1 << (10 - 8))
@@ -251,36 +225,11 @@ BOOL ReadyForPaste(VOID)
 	return FALSE;
 }
 
-// NULL, or why nothing was pasted: the message is shown by the app, which has the thread of the user interface
-JNI(jstring,paste)(JNIEnv *env, jclass cls, jstring text)
+VOID PasteOneLine(LPCSTR szLine)
 {
-	const jchar *units;
-	size_t n, i;
-	char *copy, why[160] = "";
-
-	if (!bDocumentAvail || !text || pasteLine) return NULL;
-	n = (*env)->GetStringLength(env, text);
-	copy = (char *) GlobalAlloc(0, n + 1);
-	if (!copy) return NULL;
-	units = (*env)->GetStringChars(env, text, NULL);
-	if (units)
-	{
-		// a character the HP-71B does not have is one question mark, as with the other calculators
-		for (i = 0; i < n; ++i) copy[i] = units[i] < 128 ? (char) units[i] : '?';
-		copy[n] = 0;
-		if (memchr(copy, 0, n)) PasteZero(units, n, why, sizeof(why));
-		else if (!ReadyForPaste())
-			strcpy(why,"The calculator is busy: nothing was pasted. Paste again when the cursor blinks.");
-		else
-		{
-			pasteLine = copy;
-			OnStackPaste();
-			pasteLine = NULL;
-		}
-		(*env)->ReleaseStringChars(env, text, units);
-	}
-	GlobalFree((HGLOBAL) copy);
-	return why[0] ? (*env)->NewStringUTF(env, why) : NULL;
+	pasteLine = szLine;
+	OnStackPaste();
+	pasteLine = NULL;
 }
 
 JNI(void,cancelLoad)(JNIEnv *env, jclass cls)

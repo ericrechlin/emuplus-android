@@ -51,10 +51,8 @@ extern int AndroidShowMessage(LPCTSTR title, LPCTSTR text);
 #define DragQueryFile(h,i,b,n) 0
 #define DragFinish(h) ((void)0)
 
-// Edit, Paste of LOADPROG.C reads the clipboard as wide text
-#define CF_UNICODETEXT 13
+// Edit, Paste
 extern HANDLE AndroidClipboardData(UINT format);
-extern void AndroidCharText(DWORD code, LPSTR text);
 
 extern BOOL FlushFileBuffers(HANDLE h);
 extern BOOL DeleteFile(LPCSTR path);

@@ -151,8 +151,11 @@ public class PasteTest {
         assertTrue("the first line is pasted", comes(">123", 5000));
         clear();
         pasteSelection("12\u2033", "999");
-        assertTrue("one question mark for a character that the HP-71B does not have", comes(">12?", 5000));
-        clear();
+        String refused = message(5000);
+        assertNotNull("the first line must be refused", refused);
+        assertTrue(refused, refused.contains("U+2033"));
+        ok();
+        assertEquals("no replacement text pasted", ">", last());
         pasteSelection("12\0X", "999");
         String one = message(5000);
         assertNotNull(one);
@@ -194,13 +197,94 @@ public class PasteTest {
         for (int i = 0; i < 300 && !screen().matches("(?s).*\\n *777\\s.*"); i++) SystemClock.sleep(100);
         shot("3-after");
         assertTrue("the command was not broken off; screen:\n" + screen(), screen().matches("(?s).*\\n *777\\s.*"));
-        assertTrue("the app answered while Paste waited: " + busy + " ms", busy < 2500);
+        assertTrue("the app answered while Paste waited: " + busy + " ms", busy < 1200);      // a pause for the copy waits 300 ms for the calculator
 
         // and then it can be pasted
         clear();
         paste();
         assertEquals("pasted after the command", ">111+222", last());
         shot("4-line");
+
+        // the text goes in on its own thread: no other calculator is opened meanwhile
+        clear();
+        ui(() -> { activity.sendMenuItemCommand(20); assertTrue("the paste is on its way", LoadGuard.running()); return null; });
+        for (int i = 0; i < 100 && ui(LoadGuard::running); i++) SystemClock.sleep(50);
+        assertFalse("the paste has ended", ui(LoadGuard::running));
+    }
+
+    private void load(android.net.Uri file) throws Exception {
+        ui(() -> {
+            java.lang.reflect.Field field = MainActivity.class.getDeclaredField("hpilTools");
+            field.setAccessible(true);
+            Object tools = field.get(activity);
+            java.lang.reflect.Method load = tools.getClass().getDeclaredMethod("runLoad", java.util.List.class);
+            load.setAccessible(true);
+            load.invoke(tools, java.util.Collections.singletonList(file));
+            return null;
+        });
+    }
+
+    /** The program is in, but the calculator cannot be saved: the user is told now, and the next start says what it opens. */
+    @Test public void aLoadThatCannotBeSavedIsTold() throws Exception {
+        open();
+        android.content.ContentResolver files = instrumentation.getTargetContext().getContentResolver();
+        android.net.Uri program = android.net.Uri.parse("content://" + LocalFileProvider.AUTHORITY + "/load-" + System.nanoTime() + ".txt");
+        try (java.io.OutputStream out = files.openOutputStream(program, "wt")) {
+            out.write("10 DISP 1\n".getBytes());
+        }
+        String name = "loaded-" + System.nanoTime() + ".e71";
+        android.net.Uri state = android.net.Uri.parse("content://" + LocalFileProvider.AUTHORITY + "/" + name);
+        try (java.io.OutputStream out = files.openOutputStream(state, "wt")) {
+            out.write(0);
+        }
+        assertEquals(1, (int) ui(() -> NativeLib.onFileSaveAs(state.toString())));
+        EmuApplication.getSettings().putString("lastDocument", state.toString());
+        UnsavedState.discardWhenNoted(instrumentation.getTargetContext());
+        android.os.Bundle none = new android.os.Bundle();
+        none.putLong("bytes", 0);
+        try {
+            load(program);
+            assertTrue("the load is on its way", ui(LoadGuard::running));
+            files.call(state, "cut", name, none);
+            StringBuilder told = new StringBuilder();
+            for (String text; (text = message(told.length() == 0 ? 60000 : 3000)) != null; ok()) told.append(text).append("\n");
+            assertTrue(told.toString(), told.toString().contains(name + " could not be saved. The calculator is still open"));
+            java.io.File note = new java.io.File(instrumentation.getTargetContext().getNoBackupFilesDir(), "load-" + Family.id() + ".note");
+            assertTrue("the note for the next start stays", note.exists());
+
+            Instrumentation.ActivityMonitor started = instrumentation.addMonitor(MainActivity.class.getName(), null, false);
+            instrumentation.getTargetContext().startActivity(new Intent()
+                    .setClassName(instrumentation.getTargetContext().getPackageName(), MainActivity.class.getName())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+            activity = (MainActivity) instrumentation.waitForMonitorWithTimeout(started, 60000);
+            assertNotNull("the app is open", activity);
+            told.setLength(0);
+            for (String text; (text = message(told.length() == 0 ? 60000 : 3000)) != null; ok()) told.append(text).append("\n");
+            assertTrue(told.toString(), told.toString().contains(ui(() -> activity.getString(org.emulator.seventy.one.R.string.load_broken_before))));
+            assertFalse("the note is read", note.exists());
+        } finally {
+            files.call(state, "whole", name, null);
+        }
+    }
+
+    /** Load Program cannot load now. It must say so without a touch of the calculator. */
+    @Test public void aRefusedLoadLeavesTheRunningCommandAlone() throws Exception {
+        open();
+        android.net.Uri file = android.net.Uri.parse("content://" + LocalFileProvider.AUTHORITY + "/load-" + System.nanoTime() + ".txt");
+        try (java.io.OutputStream out = instrumentation.getTargetContext().getContentResolver().openOutputStream(file, "wt")) {
+            out.write("10 DISP 1\n".getBytes());
+        }
+        line("WAIT 15 @ DISP 700+44");
+        type("\n");
+        SystemClock.sleep(1500);
+        load(file);
+        String told = message(10000);
+        assertNotNull("the user is told", told);
+        assertTrue(told, told.contains("Nothing was loaded"));
+        ok();
+        for (int i = 0; i < 400 && !screen().matches("(?s).*\\n *744\\s.*"); i++) SystemClock.sleep(100);
+        shot("refused-load");
+        assertTrue("the command was not broken off; screen:\n" + screen(), screen().matches("(?s).*\\n *744\\s.*"));
     }
 
     /** The text of the message on the screen, null when there is none. */
@@ -269,13 +353,62 @@ public class PasteTest {
         clear();
     }
 
+    private void saveDuring(String command, String end, int seconds) throws Exception {
+        java.io.File saved = new java.io.File(activity.getCacheDir(), "wait.e71");
+        line(command);
+        type("\n");
+        long start = SystemClock.uptimeMillis();
+        int saves = 0;
+        boolean ended = false;
+        while (!ended && SystemClock.uptimeMillis() - start < 60000) {
+            // the calculator is left alone for the last part: a save must not hide that it stands still
+            if (SystemClock.uptimeMillis() - start < (seconds - 1) * 1000L) {
+                assertTrue("saved", ui(() -> NativeLib.keepState(saved.getPath())));
+                saves++;
+            }
+            SystemClock.sleep(170);
+            ended = screen().matches("(?s).*\\n *" + end + "\\s.*");
+        }
+        long took = SystemClock.uptimeMillis() - start;
+        assertTrue(saved.delete());
+        android.util.Log.i("TestResult", "71B " + command + ": " + took + " ms with " + saves + " saves");
+        assertTrue(command + " ended; screen:\n" + screen(), ended);
+        assertTrue(command + " took " + took + " ms", took > (seconds - 1) * 1000L);
+        clear();
+    }
+
+    /** The end of a WAIT is a time of the calculator's clock: a save in between leaves both alone. */
+    @Test public void aWaitEndsThoughTheCalculatorIsSaved() throws Exception {
+        open();
+        saveDuring("WAIT 6 @ DISP 735", "735", 6);
+        newProgram();
+        line("10 FOR I=1 TO 12 @ WAIT .5 @ NEXT I @ DISP 731");
+        type("\n");
+        SystemClock.sleep(1500);
+        saveDuring("RUN", "731", 6);
+    }
+
+    /** Android makes the screen anew, as after a change of the language: the calculator is closed and opened again. */
+    @Test public void aWaitEndsThoughTheCalculatorIsOpenedAgain() throws Exception {
+        open();
+        line("WAIT 9 @ DISP 736");
+        type("\n");
+        SystemClock.sleep(1500);
+        Instrumentation.ActivityMonitor started = instrumentation.addMonitor(MainActivity.class.getName(), null, false);
+        ui(() -> { activity.recreate(); return null; });
+        activity = (MainActivity) instrumentation.waitForMonitorWithTimeout(started, 60000);
+        assertNotNull("the app is open again", activity);
+        for (int i = 0; i < 400 && !screen().matches("(?s).*\\n *736\\s.*"); i++) SystemClock.sleep(100);
+        assertTrue("the command ended; screen:\n" + screen(), screen().matches("(?s).*\\n *736\\s.*"));
+    }
+
     @Test public void severalLinesGoInOneByOneAndWhatDoesNotIsTold() throws Exception {
         open();
         String three = "10 DISP \"HELLO\"\r\n20 DISP 6*7\r\n30 END\r\n";
         for (String end : new String[]{"\r\n", "\n", "\r"}) {
             newProgram();
             assertNull("three lines", pasteText(three.replace("\r\n", end)));
-            command("LIST", "10 DISP 'HELLO'", "20 DISP 6*7", "30 END");
+            command("LIST", "10 DISP \"HELLO\"", "20 DISP 6*7", "30 END");
             command("RUN", "HELLO", "42");
         }
         shot("6-three");
@@ -340,52 +473,3 @@ public class PasteTest {
         clear();
     }
 }
-    private void saveDuring(String command, String end, int seconds) throws Exception {
-        java.io.File saved = new java.io.File(activity.getCacheDir(), "wait.e71");
-        line(command);
-        type("\n");
-        long start = SystemClock.uptimeMillis();
-        int saves = 0;
-        boolean ended = false;
-        while (!ended && SystemClock.uptimeMillis() - start < 60000) {
-            // the calculator is left alone for the last part: a save must not hide that it stands still
-            if (SystemClock.uptimeMillis() - start < (seconds - 1) * 1000L) {
-                assertTrue("saved", ui(() -> NativeLib.keepState(saved.getPath())));
-                saves++;
-            }
-            SystemClock.sleep(170);
-            ended = screen().matches("(?s).*\\n *" + end + "\\s.*");
-        }
-        long took = SystemClock.uptimeMillis() - start;
-        assertTrue(saved.delete());
-        android.util.Log.i("TestResult", "71B " + command + ": " + took + " ms with " + saves + " saves");
-        assertTrue(command + " ended; screen:\n" + screen(), ended);
-        assertTrue(command + " took " + took + " ms", took > (seconds - 1) * 1000L);
-        clear();
-    }
-
-    /** The end of a WAIT is a time of the calculator's clock: a save in between leaves both alone. */
-    @Test public void aWaitEndsThoughTheCalculatorIsSaved() throws Exception {
-        open();
-        saveDuring("WAIT 6 @ DISP 735", "735", 6);
-        newProgram();
-        line("10 FOR I=1 TO 12 @ WAIT .5 @ NEXT I @ DISP 731");
-        type("\n");
-        SystemClock.sleep(1500);
-        saveDuring("RUN", "731", 6);
-    }
-
-    /** Android makes the screen anew, as after a change of the language: the calculator is closed and opened again. */
-    @Test public void aWaitEndsThoughTheCalculatorIsOpenedAgain() throws Exception {
-        open();
-        line("WAIT 9 @ DISP 736");
-        type("\n");
-        SystemClock.sleep(1500);
-        Instrumentation.ActivityMonitor started = instrumentation.addMonitor(MainActivity.class.getName(), null, false);
-        ui(() -> { activity.recreate(); return null; });
-        activity = (MainActivity) instrumentation.waitForMonitorWithTimeout(started, 60000);
-        assertNotNull("the app is open again", activity);
-        for (int i = 0; i < 400 && !screen().matches("(?s).*\\n *736\\s.*"); i++) SystemClock.sleep(100);
-        assertTrue("the command ended; screen:\n" + screen(), screen().matches("(?s).*\\n *736\\s.*"));
-    }
-

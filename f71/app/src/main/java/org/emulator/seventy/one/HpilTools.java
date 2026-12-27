@@ -235,11 +235,23 @@ final class HpilTools {
         });
     }
 
-    /** Edit, Paste: the text goes into the line at the cursor. */
+    /** Edit, Paste: several lines are typed one by one, and are lost as little as a program when the app ends. */
     void paste(String clipboard) {
-        String why = LargeScreen.paste(clipboard);
-        if (why != null) new AlertDialog.Builder(activity).setTitle(R.string.paste_title).setMessage(why)
-                .setPositiveButton(android.R.string.ok, null).show();
+        atReport = null;
+        int lines = 0;
+        for (String line : clipboard.split("[\r\n]")) if (!line.trim().isEmpty()) lines++;
+        LoadGuard.start(activity, true, lines > 1, "", () -> {
+            Thread thread = Thread.currentThread();
+            try {
+                LargeScreen.paste(clipboard);
+            } finally {
+                activity.runOnUiThread(() -> {
+                    if (activity.isDestroyed()) return;
+                    hideProgress();
+                    LoadGuard.ended(activity, thread);
+                });
+            }
+        });
     }
 
     void hideProgress() {

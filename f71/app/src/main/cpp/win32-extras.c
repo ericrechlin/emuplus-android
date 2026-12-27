@@ -160,39 +160,6 @@ BOOL SetWindowTextA(HWND dlg, LPCSTR text)
 	return TRUE;
 }
 
-
-// One character for a message, as NewStringUTF() reads it: one above U+FFFF is
-// its two surrogates there. The buffer takes 7 bytes
-void AndroidCharText(DWORD code, LPSTR text)
-{
-	DWORD unit[2];
-	int n = 1, i;
-
-	unit[0] = code;
-	if (code > 0xFFFF)
-	{
-		unit[0] = 0xD800 + ((code - 0x10000) >> 10);
-		unit[1] = 0xDC00 + ((code - 0x10000) & 0x3FF);
-		n = 2;
-	}
-	for (i = 0; i < n; ++i)
-	{
-		if (unit[i] < 0x80) *text++ = (CHAR) unit[i];
-		else if (unit[i] < 0x800)
-		{
-			*text++ = (CHAR) (0xC0 | unit[i] >> 6);
-			*text++ = (CHAR) (0x80 | (unit[i] & 0x3F));
-		}
-		else
-		{
-			*text++ = (CHAR) (0xE0 | unit[i] >> 12);
-			*text++ = (CHAR) (0x80 | (unit[i] >> 6 & 0x3F));
-			*text++ = (CHAR) (0x80 | (unit[i] & 0x3F));
-		}
-	}
-	*text = 0;
-}
-
 // DestroyWindow() of the handle CreateDialog() made
 BOOL AndroidDialogDestroy(HWND dlg)
 {

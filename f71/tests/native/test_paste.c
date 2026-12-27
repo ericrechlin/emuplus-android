@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Paste must own the same text until the core has read it, and a character of another alphabet is one question mark.
+// The text of a Paste (paste-text.h), and when a line may go in (android-loadprog.c).
 #include <jni.h>
 #include <stdlib.h>
 #include <string.h>
@@ -7,21 +7,21 @@
 #include "Emu71.h"
 #include "io.h"
 #include "LOADPROG.H"
+#include "paste-text.h"
+
+static int failures;
+#define CHECK(c) do { if (!(c)) { ++failures; printf("line %d: %s\n", __LINE__, #c); } } while (0)
 
 BOOL bDocumentAvail = TRUE;
-static int live, failures, calls;
-static jchar selected[4];
-static int count = 3, messages;
-static const char *expected;
 HWND hWnd;
 LPTSTR szTitle;
 CHIPSET Chipset;
 UINT nState = SM_RUN;
 DWORD dwWakeupDelay = 200;
 static DWORD now;
-static int presses;
-static BOOL wakes, hidden;
-BYTE Read2(DWORD address) { return hidden && address == 0x2F479 ? 1 << 2 : 0; }
+static int presses, calls;
+static BOOL wakes;
+BYTE Read2(DWORD address) { return *IRAM(address); }
 DWORD GetTickCount(void) { return now; }
 void Sleep(int ms) { now += ms; }
 static void rest(BOOL asleep, BOOL cursor) {
@@ -32,91 +32,64 @@ void KeyboardEvent(BOOL press, UINT out, UINT in) {
     if (press) ++presses;
     else if (wakes) rest(TRUE, TRUE);
 }
-
-static jstring told(JNIEnv *env, const char *text) {
-    ++messages;
-    if (!expected || !strstr(text, expected)) ++failures;
-    return (jstring)text;
-}
-
-static jsize length(JNIEnv *env, jstring text) { return count; }
-static const jchar *chars(JNIEnv *env, jstring text, jboolean *copy) { return (const jchar *)text; }
-static void release(JNIEnv *env, jstring text, const jchar *p) {}
-static const struct JNINativeInterface_ ops = {
-    .GetStringLength=length, .GetStringChars=chars, .ReleaseStringChars=release, .NewStringUTF=told
-};
-
-HGLOBAL GlobalAlloc(UINT flags, SIZE_T bytes) {
-    ++live;
-    return (HGLOBAL)malloc(bytes);
-}
-HGLOBAL GlobalFree(HGLOBAL block) {
-    if (block) --live;
-    free(block);
-    return NULL;
-}
-
 // The core asks whether there is text, then reads it.
 LRESULT OnStackPaste(void) {
     const char *line = (const char *)AndroidClipboardData(CF_TEXT);
     ++calls;
-    if (expected || AndroidClipboardData(CF_UNICODETEXT)) ++failures;
-    if (!line || strcmp(line, selected[2]=='3' ? "123" : "12?")) ++failures;
-    selected[0]='9';                   // the source changes in between
-    if (AndroidClipboardData(CF_TEXT) != (HANDLE)line || line[0]!='1') ++failures;
+    CHECK(line && !strcmp(line, "123") && AndroidClipboardData(CF_TEXT) == (HANDLE)line);
     return 0;
 }
+extern BOOL ReadyForPaste(VOID);
+extern VOID PasteOneLine(LPCSTR);
 
-extern jstring Java_org_emulator_calculator_LargeScreen_paste(JNIEnv *, jclass, jstring);
+static char why[256];
+#define READ(units) PasteRead(units, sizeof(units) / sizeof(*units) - 1, &paste, why, sizeof(why))
+static PASTETEXT paste;
+static void refused(int result, const char *expected) {
+    CHECK(!result && !paste.text && !strcmp(why, expected));
+    if (strcmp(why, expected)) printf("%s\n", why);
+}
+
+static void text(void) {
+    CHECK(READ(u"\xFEFF" u"10 A=1\r\n\r\n \t\r20\tB\xA0=2\n30 END") && paste.lines == 3);
+    CHECK(!strcmp(paste.line[0], "10 A=1") && !strcmp(paste.line[1], "20 B =2") && !strcmp(paste.line[2], "30 END"));
+    CHECK(paste.row[0] == 1 && paste.row[1] == 4 && paste.row[2] == 5);
+    PasteFree(&paste);
+    CHECK(READ(u"DISP 6*7\r\n") && paste.lines == 1 && !strcmp(paste.line[0], "DISP 6*7"));
+    PasteFree(&paste);
+    CHECK(READ(u"") && paste.lines == 0);
+    PasteFree(&paste);
+    CHECK(READ(u"\n\n \r") && paste.lines == 0);
+    PasteFree(&paste);
+    refused(READ(u"12\0X"), "The text has a character that the HP-71B does not take (U+0000). Nothing was pasted.");
+    refused(READ(u"A\rB\0"  u"C"), "Line 2 of the text has a character that the HP-71B does not take (U+0000). Nothing was pasted.");
+    refused(READ(u"10 A\r\n20 \u201cB\u201d"), "Line 2 of the text has a character that the HP-71B does not take: \"\u201c\" (U+201C). Nothing was pasted.");
+    refused(READ(u"\u00e9"), "The text has a character that the HP-71B does not take: \"\u00e9\" (U+00E9). Nothing was pasted.");
+    // two surrogates, as NewStringUTF() reads them
+    refused(READ(u"\U0001F600"), "The text has a character that the HP-71B does not take: \"\xED\xA0\xBD\xED\xB8\x80\" (U+1F600). Nothing was pasted.");
+}
 
 int main(void) {
-    JNIEnv env = &ops;
+    text();
     rest(TRUE, TRUE);
-    for (int i=0; i<2; ++i) {
-        selected[0]='1'; selected[1]='2'; selected[2]=i ? 0x2033 : '3';
-        Java_org_emulator_calculator_LargeScreen_paste(&env,NULL,(jstring)selected);
-        if (live || AndroidClipboardData(CF_TEXT) || AndroidClipboardData(CF_UNICODETEXT)) ++failures;
-    }
-    // A C string would end too soon, silently accepting the prefix.
-    jchar one[] = {'1','2',0,'3'};
-    jchar two[] = {'1','0',' ','A','=','1','\n','2','0',' ','B','=','2',0,'X'};
-    jchar blanks[] = {'A','\r','\n',' ','\r','B',0};
-    expected = "The text has";
-    count = sizeof(one)/sizeof(one[0]);
-    Java_org_emulator_calculator_LargeScreen_paste(&env,NULL,(jstring)one);
-    expected = "Line 2 of the text";
-    count = sizeof(two)/sizeof(two[0]);
-    Java_org_emulator_calculator_LargeScreen_paste(&env,NULL,(jstring)two);
-    expected = "Line 3 of the text";
-    count = sizeof(blanks)/sizeof(blanks[0]);
-    Java_org_emulator_calculator_LargeScreen_paste(&env,NULL,(jstring)blanks);
-    printf("Embedded NUL: %d warnings, %d unexpected calls to the core\n", messages, calls-2);
-    if (messages!=3 || live) ++failures;
+    CHECK(ReadyForPaste() && !presses);
+    PasteOneLine("123");
+    CHECK(calls == 1 && !AndroidClipboardData(CF_TEXT));
     // A running program is left alone, and the wait has an end. A calculator that is off is switched on.
-    jchar plain[] = {'1','2','3'};
-    memcpy(selected, plain, sizeof(plain));
-    count = 3;
-    messages = calls = 0;
-    expected = "nothing was pasted";
     rest(FALSE, FALSE);
     now = 0;
-    Java_org_emulator_calculator_LargeScreen_paste(&env,NULL,(jstring)selected);
-    if (messages != 1 || calls || presses || now > 2000) ++failures;
+    CHECK(!ReadyForPaste() && !presses && now <= 2000);
     rest(TRUE, FALSE);
     now = 0;
-    Java_org_emulator_calculator_LargeScreen_paste(&env,NULL,(jstring)selected);
-    if (messages != 2 || calls || presses != 1 || now > 4000) ++failures;
+    CHECK(!ReadyForPaste() && presses == 1 && now <= 4000);
     // WAIT rests between its steps with the display on and no cursor
     rest(TRUE, TRUE);
-    hidden = TRUE;
-    Java_org_emulator_calculator_LargeScreen_paste(&env,NULL,(jstring)selected);
-    if (messages != 3 || calls || presses != 1) ++failures;
-    hidden = FALSE;
-    expected = NULL;
+    *IRAM(0x2F479) = 1 << 2;
+    CHECK(!ReadyForPaste() && presses == 1);
+    *IRAM(0x2F479) = 0;
     wakes = TRUE;
     rest(TRUE, FALSE);
-    Java_org_emulator_calculator_LargeScreen_paste(&env,NULL,(jstring)selected);
-    if (messages != 3 || calls != 1 || presses != 2 || live) ++failures;
-    printf("Paste: %d calls, %d failures, %d allocations left\n",calls,failures,live);
-    return calls!=1 || failures!=0;
+    CHECK(ReadyForPaste() && presses == 2);
+    printf("Paste: %d failures\n", failures);
+    return failures != 0;
 }

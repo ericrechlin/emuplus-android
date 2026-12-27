@@ -106,7 +106,7 @@ add_library( # Sets the name of the library.
         ${core}/imgfile.c
         ${core}/terminal.c
         ${core}/hp71file.c
-        ${core}/loadprog.c
+        src/main/cpp/android-paste.c # LOADPROG.C and Paste
         ${core}/timer.c
 
         ../../shared/cpp/win32-layer.c

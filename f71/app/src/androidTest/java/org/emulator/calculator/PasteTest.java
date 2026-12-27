@@ -473,4 +473,35 @@ public class PasteTest {
         assertEquals("and the line is as it was", ">DISP 6*7", last());
         clear();
     }
+
+    /** Simulate the time between the loader showing progress and finishing its current line. */
+    @Test public void cancelKeepsKeysAwayUntilTheLoaderStops() throws Exception {
+        open();
+        ui(() -> { activity.showLoadProgress("Line 1"); return null; });
+        try {
+            AccessibilityNodeInfo cancel = null;
+            long end = SystemClock.uptimeMillis() + 15000;
+            while (cancel == null && SystemClock.uptimeMillis() < end) {
+                SystemClock.sleep(100);
+                cancel = cancelButton();
+            }
+            assertNotNull("Cancel is available", cancel);
+            assertTrue("Cancel", cancel.performAction(AccessibilityNodeInfo.ACTION_CLICK));
+            SystemClock.sleep(1000);
+            cancel = cancelButton();
+            assertNotNull("the progress dialog stays until the current line finishes", cancel);
+            assertFalse("Cancel works only once", cancel.isEnabled());
+            shot("10-cancel");
+        } finally {
+            ui(() -> { activity.hideLoadProgress(); return null; });
+        }
+        SystemClock.sleep(1000);
+        assertNull("the dialog closes when the loader stops", cancelButton());
+    }
+
+    private AccessibilityNodeInfo cancelButton() {
+        AccessibilityNodeInfo root = instrumentation.getUiAutomation().getRootInActiveWindow();
+        List<AccessibilityNodeInfo> found = root == null ? null : root.findAccessibilityNodeInfosByViewId("android:id/button2");
+        return found == null || found.isEmpty() ? null : found.get(0);
+    }
 }

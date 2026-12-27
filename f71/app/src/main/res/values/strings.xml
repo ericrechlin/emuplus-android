@@ -38,6 +38,7 @@
     <string name="no">No</string>
     <string name="message_file_not_read">The file could not be read.</string>
     <string name="load_program_title">Load Program</string>
+    <string name="load_program_stopping">Stopping after the current line…</string>
     <string name="load_not_saved">The calculator could not be saved before loading. If loading is broken off, a program that it replaces can be lost. Load anyway?</string>
     <string name="load_anyway">Load</string>
     <string name="load_broken_title">Loading was broken off</string>

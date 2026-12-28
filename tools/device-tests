@@ -157,6 +157,7 @@ for F in ${families//,/ }; do
         run paste-starting -e class org.emulator.calculator.SaveInUseTest#pasteWhileItStarts
         run paste-quiet -e class org.emulator.calculator.SaveInUseTest#noMessageAfterAPaste
         run paste-no-room -e class org.emulator.calculator.SaveInUseTest#noRoomForAPaste
+        run paste-tidy -e class org.emulator.calculator.SaveInUseTest#pastesUntilTheMemoryIsTidiedUp
     fi
     if [ "$F" = f48 ]; then
         run save-pastes-48sx -e class org.emulator.calculator.SaveInUseTest#pastesOnThe48sx

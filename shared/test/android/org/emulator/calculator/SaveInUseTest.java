@@ -248,6 +248,28 @@ public class SaveInUseTest {
     }
 
     /** More than the free memory: the user is told, and the stack stays. */
+    /** Pasted and dropped again and again: at some paste the memory has to be tidied up first. What is on the stack stays. */
+    @Test public void pastesUntilTheMemoryIsTidiedUp() throws Exception {
+        org.junit.Assume.assumeFalse(Family.is71());
+        open(model());
+        assertTrue("the calculator has started", rests());
+        assertTrue(arrives("77"));
+        assertEquals("77", copy());
+        char[] text = new char[Family.is28() ? 300 : 20000];
+        java.util.Arrays.fill(text, 'A');
+        String string = new String(text);
+        for (int i = 0; i < (Family.is28() ? 12 : 16); i++) {
+            assertTrue("paste " + i + " is made", arrives(string));
+            assertTrue("the calculator rests", rests());
+            String level = copy();
+            assertTrue("paste " + i + " is on the stack: " + level.length(), level.contains(string));
+            drop();
+            assertTrue("the calculator rests", rests());
+            assertEquals("after paste " + i, "77", copy());
+        }
+        onTheStack(java.util.Collections.singletonList("77"));
+    }
+
     @Test public void noRoomForAPaste() throws Exception {
         org.junit.Assume.assumeFalse(Family.is71());
         open(model());

@@ -301,6 +301,8 @@ public class NativeLib {
     static native boolean isStateFdReadWrite(int fd);
     private static native void setSavedStateFilename(String filename);
     public static native int onFileClose();
+    /** HP-28C: the paste or the object needs more memory than is free before the calculator collects its garbage. Nothing was changed. */
+    public static final int NO_ROOM = -2;
     public static native int onObjectLoad(String filename);
     /** HP-42S only, after the user approves a non-native program. */
     public static native int loadConfirmedRaw(String filename);
@@ -312,7 +314,7 @@ public class NativeLib {
     public static native void onStackCopy();
     /** Emu28+, 42+, 48+: can the engine take a paste now? See StackPaste. */
     static native boolean isResting();
-    /** 1: pasted, or not known; 0: the engine has not taken it; -1: it has told the user itself that it is busy. */
+    /** 1: pasted, or not known; 0: the engine has not taken it; -1: it has told the user itself that it is busy; NO_ROOM. */
     static native int pasteStack(String text);
     public static native void onViewReset();
     /** 1 if applied, -1 if the previous face is still active, 0 if the document was lost. */

@@ -784,6 +784,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onFileClose(JNIEnv
 JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectLoad(JNIEnv *env, jobject thisz, jstring filename) {
     const char *filenameUTF8 = (*env)->GetStringUTFChars(env, filename , NULL) ;
 
+    BOOL noRoom = FALSE;
     SuspendDebugger();						// suspend debugger
     bDbgAutoStateCtrl = FALSE;				// disable automatic debugger state control
 
@@ -837,8 +838,10 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectLoad(JNIEn
 //            goto cancel;
 //        }
 
+    TakeNoRoom();
     if (!LoadObject(filenameUTF8))
     {
+        noRoom = TakeNoRoom();
         SwitchToState(SM_RUN);
         goto cancel;
     }
@@ -857,7 +860,7 @@ JNIEXPORT jint JNICALL Java_org_emulator_calculator_NativeLib_onObjectLoad(JNIEn
 
     (*env)->ReleaseStringUTFChars(env, filename, filenameUTF8);
 
-    return TRUE;
+    return noRoom ? -2 : TRUE;
 }
 
 JNIEXPORT jobjectArray JNICALL Java_org_emulator_calculator_NativeLib_getObjectsToSave(JNIEnv *env, jobject thisz) {

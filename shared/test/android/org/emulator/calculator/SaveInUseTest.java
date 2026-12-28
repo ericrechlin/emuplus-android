@@ -248,26 +248,113 @@ public class SaveInUseTest {
     }
 
     /** More than the free memory: the user is told, and the stack stays. */
-    /** Pasted and dropped again and again: at some paste the memory has to be tidied up first. What is on the stack stays. */
+    private static String text(int length) {
+        char[] text = new char[length];
+        java.util.Arrays.fill(text, 'A');
+        return new String(text);
+    }
+
+    /** MEM makes the calculator collect its garbage. How many bytes are free then? */
+    private int freeAfterMem() throws Exception {
+        TypedKeys.press(activity, 150, 500, 'M', 'E', 'M', 13);
+        assertTrue("the calculator rests", rests());
+        String bytes = copy();
+        Log.i(TAG, "MEM: " + bytes);
+        drop();
+        assertTrue("the calculator rests", rests());
+        return (int) Double.parseDouble(bytes);
+    }
+
+    private void pasteAndDrop(String text) throws Exception {
+        assertTrue("the paste is made", arrives(text));
+        assertTrue("the calculator rests", rests());
+        String level = copy();
+        assertTrue("the paste is on the stack: " + level.length(), level.contains(text));
+        drop();
+        assertTrue("the calculator rests", rests());
+    }
+
+    /**
+     * Pasted and dropped again and again: at some paste the garbage has to be collected first. What is on the stack stays.
+     * The HP-28C has to do that itself.
+     */
     @Test public void pastesUntilTheMemoryIsTidiedUp() throws Exception {
         org.junit.Assume.assumeFalse(Family.is71());
         open(model());
         assertTrue("the calculator has started", rests());
         assertTrue(arrives("77"));
         assertEquals("77", copy());
-        char[] text = new char[Family.is28() ? 300 : 20000];
-        java.util.Arrays.fill(text, 'A');
-        String string = new String(text);
-        for (int i = 0; i < (Family.is28() ? 12 : 16); i++) {
-            assertTrue("paste " + i + " is made", arrives(string));
-            assertTrue("the calculator rests", rests());
-            String level = copy();
-            assertTrue("paste " + i + " is on the stack: " + level.length(), level.contains(string));
-            drop();
-            assertTrue("the calculator rests", rests());
+        String string = text(Family.is28() ? 8000 : Family.is42() ? 6000 : 20000);     // UNDO keeps the one before
+        int refusals = 0;
+        for (int i = 0; i < 16; i++) {
+            if (Family.is28() && !arrives(string)) {
+                ++refusals;
+                assertEquals("refused at " + i, "77", copy());
+                freeAfterMem();
+                assertEquals("after MEM at " + i, "77", copy());
+                pasteAndDrop(string);
+            } else if (Family.is28()) {
+                assertTrue("the calculator rests", rests());
+                assertTrue("paste " + i + " is on the stack", copy().contains(string));
+                drop();
+                assertTrue("the calculator rests", rests());
+            } else pasteAndDrop(string);
             assertEquals("after paste " + i, "77", copy());
         }
+        if (Family.is28()) assertTrue("the memory was full at some time", refusals > 0);
         onTheStack(java.util.Collections.singletonList("77"));
+    }
+
+    /** HP-28C: the longest text that fits is pasted. One character more is refused, and so is an object from a file, with the stack as it was. */
+    @Test public void roomOnThe28c() throws Exception {
+        org.junit.Assume.assumeTrue(Family.is28());
+        open("28c");
+        assertTrue("the calculator has started", rests());
+        assertTrue(arrives("77"));
+        pasteAndDrop(text(8000));           // garbage below the next number: it has to move
+        assertTrue(arrives("78"));
+        pasteAndDrop(text(8000));
+        assertTrue(arrives("79"));
+        int free = freeAfterMem(), most = free;
+        assertEquals("the calculator's own collection leaves the stack", "79", copy());
+        while (!arrives(text(most))) {
+            assertEquals("refused with " + most, "79", copy());
+            assertTrue("no more than 200 bytes are kept back", --most > free - 200);
+        }
+        Log.i(TAG, "free " + free + ", the longest text " + most);
+        assertTrue("one character more was refused", most < free);
+        assertTrue("the calculator rests", rests());
+        assertTrue("the longest text is there", copy().contains(text(most)));
+        drop();
+        assertTrue("the calculator rests", rests());
+        assertEquals("79", copy());
+
+        assertTrue("now the memory is full of garbage", !arrives(text(most)));
+        TestDisplay.save(activity, "room-paste", test.getUiAutomation().takeScreenshot());
+        assertEquals("79", copy());
+        File object = new File(activity.getFilesDir(), "object.txt");
+        java.nio.file.Files.write(object.toPath(), text(most).getBytes());
+        assertEquals("the object is refused", NativeLib.NO_ROOM, (int) ui(() -> NativeLib.onObjectLoad(object.getPath())));
+        assertEquals("79", copy());
+        java.lang.reflect.Method result = activity.getClass().getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class);
+        java.lang.reflect.Field request = activity.getClass().getDeclaredField("INTENT_OBJECT_LOAD");
+        result.setAccessible(true);
+        request.setAccessible(true);
+        SystemClock.sleep(5000);
+        ui(() -> result.invoke(activity, request.get(null), android.app.Activity.RESULT_OK, new Intent().setData(android.net.Uri.fromFile(object))));
+        SystemClock.sleep(500);
+        TestDisplay.save(activity, "room-object", test.getUiAutomation().takeScreenshot());
+        assertEquals("79", copy());
+
+        assertTrue("MEM makes the room", freeAfterMem() > most);
+        pasteAndDrop(text(most));
+        freeAfterMem();
+        assertEquals("the object fits", 1, (int) ui(() -> NativeLib.onObjectLoad(object.getPath())));
+        assertTrue("the calculator rests", rests());
+        assertTrue("the object is there", copy().contains(text(most)));
+        drop();
+        onTheStack(java.util.Arrays.asList("77", "78", "79"));
+        assertTrue(object.delete());
     }
 
     @Test public void noRoomForAPaste() throws Exception {

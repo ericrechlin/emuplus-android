@@ -138,7 +138,7 @@ target_link_libraries( # Specifies the target library.
         OpenSLES
         log)
 
-target_link_options(native-f28 PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--wrap=SwitchToState,--wrap=WaitForSleepState") # memory-28c.c
+target_link_options(native-f28 PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--wrap=SwitchToState,--wrap=WaitForSleepState,--wrap=RPL_CreateTemp,--wrap=MessageBox") # memory-28c.c
 target_link_options(native-f28 PRIVATE "-Wl,--wrap=WaitForSingleObject,--wrap=SetHPTime") # calculator-pause.c
 # The folder this is built in leaves no trace, not in the build ID either: shared/ is outside the app folder.
 get_filename_component(REPOSITORY_DIR ../.. ABSOLUTE)

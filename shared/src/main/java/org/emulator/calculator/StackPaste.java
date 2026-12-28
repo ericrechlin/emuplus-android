@@ -56,6 +56,7 @@ public final class StackPaste {
                 int made = NativeLib.pasteStack(paste.text);
                 // as while a new HP 48 asks "Try To Recover Memory?", when it has no stack yet, or without free memory
                 if (made == 0) refuse(R.string.message_paste_failed);
+                else if (made == NativeLib.NO_ROOM) refuse(R.string.message_no_room);
                 else if (made < 0) refused++;
             } else {
                 main.postDelayed(StackPaste::next, STEP);

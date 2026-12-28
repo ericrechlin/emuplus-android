@@ -85,7 +85,12 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_isResting(JNIE
     return nState != SM_RUN || Chipset.Shutdn || nDbgState != 0 /* DBG_OFF */;
 }
 
-// 1: pasted, or not known; 0: the engine has not taken it; -1: it has told the user itself that it is busy
+#if EMUXX == 28
+extern BOOL TakeNoRoom(VOID);                   // memory-28c.c
+#endif
+
+// 1: pasted, or not known; 0: the engine has not taken it; -1: it has told the user itself that it is busy;
+// -2: only the HP-28C, there is not enough free memory before it collects its garbage
 static jint pasteStack(JNIEnv *env, jstring value)
 {
     if (!value || stackSelection) return 0;
@@ -115,12 +120,18 @@ static jint pasteStack(JNIEnv *env, jstring value)
         isRead = isSame = FALSE;
         AndroidClipboardClosed = stackPasteEnds;
 #endif
+#if EMUXX == 28
+        TakeNoRoom();
+#endif
         OnStackPaste();
         AndroidClipboardClosed = NULL;
         bDetectClpObject = detect;
         stackSelection = NULL;
     }
     free(text);
+#if EMUXX == 28
+    if (TakeNoRoom()) return -2;
+#endif
     if (beepsAndMessages[1] != messages) return -1;
     if (!units || beepsAndMessages[0] != beeps) return 0;
 #if EMUXX != 42

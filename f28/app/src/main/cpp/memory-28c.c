@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// The memory of the HP-28C: two places where the core loses a part of it.
+//
 // A new or reset HP-28C with 64 KB has both of its 32 KB modules on the first half of the external RAM until the core maps
 // the memory again, and the core does that whenever the calculator goes on after a pause. The first module is then on
 // the second half, which is empty, and the stack and the memory are gone.
@@ -48,4 +50,40 @@ BOOL MemoryWasLost(VOID) {
     end -= 0x50000;
     for (DWORD i = end < 4 ? 0 : end - 4; i < end; ++i) if (pbyRamExt[i]) return TRUE;
     return FALSE;
+}
+
+// When an object does not fit, RPL_CreateTemp has the calculator collect its garbage, and then puts back all of Chipset.
+// The first memory of the HP-28C (#4F000, RamS) is a part of that: there the collection is undone, in the modules it is
+// not. The stack then points to where its objects would be now, and they are lost. The free memory stays what it was as
+// well, so the object would never fit. It is refused before that, with nothing changed; the calculator can collect its
+// garbage itself.
+DWORD __real_RPL_CreateTemp(DWORD l);
+int __wrap_MessageBox(HANDLE h, LPCTSTR message, LPCTSTR title, int flags);
+int __real_MessageBox(HANDLE h, LPCTSTR message, LPCTSTR title, int flags);
+
+static __thread BOOL noRoom;
+
+DWORD __wrap_RPL_CreateTemp(DWORD l) {
+    // as in rpl.c: the end of the return stack and the top of the data stack, the memory between them is free
+    DWORD end = Read5(0x4F05F), top = Read5(0x4F064);
+    // 6 for the link of the object, 5 for its place on the stack; the calculator goes on with 100 bytes
+    const DWORD more = 6 + 5 + 200;
+    if (!end || end > top) return 0;            // the calculator has not set up its memory
+    if (l > 0x100000 || top - end < l + more) {
+        noRoom = TRUE;
+        return 0;
+    }
+    return __real_RPL_CreateTemp(l);
+}
+
+// Was an object refused since the last call?
+BOOL TakeNoRoom(VOID) {
+    BOOL was = noRoom;
+    noRoom = FALSE;
+    return was;
+}
+
+// The core only says that there is not enough memory. The app says that, and what can be done.
+int __wrap_MessageBox(HANDLE h, LPCTSTR message, LPCTSTR title, int flags) {
+    return noRoom ? IDOK : __real_MessageBox(h, message, title, flags);
 }

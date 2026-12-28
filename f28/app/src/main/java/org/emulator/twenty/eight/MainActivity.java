@@ -1474,7 +1474,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     }
                     case INTENT_OBJECT_LOAD: {
                     	if(debug) Log.d(TAG, "onActivityResult INTENT_OBJECT_LOAD " + url);
-                        if (NativeLib.isDocumentAvailable()) NativeLib.onObjectLoad(url);
+                        if (NativeLib.isDocumentAvailable() && NativeLib.onObjectLoad(url) == NativeLib.NO_ROOM)
+                            showAlert(getString(R.string.message_no_room), true);
                         break;
                     }
                     case INTENT_OBJECT_SAVE: {

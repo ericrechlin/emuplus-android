@@ -33,6 +33,7 @@
     <string name="message_kml_script_compilation_result">KML Script Compilation Result</string>
     <string name="message_no">No</string>
     <string name="message_not_pasted">Nothing was pasted because the calculator is busy. Try again when it has finished.</string>
+    <string name="message_paste_other_calculator">Nothing was pasted. The calculator it was meant for is no longer open.</string>
     <string name="message_paste_failed">Nothing was pasted. The calculator can’t take the contents of the clipboard at the moment.</string>
     <string name="message_no_room">There isn’t enough free memory. The stack is unchanged. Run MEM, which makes the calculator free unused memory, then try again.</string>
     <string name="message_object_load">Loading an object while the calculator is busy can cause data loss. Wait until the calculator is idle before loading an object. Show this warning next time?</string>

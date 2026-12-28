@@ -424,6 +424,49 @@ public class CardChangeTest {
         assertEquals("the program ended before", "5", top());
     }
 
+    /** A paste that waits is not made into the calculator that comes in the place of this one. */
+    private void pasteThenReplace(String how, Callable<Object> replace) throws Exception {
+        execute("TICKS 196608 + WHILE DUP TICKS > REPEAT END DROP 5");      // 24 s, longer than a paste waits
+        assertFalse("the program works", ui(NativeLib::isResting));
+        int refused = ui(StackPaste::refused);
+        ui(() -> {
+            StackPaste.paste(activity, "3");
+            assertTrue("VOID: the paste does not wait", StackPaste.isWaiting());
+            return replace.call();
+        });
+        SystemClock.sleep(3000);
+        rests();
+        shot("replaced");
+        assertEquals(how + ": the paste is in the other calculator", "7", top());
+        assertEquals(how + ": the user is told", refused + 1, (int) ui(StackPaste::refused));
+    }
+
+    @Test public void pasteIsNotForTheBackup() throws Exception {
+        start();
+        TypedKeys.press(activity, 160, 750, '7', 13);
+        rests();
+        assertEquals("7", top());
+        ui(() -> { NativeLib.onBackupSave(); return null; });
+        pasteThenReplace("Restore Backup", () -> NativeLib.restoreBackup());
+    }
+
+    @Test public void pasteIsNotForTheFileOpenedAgain() throws Exception {
+        start();
+        TypedKeys.press(activity, 160, 750, '7', 13);
+        rests();
+        assertEquals("7", top());
+        String file = "content://" + LocalFileProvider.AUTHORITY + "/paste-again-" + System.nanoTime();
+        activity.getContentResolver().openOutputStream(android.net.Uri.parse(file), "rwt").close();
+        assertEquals("saved", 1, (int) ui(() -> NativeLib.onFileSaveAs(file)));
+        String folder = settings.getString("settings_kml_folder_embedded", null);
+        pasteThenReplace("Open", () -> {
+            NativeLib.onFileClose();
+            int opened = NativeLib.onFileOpen(file, folder);
+            assertTrue("VOID: not opened: " + opened, opened > 0);
+            return null;
+        });
+    }
+
     @Test public void cardAliasWithAutosave() throws Exception { cardAlias(true); }
     @Test public void cardAliasWithoutAutosave() throws Exception { cardAlias(false); }
 

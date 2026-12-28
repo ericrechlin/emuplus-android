@@ -95,6 +95,7 @@ public class NativeLib {
     // A faceplate with both layouts: 1 the portrait one is shown, 2 the landscape one; else 0.
     public static native int getFaceOrientation();
     public static int onFileNew(String kmlFilename, String kmlFolder) {
+        StackPaste.calculatorIsReplaced();
         int result = newCalculator(kmlFilename, kmlFolder);
         if (result > 0) {
             OpenCalculator.is(null);
@@ -105,6 +106,7 @@ public class NativeLib {
     }
     private static native int newCalculator(String kmlFilename, String kmlFolder);
     public static int onFileOpen(String filename, String kmlFolder) {
+        StackPaste.calculatorIsReplaced();
         String copy = StateFile.recoveryPath(EmuApplication.getContext(), filename);
         String source = copy == null ? filename : copy;
         int result;
@@ -325,6 +327,7 @@ public class NativeLib {
     /** Return true if the backup belonged to a different file and now needs Save As. */
     public static synchronized boolean restoreBackup() {
         String previous = getCurrentFilename();
+        StackPaste.calculatorIsReplaced();
         onBackupRestore();
         if (!isDocumentAvailable() || previous.equals(getCurrentFilename())) return false;
         setStateFilename("");

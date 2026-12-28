@@ -48,7 +48,10 @@ public final class StackPaste {
     private static void next() {
         while (!waiting.isEmpty()) {
             Paste paste = waiting.peek();
-            if (!paste.calculator.equals(OpenCalculator.token()) || SystemClock.uptimeMillis() > paste.until) {
+            if (!paste.calculator.equals(OpenCalculator.token())) {
+                waiting.remove();
+                refuse(R.string.message_paste_other_calculator);
+            } else if (SystemClock.uptimeMillis() > paste.until) {
                 waiting.remove();
                 refuse(R.string.message_not_pasted);
             } else if (NativeLib.isResting()) {
@@ -69,6 +72,16 @@ public final class StackPaste {
         refused++;
         Log.i("StackPaste", activity.getString(why));
         Utils.showAlert(activity, activity.getString(why), true);
+    }
+
+    /**
+     * Another calculator takes the place of this one: opened, new or from the backup. The token does not tell in every case:
+     * a restored backup and a file that is opened once more keep theirs.
+     */
+    static void calculatorIsReplaced() {
+        if (waiting.isEmpty()) return;
+        main.removeCallbacksAndMessages(null);
+        while (waiting.poll() != null) refuse(R.string.message_paste_other_calculator);
     }
 
     /** In onPause, before the calculator is saved: a paste that comes later would not be in the file. */

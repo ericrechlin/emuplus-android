@@ -2065,6 +2065,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private void onFileOpen(String url, Intent intent, String openWithKMLScriptFolder) {
         previous.cancelOpen();
 
+	    if (!org.emulator.calculator.OpenableFile.canBeRead(this, url)) {
+		    removeMRU(url);
+		    if (mainScreenView.getVisibility() != View.VISIBLE)
+			    previous.showAgain(this, url, kept -> openAfterBackup(kept, null, null));
+		    return;
+	    }
+
     	// Eventually, close the previous state file
 	    if (mainScreenView != null) mainScreenView.releaseHeldInput();
         previous.beforeOpen(this, url, () -> openAfterBackup(url, intent, openWithKMLScriptFolder));

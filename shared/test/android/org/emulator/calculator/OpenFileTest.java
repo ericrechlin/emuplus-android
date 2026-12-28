@@ -846,11 +846,36 @@ public class OpenFileTest {
         android.content.ContentResolver files = instrumentation.getTargetContext().getContentResolver();
         assertEquals("the file is deleted", 1, files.delete(android.net.Uri.parse(good), null, null));
         launch(null);
-        oneMessage("last file gone", Family.is71() ? "cannot be found" : "cannot be opened");
+        oneMessage("last file gone", "cannot be opened");
         // the app has not ended since: the calculator that was open is there again, from its private copy
         android.util.Log.i("TestResult", "gone, now: " + ui(NativeLib::isDocumentAvailable) + " name: " + ui(NativeLib::getCurrentFilename));
         assertSameCalculator("last file gone", good);
         goesOn("last file gone");
+    }
+
+    /** The next start wants the last file, and it is damaged. */
+    @Test public void aLastFileThatIsDamagedLeavesTheCalculator() throws Exception {
+        startAndType();
+        String good = file("last-half", new byte[0]);
+        assertEquals("Save As", 1, (int) ui(() -> NativeLib.onFileSaveAs(good)));
+        java.lang.reflect.Method note = activity.getClass().getDeclaredMethod("saveLastDocument", String.class);
+        note.setAccessible(true);
+        ui(() -> note.invoke(activity, good));
+        close();
+        instrumentation.removeMonitor(starts);
+        watching = false;
+        android.content.Context app = instrumentation.getTargetContext();
+        byte[] half = java.util.Arrays.copyOf(content(app, good), 700);
+        try (java.io.OutputStream out = app.getContentResolver().openOutputStream(android.net.Uri.parse(good), "rwt")) { out.write(half); }
+        launch(null);
+        SystemClock.sleep(3000);
+        shot("last-file-damaged");
+        android.util.Log.i("TestResult", "last file damaged, said: " + said().replace('\n', '/'));
+        while (button(android.R.string.cancel, 1500) || button(android.R.string.ok, 1500)) { }
+        await("last file damaged: a calculator is open", NativeLib::isDocumentAvailable);
+        await("last file damaged: the display is as it was", () -> picture().sameAs(typed));
+        goesOn("last file damaged");
+        assertArrayEquals("the damaged file is unchanged", half, content(app, good));
     }
 
     /** The calculator does not only show its display: it takes a key. The cursor of some blinks. */

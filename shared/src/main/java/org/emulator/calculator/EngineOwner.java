@@ -31,9 +31,13 @@ public final class EngineOwner {
         return owner == activity;
     }
 
-    /** The calculator stays in the engine when it stops, but the next start clears the name of its faceplate. */
+    /**
+     * The calculator stays in the engine when it stops, but the next start clears the name of its faceplate, without
+     * which a copy of it could not be opened.
+     */
     static void nameFaceplateAgain() {
-        if (script == null) return;
+        String now = NativeLib.getCurrentKml();
+        if (script == null || now != null && !now.isEmpty()) return;
         if (Family.is42()) NativeLib.setKmlLocation(script, folder);
         else NativeLib.setCurrentKml(script);
     }

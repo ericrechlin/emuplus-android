@@ -49,6 +49,7 @@ public final class PreviousCalculator {
     public void beforeOpen(Context context, String url, Runnable open) {
         if (NativeLib.isDocumentAvailable()) {
             name = null;
+            EngineOwner.nameFaceplateAgain();
             String current = NativeLib.getCurrentFilename();
             if (!NativeLib.keepState(file(context).getAbsolutePath())) {
                 pending = url;
@@ -77,11 +78,9 @@ public final class PreviousCalculator {
 
     /**
      * A new activity in the running app could not open the last file: the calculator in the engine comes back.
-     * The start has cleared the name of its faceplate, without which the copy could not be opened.
      */
     public void showAgain(Context context, String url, androidx.core.util.Consumer<String> open) {
         if (!NativeLib.isDocumentAvailable()) return;
-        EngineOwner.nameFaceplateAgain();
         beforeOpen(context, url, () -> {
             String kept = afterFailureOf(context, url);
             if (kept != null) open.accept(kept);

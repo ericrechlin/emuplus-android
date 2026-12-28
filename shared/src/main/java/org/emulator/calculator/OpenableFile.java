@@ -37,12 +37,7 @@ public final class OpenableFile {
         if (!url.startsWith("content://") || NativeLib.hasStateFileRecovery(url)) return url;
         Uri uri = Uri.parse(url);
         // For reading first: a provider may make a file that is not there when it is asked to write.
-        try (ParcelFileDescriptor file = activity.getContentResolver().openFileDescriptor(uri, "r")) {
-            if (file == null) throw new FileNotFoundException(url);
-        } catch (IOException | RuntimeException e) {
-            tell(activity, e);
-            return null;
-        }
+        if (!canBeRead(activity, url)) return null;
         try (ParcelFileDescriptor file = activity.getContentResolver().openFileDescriptor(uri, "rw")) {
             if (file != null) return url;
         } catch (IOException | RuntimeException e) {
@@ -59,6 +54,18 @@ public final class OpenableFile {
             return null;
         }
         return copy.getAbsolutePath();
+    }
+
+    /** False: it cannot even be read, and the user has been told. Emu71+ opens one that may only be read under its name. */
+    public static boolean canBeRead(Activity activity, String url) {
+        if (!url.startsWith("content://") || NativeLib.hasStateFileRecovery(url)) return true;
+        try (ParcelFileDescriptor file = activity.getContentResolver().openFileDescriptor(Uri.parse(url), "r")) {
+            if (file == null) throw new FileNotFoundException(url);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            tell(activity, e);
+            return false;
+        }
     }
 
     public static boolean isCopy(Context context, String url) {

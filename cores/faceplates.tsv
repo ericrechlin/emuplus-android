@@ -534,8 +534,8 @@ photo/48	real50g-xxxl.kml	47f5b9892adeacec2853e574e81cc19d0ffe4a45
 photo/48	real50g-xxxl.png	d45840d4e974c1986a9e923944e1ab1386799f30
 photo/71	real71b-xl.kml	ca10ee349c237e61217ab654746f94a165059d56
 photo/71	real71b-xl.png	a3d92ed3dce0daa3c789d5f8161e0bf7ef97fcaf
-release	adaptive-1.1	044ee11dc5f52d3f7619c317aa61a802c75c9401
-release	photo-1.1	044ee11dc5f52d3f7619c317aa61a802c75c9401
+release	adaptive-1.1	617b014e5aa90ff69ba38d50bc7794c388e4b37c
+release	photo-1.1	617b014e5aa90ff69ba38d50bc7794c388e4b37c
 shared/28	28c.ico	536151957d5a28d1dc6263b5d6ba9c87d24895f4
 shared/28	kb28-gr.kmi	ccd2b370bef8277db953c9a531bf21af5d878a50
 shared/28	kb28-uk.kmi	0255f960ee31a5e52dce83d559c8da285eff1cd1
@@ -558,7 +558,7 @@ shared/42	kb28-gr.kmi	08f810c7560771405ae0cb37d2ce3f52d3995aa5
 shared/42	kb28-uk.kmi	18d8e529c47b345503c0fc2463488e58b8709563
 shared/42	kb28-us.kmi	d60888f5e1e8f8f03da71b1a39b6bfa90d903ac1
 shared/42	keyb10b-single-shift.kmi	1bc1f82db1152fe51fd7ad41d6dcf30ab9e82e0d
-shared/42	keyb10b.kmi	f3ea6a5574828da80b52e1167da78398007e2992
+shared/42	keyb10b.kmi	c5fa33b2dec1c6f217abee30674b9297feef2b3c
 shared/42	keyb14b.kmi	e2dcc7410b27357e40da305642723b41ffb4aee5
 shared/42	keyb17b.kmi	b3d246f3a28d2320319fbe356547125bd6908439
 shared/42	keyb17bii.kmi	4d42818b52d8af71ff5b3ccb0fcc9b36a6b9deef

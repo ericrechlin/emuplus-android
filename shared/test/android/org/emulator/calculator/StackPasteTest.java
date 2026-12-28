@@ -236,6 +236,7 @@ public class StackPasteTest {
             assertEquals(model + " the user is told after " + text, 1, told);
         }
         TypedKeys.press(activity, 150, 700, '5');
+        if (model.equals("22s")) TypedKeys.clear(activity);     // it takes none while a number is typed, and says so
         pasteOrHang(model + " 78", "78");
         assertEquals("the calculator goes on", "78", number(copy()));
     }

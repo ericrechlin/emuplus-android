@@ -42,7 +42,9 @@ public class CardChangeTest {
         for (int i = 0; i < 300 && !ui(NativeLib::isDocumentAvailable); i++) SystemClock.sleep(100);
         assertEquals('G', (int) ui(NativeLib::getCurrentModel));
         SystemClock.sleep(5000);
+        rests();            // on a busy phone a new calculator takes longer until it asks whether to recover the memory
         TypedKeys.press(activity, 150, 1500, 117);
+        rests();
     }
 
     @After public void close() throws Exception {
@@ -76,6 +78,7 @@ public class CardChangeTest {
 
     private void stack() throws Exception {
         TypedKeys.press(activity, 160, 750, '1', 13, '2', 13, '3', 13);
+        rests();
         assertEquals("3", top());
         shot("three");
     }

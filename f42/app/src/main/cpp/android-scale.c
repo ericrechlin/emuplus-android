@@ -225,6 +225,14 @@ BOOL AndroidRotateFace(void) {
     return TRUE;
 }
 
+// The next renderFace() paints the whole face and the display, whether they changed or not.
+void AndroidRepaintFace(void) {
+    EnterCriticalSection(&csGDILock);
+    surface.w = surface.h = 0;
+    dirty = TRUE;
+    LeaveCriticalSection(&csGDILock);
+}
+
 int AndroidLcdMetric(int index) {
     const ScaleRect *rect = &frame.layout.rect;
     int values[] = {rect->x, rect->y, rect->w, rect->h};

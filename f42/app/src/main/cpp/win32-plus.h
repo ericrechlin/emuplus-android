@@ -29,5 +29,6 @@ JNIEnv *getJNIEnvironment(void);
 
 void AndroidFaceSize(int *width,int *height);
 BOOL AndroidRotateFace(void);
+void AndroidRepaintFace(void);
 int AndroidLcdMetric(int index);
 BOOL ScaleIsActive(void);

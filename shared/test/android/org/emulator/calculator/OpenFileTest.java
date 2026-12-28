@@ -30,6 +30,7 @@ public class OpenFileTest {
     private Instrumentation instrumentation;
     private Activity activity;
     private Bitmap typed;
+    private Bitmap shown;                      // the phone's screen before the app was closed
     private boolean watching;
     private final java.util.List<Intent> sent = new java.util.concurrent.CopyOnWriteArrayList<>();
     /** Sees each start of another activity; the start itself is left out. */
@@ -95,6 +96,17 @@ public class OpenFileTest {
         await(kml + " is open", () -> NativeLib.isDocumentAvailable()
                 && kml.equals(KmlChoice.fileName(NativeLib.getCurrentKml())));
         SystemClock.sleep(3000);
+    }
+
+    /** On a busy phone a new calculator takes longer until it takes a key. */
+    private void rests() throws Exception {
+        long end = SystemClock.uptimeMillis() + 30000, since = 0;
+        while (since == 0 || SystemClock.uptimeMillis() - since < 400) {
+            assertTrue("the calculator rests", SystemClock.uptimeMillis() < end);
+            if (!ui(NativeLib::isResting)) since = 0;
+            else if (since == 0) since = SystemClock.uptimeMillis();
+            SystemClock.sleep(20);
+        }
     }
 
     private void press(int... windowsKeys) {
@@ -165,11 +177,18 @@ public class OpenFileTest {
     }
 
     private void startAndType() throws Exception {
-        String kml = Family.is28() ? "real28c-adaptive-compact.kml" : Family.is42() ? "real32sii-adaptive.kml"
-                : Family.is48() ? "real48gx-adaptive.kml" : "real71b-adaptive-compact.kml";
+        startAndType(Family.is28() ? "real28c-adaptive-compact.kml" : Family.is42() ? "real32sii-adaptive.kml"
+                : Family.is48() ? "real48gx-adaptive.kml" : "real71b-adaptive-compact.kml");
+    }
+
+    private void startAndType(String kml) throws Exception {
         launch(kml);
         awaitCalculator(kml);
-        if (Family.is48()) press(117);     // F6, No, answers "Try To Recover Memory?" of a new HP 48
+        if (Family.is48()) {
+            rests();
+            press(117);                    // F6, No, answers "Try To Recover Memory?" of a new HP 48
+            rests();
+        }
         Bitmap empty = lcd();
         press('1', '2', '3');
         typed = settled();
@@ -833,26 +852,66 @@ public class OpenFileTest {
     }
 
     /** The open calculator is in this file, and the app is closed. */
-    private String savedAndClosed(String name) throws Exception { return savedAndClosed(name, null); }
+    private String savedAndClosed(String name) throws Exception {
+        startAndType();
+        return savedAndClosed(name, null);
+    }
+
+    /** What the phone shows of the calculator, without the bars of the system. */
+    private Bitmap onScreen() throws Exception {
+        android.graphics.Rect window = new android.graphics.Rect();
+        ui(() -> { activity.getWindow().getDecorView().getWindowVisibleDisplayFrame(window); return null; });
+        Bitmap all = instrumentation.getUiAutomation().takeScreenshot().copy(Bitmap.Config.ARGB_8888, false);
+        assertTrue(window.intersect(0, 0, all.getWidth(), all.getHeight()));
+        return Bitmap.createBitmap(all, window.left, window.top, window.width(), window.height());
+    }
+
+    private static double differs(Bitmap a, Bitmap b) {
+        if (a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight()) return 1;
+        int[] p = new int[a.getWidth() * a.getHeight()], q = new int[p.length];
+        a.getPixels(p, 0, a.getWidth(), 0, 0, a.getWidth(), a.getHeight());
+        b.getPixels(q, 0, a.getWidth(), 0, 0, a.getWidth(), a.getHeight());
+        int n = 0;
+        for (int i = 0; i < p.length; i++) if (p[i] != q[i]) n++;
+        return (double) n / p.length;
+    }
+
+    /** The whole calculator is on the phone's screen as it was before (a cursor may blink), not only in memory. */
+    private void assertSameScreen(String when) throws Exception {
+        long deadline = SystemClock.uptimeMillis() + 15000;
+        Bitmap now = onScreen();
+        while (differs(now, shown) > 0.003 && SystemClock.uptimeMillis() < deadline) {
+            SystemClock.sleep(300);
+            now = onScreen();
+        }
+        android.util.Log.i("TestResult", when + ": differs from the screen before in " + differs(now, shown));
+        save("screen-before-" + when.replace(' ', '-'), shown);
+        save("screen-after-" + when.replace(' ', '-'), now);
+        assertTrue(when + ": the phone shows the calculator as before", differs(now, shown) <= 0.003);
+    }
 
     /** @param custom a folder for a faceplate of the user's own, or null for the built-in one */
     private String savedAndClosed(String name, java.io.File custom) throws Exception {
-        startAndType();
         if (custom != null) {
             String kml = ui(NativeLib::getCurrentKml), old = ui(NativeLib::getEmuDirectory), folder = custom.getPath() + "/";
             assertTrue(custom.mkdir());
             java.io.File[] files = new java.io.File(old).listFiles();
             if (files != null) for (java.io.File file : files) java.nio.file.Files.copy(file.toPath(), new java.io.File(custom, file.getName()).toPath());
             else for (String file : activity.getAssets().list("calculators"))       // the files of the 42 and 71
-                if (file.startsWith(Family.is42() ? "real32sii-adaptive" : "real71b-adaptive") || file.matches("(?i)keyb.*|.*[.](rom|bin)"))
+                if (file.startsWith(Family.is42() ? "real32sii-adaptive" : "real71b-adaptive") || file.matches("(?i)keyb.*|kbd-.*|.*[.](rom|bin)"))
                     try (java.io.InputStream in = activity.getAssets().open("calculators/" + file)) {
                         java.nio.file.Files.copy(in, new java.io.File(custom, file).toPath());
                     }
             assertTrue(new java.io.File(custom, kml).renameTo(new java.io.File(custom, "my-own.kml")));
-            assertEquals("VOID: the own faceplate, " + ui(NativeLib::getKMLLog), 1, (int) ui(() -> NativeLib.onViewScript("my-own.kml", folder)));
+            int result = ui(() -> NativeLib.onViewScript("my-own.kml", folder));
+            // (the HP-71B reports success for the old faceplate too)
+            assertTrue("VOID: the own faceplate, " + result + ", " + ui(NativeLib::getKMLLog),
+                    result == 1 && "my-own.kml".equals(ui(NativeLib::getCurrentKml)));
             EmuApplication.getSettings().putString("settings_kml_folder_embedded", folder);
             typed = settled();
         }
+        SystemClock.sleep(1000);
+        shown = onScreen();
         String good = file(name, new byte[0]);
         assertEquals("Save As", 1, (int) ui(() -> NativeLib.onFileSaveAs(good)));
         java.lang.reflect.Method note = activity.getClass().getDeclaredMethod("saveLastDocument", String.class);
@@ -889,6 +948,7 @@ public class OpenFileTest {
             oneMessage("gone, no copy", "cannot be opened");
             shot("gone-no-copy");
             await("the calculator is on the screen", () -> screen(activity.getWindow().getDecorView()).isShown());
+            assertSameScreen("gone, no copy");
             assertSameCalculator("gone, no copy", "");
             goesOn("gone, no copy");
         } finally {
@@ -910,6 +970,7 @@ public class OpenFileTest {
         java.io.File custom = new java.io.File(instrumentation.getTargetContext().getFilesDir(), "own-face-" + System.nanoTime());
         java.io.File blocker = null;
         try {
+            startAndType();
             String good = savedAndClosed("own-face", custom);
             for (java.io.File file : custom.listFiles()) assertTrue(file.delete());
             assertTrue(custom.delete());
@@ -923,6 +984,7 @@ public class OpenFileTest {
             shot("after-" + when.replace(' ', '-'));
             assertTrue(when + ": the calculator is still open", ui(NativeLib::isDocumentAvailable));
             assertTrue(when + ": it is on the screen", ui(() -> screen(activity.getWindow().getDecorView()).isShown()));
+            assertSameScreen(when);
             assertSameCalculator(when, fileToo ? "" : good);
             goesOn(when);
         } finally {
@@ -935,7 +997,19 @@ public class OpenFileTest {
 
     /** The last file is there, but no room for a copy of the calculator that is still open: Cancel leaves that one on the screen. */
     @Test public void cancelAtTheStartShowsTheOpenCalculator() throws Exception {
-        String good = savedAndClosed("last-cancel");
+        startAndType();
+        cancelAtTheStart("Cancel at the start");
+    }
+
+    /** The same with the Large Screen, which is painted in its own way. */
+    @Test public void cancelAtTheStartShowsTheLargeScreen() throws Exception {
+        org.junit.Assume.assumeTrue("only Emu71+ has the Large Screen", Family.is71());
+        startAndType("real71b-terminal.kml");
+        cancelAtTheStart("Large Screen, Cancel");
+    }
+
+    private void cancelAtTheStart(String when) throws Exception {
+        String good = savedAndClosed("last-cancel", null);
         byte[] state = content(instrumentation.getTargetContext(), good);
         java.io.File blocker = refuseTheCopy();
         try {
@@ -943,9 +1017,10 @@ public class OpenFileTest {
             storageWarning("cancel-at-the-start", android.R.string.cancel);
             shot("cancelled-at-the-start");
             await("the calculator is on the screen", () -> screen(activity.getWindow().getDecorView()).isShown());
-            assertSameCalculator("Cancel at the start", good);
+            assertSameScreen(when);
+            assertSameCalculator(when, good);
             assertArrayEquals("the file is unchanged", state, content(good));
-            goesOn("Cancel at the start");
+            goesOn(when);
         } finally {
             allowTheCopy(blocker);
         }

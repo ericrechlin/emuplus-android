@@ -67,9 +67,9 @@ load() { cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo '?'; }
 # The tests of the shared classes that are about something this calculator does not have.
 other_family() {
     case $F in
-        f28) echo ' stackAndRegistersShowTheCalculator editModeWritesAValueIntoTheIdleCalculator stackAndRegistersShowAllRegistersOfALargeSize panelShowsWhatTheCalculatorHas aboutNamesEntriesOfTheMenu ' ;;
-        f42) echo ' aboutNamesEntriesOfTheMenu ' ;;
-        f48) echo ' stackAndRegistersShowTheCalculator editModeWritesAValueIntoTheIdleCalculator stackAndRegistersShowAllRegistersOfALargeSize panelShowsWhatTheCalculatorHas theFirstKeysOfANewCalculatorArrive ' ;;
+        f28) echo ' stackAndRegistersShowTheCalculator editModeWritesAValueIntoTheIdleCalculator stackAndRegistersShowAllRegistersOfALargeSize panelShowsWhatTheCalculatorHas aboutNamesEntriesOfTheMenu cancelAtTheStartShowsTheLargeScreen ' ;;
+        f42) echo ' aboutNamesEntriesOfTheMenu cancelAtTheStartShowsTheLargeScreen ' ;;
+        f48) echo ' stackAndRegistersShowTheCalculator editModeWritesAValueIntoTheIdleCalculator stackAndRegistersShowAllRegistersOfALargeSize panelShowsWhatTheCalculatorHas theFirstKeysOfANewCalculatorArrive cancelAtTheStartShowsTheLargeScreen ' ;;
         f71) echo ' loadWarningAsksAboutNextTime stackAndRegistersShowTheCalculator editModeWritesAValueIntoTheIdleCalculator stackAndRegistersShowAllRegistersOfALargeSize theSidePanelIsClearOfTheCamera thePrinterScreenIsClearOfTheCamera aboutNamesEntriesOfTheMenu ' ;;
     esac
 }

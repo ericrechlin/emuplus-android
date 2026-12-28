@@ -75,6 +75,21 @@ public class DrawerMenuTest {
         InfoWebFragment help = new InfoWebFragment();
         for (long end = SystemClock.uptimeMillis() + 60000; ui(() -> activity.getSupportFragmentManager().isStateSaved()) && SystemClock.uptimeMillis() < end; SystemClock.sleep(200)) { }  // a system message in front
         ui(() -> { help.show(activity.getSupportFragmentManager(), "InfoWebFragment"); return null; });
+        for (long end = SystemClock.uptimeMillis() + 60000; ui(() -> help.getView() == null) && SystemClock.uptimeMillis() < end; SystemClock.sleep(200)) { }
+        if (ui(() -> find(help.getView(), android.webkit.WebView.class) == null)) {
+            // Only a phone that really has none may show the text instead.
+            assertTrue("this phone can create a WebView", ui(() -> {
+                try {
+                    new android.webkit.WebView(activity);
+                    return false;
+                } catch (RuntimeException e) {
+                    android.util.Log.w("DrawerMenuTest", "This phone has no usable WebView", e);
+                    return true;
+                }
+            }));
+            assertHelpText(help);
+            return;
+        }
         String[] said = new String[1];
         for (long end = SystemClock.uptimeMillis() + 60000; said[0] == null && SystemClock.uptimeMillis() < end; SystemClock.sleep(500)) ui(() -> {
             android.webkit.WebView page = help.getView() == null ? null : (android.webkit.WebView) find(help.getView(), android.webkit.WebView.class);
@@ -120,6 +135,10 @@ public class DrawerMenuTest {
         SystemClock.sleep(1000);
         TestDisplay.save(activity, "help-text", instrumentation.getUiAutomation().takeScreenshot());
         assertTrue("the WebView was refused", help.refused);
+        assertHelpText(help);
+    }
+
+    private void assertHelpText(InfoWebFragment help) throws Exception {
         String text = ui(() -> ((TextView) help.getView().findViewById(Utils.resId(activity, "id", "textViewInfo"))).getText().toString());
         assertTrue(text, text.startsWith("Emu+ 1.1 for Android"));
         assertTrue(text, text.contains("Settings > Automatically Save Files"));

@@ -111,8 +111,8 @@ public class InfoWebFragment extends AppCompatDialogFragment {
 					// External pages should be loaded in external web browser.
 					try {
 						startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-					} catch (ActivityNotFoundException e) {
-						Utils.showAlert(requireContext(), url);  // no web browser: the address, to type it elsewhere
+					} catch (ActivityNotFoundException | SecurityException e) {
+						Utils.showAlert(requireContext(), url);  // no web browser, or not allowed: the address, to type it elsewhere
 					}
 					return true;
 				}

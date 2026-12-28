@@ -144,6 +144,34 @@ public class DrawerMenuTest {
         assertEquals("the credits of the open calculator come first: " + text, first, text.indexOf(mine));
     }
 
+    /** Emu48+: what About calls a menu entry is one, and there is none for RAM cards: they are in Settings. */
+    @Test public void aboutNamesEntriesOfTheMenu() throws Exception {
+        org.junit.Assume.assumeTrue(Family.is48());
+        List<String> titles = new java.util.ArrayList<>();
+        ui(() -> {
+            java.util.ArrayDeque<android.view.Menu> menus = new java.util.ArrayDeque<>();
+            menus.add(((NavigationView) find(activity.getWindow().getDecorView(), NavigationView.class)).getMenu());
+            while (!menus.isEmpty()) {
+                android.view.Menu menu = menus.remove();
+                for (int i = 0; i < menu.size(); i++) {
+                    titles.add(String.valueOf(menu.getItem(i).getTitle()));
+                    if (menu.getItem(i).hasSubMenu()) menus.add(menu.getItem(i).getSubMenu());
+                }
+            }
+            return null;
+        });
+        android.util.Log.i("TestResult", "menu: " + titles);
+        choose("nav_about");
+        String text = aboutText();
+        for (String entry : new String[]{"Manage Flash ROM (HP49)...", "Manage SD Card (HP 49g+/50g)..."}) {
+            assertTrue(entry + " in " + titles, titles.contains(entry));
+            assertTrue(entry + " in About", text.contains(entry));
+        }
+        for (String title : titles) assertFalse(title, title.contains("RAM Card"));
+        assertTrue(text.contains("Settings > Memory Cards HP48"));
+        assertFalse(text.contains("Create RAM Card"));
+    }
+
     /** The titles in the list of the Change KML Script dialog (without the two entries for a folder of one's own). */
     private List<String> kmlChoices() throws Exception {
         choose("nav_change_kml_script");

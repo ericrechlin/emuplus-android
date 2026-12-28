@@ -15,16 +15,19 @@
 package org.emulator.calculator;
 
 import android.annotation.SuppressLint;
+import android.annotation.TargetApi;
 import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.TextView;
@@ -94,6 +97,18 @@ public class InfoWebFragment extends AppCompatDialogFragment {
 				if(url != null)
 					// Inject a CSS style to wrap the table of content if needed
 					view.evaluateJavascript("javascript:(function(){var css=document.createElement(\"style\");css.type=\"text/css\";css.innerHTML=\".nav1{overflow-wrap:break-word;}\";document.head.appendChild(css);})();", null);
+			}
+
+			// Android ended the process that draws the page, for example when memory is short: only Help goes, not the calculator.
+			@TargetApi(Build.VERSION_CODES.O)
+			@Override
+			public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+				if(isAdded())
+					dismissAllowingStateLoss();
+				if(view.getParent() != null)
+					((ViewGroup)view.getParent()).removeView(view);
+				view.destroy();
+				return true;
 			}
 
 			@Override

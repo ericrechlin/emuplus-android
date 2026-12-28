@@ -166,6 +166,26 @@ public class DrawerMenuTest {
         assertTrue("the calculator is still open", NativeLib.isDocumentAvailable());
     }
 
+    /** Android can end the process that draws the page, for example when memory is short: Help closes, the calculator goes on. */
+    @Test public void helpClosesWhenItsPageProcessEnds() throws Exception {
+        InfoWebFragment help = new InfoWebFragment();
+        for (long end = SystemClock.uptimeMillis() + 60000; ui(() -> activity.getSupportFragmentManager().isStateSaved()) && SystemClock.uptimeMillis() < end; SystemClock.sleep(200)) { }
+        ui(() -> { help.show(activity.getSupportFragmentManager(), "InfoWebFragment"); return null; });
+        for (long end = SystemClock.uptimeMillis() + 60000; ui(() -> help.getView() == null) && SystemClock.uptimeMillis() < end; SystemClock.sleep(200)) { }
+        if (ui(() -> find(help.getView(), android.webkit.WebView.class) == null)) {
+            assertNoWebView();     // and so no such process
+            assertHelpText(help);
+            return;
+        }
+        android.webkit.WebView page = ui(() -> (android.webkit.WebView) find(help.getView(), android.webkit.WebView.class));
+        for (long end = SystemClock.uptimeMillis() + 60000; ui(() -> page.getProgress() < 100) && SystemClock.uptimeMillis() < end; SystemClock.sleep(200)) { }
+        ui(() -> { page.loadUrl("chrome://crash"); return null; });
+        for (long end = SystemClock.uptimeMillis() + 30000; ui(help::isAdded) && SystemClock.uptimeMillis() < end; SystemClock.sleep(200)) { }
+        assertFalse("Help is closed", ui(help::isAdded));
+        assertFalse("the calculator's window is still there", activity.isFinishing() || activity.isDestroyed());
+        assertTrue("the calculator is still open", NativeLib.isDocumentAvailable());
+    }
+
     /** Only a phone that really has none may show the text instead. */
     private void assertNoWebView() throws Exception {
         assertTrue("this phone can create a WebView", ui(() -> {

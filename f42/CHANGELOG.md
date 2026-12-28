@@ -3,7 +3,7 @@
 ## 1.1
 
 - **HP-10B.** Leaving the app as the calculator turns off no longer freezes a save. The display no longer briefly goes blank while you type.
-- **HP-20S.** You can type A through F on a connected keyboard in hexadecimal mode.
+- **HP-20S and HP-21S.** On the phone’s keyboard or a connected keyboard, A through F now always press the calculator keys marked with those letters, in hexadecimal mode and outside it. E no longer starts an exponent on these two models.
 - **HP-10B, 20S, 21S, 22S, 32S and HP 32SII.** Pasting a complex number such as `(1,2)` could freeze the calculator. These models have no complex numbers, so Emu+ now leaves the calculator unchanged and tells you.
 - **HP-28S.** Type a double quote on the phone’s keyboard or a connected keyboard to start a string, even with calculator Shift on. For the Photo faceplate, install **Emu+ Photo Faceplates 1.1**.
 - **HP-22S, HP-32S and HP 32SII.** On Adaptive faceplates, flag 1 matches the weight and spacing of the other flags.

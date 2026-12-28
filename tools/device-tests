@@ -175,6 +175,9 @@ for F in ${families//,/ }; do
         for m in 32sii 32s 10b 20s 22s; do
             run paste-into-$m -e class org.emulator.calculator.SaveInUseTest#numbersOn$m
         done
+        for m in 20s 21s 10b; do
+            run letters-$m -e class org.emulator.calculator.LetterKeysTest#lettersOf$m
+        done
         run paste-17b -e class org.emulator.calculator.StackPasteTest#noPasteOn17b
         run paste-long-42s -e class org.emulator.calculator.StackPasteTest#veryLongOn42s
         run paste-long-32sii -e class org.emulator.calculator.StackPasteTest#veryLongOn32sii

@@ -6,7 +6,7 @@ build takes `versionName` from it. `versionCode` is `MAJOR * 10000 + MINOR * 100
 10101), so a later version always installs over an earlier one. Version 1.0 had the code 100.
 
 The files of a release are `emuplus-VERSION.apk`, `emuplus-photo-faceplates-VERSION.apk` and `emuplus-VERSION-source.zip`
-(`tools/source-zip.py`, from the same commit). Photo Faceplates 1.1 updates the HP-28 and HP-20S keyboards
+(`tools/source-zip.py`, from the same commit). Photo Faceplates 1.1 updates the HP-28, HP-20S and HP-21S keyboards
 and fits the HP-27S face to its image. Emu+ 1.1 can also use Photo Faceplates 1.0.
 The build leaves both packages unsigned. The app reads the photo faceplates only when both packages
 are signed with the same key. Keep the release key outside the repository and the build machine.

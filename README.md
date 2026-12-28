@@ -21,7 +21,7 @@ Emu+ puts 27 HP calculators in one Android app. It includes the ROMs and runs on
 
 Open **View → Change KML Script...** to change the faceplate. To add photos, install **Emu+ Photo Faceplates** (`emuplus-photo-faceplates-1.1.apk`) alongside Emu+. Both packages need the same signing certificate. The Photo app’s ID is `org.emuplus.photos`.
 
-Photo Faceplates 1.0 still works. Install 1.1 for the HP-28 keyboard updates, the HP-20S hexadecimal keys and the corrected HP-27S picture. To use a custom Adaptive faceplate, select its KML folder and include the `.face` file and other files the script names.
+Photo Faceplates 1.0 still works. Install 1.1 for the HP-28 keyboard updates, the letter keys of the HP-20S and HP-21S and the corrected HP-27S picture. To use a custom Adaptive faceplate, select its KML folder and include the `.face` file and other files the script names.
 
 ## Loading objects and pasting text
 

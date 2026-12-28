@@ -1,4 +1,4 @@
-Emu42+ for Android
+EMU42+ FOR ANDROID
 
 Emu42+ emulates the HP Pioneer calculators: the HP 10B, 14B, 17B, 17BII,
 19BII, 20S, 21S, 22S, 27S, 28S, 32S, 32SII and 42S. Every built-in model includes its ROM, so each calculator works
@@ -40,7 +40,8 @@ SETTINGS AND TOOLS
 - Tool: record and play key macros, and the Debugger / Disassembler: run,
   stop and step through the calculator's code, inspect and edit registers and
   memory, and set code, memory and RPL breakpoints.
-- Help includes Android instructions and the original Emu42 manual for Windows.
+- Help shows the help of Emu42 for Windows. Its menus and dialogs differ from
+  this application's.
 
 
 LINKS

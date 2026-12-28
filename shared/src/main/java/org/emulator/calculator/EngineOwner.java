@@ -46,8 +46,8 @@ public final class EngineOwner {
     public static boolean showFaceplateAgain() {
         if (!NativeLib.isDocumentAvailable() || script == null) return false;
         nameFaceplateAgain();
-        NativeLib.onViewScript(script, folder);
-        return NativeLib.isDocumentAvailable();
+        if (!Family.is42()) NativeLib.setEmuDirectory(folder);
+        return NativeLib.showOpenCalculator();
     }
 
     static Activity owner() {

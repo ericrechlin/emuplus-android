@@ -1310,4 +1310,6 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_orientFace(JNIEnv 
 
 JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_commEvent(JNIEnv *env, jclass clazz, jint commId, jint eventMask) {
 	commEvent(commId, eventMask);
-}
+}
+
+#include "show-again.inc"

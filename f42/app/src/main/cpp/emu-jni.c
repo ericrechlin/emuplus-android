@@ -1231,3 +1231,5 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_orientFace(JNIEnv 
         draw();
     }
 }
+
+#include "show-again.inc"

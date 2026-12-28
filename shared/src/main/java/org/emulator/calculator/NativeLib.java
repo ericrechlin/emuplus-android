@@ -321,6 +321,8 @@ public class NativeLib {
     public static native void onViewReset();
     /** 1 if applied, -1 if the previous face is still active, 0 if the document was lost. */
     public static native int onViewScript(String kmlFilename, String kmlFolder);
+    /** After a new start of the engine: the calculator that is still open goes on with the faceplate that is still loaded. */
+    static native boolean showOpenCalculator();
     public static native void onBackupSave();
     public static native void onBackupRestore();
 

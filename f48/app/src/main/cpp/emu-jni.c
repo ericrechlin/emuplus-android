@@ -1713,3 +1713,5 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_orientFace(JNIEnv 
     }
     ResumeCalculator(previous);
 }
+
+#include "show-again.inc"

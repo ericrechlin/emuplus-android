@@ -1769,3 +1769,5 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_setFaceResolution(
         JNIEnv *env, jclass cls, jint width, jint height) {
     SetFaceResolution(width, height);
 }
+
+#include "show-again.inc"

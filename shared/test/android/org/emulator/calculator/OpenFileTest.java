@@ -833,8 +833,26 @@ public class OpenFileTest {
     }
 
     /** The open calculator is in this file, and the app is closed. */
-    private String savedAndClosed(String name) throws Exception {
+    private String savedAndClosed(String name) throws Exception { return savedAndClosed(name, null); }
+
+    /** @param custom a folder for a faceplate of the user's own, or null for the built-in one */
+    private String savedAndClosed(String name, java.io.File custom) throws Exception {
         startAndType();
+        if (custom != null) {
+            String kml = ui(NativeLib::getCurrentKml), old = ui(NativeLib::getEmuDirectory), folder = custom.getPath() + "/";
+            assertTrue(custom.mkdir());
+            java.io.File[] files = new java.io.File(old).listFiles();
+            if (files != null) for (java.io.File file : files) java.nio.file.Files.copy(file.toPath(), new java.io.File(custom, file.getName()).toPath());
+            else for (String file : activity.getAssets().list("calculators"))       // the files of the 42 and 71
+                if (file.startsWith(Family.is42() ? "real32sii-adaptive" : "real71b-adaptive") || file.matches("(?i)keyb.*|.*[.](rom|bin)"))
+                    try (java.io.InputStream in = activity.getAssets().open("calculators/" + file)) {
+                        java.nio.file.Files.copy(in, new java.io.File(custom, file).toPath());
+                    }
+            assertTrue(new java.io.File(custom, kml).renameTo(new java.io.File(custom, "my-own.kml")));
+            assertEquals("VOID: the own faceplate, " + ui(NativeLib::getKMLLog), 1, (int) ui(() -> NativeLib.onViewScript("my-own.kml", folder)));
+            EmuApplication.getSettings().putString("settings_kml_folder_embedded", folder);
+            typed = settled();
+        }
         String good = file(name, new byte[0]);
         assertEquals("Save As", 1, (int) ui(() -> NativeLib.onFileSaveAs(good)));
         java.lang.reflect.Method note = activity.getClass().getDeclaredMethod("saveLastDocument", String.class);
@@ -879,6 +897,40 @@ public class OpenFileTest {
         // With room again it is kept as every calculator without a file.
         typed = settled();
         startAgain("gone, with room again", "");
+    }
+
+    /** The user's own faceplate was in the folder of the last file, and both are gone. */
+    @Test public void theFaceplateIsGoneWithTheLastFile() throws Exception { withoutTheFaceplate(true); }
+
+    /** The last file is there and its faceplate is not: Cancel. */
+    @Test public void cancelAtTheStartWithoutTheFaceplate() throws Exception { withoutTheFaceplate(false); }
+
+    private void withoutTheFaceplate(boolean fileToo) throws Exception {
+        String when = fileToo ? "file and faceplate gone" : "faceplate gone, Cancel";
+        java.io.File custom = new java.io.File(instrumentation.getTargetContext().getFilesDir(), "own-face-" + System.nanoTime());
+        java.io.File blocker = null;
+        try {
+            String good = savedAndClosed("own-face", custom);
+            for (java.io.File file : custom.listFiles()) assertTrue(file.delete());
+            assertTrue(custom.delete());
+            if (fileToo) assertEquals("the file is deleted", 1, instrumentation.getTargetContext().getContentResolver()
+                    .delete(android.net.Uri.parse(good), null, null));
+            blocker = refuseTheCopy();
+            launch(null);
+            if (fileToo) oneMessage(when, "cannot be opened");
+            else storageWarning("cancel-without-the-faceplate", android.R.string.cancel);
+            SystemClock.sleep(2000);
+            shot("after-" + when.replace(' ', '-'));
+            assertTrue(when + ": the calculator is still open", ui(NativeLib::isDocumentAvailable));
+            assertTrue(when + ": it is on the screen", ui(() -> screen(activity.getWindow().getDecorView()).isShown()));
+            assertSameCalculator(when, fileToo ? "" : good);
+            goesOn(when);
+        } finally {
+            if (blocker != null) allowTheCopy(blocker);
+            java.io.File[] left = custom.listFiles();
+            if (left != null) for (java.io.File file : left) file.delete();
+            custom.delete();
+        }
     }
 
     /** The last file is there, but no room for a copy of the calculator that is still open: Cancel leaves that one on the screen. */

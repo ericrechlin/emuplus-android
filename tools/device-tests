@@ -99,15 +99,20 @@ attempt() {
     fi
 }
 
+# wanted NAME : is this scenario one of those that --only asks for?
+wanted() {
+    local pattern match=1 IFS='|'
+    [ -z "$only" ] && return 0
+    set -f
+    for pattern in $only; do [[ -n $pattern && $1 == $pattern ]] && match=0; done
+    set +f
+    return $match
+}
+
 # run NAME CLASS-ARGS... : the scenario, with one retry for a launch timeout only
 run() {
-    local name=$1 pattern; shift
-    if [ -n "$only" ]; then
-        local match=0 IFS='|'; set -f
-        for pattern in $only; do [[ -n $pattern && $name == $pattern ]] && match=1; done
-        set +f; unset IFS
-        [ $match = 1 ] || return 0
-    fi
+    local name=$1; shift
+    wanted "$name" || return 0
     local loads; loads=$(load)
     echo "## $F $name (load $loads)"
     attempt "$name" "$@"
@@ -257,7 +262,11 @@ for F in ${families//,/ }; do
                 ScreenInsetsTest) opt="-e screenInsets true" ;;
                 DebuggerTest|PortUiTest|LifRuntimeTest|LifUiTest|HpilFirmwareTest|ReviewInputTest) opt="-e reviewConfiguredState true" ;;
                 LargeScreenResumeTest) opt="-e allowNewDocument true${reversi:+ -e reversi /data/local/tmp/reversi.b71}" ;;
-                PlusFaceplatesTest) $A shell pm clear org.emuplus.app >/dev/null    # it begins with the first start
+                PlusFaceplatesTest)     # it begins with the first start; the pictures of the rows before are kept
+                    if wanted "f71-$C"; then
+                        $A pull /sdcard/Android/data/org.emuplus.app/files/shots "$out/$F/shots" >/dev/null 2>&1
+                        $A shell pm clear org.emuplus.app >/dev/null
+                    fi
                     opt=; if [ -f "$D/photos.apk" ]; then opt="-e companion /data/local/tmp/photos.apk"; fi ;;
                 *) opt= ;;
             esac

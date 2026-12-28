@@ -45,13 +45,24 @@ public final class PreviousCalculator {
         dialog.dismiss();
     }
 
-    /** Do not close the calculator until we have a copy or the user has chosen to do without it. */
-    public void beforeOpen(Context context, String url, Runnable open) {
+    /** False: there is no copy of the open calculator, as when the storage is full. */
+    private boolean keep(Context context) {
+        name = null;
+        EngineOwner.nameFaceplateAgain();
+        String current = NativeLib.getCurrentFilename();
+        if (!NativeLib.keepState(file(context).getAbsolutePath())) return false;
+        name = current == null ? "" : current;
+        token = OpenCalculator.token();
+        return true;
+    }
+
+    /**
+     * Do not close the calculator until we have a copy or the user has chosen to do without it.
+     * @param stays the user has chosen Cancel: the calculator goes on
+     */
+    public void beforeOpen(Context context, String url, Runnable open, Runnable stays) {
         if (NativeLib.isDocumentAvailable()) {
-            name = null;
-            EngineOwner.nameFaceplateAgain();
-            String current = NativeLib.getCurrentFilename();
-            if (!NativeLib.keepState(file(context).getAbsolutePath())) {
+            if (!keep(context)) {
                 pending = url;
                 warning = new AlertDialog.Builder(context)
                         .setMessage(R.string.message_current_not_kept)
@@ -63,13 +74,13 @@ public final class PreviousCalculator {
                             open.run();
                         })
                         .setOnDismissListener(dialog -> {
-                            if (dialog == warning) cancelOpen();
+                            if (dialog != warning) return;
+                            cancelOpen();
+                            stays.run();
                         })
                         .show();
                 return;
             }
-            name = current == null ? "" : current;
-            token = OpenCalculator.token();
         } else if (!isKept(context, url)) {
             name = null;
         }
@@ -78,13 +89,15 @@ public final class PreviousCalculator {
 
     /**
      * A new activity in the running app could not open the last file: the calculator in the engine comes back.
+     * @param stays there is no room for a copy of it: it goes on as it is, without a file, until the user saves it
      */
-    public void showAgain(Context context, String url, androidx.core.util.Consumer<String> open) {
+    public void showAgain(Context context, androidx.core.util.Consumer<String> open, Runnable stays) {
         if (!NativeLib.isDocumentAvailable()) return;
-        beforeOpen(context, url, () -> {
-            String kept = afterFailureOf(context, url);
-            if (kept != null) open.accept(kept);
-        });
+        if (keep(context)) open.accept(file(context).getAbsolutePath());
+        else {
+            NativeLib.setStateFilename("");
+            stays.run();
+        }
     }
 
     /** The address of the kept calculator, to be opened after this file failed; null if there is none. */

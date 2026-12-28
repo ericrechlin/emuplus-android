@@ -1810,7 +1810,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	    if (openable == null) {
 		    removeMRU(url);
 		    if (mainScreenView.getVisibility() != View.VISIBLE)
-			    previous.showAgain(this, url, kept -> openAfterBackup(kept, null, null));
+			    previous.showAgain(this, kept -> openAfterBackup(kept, null, null), this::showOpenCalculator);
 		    return;
 	    }
 	    if (!openable.equals(url)) {
@@ -1819,7 +1819,17 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 	    }
 
     	// Eventually, close the previous state file
-        previous.beforeOpen(this, url, () -> openAfterBackup(url, intent, openWithKMLScriptFolder));
+        previous.beforeOpen(this, url, () -> openAfterBackup(url, intent, openWithKMLScriptFolder), this::showOpenCalculator);
+    }
+
+    /** This activity is new, and the calculator in the engine goes on: another one was not opened. */
+    private void showOpenCalculator() {
+        if (mainScreenView.getVisibility() == View.VISIBLE || !org.emulator.calculator.EngineOwner.showFaceplateAgain()) return;
+        setPort1Settings(NativeLib.getPort1Plugged(), NativeLib.getPort1Writable());
+        changeKMLFolder(settings.getString("settings_kml_folder_embedded", null));
+        showCalculatorView(true);
+        displayFilename(NativeLib.getCurrentFilename());
+        updateNavigationDrawerItems();
     }
 
     private void openAfterBackup(String url, Intent intent, String openWithKMLScriptFolder) {

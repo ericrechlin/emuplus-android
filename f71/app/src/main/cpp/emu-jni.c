@@ -469,7 +469,8 @@ JNIEXPORT void JNICALL Java_org_emulator_calculator_NativeLib_start(JNIEnv *env,
 
 
     // initialization
-    ZeroMemory(psExtPortData,sizeof(psExtPortData)); // port data
+    // The calculator of the activity before is still open, and the modules in its ports belong to it.
+    if (!bDocumentAvail) ZeroMemory(psExtPortData,sizeof(psExtPortData)); // port data
     szCurrentKml[0] = 0;					// no KML file selected
     SetSpeed(bRealSpeed);					// set speed
 	//MruInit(4);								// init MRU entries

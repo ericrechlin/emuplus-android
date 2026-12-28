@@ -42,6 +42,14 @@ public final class EngineOwner {
         else NativeLib.setCurrentKml(script);
     }
 
+    /** A new activity shows the calculator that is still in the engine. False: there is none. */
+    public static boolean showFaceplateAgain() {
+        if (!NativeLib.isDocumentAvailable() || script == null) return false;
+        nameFaceplateAgain();
+        NativeLib.onViewScript(script, folder);
+        return NativeLib.isDocumentAvailable();
+    }
+
     static Activity owner() {
         return owner;
     }

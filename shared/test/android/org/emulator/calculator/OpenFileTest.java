@@ -832,10 +832,10 @@ public class OpenFileTest {
         assertFalse("the calculator goes on", typed.sameAs(before));
     }
 
-    /** The next start wants the last file, and it is no longer there. */
-    @Test public void aLastFileThatIsGoneIsToldOnce() throws Exception {
+    /** The open calculator is in this file, and the app is closed. */
+    private String savedAndClosed(String name) throws Exception {
         startAndType();
-        String good = file("last", new byte[0]);
+        String good = file(name, new byte[0]);
         assertEquals("Save As", 1, (int) ui(() -> NativeLib.onFileSaveAs(good)));
         java.lang.reflect.Method note = activity.getClass().getDeclaredMethod("saveLastDocument", String.class);
         note.setAccessible(true);
@@ -843,6 +843,65 @@ public class OpenFileTest {
         close();
         instrumentation.removeMonitor(starts);
         watching = false;
+        return good;
+    }
+
+    /** No copy of the open calculator can be made, as with a full storage: nothing can replace this directory with a file. */
+    private java.io.File refuseTheCopy() throws Exception {
+        java.io.File blocker = new java.io.File(instrumentation.getTargetContext().getNoBackupFilesDir(), "previous-" + Family.id() + ".state");
+        assertTrue(blocker.mkdir());
+        assertTrue(new java.io.File(blocker, "occupied").createNewFile());
+        return blocker;
+    }
+
+    private static void allowTheCopy(java.io.File blocker) {
+        new java.io.File(blocker, "occupied").delete();
+        blocker.delete();
+    }
+
+    /** The last file is gone, and there is no room for a copy of the calculator that is still open: it goes on without a file. */
+    @Test public void aLastFileThatIsGoneAndNoRoomForACopy() throws Exception {
+        String good = savedAndClosed("last-no-room");
+        android.content.ContentResolver files = instrumentation.getTargetContext().getContentResolver();
+        assertEquals("the file is deleted", 1, files.delete(android.net.Uri.parse(good), null, null));
+        java.io.File blocker = refuseTheCopy();
+        try {
+            launch(null);
+            expectStorageWarning("no choice to open a file that is gone", false);
+            oneMessage("gone, no copy", "cannot be opened");
+            shot("gone-no-copy");
+            await("the calculator is on the screen", () -> screen(activity.getWindow().getDecorView()).isShown());
+            assertSameCalculator("gone, no copy", "");
+            goesOn("gone, no copy");
+        } finally {
+            allowTheCopy(blocker);
+        }
+        // With room again it is kept as every calculator without a file.
+        typed = settled();
+        startAgain("gone, with room again", "");
+    }
+
+    /** The last file is there, but no room for a copy of the calculator that is still open: Cancel leaves that one on the screen. */
+    @Test public void cancelAtTheStartShowsTheOpenCalculator() throws Exception {
+        String good = savedAndClosed("last-cancel");
+        byte[] state = content(instrumentation.getTargetContext(), good);
+        java.io.File blocker = refuseTheCopy();
+        try {
+            launch(null);
+            storageWarning("cancel-at-the-start", android.R.string.cancel);
+            shot("cancelled-at-the-start");
+            await("the calculator is on the screen", () -> screen(activity.getWindow().getDecorView()).isShown());
+            assertSameCalculator("Cancel at the start", good);
+            assertArrayEquals("the file is unchanged", state, content(good));
+            goesOn("Cancel at the start");
+        } finally {
+            allowTheCopy(blocker);
+        }
+    }
+
+    /** The next start wants the last file, and it is no longer there. */
+    @Test public void aLastFileThatIsGoneIsToldOnce() throws Exception {
+        String good = savedAndClosed("last");
         android.content.ContentResolver files = instrumentation.getTargetContext().getContentResolver();
         assertEquals("the file is deleted", 1, files.delete(android.net.Uri.parse(good), null, null));
         launch(null);

@@ -70,6 +70,13 @@ final class TypedKeys {
         }
     }
 
+    /** The key C of the HP-22S. A new one takes a number from the clipboard only after it. */
+    static void clear(Activity activity) throws Exception {
+        android.graphics.Bitmap[] face = new android.graphics.Bitmap[1];
+        onMain(() -> face[0] = view(activity).getBitmap());
+        touch(activity, 139 * face[0].getWidth() / 1080, 910 * face[0].getHeight() / 1000, 150, 1500);
+    }
+
     static MainScreenView view(Activity activity) {
         MainScreenView view = find(activity.getWindow().getDecorView());
         if (view == null) throw new AssertionError("no calculator on the screen");

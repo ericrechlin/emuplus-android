@@ -3,6 +3,7 @@ package org.emulator.calculator;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
@@ -205,11 +206,14 @@ public class SaveInUseTest {
         busy();
         open(model);
         assertTrue("the calculator has started", rests());
-        TypedKeys.press(activity, 150, 1500, 13);           // the HP-22S takes a number only after a first key
+        if (model.equals("22s")) TypedKeys.clear(activity);
         assertTrue("the calculator rests", rests());
-        int made = 0, lost = 0;
-        for (int i = 1; i <= 20; i++) {
+        int made = 0, lost = 0, all = model.equals("32sii") ? 60 : 20;
+        char[] digits = new char[300000];
+        java.util.Arrays.fill(digits, '1');
+        for (int i = 1; i <= all; i++) {
             String number = String.valueOf(100 + i);
+            if (i % 3 == 0) assertFalse("not a number for X", arrives(i % 2 == 0 ? new String(digits) : "AAA"));
             if (!arrives(number)) continue;
             made++;
             SystemClock.sleep(i % 2 * 1000);
@@ -223,7 +227,7 @@ public class SaveInUseTest {
         }
         Log.i(TAG, "NUMBERS " + model + ": made " + made + ", lost " + lost);
         assertEquals(model + ": made and not in X", 0, lost);
-        assertTrue(model + ": most arrive: " + made, made >= 15);
+        assertTrue(model + ": most arrive: " + made, made >= all * 3 / 4);
     }
 
     @Test public void numbersOn32sii() throws Exception { numbersIntoX("32sii"); }

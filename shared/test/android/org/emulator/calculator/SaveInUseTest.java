@@ -192,6 +192,46 @@ public class SaveInUseTest {
     }
 
     /** With other work on all processors of the phone: a paste arrives, or the user is told. */
+    private static String plain(String copy) {
+        try {
+            return new java.math.BigDecimal(copy.trim().replace(',', '.')).stripTrailingZeros().toPlainString();
+        } catch (NumberFormatException e) {
+            return copy;
+        }
+    }
+
+    /** Numbers go into X of these calculators. One that is not there was told to the user, however busy the phone is. */
+    private void numbersIntoX(String model) throws Exception {
+        busy();
+        open(model);
+        assertTrue("the calculator has started", rests());
+        TypedKeys.press(activity, 150, 1500, 13);           // the HP-22S takes a number only after a first key
+        assertTrue("the calculator rests", rests());
+        int made = 0, lost = 0;
+        for (int i = 1; i <= 20; i++) {
+            String number = String.valueOf(100 + i);
+            if (!arrives(number)) continue;
+            made++;
+            SystemClock.sleep(i % 2 * 1000);
+            String x = plain(copyOnce());
+            if (x.equals(number)) continue;
+            lost++;
+            Log.w(TAG, "LOST " + model + " " + number + ": X " + x + " registers " + String.valueOf(ui(RegistersNative::text)).replace('\n', '/'));
+            TestDisplay.save(activity, "lost-" + model, test.getUiAutomation().takeScreenshot());
+            SystemClock.sleep(3000);
+            Log.w(TAG, "LOST later: X " + plain(copyOnce()) + " registers " + String.valueOf(ui(RegistersNative::text)).replace('\n', '/'));
+        }
+        Log.i(TAG, "NUMBERS " + model + ": made " + made + ", lost " + lost);
+        assertEquals(model + ": made and not in X", 0, lost);
+        assertTrue(model + ": most arrive: " + made, made >= 15);
+    }
+
+    @Test public void numbersOn32sii() throws Exception { numbersIntoX("32sii"); }
+    @Test public void numbersOn32s() throws Exception { numbersIntoX("32s"); }
+    @Test public void numbersOn10b() throws Exception { numbersIntoX("10b"); }
+    @Test public void numbersOn20s() throws Exception { numbersIntoX("20s"); }
+    @Test public void numbersOn22s() throws Exception { numbersIntoX("22s"); }
+
     @Test public void pastesOnABusyPhone() throws Exception {
         busy();
         open(model());

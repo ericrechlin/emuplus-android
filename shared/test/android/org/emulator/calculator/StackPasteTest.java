@@ -220,8 +220,11 @@ public class StackPasteTest {
     /** A calculator without complex numbers: X stays, the user is told, and the calculator goes on. */
     private void complexIsRefused(String model) throws Exception {
         open(model);
+        if (model.equals("22s")) TypedKeys.press(activity, 150, 1500, 13);      // it takes a number only after a first key
         pasteOrHang(model + " 77", "77");
-        assertEquals("77", number(copy()));
+        String first = copy();
+        if (!number(first).equals("77")) TestDisplay.save(activity, "first-" + model, test.getUiAutomation().takeScreenshot());
+        assertEquals("77", number(first));
         for (String text : new String[]{"(1,2)", " (1.5;-2) ", "(−1.5,2E3)"}) {
             int refused = ui(StackPaste::refused);
             pasteOrHang(model + " " + text, text);

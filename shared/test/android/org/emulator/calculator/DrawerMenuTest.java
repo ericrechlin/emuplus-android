@@ -9,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 import android.app.Activity;
 import android.app.Dialog;
 import android.app.Instrumentation;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -77,16 +78,7 @@ public class DrawerMenuTest {
         ui(() -> { help.show(activity.getSupportFragmentManager(), "InfoWebFragment"); return null; });
         for (long end = SystemClock.uptimeMillis() + 60000; ui(() -> help.getView() == null) && SystemClock.uptimeMillis() < end; SystemClock.sleep(200)) { }
         if (ui(() -> find(help.getView(), android.webkit.WebView.class) == null)) {
-            // Only a phone that really has none may show the text instead.
-            assertTrue("this phone can create a WebView", ui(() -> {
-                try {
-                    new android.webkit.WebView(activity);
-                    return false;
-                } catch (RuntimeException e) {
-                    android.util.Log.w("DrawerMenuTest", "This phone has no usable WebView", e);
-                    return true;
-                }
-            }));
+            assertNoWebView();
             assertHelpText(help);
             return;
         }
@@ -136,6 +128,55 @@ public class DrawerMenuTest {
         TestDisplay.save(activity, "help-text", instrumentation.getUiAutomation().takeScreenshot());
         assertTrue("the WebView was refused", help.refused);
         assertHelpText(help);
+    }
+
+    /** Help on a phone without a web browser. */
+    public static class HelpWithoutBrowser extends InfoWebFragment {
+        volatile String refused;
+
+        @Override public void startActivity(Intent intent) {
+            refused = intent.getDataString();
+            throw new ActivityNotFoundException("No Activity found to handle " + intent);
+        }
+    }
+
+    /** A web link in Help needs a browser. Without one the address is shown and the calculator goes on. */
+    @Test public void linkWithoutBrowserLeavesHelpOpen() throws Exception {
+        HelpWithoutBrowser help = new HelpWithoutBrowser();
+        for (long end = SystemClock.uptimeMillis() + 60000; ui(() -> activity.getSupportFragmentManager().isStateSaved()) && SystemClock.uptimeMillis() < end; SystemClock.sleep(200)) { }
+        ui(() -> { help.show(activity.getSupportFragmentManager(), "InfoWebFragment"); return null; });
+        for (long end = SystemClock.uptimeMillis() + 60000; ui(() -> help.getView() == null) && SystemClock.uptimeMillis() < end; SystemClock.sleep(200)) { }
+        if (ui(() -> find(help.getView(), android.webkit.WebView.class) == null)) {
+            assertNoWebView();     // and so no links
+            assertHelpText(help);
+            return;
+        }
+        android.webkit.WebView page = ui(() -> (android.webkit.WebView) find(help.getView(), android.webkit.WebView.class));
+        for (long end = SystemClock.uptimeMillis() + 60000; help.refused == null && SystemClock.uptimeMillis() < end; SystemClock.sleep(1000))
+            ui(() -> {
+                if (page.getProgress() == 100) page.evaluateJavascript("(function(){for(var a of document.links)if(a.href.indexOf('http')==0){a.click();return;}})()", null);
+                return null;
+            });
+        assertNotNull("a web link was chosen", help.refused);
+        assertTrue(help.refused, help.refused.startsWith("http"));
+        SystemClock.sleep(1000);
+        TestDisplay.save(activity, "help-link", instrumentation.getUiAutomation().takeScreenshot());
+        assertTrue("Help stays where it was", ui(() -> help.isVisible() && page.getUrl().startsWith("file:///android_asset/")));
+        ui(() -> { help.dismiss(); return null; });
+        assertTrue("the calculator is still open", NativeLib.isDocumentAvailable());
+    }
+
+    /** Only a phone that really has none may show the text instead. */
+    private void assertNoWebView() throws Exception {
+        assertTrue("this phone can create a WebView", ui(() -> {
+            try {
+                new android.webkit.WebView(activity);
+                return false;
+            } catch (RuntimeException e) {
+                android.util.Log.w("DrawerMenuTest", "This phone has no usable WebView", e);
+                return true;
+            }
+        }));
     }
 
     private void assertHelpText(InfoWebFragment help) throws Exception {

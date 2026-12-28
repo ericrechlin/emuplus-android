@@ -14,6 +14,7 @@
 
 ### Faceplates and printing
 
+- On dot-matrix displays, strokes stay even as you zoom, with or without LCD pixel borders. The optional borders follow the dots more closely. Emu+ keeps your setting.
 - Android leaves the built-in HP-28C faceplates out of automatic backups and device transfers. Emu+ installs them from the app.
 - Emu+ remembers a faceplate change even before you first save the calculator to a file. **Add to Home Screen** creates a sharper shortcut icon. Add the shortcut again to update an older icon.
 - **Emu+ Photo Faceplates 1.0** still works. Version 1.1 updates the HP-28, HP-20S and HP-21S keyboard mappings and corrects the HP-27S picture.

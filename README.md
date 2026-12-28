@@ -23,11 +23,13 @@ Open **View → Change KML Script...** to change the faceplate. To add photos, i
 
 Photo Faceplates 1.0 still works. Install 1.1 for the HP-28 keyboard updates, the letter keys of the HP-20S and HP-21S and the corrected HP-27S picture. To use a custom Adaptive faceplate, select its KML folder and include the `.face` file and other files the script names.
 
+For fine gaps between the dots on a dot-matrix display, turn on **Settings → UI → Show the LCD pixel borders**. The option is off by default.
+
 ## Loading objects and pasting text
 
 Wait until the calculator is idle before using **Load Object...**. By default, the app asks whether to show the warning next time. **No** opens the file picker and turns off the warning. To restore it, turn on **Show Load Object Warning** in **Settings**.
 
-**Paste Stack** recognizes calculator symbols such as →, π, ≤ and the minus sign. On an HP 48GX, `12″` becomes the text `12?`. On calculators that accept only numbers, that paste leaves the registers alone.
+On all models except the HP-71B, **Paste Stack** recognizes calculator symbols such as →, π, ≤ and the minus sign. On an HP 48GX, `12″` becomes the text `12?`. On calculators that accept only numbers, that paste leaves the registers alone.
 
 The HP-71B has **Load Program…** in place of **Load Object...**. Use **Paste Stack** for one line at the blinking cursor or several lines at an empty prompt. Each line can contain up to 95 characters. If the app can’t keep a copy before loading a program or pasting multiple lines, it asks whether to continue.
 

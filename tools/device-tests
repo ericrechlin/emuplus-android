@@ -123,7 +123,8 @@ run() {
             LAUNCH) result=LAUNCH-TIMEOUT ;;
         esac
     fi
-    echo "   $result"
+    local again; again=$(sed -n 's/.*TestResult: KEYS \(pressed again: [0-9]* of [0-9]*\).*/\1/p' "$out/$F/$name.log" | tail -1)
+    echo "   $result${again:+, keys $again}"
     if [ "$result" = FAIL ]; then grep -A4 '^[0-9]*) \|^stopped: \|crashed' "$out/$F/$name.txt" | cut -c1-300 | head -20 | sed 's/^/      /'; fi
     grep -h -o 'LOOK AT THIS: .*' "$out/$F/$name".*log 2>/dev/null | sed "s/^/$F $name: /" | tee -a "$out/look.txt" | sed 's/^/   /'
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$F" "$name" "$result" "$attempts" "$loads" "${secs:-}" >> "$SUMMARY"

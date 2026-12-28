@@ -90,6 +90,8 @@ public class CardChangeTest {
         }
     }
 
+    private static int keys, keysAgain;     // of all tests of the class
+
     private android.graphics.Bitmap face() throws Exception {
         return ui(() -> TypedKeys.view(activity).getBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888, false));
     }
@@ -98,9 +100,14 @@ public class CardChangeTest {
         android.graphics.Bitmap face = face();
         TypedKeys.touch(activity, x * face.getWidth() / 1045, y * face.getHeight() / 2326, 160, 1200);
         // On a busy phone about one key in a hundred is not seen by the calculator, as in 1.0. Each key here changes the display.
-        if (!ui(NativeLib::isResting) || !face.sameAs(face())) return;
-        android.util.Log.w("TestResult", "the key at " + x + "," + y + " was not seen");
-        TypedKeys.touch(activity, x * face.getWidth() / 1045, y * face.getHeight() / 2326, 160, 1200);
+        boolean again = ui(NativeLib::isResting) && face.sameAs(face());
+        keys++;
+        if (again) {
+            keysAgain++;
+            android.util.Log.w("TestResult", "the key at " + x + "," + y + " was not seen");
+            TypedKeys.touch(activity, x * face.getWidth() / 1045, y * face.getHeight() / 2326, 160, 1200);
+        }
+        android.util.Log.i("TestResult", "KEYS pressed again: " + keysAgain + " of " + keys);    // tools/device-tests shows the last one
     }
 
     private String asset(String name) throws Exception {

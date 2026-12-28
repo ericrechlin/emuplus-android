@@ -362,11 +362,26 @@ public class CardChangeTest {
             StackPaste.paste(activity, commands);
             return null;
         });
+        for (int i = 0; i < 600 && ui(StackPaste::isWaiting); i++) SystemClock.sleep(20);
         SystemClock.sleep(1000);
+        rests();
         touch(296, 1096); // PRG
+        rests();
         touch(449, 937);  // TYPE
+        rests();
         touch(144, 937);  // STR->
         SystemClock.sleep(1100);
+    }
+
+    /** A slow phone: a key that comes while the calculator still works on the one before can be missed. */
+    private void rests() throws Exception {
+        long end = SystemClock.uptimeMillis() + 20000, since = 0;
+        while (since == 0 || SystemClock.uptimeMillis() - since < 400) {
+            assertTrue("the calculator rests", SystemClock.uptimeMillis() < end);
+            if (!ui(NativeLib::isResting)) since = 0;
+            else if (since == 0) since = SystemClock.uptimeMillis();
+            SystemClock.sleep(20);
+        }
     }
 
     /** The program drops what was pasted while it waited: that is no reason for the message that nothing was pasted. */

@@ -24,7 +24,8 @@ import java.util.concurrent.FutureTask;
 
 /**
  * A to F of a connected keyboard and of the keyboard on the screen. On the HP-20S and HP-21S they press the keys with these
- * letters, which F1 to F6 press too, whether the calculator is in HEX or not. The HP-10B has no letters on its keys.
+ * letters, which F1 to F6 press too, whether the calculator is in HEX or not. Only Shift+E, which a capital E of the keyboard
+ * on the screen stands for, starts an exponent. The HP-10B has no letters on its keys.
  */
 @RunWith(AndroidJUnit4.class)
 public class LetterKeysTest {
@@ -59,17 +60,41 @@ public class LetterKeysTest {
         EmuApplication.getSettings().putString("lastDocument", "");
     }
 
+    private void key(int action, int code, int meta, long down) throws Exception {
+        KeyEvent event = new KeyEvent(down, SystemClock.uptimeMillis(), action, code, 0, meta,
+                KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD);
+        MainScreenView view = ui(() -> TypedKeys.view(activity));
+        ui(() -> action == KeyEvent.ACTION_DOWN ? view.onKeyDown(code, event) : view.onKeyUp(code, event));
+        SystemClock.sleep(action == KeyEvent.ACTION_DOWN ? 150 : 500);
+    }
+
     private void type(int... codes) throws Exception {
         for (int code : codes) {
             long down = SystemClock.uptimeMillis();
-            for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
-                KeyEvent event = new KeyEvent(down, SystemClock.uptimeMillis(), action, code, 0, 0,
-                        KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD);
-                MainScreenView view = ui(() -> TypedKeys.view(activity));
-                ui(() -> event.getAction() == KeyEvent.ACTION_DOWN ? view.onKeyDown(code, event) : view.onKeyUp(code, event));
-                SystemClock.sleep(action == KeyEvent.ACTION_DOWN ? 150 : 500);
-            }
+            key(KeyEvent.ACTION_DOWN, code, 0, down);
+            key(KeyEvent.ACTION_UP, code, 0, down);
         }
+    }
+
+    private static final int LEFT = KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON,
+            RIGHT = KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_RIGHT_ON, CAPS = KeyEvent.META_CAPS_LOCK_ON;
+
+    /** With a Shift key held, or with Caps Lock on. */
+    private void type(int code, int meta) throws Exception {
+        int modifier = meta == LEFT ? KeyEvent.KEYCODE_SHIFT_LEFT : meta == RIGHT ? KeyEvent.KEYCODE_SHIFT_RIGHT : KeyEvent.KEYCODE_CAPS_LOCK;
+        long first = SystemClock.uptimeMillis();
+        key(KeyEvent.ACTION_DOWN, modifier, meta, first);
+        if (meta == CAPS) key(KeyEvent.ACTION_UP, modifier, meta, first);
+        long down = SystemClock.uptimeMillis();
+        key(KeyEvent.ACTION_DOWN, code, meta, down);
+        key(KeyEvent.ACTION_UP, code, meta, down);
+        if (meta != CAPS) key(KeyEvent.ACTION_UP, modifier, 0, first);
+    }
+
+    /** The left shift of the calculator, on the faceplate. */
+    private void leftShift() throws Exception {
+        Bitmap face = ui(() -> TypedKeys.view(activity).getBitmap());
+        TypedKeys.touch(activity, 129 * face.getWidth() / 1000, 751 * face.getHeight() / 1000, 150, 800);
     }
 
     private Bitmap display() throws Exception {
@@ -90,7 +115,7 @@ public class LetterKeysTest {
         return display();
     }
 
-    private void same(String what, Bitmap expected, Bitmap now) {
+    private void same(String what, Bitmap expected, Bitmap now) throws Exception {
         if (!expected.sameAs(now)) {
             TestDisplay.save(activity, "letters-expected", expected);
             TestDisplay.save(activity, "letters-now", now);
@@ -105,20 +130,58 @@ public class LetterKeysTest {
             TestDisplay.save(activity, "letters-" + model + "-" + mode + "-" + letter, key);
             assertFalse(what + ": the key does something", key.sameAs(before));
             same(what + " on a connected keyboard", key, after(true, KeyEvent.KEYCODE_A + i));
-            for (String text : new String[]{letter, letter.toLowerCase(java.util.Locale.ROOT)}) {
+            two(true);
+            type(KeyEvent.KEYCODE_A + i, CAPS);
+            same(what + " with Caps Lock", key, display());
+            two(true);
+            TypedKeys.write(activity, 500, letter.toLowerCase(java.util.Locale.ROOT));
+            same(what + " small on the keyboard of the screen", key, display());
+
+            Bitmap shifted = key;
+            if (i == 4) {                   // the calculator's own way to E: the left shift and +/-
                 two(true);
-                TypedKeys.write(activity, 500, text);
-                same(what + " on the keyboard of the screen, " + text, key, display());
+                leftShift();
+                type(KeyEvent.KEYCODE_N);
+                shifted = display();
+                TestDisplay.save(activity, "letters-" + model + "-" + mode + "-exponent", shifted);
+                assertFalse(what + ": the exponent is something else", shifted.sameAs(key));
             }
+            for (int shift : new int[]{LEFT, RIGHT}) {
+                two(true);
+                type(KeyEvent.KEYCODE_A + i, shift);
+                same(what + (shift == LEFT ? " with the left" : " with the right") + " Shift key", shifted, display());
+            }
+            two(true);
+            TypedKeys.write(activity, 500, letter);
+            same(what + " capital on the keyboard of the screen", shifted, display());
         }
+    }
+
+    /** 2 E 3 is 2000. */
+    private void exponent(String model) throws Exception {
+        type(KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_EQUALS);
+        Bitmap number = display();
+        TestDisplay.save(activity, "letters-" + model + "-2000", number);
+        for (int shift : new int[]{LEFT, RIGHT}) {
+            type(KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_2);
+            type(KeyEvent.KEYCODE_E, shift);
+            type(KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_EQUALS);
+            same(model + " 2 Shift+E 3 is 2000", number, display());
+        }
+        type(KeyEvent.KEYCODE_ESCAPE);
+        TypedKeys.write(activity, 500, "2E3+");
+        same(model + " 2E3 on the keyboard of the screen is 2000", number, display());
+        type(KeyEvent.KEYCODE_ESCAPE);
     }
 
     @Test public void lettersOf20s() throws Exception {
         open("20s");
         letters("20s", "decimal");
+        exponent("20s");
         type(KeyEvent.KEYCODE_ESCAPE);
         Bitmap decimal = display();
-        type(KeyEvent.KEYCODE_GRAVE, KeyEvent.KEYCODE_4);
+        leftShift();
+        type(KeyEvent.KEYCODE_4);
         assertFalse("HEX is on", decimal.sameAs(display()));
         letters("20s", "hex");
     }
@@ -127,6 +190,7 @@ public class LetterKeysTest {
     @Test public void lettersOf21s() throws Exception {
         open("21s");
         letters("21s", "decimal");
+        exponent("21s");
     }
 
     /** As in 1.0: A MAR, B RM, C CST, D nothing, E an exponent, F FV. */

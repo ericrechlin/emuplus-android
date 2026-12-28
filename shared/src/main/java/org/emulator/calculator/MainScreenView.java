@@ -413,6 +413,18 @@ public class MainScreenView extends PanAndScaleView {
         return charmap.get(c);
     }
 
+    private static final int SHIFT = 0x10;
+
+    /**
+     * On the HP-20S and HP-21S E is the key with this letter and Shift+E starts an exponent. Their scripts look for the
+     * Shift key: a capital E of the keyboard on the screen comes without one, and so does the right Shift key.
+     */
+    private boolean needsShift(int windowsKeycode, boolean shifted) {
+        if (!shifted || windowsKeycode != 'E' || !Family.is42() || heldWindowsKeys.contains(SHIFT)) return false;
+        int model = NativeLib.getCurrentModel();
+        return model == 'F' || model == 'C';
+    }
+
     /** A key of a connected keyboard that is a calculator key, or a PC key of the Large Screen. */
     private boolean isForCalculator(int keyCode, KeyEvent event) {
         if (!takesInput() || event.isSystem()
@@ -474,8 +486,12 @@ public class MainScreenView extends PanAndScaleView {
                     });
                     return true; // consumed; do not also invoke the View/IME default action
                 }
+                // not getUnicodeChar(): Caps Lock alone is no Shift
+                boolean shift = needsShift(key, event.isShiftPressed());
                 heldWindowsKeys.add(key);
+                if (shift) NativeLib.keyDown(SHIFT);
                 NativeLib.keyDown(key);
+                if (shift) NativeLib.keyUp(SHIFT);
                 stepKeys();
             } else if(debug) Log.e(TAG, String.format("Unknown keyCode: %d", keyCode));
             if(keyCode == KeyEvent.KEYCODE_ESCAPE /*KEYCODE_BACK*/ || keyCode == KeyEvent.KEYCODE_TAB)
@@ -660,8 +676,11 @@ public class MainScreenView extends PanAndScaleView {
     private void processCharInputOld(char c) {
         int windowsKeycode = getWindowsKeycodeForChar(c);
         if (windowsKeycode != 0) {
+            boolean shift = needsShift(windowsKeycode, c == 'E');
+            if (shift) NativeLib.keyDown(SHIFT);
             NativeLib.keyDown(windowsKeycode);
             NativeLib.keyUp(windowsKeycode);
+            if (shift) NativeLib.keyUp(SHIFT);
             stepKeys();
         } else if (debug) {
             Log.e(TAG, String.format("Unknown char input: '%c' (0x%x)", c, (int) c));

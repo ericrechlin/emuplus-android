@@ -850,6 +850,27 @@ public class OpenFileTest {
         // the app has not ended since: the calculator that was open is there again, from its private copy
         android.util.Log.i("TestResult", "gone, now: " + ui(NativeLib::isDocumentAvailable) + " name: " + ui(NativeLib::getCurrentFilename));
         assertSameCalculator("last file gone", good);
+        goesOn("last file gone");
+    }
+
+    /** The calculator does not only show its display: it takes a key. The cursor of some blinks. */
+    private void goesOn(String when) throws Exception {
+        java.util.List<Bitmap> seen = new java.util.ArrayList<>();
+        int changes = 0;
+        for (int i = 0; i < 40; i++) {
+            Bitmap now = lcd();
+            if (i > 0 && !now.sameAs(seen.get(seen.size() - 1))) changes++;
+            if (i == 0 || !now.sameAs(seen.get(seen.size() - 1))) seen.add(now);
+            SystemClock.sleep(100);
+        }
+        android.util.Log.i("TestResult", when + ": the display changed " + changes + " times without a key");
+        press('4');
+        await(when + ": the calculator takes a key", () -> {
+            Bitmap now = picture();
+            for (Bitmap b : seen) if (now.sameAs(b)) return false;
+            return true;
+        });
+        android.util.Log.i("TestResult", when + ": it takes a key");
     }
 
     private java.util.Set<?> recentFiles() throws Exception {

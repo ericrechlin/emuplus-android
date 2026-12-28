@@ -339,10 +339,17 @@ public class CardChangeTest {
 
     private void confirmed(int first, int second, String file) throws Exception {
         long start = SystemClock.uptimeMillis();
-        int result = ui(() -> NativeLib.changeCards(first, second, file, true, true));
-        while (result == -2 && SystemClock.uptimeMillis() - start < 5000) {
-            SystemClock.sleep(50);
-            result = ui(() -> NativeLib.changeCards(first, second, file, true, false));
+        int result = -2;
+        // After 5 seconds the app says that the calculator is busy, as with the restart after the first card
+        // on a slow phone. The user chooses the card again.
+        for (int again = 0; again < 8 && result == -2; again++) {
+            long asked = SystemClock.uptimeMillis();
+            result = ui(() -> NativeLib.changeCards(first, second, file, true, true));
+            while (result == -2 && SystemClock.uptimeMillis() - asked < 5000) {
+                SystemClock.sleep(50);
+                result = ui(() -> NativeLib.changeCards(first, second, file, true, false));
+            }
+            if (result == -2) android.util.Log.w("TestResult", "Ports " + first + "/" + second + ": the calculator is busy");
         }
         android.util.Log.i("TestResult", "Ports " + first + "/" + second + " result " + result
                 + " after " + (SystemClock.uptimeMillis()-start) + " ms");
@@ -380,6 +387,24 @@ public class CardChangeTest {
         android.util.Log.i("TestResult", "pasted after " + took + " ms, then on level 1: " + level);
         assertEquals("no message", refused, (int) ui(StackPaste::refused));
         assertTrue("the program ended, or the paste came after it: " + level, level.equals("5") || level.equals("3"));
+    }
+
+    /** A program that works for six seconds, whatever the speed of the phone: the paste comes after it. */
+    @Test public void pasteWhileAProgramWorks() throws Exception {
+        start();
+        execute("TICKS 49152 + WHILE DUP TICKS > REPEAT END DROP 5");
+        assertFalse("the program works", ui(NativeLib::isResting));
+        int refused = ui(StackPaste::refused);
+        long begin = SystemClock.uptimeMillis();
+        ui(() -> { StackPaste.paste(activity, "3"); return null; });
+        while (ui(StackPaste::isWaiting) && SystemClock.uptimeMillis() - begin < 12000) SystemClock.sleep(20);
+        android.util.Log.i("TestResult", "pasted after " + (SystemClock.uptimeMillis() - begin) + " ms");
+        assertEquals("no message", refused, (int) ui(StackPaste::refused));
+        SystemClock.sleep(1000);
+        shot("paste-after-program");
+        assertEquals("the paste came after the program", "3", top());
+        execute("DROP");                    // removes the 3 and nothing else
+        assertEquals("the program ended before", "5", top());
     }
 
     @Test public void cardAliasWithAutosave() throws Exception { cardAlias(true); }

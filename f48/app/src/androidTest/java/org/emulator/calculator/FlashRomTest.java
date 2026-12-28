@@ -419,44 +419,49 @@ public class FlashRomTest {
     @Test public void hp50gIsResetOnceAtMost() throws Exception { isResetOnceAtMost("real50g-adaptive"); }
     @Test public void hp49gIsResetOnceAtMost() throws Exception { isResetOnceAtMost("real49g-adaptive"); }
 
-    /** The user's file cannot be written at all: the state in it stays the old one, and so does the flash memory. */
-    @Test public void aRefusedSaveKeepsTheOldPair() throws Exception {
-        Bitmap old = storeAndComeBack("real50g-adaptive", true);
+    /** The user's file cannot be written at all: the next start opens the private copy of the new state, with its flash memory. */
+    @Test public void aRefusedSaveKeepsTheNewPair() throws Exception {
+        storeAndComeBack("real50g-adaptive", true);
         assertEquals("both are saved", 1, (int) ui(NativeLib::onFileSave));
-        byte[] before = read(FLASH);
-        storeAndRecall(STORE_B, RECALL_B);
+        byte[] before = read(FLASH), state = read(STATE);
+        Bitmap recalled = storeAndRecall(STORE_B, RECALL_B);
         provider(STATE, "cut", 0);
         assertEquals("the save fails", 0, (int) ui(NativeLib::onFileSave));
-        assertTrue("the Flash ROM file is as it was", Arrays.equals(before, read(FLASH)));
+        assertFalse("the Flash ROM file belongs to the private copy", Arrays.equals(before, read(FLASH)));
+        provider(STATE, "whole", 0);
+        assertTrue("the user's file is as it was", Arrays.equals(state, read(STATE)));
         killedInTheBackground();
         shot("refused");
-        isThere(old, RECALL);
+        isThere(recalled, RECALL_B);
+        assertFalse("the calculator is the one of the refused save", reset);
     }
 
     /** The user's file is half written: the next start opens the copy of the new state, so the flash memory is the new one too. */
     @Test public void aSaveCutShortKeepsTheNewPair() throws Exception { cutShort(false); }
 
-    /** The copy of an earlier save cut short is still there when a later one is refused: that copy is opened, with its flash memory. */
-    @Test public void aRefusedSaveKeepsThePairOfAnEarlierCopy() throws Exception { cutShort(true); }
+    /** The copy of an earlier save cut short is still there when a later one is refused: the later state is opened, with its flash memory. */
+    @Test public void aRefusedSaveAfterAnEarlierCopyKeepsTheNewestPair() throws Exception { cutShort(true); }
 
     private void cutShort(boolean thenRefused) throws Exception {
         storeAndComeBack("real50g-adaptive", true);
         Bitmap recalled = storeAndRecall(STORE_B, RECALL_B);
+        int[] recall = RECALL_B;
         byte[] before = read(FLASH);
         provider(STATE, "cut", 1000);
         assertEquals("the save fails", 0, (int) ui(NativeLib::onFileSave));
         assertFalse("the Flash ROM file has the changes", Arrays.equals(before, read(FLASH)));
         if (thenRefused) {
             byte[] withCopy = read(FLASH);
-            storeAndRecall(new int[]{93, 94, 32, 81, 103, 93, 110, 71, 13, 105},      // 23 into :2:C
-                    new int[]{81, 32, 81, 103, 93, 110, 71, 13, 105});
+            recall = new int[]{81, 32, 81, 103, 93, 110, 71, 13, 105};
+            recalled = storeAndRecall(new int[]{93, 94, 32, 81, 103, 93, 110, 71, 13, 105}, recall);      // 23 into :2:C
             provider(STATE, "cut", 0);
             assertEquals("the later save fails too", 0, (int) ui(NativeLib::onFileSave));
-            assertTrue("the Flash ROM file still fits the copy", Arrays.equals(withCopy, read(FLASH)));
+            assertFalse("the Flash ROM file belongs to the later copy", Arrays.equals(withCopy, read(FLASH)));
         }
         killedInTheBackground();
         shot(thenRefused ? "earlier-copy" : "cut-short");
-        isThere(recalled, RECALL_B);
+        isThere(recalled, recall);
+        assertFalse("the calculator is the one of the last save", reset);
     }
 
     // ---- saves in the middle of the use

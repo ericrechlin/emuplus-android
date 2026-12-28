@@ -80,7 +80,7 @@ public class LetterKeysTest {
             RIGHT = KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_RIGHT_ON, CAPS = KeyEvent.META_CAPS_LOCK_ON;
 
     /** With a Shift key held, or with Caps Lock on. */
-    private void type(int code, int meta) throws Exception {
+    private void typeWith(int meta, int code) throws Exception {
         int modifier = meta == LEFT ? KeyEvent.KEYCODE_SHIFT_LEFT : meta == RIGHT ? KeyEvent.KEYCODE_SHIFT_RIGHT : KeyEvent.KEYCODE_CAPS_LOCK;
         long first = SystemClock.uptimeMillis();
         key(KeyEvent.ACTION_DOWN, modifier, meta, first);
@@ -131,7 +131,7 @@ public class LetterKeysTest {
             assertFalse(what + ": the key does something", key.sameAs(before));
             same(what + " on a connected keyboard", key, after(true, KeyEvent.KEYCODE_A + i));
             two(true);
-            type(KeyEvent.KEYCODE_A + i, CAPS);
+            typeWith(CAPS, KeyEvent.KEYCODE_A + i);
             same(what + " with Caps Lock", key, display());
             two(true);
             TypedKeys.write(activity, 500, letter.toLowerCase(java.util.Locale.ROOT));
@@ -148,7 +148,7 @@ public class LetterKeysTest {
             }
             for (int shift : new int[]{LEFT, RIGHT}) {
                 two(true);
-                type(KeyEvent.KEYCODE_A + i, shift);
+                typeWith(shift, KeyEvent.KEYCODE_A + i);
                 same(what + (shift == LEFT ? " with the left" : " with the right") + " Shift key", shifted, display());
             }
             two(true);
@@ -164,7 +164,7 @@ public class LetterKeysTest {
         TestDisplay.save(activity, "letters-" + model + "-2000", number);
         for (int shift : new int[]{LEFT, RIGHT}) {
             type(KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_2);
-            type(KeyEvent.KEYCODE_E, shift);
+            typeWith(shift, KeyEvent.KEYCODE_E);
             type(KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_EQUALS);
             same(model + " 2 Shift+E 3 is 2000", number, display());
         }

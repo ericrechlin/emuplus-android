@@ -9,7 +9,7 @@
 - After an update, Emu+ removes old copies of built-in faceplates when the same files are available in the new package.
 - An unusually long file path no longer crashes the app.
 - The HP 38G display no longer flashes blank when you start an entry. The Shift and Alpha indicators no longer flicker when you press their keys. The HP 48GX Adaptive faceplates have a centered DEL label.
-- On the HP 38G in landscape, the Compact view of the Adaptive faceplate shows the whole triangle above the name.
+- On the HP 38G in landscape, the Compact view of the Adaptive faceplate no longer shows the triangle above the name.
 
 ### HP 48SX and 48GX RAM cards
 

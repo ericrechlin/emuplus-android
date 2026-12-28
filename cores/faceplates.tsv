@@ -294,7 +294,7 @@ adaptive/48	real38g-adaptive-compact.kml	6b1e22b8c0e7da1b24a7b8b1d9722f54cb2ec3a
 adaptive/48	real38g-adaptive-global.kmi	ea08e0375521d8ce3261306c557f1a3e064f938d
 adaptive/48	real38g-adaptive-landscape-compact.kml	b967879186c4143a286e2cdad4d19e571c978c55
 adaptive/48	real38g-adaptive-landscape-global.kmi	e0a557e524bb02cc90fa36fd9d51bec13a90a86d
-adaptive/48	real38g-adaptive-landscape.face	77f8a62bcaf982465707b153ef2cb814b09bdfaf
+adaptive/48	real38g-adaptive-landscape.face	3a9b47b6537e8a21246369edb516dc46b7d35b0c
 adaptive/48	real38g-adaptive-landscape.kml	d00cf57dbdf93a6d90d521f425b76f2370143f08
 adaptive/48	real38g-adaptive.face	73eb75f3987f7fdb596b87ba4abd016155c47ee8
 adaptive/48	real38g-adaptive.kml	5cb8c5ea50b8490525bd92cfad02bf1cb553d1ee
@@ -534,8 +534,8 @@ photo/48	real50g-xxxl.kml	47f5b9892adeacec2853e574e81cc19d0ffe4a45
 photo/48	real50g-xxxl.png	d45840d4e974c1986a9e923944e1ab1386799f30
 photo/71	real71b-xl.kml	ca10ee349c237e61217ab654746f94a165059d56
 photo/71	real71b-xl.png	a3d92ed3dce0daa3c789d5f8161e0bf7ef97fcaf
-release	adaptive-1.1	617b014e5aa90ff69ba38d50bc7794c388e4b37c
-release	photo-1.1	617b014e5aa90ff69ba38d50bc7794c388e4b37c
+release	adaptive-1.1	c8dfb95d2411ab5210c7cb87864bb6d9ee89ffa8
+release	photo-1.1	c8dfb95d2411ab5210c7cb87864bb6d9ee89ffa8
 shared/28	28c.ico	536151957d5a28d1dc6263b5d6ba9c87d24895f4
 shared/28	kb28-gr.kmi	ccd2b370bef8277db953c9a531bf21af5d878a50
 shared/28	kb28-uk.kmi	0255f960ee31a5e52dce83d559c8da285eff1cd1

@@ -306,7 +306,8 @@ public class SaveInUseTest {
     }
 
     private void pasteAndDrop(String text) throws Exception {
-        assertTrue("the paste is made", arrives(text));
+        // the calculator can wake up at the moment of the paste: "The emulator is busy.", and nothing is changed
+        assertTrue("the paste is made", arrives(text) || arrives(text));
         assertTrue("the calculator rests", rests());
         String level = copy();
         assertTrue("the paste is on the stack: " + level.length(), level.contains(text));
@@ -387,8 +388,10 @@ public class SaveInUseTest {
         TestDisplay.save(activity, "room-object", test.getUiAutomation().takeScreenshot());
         assertEquals("79", copy());
 
+        freeAfterMem();         // LAST still has the text that was dropped; with the result of MEM dropped, the next MEM frees it
         assertTrue("MEM makes the room", freeAfterMem() > most);
         pasteAndDrop(text(most));
+        freeAfterMem();
         freeAfterMem();
         assertEquals("the object fits", 1, (int) ui(() -> NativeLib.onObjectLoad(object.getPath())));
         assertTrue("the calculator rests", rests());

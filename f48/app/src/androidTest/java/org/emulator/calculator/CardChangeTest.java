@@ -82,8 +82,10 @@ public class CardChangeTest {
 
     private void checkStack() throws Exception {
         for (String value : new String[]{"3", "2", "1"}) {
+            rests();
             assertEquals(value, top());
             touch(904, 1548);
+            rests();
             shot("drop-" + value);
         }
     }

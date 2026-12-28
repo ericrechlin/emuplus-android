@@ -907,6 +907,11 @@ public class OpenFileTest {
             // (the HP-71B reports success for the old faceplate too)
             assertTrue("VOID: the own faceplate, " + result + ", " + ui(NativeLib::getKMLLog),
                     result == 1 && "my-own.kml".equals(ui(NativeLib::getCurrentKml)));
+            // The app does this after every change of the faceplate: the layout for the way the phone is held.
+            java.lang.reflect.Method orient = activity.getClass().getDeclaredMethod("orientCurrentFace");
+            orient.setAccessible(true);
+            ui(() -> orient.invoke(activity));
+            SystemClock.sleep(1000);
             EmuApplication.getSettings().putString("settings_kml_folder_embedded", folder);
             typed = settled();
         }

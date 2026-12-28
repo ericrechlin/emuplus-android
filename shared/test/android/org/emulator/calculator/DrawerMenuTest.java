@@ -9,8 +9,13 @@ import static org.junit.Assert.assertTrue;
 import android.app.Activity;
 import android.app.Dialog;
 import android.app.Instrumentation;
+import android.content.Context;
 import android.content.Intent;
+import android.os.Bundle;
 import android.os.SystemClock;
+import android.util.AndroidRuntimeException;
+import android.util.AttributeSet;
+import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
@@ -83,6 +88,44 @@ public class DrawerMenuTest {
         TestDisplay.save(activity, "help", instrumentation.getUiAutomation().takeScreenshot());
         assertEquals("\"0|Emu+ 1.1 for Android|true\"", said[0]);
         ui(() -> { help.dismiss(); return null; });
+    }
+
+    /** Help on a phone whose WebView cannot be created. */
+    public static class HelpWithoutWebView extends InfoWebFragment {
+        boolean refused;
+
+        @Override public LayoutInflater onGetLayoutInflater(Bundle state) {
+            LayoutInflater usual = super.onGetLayoutInflater(state), refusing = usual.cloneInContext(usual.getContext());
+            refusing.setFactory2(new LayoutInflater.Factory2() {
+                @Override public View onCreateView(View parent, String name, Context context, AttributeSet attributes) {
+                    if (!name.equals("WebView")) return null;
+                    refused = true;
+                    throw new AndroidRuntimeException("Failed to load WebView provider: No WebView installed");
+                }
+
+                @Override public View onCreateView(String name, Context context, AttributeSet attributes) {
+                    return onCreateView(null, name, context, attributes);
+                }
+            });
+            return refusing;
+        }
+    }
+
+    /** Android System WebView can be missing, switched off or in the middle of an update: Help then has the part for Android as text. */
+    @Test public void helpWithoutWebViewIsText() throws Exception {
+        HelpWithoutWebView help = new HelpWithoutWebView();
+        for (long end = SystemClock.uptimeMillis() + 60000; ui(() -> activity.getSupportFragmentManager().isStateSaved()) && SystemClock.uptimeMillis() < end; SystemClock.sleep(200)) { }
+        ui(() -> { help.show(activity.getSupportFragmentManager(), "InfoWebFragment"); return null; });
+        for (long end = SystemClock.uptimeMillis() + 20000; ui(() -> help.getView() == null) && SystemClock.uptimeMillis() < end; SystemClock.sleep(200)) { }
+        SystemClock.sleep(1000);
+        TestDisplay.save(activity, "help-text", instrumentation.getUiAutomation().takeScreenshot());
+        assertTrue("the WebView was refused", help.refused);
+        String text = ui(() -> ((TextView) help.getView().findViewById(Utils.resId(activity, "id", "textViewInfo"))).getText().toString());
+        assertTrue(text, text.startsWith("Emu+ 1.1 for Android"));
+        assertTrue(text, text.contains("Settings > Automatically Save Files"));
+        assertFalse(text, text.contains("<") || text.contains("Windows manual follows"));
+        ui(() -> { help.dismiss(); return null; });
+        assertTrue("the calculator is still open", NativeLib.isDocumentAvailable());
     }
 
     @After public void finish() throws Exception {

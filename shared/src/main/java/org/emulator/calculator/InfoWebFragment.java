@@ -19,17 +19,24 @@ import android.app.Dialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatDialogFragment;
 import androidx.appcompat.widget.Toolbar;
+import androidx.core.text.HtmlCompat;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 public class InfoWebFragment extends AppCompatDialogFragment {
@@ -57,7 +64,16 @@ public class InfoWebFragment extends AppCompatDialogFragment {
 		if(dialog != null)
 			dialog.setTitle(title);
 
-		View view = inflater.inflate(Utils.resId(this, "layout", "fragment_web_info"), container, false);
+		View view;
+		try {
+			view = inflater.inflate(Utils.resId(this, "layout", "fragment_web_info"), container, false);
+		} catch (RuntimeException e) {
+			// Android System WebView is missing, switched off, being updated or broken.
+			Log.w("InfoWebFragment", "No WebView, Help is shown as text", e);
+			view = inflater.inflate(Utils.resId(this, "layout", "fragment_info"), container, false);
+			TextView text = view.findViewById(Utils.resId(this, "id", "textViewInfo"));
+			text.setText(HtmlCompat.fromHtml(androidHelp(), HtmlCompat.FROM_HTML_MODE_LEGACY));
+		}
 
 		// Toolbar
 
@@ -67,6 +83,7 @@ public class InfoWebFragment extends AppCompatDialogFragment {
 		toolbar.setNavigationOnClickListener(v -> dismiss());
 
 		WebView webView = view.findViewById(Utils.resId(this, "id", "webViewInfo"));
+		if (webView == null) return view;
 		webView.getSettings().setJavaScriptEnabled(true);
 		webView.setWebViewClient(new WebViewClient() {
 			@Override
@@ -91,5 +108,20 @@ public class InfoWebFragment extends AppCompatDialogFragment {
 		webView.loadUrl(getString(Utils.resId(this, "string", "help_url")));
 
 		return view;
+	}
+
+	/** The part of the help page for Android. The manual of the Windows program after it needs a WebView. */
+	private String androidHelp() {
+		String url = getString(Utils.resId(this, "string", "help_url"));
+		try (InputStream in = requireContext().getAssets().open(url.substring(url.lastIndexOf('/') + 1))) {
+			ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+			byte[] buffer = new byte[8192];
+			for (int n; (n = in.read(buffer)) > 0; ) bytes.write(buffer, 0, n);
+			String page = new String(bytes.toByteArray(), StandardCharsets.ISO_8859_1);
+			int begin = page.indexOf("<h1>"), end = page.indexOf("<hr>", begin);
+			return begin < 0 || end < 0 ? "" : page.substring(begin, end);
+		} catch (IOException e) {
+			return "";
+		}
 	}
 }

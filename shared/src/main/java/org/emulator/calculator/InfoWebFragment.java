@@ -16,6 +16,7 @@ package org.emulator.calculator;
 
 import android.annotation.SuppressLint;
 import android.app.Dialog;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -99,7 +100,11 @@ public class InfoWebFragment extends AppCompatDialogFragment {
 			public boolean shouldOverrideUrlLoading(WebView view, String url) {
 				if(url != null && url.toLowerCase(Locale.ENGLISH).matches("^https?://.*")) {
 					// External pages should be loaded in external web browser.
-					startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+					try {
+						startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+					} catch (ActivityNotFoundException e) {
+						Utils.showAlert(requireContext(), url);  // no web browser: the address, to type it elsewhere
+					}
 					return true;
 				}
 				return super.shouldOverrideUrlLoading(view, url);

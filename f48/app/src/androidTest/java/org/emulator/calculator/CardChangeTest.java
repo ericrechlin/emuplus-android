@@ -77,6 +77,7 @@ public class CardChangeTest {
     }
 
     private void stack() throws Exception {
+        rests();            // a card that was just put in or changed starts the calculator again
         TypedKeys.press(activity, 160, 750, '1', 13, '2', 13, '3', 13);
         rests();
         assertEquals("3", top());
@@ -395,13 +396,15 @@ public class CardChangeTest {
 
     /** A slow phone: a key that comes while the calculator still works on the one before can be missed. */
     private void rests() throws Exception {
-        long end = SystemClock.uptimeMillis() + 20000, since = 0;
+        long begin = SystemClock.uptimeMillis(), end = begin + 20000, since = 0;
         while (since == 0 || SystemClock.uptimeMillis() - since < 400) {
             assertTrue("the calculator rests", SystemClock.uptimeMillis() < end);
             if (!ui(NativeLib::isResting)) since = 0;
             else if (since == 0) since = SystemClock.uptimeMillis();
             SystemClock.sleep(20);
         }
+        long waited = SystemClock.uptimeMillis() - begin;
+        if (waited > 1500) android.util.Log.i("TestResult", "the calculator was busy for " + waited + " ms");
     }
 
     /** The program drops what was pasted while it waited: that is no reason for the message that nothing was pasted. */

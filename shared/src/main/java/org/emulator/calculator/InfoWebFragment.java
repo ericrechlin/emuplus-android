@@ -59,35 +59,41 @@ public class InfoWebFragment extends AppCompatDialogFragment {
 		return dialog;
 	}
 
-	@SuppressLint("SetJavaScriptEnabled")
 	@Override
 	public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
 
-		String title = getString(Utils.resId(this, "string", "title_web_fragment_info"));
 		Dialog dialog = getDialog();
 		if(dialog != null)
-			dialog.setTitle(title);
+			dialog.setTitle(getString(Utils.resId(this, "string", "title_web_fragment_info")));
 
-		View view;
 		try {
-			view = inflater.inflate(Utils.resId(this, "layout", "fragment_web_info"), container, false);
-		} catch (RuntimeException e) {
+			View view = withToolbar(inflater.inflate(Utils.resId(this, "layout", "fragment_web_info"), container, false));
+			showPage(view.findViewById(Utils.resId(this, "id", "webViewInfo")));
+			return view;
+		} catch (RuntimeException | LinkageError e) {
 			// Android System WebView is missing, switched off, being updated or broken.
 			Log.w("InfoWebFragment", "No WebView, Help is shown as text", e);
-			view = inflater.inflate(Utils.resId(this, "layout", "fragment_info"), container, false);
-			TextView text = view.findViewById(Utils.resId(this, "id", "textViewInfo"));
-			text.setText(HtmlCompat.fromHtml(androidHelp(), HtmlCompat.FROM_HTML_MODE_LEGACY));
+			return asText(inflater, container);
 		}
+	}
 
-		// Toolbar
-
+	private View withToolbar(View view) {
 		Toolbar toolbar = view.findViewById(Utils.resId(this, "id", "my_toolbar"));
-		toolbar.setTitle(title);
+		toolbar.setTitle(getString(Utils.resId(this, "string", "title_web_fragment_info")));
 		Utils.colorizeDrawableWithColor(requireContext(), toolbar.getNavigationIcon(), android.R.attr.colorForeground);
 		toolbar.setNavigationOnClickListener(v -> dismiss());
+		return view;
+	}
 
-		WebView webView = view.findViewById(Utils.resId(this, "id", "webViewInfo"));
-		if (webView == null) return view;
+	private View asText(LayoutInflater inflater, ViewGroup container) {
+		View view = withToolbar(inflater.inflate(Utils.resId(this, "layout", "fragment_info"), container, false));
+		TextView text = view.findViewById(Utils.resId(this, "id", "textViewInfo"));
+		text.setText(HtmlCompat.fromHtml(androidHelp(), HtmlCompat.FROM_HTML_MODE_LEGACY));
+		return view;
+	}
+
+	@SuppressLint("SetJavaScriptEnabled")
+	private void showPage(WebView webView) {
 		webView.getSettings().setJavaScriptEnabled(true);
 		webView.setWebViewClient(new WebViewClient() {
 			@Override
@@ -97,18 +103,6 @@ public class InfoWebFragment extends AppCompatDialogFragment {
 				if(url != null)
 					// Inject a CSS style to wrap the table of content if needed
 					view.evaluateJavascript("javascript:(function(){var css=document.createElement(\"style\");css.type=\"text/css\";css.innerHTML=\".nav1{overflow-wrap:break-word;}\";document.head.appendChild(css);})();", null);
-			}
-
-			// Android ended the process that draws the page, for example when memory is short: only Help goes, not the calculator.
-			@TargetApi(Build.VERSION_CODES.O)
-			@Override
-			public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-				if(isAdded())
-					dismissAllowingStateLoss();
-				if(view.getParent() != null)
-					((ViewGroup)view.getParent()).removeView(view);
-				view.destroy();
-				return true;
 			}
 
 			@Override
@@ -124,10 +118,20 @@ public class InfoWebFragment extends AppCompatDialogFragment {
 				}
 				return super.shouldOverrideUrlLoading(view, url);
 			}
+
+			// Android ended the process that draws the page, for example when memory is short: only Help goes, not the calculator.
+			@TargetApi(Build.VERSION_CODES.O)
+			@Override
+			public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+				if(isAdded())
+					dismissAllowingStateLoss();
+				if(view.getParent() != null)
+					((ViewGroup)view.getParent()).removeView(view);
+				view.destroy();
+				return true;
+			}
 		});
 		webView.loadUrl(getString(Utils.resId(this, "string", "help_url")));
-
-		return view;
 	}
 
 	/** The part of the help page for Android. The manual of the Windows program after it needs a WebView. */

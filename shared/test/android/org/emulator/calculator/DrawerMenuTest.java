@@ -192,7 +192,7 @@ public class DrawerMenuTest {
             try {
                 new android.webkit.WebView(activity);
                 return false;
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | LinkageError e) {
                 android.util.Log.w("DrawerMenuTest", "This phone has no usable WebView", e);
                 return true;
             }

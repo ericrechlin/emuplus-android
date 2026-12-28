@@ -85,6 +85,29 @@ JNIEXPORT jboolean JNICALL Java_org_emulator_calculator_NativeLib_isResting(JNIE
     return nState != SM_RUN || Chipset.Shutdn || nDbgState != 0 /* DBG_OFF */;
 }
 
+#if EMUXX == 42
+// The engine writes a number into X of the calculators with registers. For a complex number, and for any on a calculator
+// it does not list, it goes on with the memory management of the HP-28S, whatever the ROM: the HP-32SII then hangs.
+static BOOL takesPaste(const TCHAR *text)
+{
+    while (SpaceByte(*text)) ++text;
+    switch (cCurrentRomType) {
+    case 'D':                                   // HP-42S
+    case 'O':                                   // HP-28S
+        return TRUE;
+    case 'A':                                   // HP-22S
+    case 'C':                                   // HP-21S
+    case 'E':                                   // HP-10B
+    case 'F':                                   // HP-20S
+    case 'L':                                   // HP-32S
+    case 'N':                                   // HP-32SII
+        return *text != '(';
+    default:
+        return FALSE;
+    }
+}
+#endif
+
 #if EMUXX == 28
 extern BOOL TakeNoRoom(VOID);                   // memory-28c.c
 #endif
@@ -114,6 +137,12 @@ static jint pasteStack(JNIEnv *env, jstring value)
         }
         text[length] = 0;
         (*env)->ReleaseStringChars(env, value, units);
+#if EMUXX == 42
+        if (!takesPaste(text)) {
+            free(text);
+            return 0;
+        }
+#endif
         stackSelection = text;
         if (symbol || !ReadsAsNumber(text)) bDetectClpObject = FALSE;
 #if EMUXX != 42

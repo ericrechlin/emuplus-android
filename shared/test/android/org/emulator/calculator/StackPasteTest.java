@@ -201,4 +201,104 @@ public class StackPasteTest {
         }
         numbers();
     }
+
+    /** In the engine a paste can hang for good, with the main thread: then this process has to end for the next row. */
+    private void pasteOrHang(String what, String text) throws Exception {
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            StackPaste.paste(activity, text);
+            done.countDown();
+        });
+        if (!done.await(40, java.util.concurrent.TimeUnit.SECONDS)) {
+            android.util.Log.e("TestResult", "HANGS: " + what);
+            android.os.Process.killProcess(android.os.Process.myPid());
+        }
+        for (int i = 0; i < 600 && ui(StackPaste::isWaiting); i++) SystemClock.sleep(20);
+        SystemClock.sleep(1000);
+    }
+
+    /** A calculator without complex numbers: X stays, the user is told, and the calculator goes on. */
+    private void complexIsRefused(String model) throws Exception {
+        open(model);
+        pasteOrHang(model + " 77", "77");
+        assertEquals("77", number(copy()));
+        for (String text : new String[]{"(1,2)", " (1.5;-2) ", "(−1.5,2E3)"}) {
+            int refused = ui(StackPaste::refused);
+            pasteOrHang(model + " " + text, text);
+            int told = ui(StackPaste::refused) - refused;
+            String x = copy();
+            android.util.Log.i("TestResult", model + " " + text + ": told " + told + ", X " + x);
+            TestDisplay.save(activity, "complex-" + model, test.getUiAutomation().takeScreenshot());
+            assertEquals(model + " X after " + text, "77", number(x));
+            assertEquals(model + " the user is told after " + text, 1, told);
+        }
+        TypedKeys.press(activity, 150, 700, '5');
+        pasteOrHang(model + " 78", "78");
+        assertEquals("the calculator goes on", "78", number(copy()));
+    }
+
+    private static String number(String copy) {
+        try {
+            return new BigDecimal(copy.trim().replace(',', '.')).stripTrailingZeros().toPlainString();
+        } catch (NumberFormatException e) {
+            return copy;
+        }
+    }
+
+    @Test public void complexOn32sii() throws Exception { complexIsRefused("32sii"); }
+    @Test public void complexOn32s() throws Exception { complexIsRefused("32s"); }
+    @Test public void complexOn10b() throws Exception { complexIsRefused("10b"); }
+    @Test public void complexOn20s() throws Exception { complexIsRefused("20s"); }
+    @Test public void complexOn21s() throws Exception { complexIsRefused("21s"); }
+    @Test public void complexOn22s() throws Exception { complexIsRefused("22s"); }
+
+    /** The menu does not offer Paste on this one. If it is asked for all the same, nothing happens but the message. */
+    @Test public void noPasteOn17b() throws Exception {
+        open("17b");
+        android.graphics.Bitmap before = TestDisplay.settled(() -> ui(() -> TypedKeys.view(activity).copyLcd()));
+        for (String text : new String[]{"77", "(1,2)"}) {
+            int refused = ui(StackPaste::refused);
+            pasteOrHang("17b " + text, text);
+            assertEquals("the user is told", refused + 1, (int) ui(StackPaste::refused));
+        }
+        assertTrue("the display is as it was", before.sameAs(TestDisplay.settled(() -> ui(() -> TypedKeys.view(activity).copyLcd()))));
+    }
+
+    @Test public void complexOn42sAnd28s() throws Exception {
+        for (String model : new String[]{"42s", "28s"}) {
+            open(model);
+            int refused = ui(StackPaste::refused);
+            pasteOrHang(model + " (1,2)", "(1,2)");
+            String x = copy();
+            android.util.Log.i("TestResult", model + " (1,2): X " + x);
+            assertTrue(model + " has the complex number: " + x, x.replace(" ", "").matches("\\(?1[.,]?[0-9]*[;,i].*2.*"));
+            assertEquals("no message", refused, (int) ui(StackPaste::refused));
+            close();
+        }
+        activity = null;
+    }
+
+    /** 300,000 characters, as a text and as digits only, which the number reader goes through. */
+    private void veryLong(String model, boolean takesText) throws Exception {
+        open(model);
+        pasteOrHang(model + " 77", "77");
+        for (char c : new char[]{'A', '1'}) {
+            char[] text = new char[300000];
+            java.util.Arrays.fill(text, c);
+            int refused = ui(StackPaste::refused);
+            pasteOrHang(model + " 300,000 times " + c, new String(text));
+            String x = copy();
+            android.util.Log.i("TestResult", model + " 300,000 times " + c + ": told " + (ui(StackPaste::refused) - refused)
+                    + ", X " + x.substring(0, Math.min(40, x.length())));
+            if (c == 'A' && !takesText) {
+                assertEquals("X stays", "77", number(x));
+                assertEquals("the user is told", refused + 1, (int) ui(StackPaste::refused));
+            }
+        }
+        pasteOrHang(model + " 78", "78");
+        assertEquals("the calculator goes on", "78", number(copy()));
+    }
+
+    @Test public void veryLongOn42s() throws Exception { veryLong("42s", true); }
+    @Test public void veryLongOn32sii() throws Exception { veryLong("32sii", false); }
 }

@@ -169,6 +169,12 @@ for F in ${families//,/ }; do
         run quote-28 -e class org.emulator.calculator.StackPasteTest#typeStringOn28
     fi
     if [ "$F" = f42 ]; then
+        for m in 32sii 32s 10b 20s 21s 22s 42sAnd28s; do      # one by one: the engine can hang
+            run paste-complex-$m -e class org.emulator.calculator.StackPasteTest#complexOn$m
+        done
+        run paste-17b -e class org.emulator.calculator.StackPasteTest#noPasteOn17b
+        run paste-long-42s -e class org.emulator.calculator.StackPasteTest#veryLongOn42s
+        run paste-long-32sii -e class org.emulator.calculator.StackPasteTest#veryLongOn32sii
         run paste-numbers -e class org.emulator.calculator.StackPasteTest#numbersOnly
         run paste-28s -e class org.emulator.calculator.StackPasteTest#paste28S
     fi

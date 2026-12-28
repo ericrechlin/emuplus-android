@@ -485,6 +485,48 @@ public class CardChangeTest {
         });
     }
 
+    /** Port 1 is write-protected, and at the next start no copy can be made: after Cancel the open calculator is still protected. */
+    @Test public void portOneStaysProtectedAfterCancel() throws Exception {
+        start();
+        String file = "content://" + LocalFileProvider.AUTHORITY + "/protected-" + System.nanoTime();
+        activity.getContentResolver().openOutputStream(android.net.Uri.parse(file), "rwt").close();
+        ui(() -> {
+            settings.putBoolean("settings_port1en", true);
+            settings.putBoolean("settings_port1wr", false);
+            NativeLib.setConfiguration("settings_port1", 1, 1, 0, null);
+            return null;
+        });
+        rests();
+        assertFalse(ui(NativeLib::getPort1Writable));
+        assertEquals("saved", 1, (int) ui(() -> NativeLib.onFileSaveAs(file)));
+        java.lang.reflect.Method note = MainActivity.class.getDeclaredMethod("saveLastDocument", String.class);
+        note.setAccessible(true);
+        ui(() -> note.invoke(activity, file));
+        MainActivity first = activity;
+        close();
+        for (int i = 0; i < 100 && !first.isDestroyed(); i++) SystemClock.sleep(100);
+        assertTrue(first.isDestroyed());
+        File blocker = new File(runner.getTargetContext().getNoBackupFilesDir(), "previous-" + Family.id() + ".state");
+        File entry = new File(blocker, "occupied");
+        assertTrue(blocker.mkdir() && entry.createNewFile());
+        try {
+            activity = (MainActivity) runner.startActivitySync(new Intent().setClass(runner.getTargetContext(), MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+            AccessibilityNodeInfo cancel = button("Cancel");
+            assertNotNull("VOID: no question", cancel);
+            assertTrue(cancel.performAction(AccessibilityNodeInfo.ACTION_CLICK));
+            SystemClock.sleep(3000);
+            shot("protected");
+            assertTrue(ui(NativeLib::isDocumentAvailable));
+            assertTrue("Port 1 is there", ui(NativeLib::getPort1Plugged));
+            assertFalse("Port 1 is still write-protected", ui(NativeLib::getPort1Writable));
+        } finally {
+            entry.delete();
+            blocker.delete();
+            settings.putString("lastDocument", "");
+        }
+    }
+
     @Test public void cardAliasWithAutosave() throws Exception { cardAlias(true); }
     @Test public void cardAliasWithoutAutosave() throws Exception { cardAlias(false); }
 

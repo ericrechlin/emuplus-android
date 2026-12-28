@@ -254,8 +254,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         NativeLib.start(assetManager, this);
         flashKeptHere = false;      // the engine that had it has stopped, also when only the window is made anew: now it is in the copy alone
 
-        // By default Port1 is set
-        setPort1Settings(true, true);
+        // By default Port1 is set; that of a calculator that is still open stays as it is
+        boolean open = NativeLib.isDocumentAvailable();
+        setPort1Settings(!open || NativeLib.getPort1Plugged(), !open || NativeLib.getPort1Writable());
 
         Set<String> savedMRU = settings.getStringSet("MRU", null);
         if(savedMRU != null) {
